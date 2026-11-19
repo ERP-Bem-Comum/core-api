@@ -23,7 +23,7 @@ Runner: Node test runner nativo, executando `.ts` direto. O type stripping é de
 | --- | --- | --- |
 | `.test.ts` | **sim** | o teste propriamente dito — 785 arquivos |
 | `.suite.ts` · `.contract.ts` | não, por desenho | suíte parametrizada: exporta `(makeImpl) => void` que o adapter consome dentro do próprio `describe()`. 9 e 10 arquivos |
-| `.e2e.ts` | **não** | smoke contra servidor real, por `pnpm run test:e2e:*` (`scripts/e2e/*.sh`). Vivem só em `tests/e2e/` |
+| `.e2e.ts` | **não** | smoke contra servidor real, por `pnpm run test:e2e:*` (`scripts/e2e/*.pl`). Vivem só em `tests/e2e/` |
 | `.md` · `.log` | não | cenário BDD e artefato forense — `tests/bdd/`, `tests/reports/` |
 
 ⚠️ Escrever um `.e2e.ts` esperando que o gate o execute deixa o caso **sem cobertura e sem aviso**. O caminho do arquivo é o que torna a distinção visível.

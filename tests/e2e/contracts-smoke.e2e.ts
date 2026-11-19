@@ -17,7 +17,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 
 const BASE = process.env['E2E_BASE_URL'] ?? 'http://127.0.0.1:3100';
 const READY_TIMEOUT_MS = Number.parseInt(process.env['E2E_READY_TIMEOUT_MS'] ?? '30000', 10);
-// Operador seedado (mesmos valores que o e2e-contracts.sh injeta em AUTH_SEED_JSON).
+// Operador seedado (mesmos valores que o scripts/e2e/contracts.pl injeta em AUTH_SEED_JSON).
 const SEED_EMAIL = process.env['E2E_SEED_EMAIL'] ?? 'e2e-operator@example.com';
 const SEED_PASSWORD = process.env['E2E_SEED_PASSWORD'] ?? 'Str0ng-Passphrase-2026!';
 
