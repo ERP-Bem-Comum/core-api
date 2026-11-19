@@ -148,6 +148,25 @@ END {
   }
 }
 
+# Porta do MySQL de teste no host, a MESMA para o compose e para toda URL de conexão.
+#
+# O compose publica `${MYSQL_PORT:-3306}`. Antes, só o smoke de collaborators lia a variável; os
+# outros cravavam 3306 na URL. Numa máquina com MySQL/MariaDB local na 3306, o compose recebia
+# outra porta e o migrate do teste apontava para o banco DE OUTRA PESSOA — só não estragava nada
+# porque a senha de teste não batia. Uma função só, usada por todos, fecha a divergência.
+sub e2e_mysql_port {
+  $ENV{MYSQL_PORT} = $ENV{MYSQL_PORT} || '3306';
+  return $ENV{MYSQL_PORT};
+}
+
+# Connection string do MySQL de teste para um usuário dos secrets efêmeros.
+sub e2e_mysql_url {
+  my ($user) = @_;
+  my %password = (root => 'rootpw-migration-test-only', readonly_bi => 'ropw-migration-test-only');
+  die "e2e_mysql_url: usuário sem senha de teste: $user\n" unless exists $password{$user};
+  return sprintf 'mysql://%s:%s@127.0.0.1:%s/core', $user, $password{$user}, e2e_mysql_port();
+}
+
 # Roda um comando com env extra, sem shell; devolve o exit code.
 sub e2e_run {
   my ($env, @cmd) = @_;
@@ -175,11 +194,15 @@ sub e2e_start_server {
   return $pid;
 }
 
-# Roda o smoke via fetch — ele espera o /health no before(); o exit code dele vira o do script.
+# Roda o smoke contra o servidor — ele espera o /health antes de começar; o exit code dele vira o
+# do script. O runner sai da extensão: `.pl` é Perl caixa-preta (TAP via Test::More), `.ts` é
+# node:test. `E2E_SMOKE` sobrescreve o arquivo — é como o harness de qualidade compara duas
+# implementações do mesmo smoke contra o mesmo catálogo de defeitos.
 sub e2e_run_smoke {
   my ($test_file) = @_;
-  return e2e_run({ E2E_BASE_URL => 'http://127.0.0.1:3100' },
-    'node', '--enable-source-maps', '--test', $test_file);
+  $test_file = $ENV{E2E_SMOKE} if length($ENV{E2E_SMOKE} // '');
+  my @runner = $test_file =~ /\.pl$/ ? ('perl') : ('node', '--enable-source-maps', '--test');
+  return e2e_run({ E2E_BASE_URL => 'http://127.0.0.1:3100' }, @runner, $test_file);
 }
 
 1;

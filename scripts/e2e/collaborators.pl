@@ -9,7 +9,7 @@
 # não removê-lo sem substituto medido.
 #
 # Sobe MySQL (Docker), inicia o servidor real com partners em MySQL (RW split: writer=root,
-# reader=readonly_bi) e roda o smoke (tests/e2e/collaborators-smoke.e2e.ts) via Node + fetch. O
+# reader=readonly_bi) e roda o smoke caixa-preta (tests/e2e/collaborators.e2e.pl) por HTTP. O
 # operador com collaborator:read+write vem do seed RBAC via env (CORE_API_E2E + AUTH_SEED_JSON). O
 # cleanup (server, compose, secrets) roda no fim do processo mesmo em falha.
 #
@@ -34,16 +34,13 @@ e2e_kill_orphan_servers();
 # Secrets de teste (mesmo padrão de test:integration:*) — efêmeros; os do dev são restaurados.
 e2e_setup();
 
-# Porta do host configurável (evita conflito com um MySQL já em 3306 — ex.: stack bemcomum-*).
-# O compose lê ${MYSQL_PORT:-3306}; as URLs abaixo usam a mesma porta. Rode com MYSQL_PORT=3307 se
-# a 3306 estiver ocupada.
-$ENV{MYSQL_PORT} = $ENV{MYSQL_PORT} || '3306';
-my $port = $ENV{MYSQL_PORT};
+# Porta do host configurável (MYSQL_PORT) — ver e2e_mysql_port no helper.
+e2e_mysql_port();
 
 # MySQL 8.4 via compose; --wait bloqueia até o healthcheck passar.
 e2e_compose(qw(up -d mysql --wait)) == 0 or exit 1;
 
-my $db = "mysql://root:rootpw-migration-test-only\@127.0.0.1:${port}/core";
+my $db = e2e_mysql_url('root');
 e2e_migrate($db) == 0 or exit 1;
 
 # ⚠️ O seed roda AGORA sobre auth=mysql, e não mais sobre memory: sob o ADR-0068 os SETE módulos são
@@ -52,7 +49,7 @@ e2e_migrate($db) == 0 or exit 1;
 # (`composition.ts:349-350`) — o caminho mysql é o mais exigente dos dois, não o mais frouxo.
 apply_server_env(
   db => $db,
-  ro => "mysql://readonly_bi:ropw-migration-test-only\@127.0.0.1:${port}/core",
+  ro => e2e_mysql_url('readonly_bi'),
 );
 
 # Servidor real em background (applyMigrations:false — schema já provisionado). O operador RBAC é
@@ -65,4 +62,4 @@ e2e_start_server({
   LOG_LEVEL => 'warn',
 });
 
-exit e2e_run_smoke('tests/e2e/collaborators-smoke.e2e.ts');
+exit e2e_run_smoke('tests/e2e/collaborators.e2e.pl');

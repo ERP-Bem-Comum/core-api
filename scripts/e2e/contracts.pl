@@ -2,7 +2,7 @@
 # scripts/e2e/contracts.pl — orquestra o smoke E2E da borda contracts (CONTRACTS-HTTP-E2E-SMOKE).
 #
 # Sobe MySQL (Docker), inicia o servidor real com auth+contracts em MySQL (dual-pool: writer=root,
-# reader=readonly_bi) e roda o smoke (tests/e2e/contracts-smoke.e2e.ts) via Node + fetch. O operador
+# reader=readonly_bi) e roda o smoke caixa-preta (tests/e2e/contracts.e2e.pl) por HTTP. O operador
 # com contract:read+write vem do seed RBAC via env (CORE_API_E2E + AUTH_SEED_JSON). O cleanup
 # (server, compose, secrets) roda no fim do processo mesmo em falha.
 #
@@ -32,32 +32,24 @@ e2e_kill_orphan_servers();
 e2e_setup();
 
 # MySQL 8.4 via compose; --wait bloqueia até o healthcheck passar. (MinIO não sobe — sem upload.)
+e2e_mysql_port();
 e2e_compose(qw(up -d mysql --wait)) == 0 or exit 1;
 
-my $db = 'mysql://root:rootpw-migration-test-only@127.0.0.1:3306/core';
+my $db = e2e_mysql_url('root');
 e2e_migrate($db) == 0 or exit 1;
 
 # Os SETE módulos vêm do helper (ADR-0068): o boot exige todos, e antes os cinco não citados aqui
 # subiam em memória sem aviso. Dual-pool: writer=root, reader=readonly_bi (SELECT-only).
-apply_server_env(
-  db => $db,
-  ro => 'mysql://readonly_bi:ropw-migration-test-only@127.0.0.1:3306/core',
-);
+apply_server_env(db => $db, ro => e2e_mysql_url('readonly_bi'));
 
 # Servidor real em background (applyMigrations:false — schema já provisionado). Semeia o operador
 # RBAC (CORE_API_E2E=1 + AUTH_SEED_JSON).
 e2e_start_server({
-  S3_REGION            => 'us-east-1',
-  S3_BUCKET            => 'contracts-documents',
-  S3_ACCESS_KEY_ID     => 'dev-access-key',
-  S3_SECRET_ACCESS_KEY => 'dev-secret-key-min-8-chars',
-  S3_ENDPOINT          => 'http://127.0.0.1:9555',
-  S3_FORCE_PATH_STYLE  => 'true',
-  CORE_API_E2E         => '1',
+  CORE_API_E2E => '1',
   AUTH_SEED_JSON =>
     '{"users":[{"email":"e2e-operator@example.com","password":"Str0ng-Passphrase-2026!","permissions":["contract:read","contract:write"]}]}',
   PORT      => 3100,
   LOG_LEVEL => 'warn',
 });
 
-exit e2e_run_smoke('tests/e2e/contracts-smoke.e2e.ts');
+exit e2e_run_smoke('tests/e2e/contracts.e2e.pl');

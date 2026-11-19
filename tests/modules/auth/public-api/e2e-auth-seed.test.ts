@@ -4,7 +4,7 @@
  * DEVE FALHAR: `parseE2eAuthSeed` ainda não é exportado de `auth/public-api/http.ts`. GREEN quando o W1
  * entregar a função pura com a guarda dupla (`CORE_API_E2E==='1'` E `AUTH_SEED_JSON` válido).
  *
- * Camada testável (entra no `pnpm test`) do C5 — o smoke E2E (`contracts-smoke.e2e.ts`) roda só com Docker.
+ * Camada testável (entra no `pnpm test`) do C5 — o smoke E2E (`tests/e2e/contracts.e2e.pl`) roda só com Docker.
  */
 
 import { describe, it } from 'node:test';
