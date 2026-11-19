@@ -1,4 +1,4 @@
-#!/usr/bin/env bash
+#!/usr/bin/env perl
 # Claude Code hook — InstructionsLoaded — testemunho de quais instruções entraram em contexto.
 #
 # As rules de `.claude/rules/` carregam por path-matching (`paths:`), e isso é invisível de
@@ -14,27 +14,30 @@
 #
 # Exit code: sempre 0 — observabilidade nunca bloqueia o trabalho.
 
-set -uo pipefail
+use strict;
+use warnings;
+use FindBin ();
+require "$FindBin::Bin/lib/hook.pl";
 
-# Drena o stdin ANTES do primeiro `exit` — ver a nota longa em post-compact-rules-reminder.sh:
+# Drena o stdin ANTES do primeiro `exit` — ver a nota longa em post-compact-rules-reminder.pl:
 # sair sem consumir o payload dá EPIPE em quem o escreve, de forma intermitente conforme o
-# tamanho couber ou não no buffer do pipe. Aqui o `cd` é a saída antecipada em questão.
-payload=$(cat 2>/dev/null || true)
+# tamanho couber ou não no buffer do pipe. Aqui o `chdir` é a saída antecipada em questão.
+my $payload = read_payload();
 
-cd "${CLAUDE_PROJECT_DIR:-$(pwd)}" || exit 0
+chdir project_dir() or exit 0;
 
-LOGFILE=".claude/.last-instructions.log"
-mkdir -p .claude
+my $logfile = '.claude/.last-instructions.log';
+mkdir '.claude';
 
-[ -z "$payload" ] && exit 0
+exit 0 unless length $payload;
 
-printf '%s\t%s\n' "$(date -Iseconds)" "$payload" >> "$LOGFILE"
+if (open my $fh, '>>:raw', $logfile) {
+  print {$fh} iso_now(), "\t", $payload, "\n";
+  close $fh;
+}
 
 # Teto de tamanho: isto é testemunho recente, não arquivo histórico. Sem o corte, um log de evento
 # assíncrono cresce sem limite e cala justamente quando alguém precisa dele.
-linhas=$(wc -l < "$LOGFILE" 2>/dev/null || echo 0)
-if [ "$linhas" -gt 500 ]; then
-  tail -200 "$LOGFILE" > "${LOGFILE}.tmp" 2>/dev/null && mv "${LOGFILE}.tmp" "$LOGFILE"
-fi
+cap_lines($logfile, 500, 200);
 
-exit 0
+exit 0;

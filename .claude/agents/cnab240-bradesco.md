@@ -150,7 +150,7 @@ bonito. Fora do escopo atual, use a skill [`issue-report`](../skills/issue-repor
 
 - **Leia e escreva código por `Read`/`Edit`/`Write`.** As rules de `.claude/rules/` carregam por
   `path_glob_match`, e quem dispara é a ferramenta dedicada — `cat`/`sed`/`>` trabalha **sem o
-  harness, em silêncio**, e o hook `block-bash-file-io.sh` recusa. Continua liberado: pipeline
+  harness, em silêncio**, e o hook `block-bash-file-io.pl` recusa. Continua liberado: pipeline
   (`cat x.REM | xxd`), `git show`, e **qualquer coisa que não é código** — `.REM`, `.log`, `.txt`,
   PDF.
 - **Fatiar arquivo `.REM` por Bash é o caminho certo.** Não é código do repositório. Escreva o

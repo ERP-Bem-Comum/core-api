@@ -1,4 +1,4 @@
-#!/usr/bin/env bash
+#!/usr/bin/env perl
 # Claude Code hook — PreToolUse(Bash) — bloqueia comandos `npm`.
 #
 # Razão: o projeto usa pnpm canonicamente (ADR-0029, que supersedes o ADR-0012).
@@ -6,7 +6,7 @@
 # supply-chain (ADR-0011).
 #
 # Stdin: JSON com `tool_name=Bash` + `tool_input.command=<string>`
-# Stdout: JSON com hookSpecificOutput.permissionDecision (allow|deny)
+# Stdout: JSON com hookSpecificOutput.permissionDecision (deny) — vazio = allow silencioso.
 #
 # IMPORTANTE: o `if: "Bash(npm *)"` do settings.json é best-effort. A doc oficial
 # (https://code.claude.com/docs/en/hooks, §"Common fields") diz literalmente:
@@ -17,23 +17,8 @@
 # Por isso este script revalida o comando internamente, e o bloqueio DURO de `npm`
 # mora em `permissions.deny` do settings.json. O hook é a mensagem pedagógica.
 #
-# Estratégia de detecção:
-#   1. Lê command da stdin.
-#   2. Procura `npm` como TOKEN ISOLADO (com word boundaries) — não substring.
-#   3. Se achar, devolve `deny` com explicação pedagógica.
-#   4. Caso contrário, exit 0 SEM JSON (= allow + sem mensagem extra).
-
-set -euo pipefail
-
-COMMAND=$(jq -r '.tool_input.command // ""')
-
-# Detecção robusta de `npm` como token isolado:
-#   - Início de linha + `npm ` → match
-#   - Após `;`, `&&`, `||`, `|`, `&`, `(`, `\n` + opcional spaces + `npm ` → match
-#   - `npx` (executor) é PERMITIDO — só `npm` mesmo é bloqueado.
-#
-# Regex aplicada (extended grep -E):
-#   (^|[;&|()\n[:space:]])npm([[:space:]]|$)
+# Detecção de `npm` como TOKEN ISOLADO, linha a linha (como o `grep -E` da versão em shell):
+#   (^|[;&|()[:space:]])npm([[:space:]]|$)
 #
 # Casos cobertos:
 #   ✗ npm install            → bloqueia
@@ -44,8 +29,17 @@ COMMAND=$(jq -r '.tool_input.command // ""')
 #   ✓ pnpm install           → permite
 #   ✓ name=$(basename foo)   → permite (assignment sem comando npm)
 
-if echo "$COMMAND" | grep -qE '(^|[;&|()[:space:]])npm([[:space:]]|$)'; then
-  read -r -d '' REASON <<'EOF' || true
+use strict;
+use warnings;
+use utf8;
+use FindBin ();
+require "$FindBin::Bin/lib/hook.pl";
+
+my $command = field(decode_payload(read_payload()), 'tool_input.command');
+
+exit 0 unless grep { /(^|[;&|()\s])npm(\s|$)/ } split /\n/, $command;
+
+my $reason = <<'EOF';
 Use `pnpm` em vez de `npm` neste projeto.
 
 Razão canônica:
@@ -66,21 +60,6 @@ Substituições:
   npm exec <cmd>         →  pnpm exec <cmd>
   npx <cmd>              →  pnpm dlx <cmd>      (ou `pnpm exec <cmd>` se já instalado)
 EOF
+chomp $reason;
 
-  jq -c -n \
-    --arg name 'PreToolUse' \
-    --arg dec 'deny' \
-    --arg reason "$REASON" \
-    --arg cmd "$COMMAND" \
-    '{
-      hookSpecificOutput: {
-        hookEventName: $name,
-        permissionDecision: $dec,
-        permissionDecisionReason: ($reason + "\n\nComando bloqueado:\n" + $cmd)
-      }
-    }'
-  exit 0
-fi
-
-# Comando não usa npm — permite silenciosamente (exit 0 sem stdout JSON = allow).
-exit 0
+deny_pretooluse("$reason\n\nComando bloqueado:\n$command");

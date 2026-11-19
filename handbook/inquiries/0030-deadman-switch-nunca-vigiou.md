@@ -4,7 +4,7 @@ title: "O dead-man's switch que nunca vigiou — o ADR-0042 sai do código sem s
 state: open
 opened: 2026-08-17
 decided:
-last_reviewed: 2026-08-17
+last_reviewed: 2026-11-18
 ---
 
 [← Voltar ao Índice de Inquiries](./INDEX.md)
@@ -15,6 +15,7 @@ last_reviewed: 2026-08-17
 - **Asked to:** verificação própria — estado do repositório, histórico de runs do Actions e o registro de aferição do ADR
 - **Impact:** [ADR-0042](../architecture/adr/0042-deadman-switch-redundant.md) (`Accepted`, **não superado**) · épico #67 · o ponto cego que ele existia para cobrir segue aberto
 - **Gatilho de fechamento:** existir um desenho que satisfaça os cinco requisitos da §5. Enquanto não houver, esta inquiry fica `open` — e o ADR-0042 fica de pé descrevendo um mecanismo que o código não tem.
+- **Revisão de 2026-11-18 — continua `open`, pelo mesmo motivo.** O ADR-0042 **não** está mais de pé: o [ADR-0062](../architecture/adr/0062-deadman-switch-decommissioned-supersedes-0042.md) (2026-08-21) o superou, desligando o mecanismo e declarando **sem substituto** — e diz, ele mesmo, que esta inquiry permanece aberta. Conferido: nenhum heartbeat ou vigia de job morto entrou em `src/`, `.github/` ou `scripts/` desde então. As issues do épico #67 citadas na §7 (#70, #71, #72, #368) estão **fechadas**. A pergunta segue válida e o ponto cego segue descoberto; a §6 abaixo registra o que mudou.
 
 ---
 
@@ -135,6 +136,13 @@ Requisitos derivados das três falhas acima. Um desenho que não responda aos ci
 
 ## 6. Situação do ADR-0042 — de pé, e sem substituto
 
+> **Atualização de 2026-11-18:** o título desta seção envelheceu. Em 2026-08-21 o
+> [ADR-0062](../architecture/adr/0062-deadman-switch-decommissioned-supersedes-0042.md) superou o
+> ADR-0042 — não com o desenho da §5, mas registrando o desligamento sem substituto. O texto abaixo
+> fica como estava, por ser o registro de 2026-08-17; o que ele previa ("ADR novo com
+> `supersedes: [ADR-0042]` quando existir o desenho") aconteceu de outra forma, e o gatilho desta
+> inquiry continua sendo o desenho que falta.
+
 O código foi removido em 2026-08-17 (2 workflows, script de decisão, teste, emissor Go, dados e o
 doc de contratos — 1.970 linhas). A decisão **não** foi superada e segue `Accepted`:
 
@@ -169,5 +177,6 @@ declarado correto — ADR aceito não se edita.
 
 - [ ] Desenhar a substituição atendendo aos cinco requisitos da §5 — **sem dono e sem prazo**; o
       ponto cego (job que morre em silêncio) fica descoberto até lá.
-- [ ] Decidir o destino das issues abertas do épico #67 que descreviam o mecanismo removido
-      (#70, #71, #72 e o #368 dos 14 falsos positivos).
+- [x] Decidir o destino das issues abertas do épico #67 que descreviam o mecanismo removido
+      (#70, #71, #72 e o #368 dos 14 falsos positivos) — as quatro estão **fechadas** (conferido
+      em 2026-11-18).

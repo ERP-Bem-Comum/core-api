@@ -84,7 +84,7 @@ llms.txt                                 Mapa do acervo em markdown plano, para 
 ├── skills/                              Técnicas e disciplinas aplicadas
 ├── rules/                               Regras path-scoped (carregam quando o path casa)
 ├── agent-memory/                        Memória entre sessões
-└── hooks/                               pre-commit-typecheck.sh, block-npm.sh, prettier-write.sh, …
+└── hooks/                               pre-commit-typecheck.pl, block-npm.pl, prettier-write.pl, …
 ```
 
 ### Imports cross-pasta

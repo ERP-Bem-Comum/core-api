@@ -20,13 +20,13 @@ import { execFileSync } from 'node:child_process';
 import { accessSync, constants } from 'node:fs';
 import path from 'node:path';
 
-const HOOK = path.resolve(import.meta.dirname, '../../.claude/hooks/block-inline-interpreter.sh');
+const HOOK = path.resolve(import.meta.dirname, '../../.claude/hooks/block-inline-interpreter.pl');
 
 type Decision = 'allow' | 'deny';
 
 // Contrato do PreToolUse: stdout vazio = allow silencioso; JSON com permissionDecision = veredito.
 const decide = (command: string): Decision => {
-  const out = execFileSync('bash', [HOOK], {
+  const out = execFileSync('perl', [HOOK], {
     input: JSON.stringify({ tool_name: 'Bash', tool_input: { command } }),
     encoding: 'utf8',
   }).trim();
@@ -131,7 +131,7 @@ describe('block-inline-interpreter — MENÇÃO não é uso', () => {
 
 describe('block-inline-interpreter — a recusa é acionável', () => {
   it('nomeia a alternativa em vez de só negar', () => {
-    const out = execFileSync('bash', [HOOK], {
+    const out = execFileSync('perl', [HOOK], {
       input: JSON.stringify({ tool_name: 'Bash', tool_input: { command: 'python3 x.py' } }),
       encoding: 'utf8',
     });

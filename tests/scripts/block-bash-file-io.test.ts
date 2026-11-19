@@ -24,12 +24,12 @@ import { accessSync, constants } from 'node:fs';
 import path from 'node:path';
 
 const PROJECT_DIR = path.resolve(import.meta.dirname, '../..');
-const HOOK = path.join(PROJECT_DIR, '.claude/hooks/block-bash-file-io.sh');
+const HOOK = path.join(PROJECT_DIR, '.claude/hooks/block-bash-file-io.pl');
 
 type Decision = 'allow' | 'deny';
 
 const run = (command: string): string =>
-  execFileSync('bash', [HOOK], {
+  execFileSync('perl', [HOOK], {
     input: JSON.stringify({ tool_name: 'Bash', tool_input: { command } }),
     encoding: 'utf8',
     env: { ...process.env, CLAUDE_PROJECT_DIR: PROJECT_DIR },
@@ -54,8 +54,8 @@ describe('block-bash-file-io — o hook alcança este repositório', () => {
 
   it('a lib de heredoc que ele compartilha existe e é legível', () => {
     assert.doesNotThrow(() => {
-      accessSync(path.join(PROJECT_DIR, '.claude/hooks/lib/heredoc.sh'), constants.R_OK);
-    }, 'lib/heredoc.sh ausente — os dois hooks que a consomem quebram juntos');
+      accessSync(path.join(PROJECT_DIR, '.claude/hooks/lib/heredoc.pl'), constants.R_OK);
+    }, 'lib/heredoc.pl ausente — os hooks que a consomem quebram juntos');
   });
 });
 

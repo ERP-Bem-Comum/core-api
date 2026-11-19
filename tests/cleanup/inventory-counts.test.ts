@@ -39,7 +39,8 @@ const INVENTORIES: Readonly<Record<string, () => number>> = {
   rules: () => git('ls-files', '.claude/rules/*.md').length,
   skills: () => git('ls-files', '.claude/skills/*/SKILL.md').length,
   agents: () => git('ls-files', '.claude/agents/*.md').length,
-  hooks: () => git('ls-files', '.claude/hooks/*.sh').length,
+  hooks: () =>
+    git('ls-files', '.claude/hooks/*.pl').filter((p) => !p.startsWith('.claude/hooks/lib/')).length,
   // ⚠️ Chave em minúsculas, sempre. `claimsIn` normaliza o substantivo capturado com
   // `.toLowerCase()`; uma chave `ADRs` nunca casaria com `'adrs'`, e o `flatMap` do gate descarta
   // substantivo desconhecido em SILÊNCIO — o gate ficava verde sem nunca verificar nada.

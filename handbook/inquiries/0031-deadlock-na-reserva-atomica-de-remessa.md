@@ -1,10 +1,11 @@
 ---
 inquiry: 0031
 title: 'A reserva que trava o vão antes do registro — deadlock 1213 na emissão concorrente de remessa'
-state: open
+state: decided
 opened: 2026-08-21
-decided:
-last_reviewed: 2026-08-21
+decided: 2026-08-23
+last_reviewed: 2026-11-18
+open_outputs: 1  # issue da superfície de lock do fin_payables_status_idx (§3.8) — ver §6
 ---
 
 [← Voltar ao Índice de Inquiries](./INDEX.md)
@@ -15,6 +16,7 @@ last_reviewed: 2026-08-21
 - **Asked to:** medição própria contra MySQL 8.4.11 real (x99), com `innodb_print_all_deadlocks=ON` e `performance_schema.data_locks`; fonte primária = MySQL 8.4 Reference Manual
 - **Impact:** issue [#789](https://github.com/ERP-Bem-Comum/core-api/issues/789) · PR [#814](https://github.com/ERP-Bem-Comum/core-api/pull/814) · o piloto VAN (épico #756) depende da emissão de remessa
 - **Gatilho de fechamento:** existir decisão sobre QUAL das quatro alternativas da §4 adotar, com o efeito colateral do braço C medido. Enquanto não houver, o PR #814 fica aberto e a proteção contra dupla emissão **não** está em produção.
+- **Revisão de 2026-11-18 — gatilho cumprido, estado passa a `decided`.** A decisão (braço A) foi tomada em 2026-08-23 e o efeito colateral medido em 2026-08-24 (§5), mas o frontmatter seguia `open`. Conferido no código: `save` em `remittance-repository.drizzle.ts` trava `fin_payables` (`.for('update')`) **antes** do laço que trava `fin_remittances`, com nota citando esta inquiry. O PR #814 está **mergeado** e a issue #808 **fechada**. Resta uma saída aberta (§6), que não reabre a decisão.
 
 ---
 
@@ -306,7 +308,8 @@ cauda já registrado, e nada além dele.
 - [x] Medir a taxa com `fin_remittances` **populada** (§7, limitação 1) — feito em 24/08: o defeito
       é determinístico em banco pequeno e raro em banco grande (1 em 20 com ~10k linhas); o braço A
       zera nos dois
-- [ ] Issue [#808](https://github.com/ERP-Bem-Comum/core-api/issues/808) — corroborada, ver §7
+- [x] Issue [#808](https://github.com/ERP-Bem-Comum/core-api/issues/808) — corroborada, ver §7;
+      **fechada** (conferido em 2026-11-18)
 
 ---
 
@@ -347,7 +350,7 @@ cauda já registrado, e nada além dele.
 ## 8. Referências
 
 - Issue [#789](https://github.com/ERP-Bem-Comum/core-api/issues/789) — TOCTOU na emissão
-- PR [#814](https://github.com/ERP-Bem-Comum/core-api/pull/814) — a reserva atômica (aberto)
+- PR [#814](https://github.com/ERP-Bem-Comum/core-api/pull/814) — a reserva atômica (mergeado)
 - PR [#802](https://github.com/ERP-Bem-Comum/core-api/pull/802) — tentativa anterior, fechada
   porque o commit do conserto nunca chegou ao remoto
 - Issue [#808](https://github.com/ERP-Bem-Comum/core-api/issues/808) — `varchar` de negócio sem

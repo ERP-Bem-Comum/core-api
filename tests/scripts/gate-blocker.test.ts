@@ -13,7 +13,7 @@
  *      (o core-api É a raiz do repo), e saía 0 ANTES de qualquer verificação, para todo conteúdo.
  *
  * Esta suíte cobre a parte de COMMIT. O backstop de fim de turno é outro mecanismo — hoje o hook
- * `Stop` (`stop-quality-gate.sh`), que substituiu o `stop-typecheck.sh` para o qual a versão
+ * `Stop` (`stop-quality-gate.pl`), que substituiu o `stop-typecheck.sh` para o qual a versão
  * original deste arquivo tinha asserções.
  *
  * Nenhum assert é constante: todos dependem de um artefato (arquivo, exit code, config) que ou não
@@ -43,7 +43,7 @@ import { spawnSync } from 'node:child_process';
 import { gitFixtureEnv } from '../support/git-fixture.ts';
 
 const REPO_ROOT = resolve(fileURLToPath(new URL('../../', import.meta.url)));
-const PRE_COMMIT_SCRIPT = join(REPO_ROOT, '.claude/hooks/pre-commit-typecheck.sh');
+const PRE_COMMIT_SCRIPT = join(REPO_ROOT, '.claude/hooks/pre-commit-typecheck.pl');
 const GITHOOKS_PRE_COMMIT = join(REPO_ROOT, '.githooks/pre-commit');
 const TSC_BIN = join(REPO_ROOT, 'node_modules/.bin/tsc');
 
@@ -73,12 +73,12 @@ const TSCONFIG_FIXTURE = JSON.stringify(
 const tsFixtureContent = (valid: boolean): string =>
   valid ? 'export const ok: number = 1;\n' : 'export const ok: number = "broken";\n';
 
-// ─── CA-6 — .claude/hooks/pre-commit-typecheck.sh não referencia path morto ─────────────────────
-describe('CA-6 — pre-commit-typecheck.sh não referencia ERP-CONTRACTS nem path inexistente', () => {
+// ─── CA-6 — .claude/hooks/pre-commit-typecheck.pl não referencia path morto ─────────────────────
+describe('CA-6 — pre-commit-typecheck.pl não referencia ERP-CONTRACTS nem path inexistente', () => {
   const content = tryRead(PRE_COMMIT_SCRIPT);
 
   it('não contém a substring literal "ERP-CONTRACTS" (nem no path-check, nem no filtro de staged)', () => {
-    assert.ok(content.length > 0, '.claude/hooks/pre-commit-typecheck.sh não encontrado');
+    assert.ok(content.length > 0, '.claude/hooks/pre-commit-typecheck.pl não encontrado');
     assert.doesNotMatch(
       content,
       /ERP-CONTRACTS/,
@@ -87,7 +87,7 @@ describe('CA-6 — pre-commit-typecheck.sh não referencia ERP-CONTRACTS nem pat
   });
 
   it('toda referência a ${REPO_ROOT}/<subpath> aponta para um caminho que EXISTE no repo', () => {
-    assert.ok(content.length > 0, '.claude/hooks/pre-commit-typecheck.sh não encontrado');
+    assert.ok(content.length > 0, '.claude/hooks/pre-commit-typecheck.pl não encontrado');
     const referenced = [...content.matchAll(/\$\{REPO_ROOT\}\/([A-Za-z0-9_./-]+)/g)].map(
       (m) => m[1] ?? '',
     );
@@ -167,12 +167,16 @@ describe('CA-4 — o gate roda também quando o commit só apaga ou renomeia um 
 describe('CA-4 — gate que não pôde rodar não aprova (fail-closed)', () => {
   it('o ramo "pnpm ausente" marca falha em vez de seguir', () => {
     const content = readFileSync(PRE_COMMIT_SCRIPT, 'utf-8');
-    // O else do `if [ "${HAVE_PNPM}" -eq 1 ]` é o caminho sem pnpm.
-    const elseBranch = content.slice(content.indexOf('  else'), content.indexOf('\n}'));
+    // O `} else {` do `if ($HAVE_PNPM)` em `run_pnpm_script` é o caminho sem pnpm; o fim da sub
+    // é o primeiro `}` na coluna 0.
+    const start = content.indexOf('} else {');
+    const end = content.indexOf('\n}', start);
+    assert.ok(start >= 0 && end > start, 'o ramo "pnpm ausente" de run_pnpm_script não foi achado');
+    const elseBranch = content.slice(start, end);
     assert.match(
       elseBranch,
-      /FAILED=1/,
-      'sem pnpm no PATH o script precisa setar FAILED=1 — git hooks rodam em shell ' +
+      /\$FAILED = 1;/,
+      'sem pnpm no PATH o script precisa setar $FAILED = 1 — git hooks rodam em shell ' +
         'não-login, que não carrega o rc onde o fnm injeta o PATH do pnpm',
     );
   });
@@ -185,9 +189,11 @@ describe('CA-4 — gate que não pôde rodar não aprova (fail-closed)', () => {
 // `git rev-parse --show-toplevel` (dinâmico — já é assim hoje) e usar esse valor diretamente como
 // diretório do projeto (sem concatenar ERP-CONTRACTS), e cria `.githooks/pre-commit` executável
 // que, direta ou indiretamente, aciona esse mesmo script. Por isso este fixture replica AMBOS os
-// arquivos (`.githooks/pre-commit` e `.claude/hooks/pre-commit-typecheck.sh`) na mesma estrutura
+// arquivos (`.githooks/pre-commit` e `.claude/hooks/pre-commit-typecheck.pl`) na mesma estrutura
 // relativa dentro do repositório isolado — cobre tanto um `.githooks/pre-commit` autocontido quanto
-// um que delegue para `.claude/hooks/pre-commit-typecheck.sh` via `git rev-parse --show-toplevel`.
+// um que delegue para `.claude/hooks/pre-commit-typecheck.pl` via `git rev-parse --show-toplevel`.
+// Desde a migração para Perl os dois arquivos são `.pl`/Perl, e o hook não carrega `lib/` — por
+// isso a cópia de dois arquivos basta.
 describe('CA-4 — git commit é recusado com o gate vermelho e aceito com o gate verde (repo isolado)', () => {
   // `scriptOverrides` permite variar QUAL gate fica vermelho sem duplicar o
   // fixture. Por padrão só o `typecheck` é real (tsc); os outros três são fakes
@@ -214,8 +220,8 @@ describe('CA-4 — git commit é recusado com o gate vermelho e aceito com o gat
 
     if (existsSync(PRE_COMMIT_SCRIPT)) {
       mkdirSync(join(dir, '.claude/hooks'), { recursive: true });
-      cpSync(PRE_COMMIT_SCRIPT, join(dir, '.claude/hooks/pre-commit-typecheck.sh'));
-      chmodSync(join(dir, '.claude/hooks/pre-commit-typecheck.sh'), 0o755);
+      cpSync(PRE_COMMIT_SCRIPT, join(dir, '.claude/hooks/pre-commit-typecheck.pl'));
+      chmodSync(join(dir, '.claude/hooks/pre-commit-typecheck.pl'), 0o755);
     }
 
     const noop = 'node -e "process.exit(0)"';

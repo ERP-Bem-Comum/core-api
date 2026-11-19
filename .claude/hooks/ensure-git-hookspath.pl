@@ -1,4 +1,4 @@
-#!/usr/bin/env bash
+#!/usr/bin/env perl
 # Claude Code hook — SessionStart — instala o hook de pre-commit deste clone.
 #
 # `core.hooksPath` é estado local em `.git/config`, não conteúdo versionado: clone novo não o traz,
@@ -15,22 +15,32 @@
 #
 # Exit code: sempre 0 — este hook conserta ou avisa, nunca impede a sessão de começar.
 
-set -uo pipefail
-cd "${CLAUDE_PROJECT_DIR:-$(pwd)}" || exit 0
+use strict;
+use warnings;
+use utf8;
+use FindBin ();
+require "$FindBin::Bin/lib/hook.pl";
+
+binmode STDOUT, ':encoding(UTF-8)';
+binmode STDERR, ':encoding(UTF-8)';
+
+chdir project_dir() or exit 0;
 
 # Fora de repositório git, ou sem o diretório de hooks versionado, não há o que instalar.
-git rev-parse --git-dir >/dev/null 2>&1 || exit 0
-[ -d .githooks ] || exit 0
+exit 0 unless quiet_ok('git', 'rev-parse', '--git-dir');
+exit 0 unless -d '.githooks';
 
-atual=$(git config core.hooksPath 2>/dev/null || true)
-[ "$atual" = ".githooks" ] && exit 0
+(my $atual = capture('git', 'config', 'core.hooksPath')) =~ s/\s+\z//;
+exit 0 if $atual eq '.githooks';
 
-if git config core.hooksPath .githooks 2>/dev/null; then
-  printf 'core.hooksPath estava em "%s" e foi apontado para .githooks — o hook de pre-commit deste clone passou a existir.\n' \
-    "${atual:-<vazio>}"
-else
-  printf 'AVISO: core.hooksPath está em "%s" e a correção automática falhou. Sem isso não há hook de pre-commit neste clone; rode `git config core.hooksPath .githooks`.\n' \
-    "${atual:-<vazio>}" >&2
-fi
+my $mostrado = length $atual ? $atual : '<vazio>';
+if (system('git', 'config', 'core.hooksPath', '.githooks') == 0) {
+  printf "core.hooksPath estava em \"%s\" e foi apontado para .githooks — o hook de pre-commit deste clone passou a existir.\n",
+    $mostrado;
+}
+else {
+  printf STDERR "AVISO: core.hooksPath está em \"%s\" e a correção automática falhou. Sem isso não há hook de pre-commit neste clone; rode `git config core.hooksPath .githooks`.\n",
+    $mostrado;
+}
 
-exit 0
+exit 0;

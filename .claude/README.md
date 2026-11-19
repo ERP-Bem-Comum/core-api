@@ -36,18 +36,26 @@ Registrados em `settings.json` — a lista canônica é o próprio arquivo, não
 
 | Evento | Script | Garante |
 | :--- | :--- | :--- |
-| `SessionStart` | `ensure-git-hookspath.sh` | `core.hooksPath` aponta para `.githooks` neste clone |
-| `PreToolUse` | `block-npm.sh` | `npm` nunca roda (ADR-0029) |
-| `PreToolUse` | `block-cross-project-docker.sh` | Docker não toca projeto vizinho |
-| `PreToolUse` | `block-inline-interpreter.sh` | Script utilitário não nasce como interpretador inline |
-| `PostToolUse` | `prettier-write.sh` | Arquivo editado sai formatado |
-| `PostToolUse` | `regen-inquiry-index.sh` | Índice de inquiries acompanha o que foi escrito |
-| `Stop` | `stop-quality-gate.sh` | Turno não fecha com gate vermelho |
-| `InstructionsLoaded` | `log-instructions-loaded.sh` | Registra quais rules entraram em contexto, e por quê |
+| `SessionStart` | `ensure-git-hookspath.pl` | `core.hooksPath` aponta para `.githooks` neste clone |
+| `PreToolUse` | `block-npm.pl` | `npm` nunca roda (ADR-0029) |
+| `PreToolUse` | `block-cross-project-docker.pl` | Docker não toca projeto vizinho |
+| `PreToolUse` | `block-inline-interpreter.pl` | Script utilitário não nasce como interpretador inline |
+| `PreToolUse` | `block-bash-file-io.pl` | Código do repositório não é lido nem escrito por Bash |
+| `PreToolUse` | `pre-push-review-reminder.pl` | Push não sai sem a revisão dimensionada pelo diff |
+| `PostToolUse` | `prettier-write.pl` | Arquivo editado sai formatado |
+| `PostToolUse` | `regen-inquiry-index.pl` | Índice de inquiries acompanha o que foi escrito |
+| `Stop` | `stop-quality-gate.pl` | Turno não fecha com gate vermelho |
+| `InstructionsLoaded` | `log-instructions-loaded.pl` | Registra quais rules entraram em contexto, e por quê |
 
-⚠️ **Dois arquivos de `hooks/` não são hooks do Claude Code:** `pre-commit-typecheck.sh` e
-`pre-commit-tombstone.sh` são **git hooks**, invocados por `.githooks/pre-commit`, nunca por
-`settings.json`. Procurá-los no settings e não achar não significa que estejam mortos.
+Todos os hooks são **Perl** (`#!/usr/bin/env perl`, só módulos do core — `JSON::PP` no lugar do
+`jq`). O que é comum a eles vive em `hooks/lib/`: `hook.pl` (payload, saída JSON, processos) e
+`heredoc.pl` (poda do corpo de heredoc antes de varrer o comando).
+
+⚠️ **Dois arquivos de `hooks/` não são hooks do Claude Code:** `pre-commit-typecheck.pl` e
+`pre-commit-tombstone.pl` são **git hooks**, invocados por `.githooks/pre-commit`, nunca por
+`settings.json`. Procurá-los no settings e não achar não significa que estejam mortos. São
+autocontidos (não carregam `lib/`), porque `tests/scripts/gate-blocker.test.ts` os copia para um
+repositório isolado.
 
 O `Stop` é o backstop da política de regressão zero: se o diff toca `.ts`, um dos arquivos de config
 do gate ou uma `rules/*.md`, ele roda `typecheck`, `format:check`, `lint` e `test`, e devolve exit 2

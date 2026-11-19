@@ -1,7 +1,7 @@
 /**
  * NO-NPM-IN-PROSE — `npm` não é ensinado por escrito, só barrado na execução.
  *
- * O `block-npm.sh` recusa `npm` como COMANDO, e o `only-allow-pnpm.ts` recusa o `npm install` que
+ * O `block-npm.pl` recusa `npm` como COMANDO, e o `only-allow-pnpm.ts` recusa o `npm install` que
  * chega ao `preinstall`. Nenhum dos dois vê texto: um `npm run build` escrito num `.md`, num
  * comentário ou num corpo de PR atravessa o harness inteiro e chega ao leitor como instrução.
  * O anti-padrão #1 do `CLAUDE.md` já confessava o buraco — "o hook barra a execução, não o texto".

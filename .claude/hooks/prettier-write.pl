@@ -1,4 +1,4 @@
-#!/usr/bin/env bash
+#!/usr/bin/env perl
 # Claude Code hook — PostToolUse(Edit|Write) — aplica Prettier no arquivo tocado.
 #
 # Por quê: nos últimos tickets (CTR-SHARED-IMMUTABLE, CTR-DOMAIN-TAGGED-ERRORS)
@@ -9,49 +9,46 @@
 # Estratégia:
 #   1. Extrai file_path.
 #   2. Filtra: só roda em arquivos que o Prettier reconhece (`.ts`, `.tsx`,
-#      `.js`, `.json`, `.md`, `.yaml`, etc).
+#      `.js`, `.json`, `.md`, `.yaml`, etc). `.pl` fica de fora: o Prettier não
+#      formata Perl sem plugin.
 #   3. Skip silencioso se arquivo está em `node_modules/`, `.pipeline/`,
 #      `handbook/reference/` (cópia offline da doc — não auto-formatar).
-#   4. Roda `npx prettier --write --ignore-unknown <file>` com timeout curto.
+#   4. Roda `pnpm exec prettier --write --ignore-unknown <file>`.
 #   5. Sucesso → exit 0 (Claude não vê nada). Falha → exit 0 mas printa stderr
 #      (não bloqueia o turno; só sinaliza).
 
-set -uo pipefail
+use strict;
+use warnings;
+use FindBin ();
+use POSIX ();
+require "$FindBin::Bin/lib/hook.pl";
 
-FILE=$(jq -r '.tool_input.file_path // ""')
+my $file = field(decode_payload(read_payload()), 'tool_input.file_path');
 
 # Sem file_path? Ignora (alguns Edit/Write podem não ter este campo).
-if [[ -z "$FILE" || "$FILE" == "null" ]]; then
-  exit 0
-fi
+exit 0 if !length $file || $file eq 'null';
 
 # Arquivo não existe mais? (Write seguido de delete acontece raramente.)
-if [[ ! -f "$FILE" ]]; then
-  exit 0
-fi
+exit 0 unless -f $file;
 
 # Pasta-blocklist: não auto-formatar nesses paths.
-case "$FILE" in
-  */node_modules/*) exit 0 ;;
-  */\.git/*)        exit 0 ;;
-  */\.pipeline/*)   exit 0 ;;
-  */handbook/reference/*) exit 0 ;;
-  */dist/*)         exit 0 ;;
-  */build/*)        exit 0 ;;
-esac
+exit 0 if $file =~ m{/(?:node_modules|\.git|\.pipeline|dist|build)/} || $file =~ m{/handbook/reference/};
 
 # Extensão-allowlist: Prettier conhece bem essas.
-case "$FILE" in
-  *.ts|*.tsx|*.js|*.jsx|*.mjs|*.cjs|*.json|*.jsonc|*.md|*.mdx|*.yaml|*.yml|*.html|*.css|*.scss) ;;
-  *) exit 0 ;;  # qualquer outra extensão → skip
-esac
+exit 0 unless $file =~ /\.(?:ts|tsx|js|jsx|mjs|cjs|json|jsonc|md|mdx|yaml|yml|html|css|scss)$/;
 
 # Roda Prettier via pnpm (NUNCA npx: npm aborta com EBADDEVENGINES quando a versão
 # de Node diverge de package.json#devEngines.runtime — ADR-0029, pnpm é canônico).
 # Ignora código de saída pra não bloquear o turno (apenas log).
-if ! pnpm exec prettier --write --ignore-unknown --log-level warn "$FILE" 2>&1 | grep -v '^$' >&2; then
-  # Prettier não instalado ou erro real — silencioso (não atrapalha o Claude).
-  :
-fi
+my $pid = open(my $fh, '-|') // exit 0;
+if ($pid == 0) {
+  open STDERR, '>&', \*STDOUT;
+  exec { 'pnpm' } 'pnpm', 'exec', 'prettier', '--write', '--ignore-unknown', '--log-level', 'warn', $file
+    or POSIX::_exit(127);
+}
+while (my $line = <$fh>) {
+  print STDERR $line unless $line =~ /^\s*$/;
+}
+close $fh;
 
-exit 0
+exit 0;

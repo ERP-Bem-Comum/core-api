@@ -44,6 +44,9 @@ const PAYLOAD_BYTES = 128 * 1024;
  * Hooks versionados que leem o stdin — perguntando ao git, não ao disco (rule `testing.md`):
  * arquivo não versionado existe só na máquina de quem escreve, e gate cuja resposta depende de
  * onde roda não verifica nada.
+ *
+ * Os hooks são Perl: lê o stdin quem chama `read_payload()` (de `lib/hook.pl`) ou lê `<STDIN>`
+ * direto. `lib/` fica de fora — é biblioteca carregada por `require`, não hook executável.
  */
 const hooksThatReadStdin = (): readonly string[] =>
   execFileSync('git', ['ls-files', '.claude/hooks', '.githooks'], {
@@ -51,15 +54,15 @@ const hooksThatReadStdin = (): readonly string[] =>
     encoding: 'utf8',
   })
     .split('\n')
-    .filter((p) => p !== '')
+    .filter((p) => p !== '' && !p.startsWith('.claude/hooks/lib/'))
     .filter((p) => {
       const src = readFileSync(join(PROJECT_ROOT, p), 'utf8');
-      // Linhas de CÓDIGO: um comentário que MENCIONA `$(cat)` — como as notas desta correção —
-      // não lê stdin algum, e acusá-lo reprovaria justamente o arquivo que explica a norma.
+      // Linhas de CÓDIGO: um comentário que MENCIONA a leitura do stdin — como as notas desta
+      // correção — não lê stdin algum, e acusá-lo reprovaria justamente o arquivo que explica a norma.
       return src
         .split('\n')
         .filter((line) => !line.trimStart().startsWith('#'))
-        .some((line) => /=\$\(\s*cat\b/.test(line));
+        .some((line) => /\bread_payload\(\)|<STDIN>/.test(line));
     })
     .sort();
 
@@ -110,7 +113,7 @@ describe('HOOKS-STDIN — nenhum hook deixa quem escreve o payload pendurado', (
 
         assert.doesNotThrow(
           () =>
-            execFileSync('bash', [join(PROJECT_ROOT, hook)], {
+            execFileSync('perl', [join(PROJECT_ROOT, hook)], {
               input: payload,
               encoding: 'utf8',
               // `CLAUDE_PROJECT_DIR` fora do repositório é o que força a saída antecipada — e
@@ -121,8 +124,8 @@ describe('HOOKS-STDIN — nenhum hook deixa quem escreve o payload pendurado', (
               stdio: ['pipe', 'pipe', 'ignore'],
             }),
           `EPIPE ao escrever ${String(Math.round(payload.length / 1024))} KB no stdin de ${hook}: ` +
-            'ele sai antes de consumir o payload. Mover a leitura (`payload=$(cat ...)`) para ' +
-            'ANTES do primeiro `exit` — inclusive antes do `cd`, que também pode falhar e sair.',
+            'ele sai antes de consumir o payload. Mover a leitura (`read_payload()`) para ' +
+            'ANTES do primeiro `exit` — inclusive antes do `chdir`, que também pode falhar e sair.',
         );
       });
     }

@@ -13,9 +13,9 @@
  * tsc nem o ESLint nem os hooks pegam — o valor único deste gate.
  *
  * Diferidas COM RAZÃO (não silenciosamente):
- *   - `no-npm`                     — num scan estático falso-positiva no próprio `block-npm.sh`
+ *   - `no-npm`                     — num scan estático falso-positiva no próprio `block-npm.pl`
  *                                    (o comentário dele documenta o ban) e em docs. O risco real de
- *                                    `npm` já é coberto pelo hook `block-npm.sh` (execução) + ADR-0012.
+ *                                    `npm` já é coberto pelo hook `block-npm.pl` (execução) + ADR-0012.
  *   - `nodenext-ts-extension`      — o tsc já barra (TS2835 sob NodeNext); Semgrep seria redundante.
  *   - `no-throw-exhaustive-default`— impreciso em Semgrep (falso-positivo em switch não-exaustivo).
  *
