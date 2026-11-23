@@ -7,12 +7,12 @@
 > recorte de _o que ainda falta responder_. Para contexto, fundamentação e alternativas pesadas, sempre
 > voltar à inquiry-fonte linkada em cada bloco.
 
-- **Última revisão da prosa:** 2026-11-23 — revisão dos 90 dias: a 0031 virou `decided` (o gatilho estava cumprido desde 24/08) e o bloco saiu daqui; a 0032 segue `open`, com a resposta da P.O. de 23/11 sobre título Transmitido (revisão anterior em 2026-11-18: a 0030 virou `decided`)
+- **Última revisão da prosa:** 2026-11-23 — revisão dos 90 dias de 0030, 0031 e 0032: a 0031 virou `decided` (gatilho cumprido desde 24/08) e saiu daqui; 0030 e 0032 seguem `open`. Antes, 2026-11-04 — revisão dos 90 dias das sete inquiries paradas desde 06/08: 0011, 0014, 0027 e 0028 viraram `decided`, 0012 `superseded`, 0015 e 0019 `deferred` com gatilho; os sete blocos saíram daqui (revisões anteriores em 2026-09-01, 2026-08-17 e 2026-08-07)
 
 <!-- BEGIN:generated -->
 
-- **Inquiries cobertas:** 5 de 38 — [0026](./0026-async-human-in-the-loop-and-drizzle-1-0.md) · [0032](./0032-titulo-remetido-fronteira-do-agregado.md) · [0035](./0035-norma-de-migration-e-proibicao-de-odku.md) · [0036](./0036-onde-a-documentacao-deve-viver.md) · [0038](./0038-fim-do-compose-como-modelo-de-execucao.md)
-- **Total de perguntas em aberto:** **17**
+- **Inquiries cobertas:** 6 de 39 — [0026](./0026-async-human-in-the-loop-and-drizzle-1-0.md) · [0032](./0032-titulo-remetido-fronteira-do-agregado.md) · [0035](./0035-norma-de-migration-e-proibicao-de-odku.md) · [0036](./0036-onde-a-documentacao-deve-viver.md) · [0038](./0038-fim-do-compose-como-modelo-de-execucao.md) · [0039](./0039-postgresql-no-lugar-do-mysql.md)
+- **Total de perguntas em aberto:** **22**
 
 As demais 33 estão `decided` (25), `deferred` (5, com gatilho declarado) ou `superseded` (3) — nenhuma
 espera resposta de alguém. Ver [`INDEX.md`](./INDEX.md).
@@ -26,10 +26,12 @@ espera resposta de alguém. Ver [`INDEX.md`](./INDEX.md).
 | Inquiry | Estado | Aguardando | Bloqueia | # |
 | :--- | :--- | :--- | :--- | ---: |
 | [0026](#inquiry-0026--assíncrono-human-in-the-loop-drizzle-10-e-bruno--ts) | `open` | Gatilho declarado — só (c) é medível hoje | Épico de aprovação por e-mail; major do ORM; possível supersede do ADR-0038 | 4 |
-| [0032](#inquiry-0032--título-remetido-pertence-ao-documento) | `open` | ✅ P.O. respondeu em 02/09 e revisou em 23/11 (nada se edita em Transmitido; saída futura = "destransmitir"); restam as 4 saídas, que são execução, e o desenho do "destransmitir" com a P.O. | ADR novo sobre a fronteira `Document`↔`Payable`; a Fatia B do ajuste de nota, cuja decisão de base era esperar o merge do PR [#814](https://github.com/ERP-Bem-Comum/core-api/pull/814) — premissa vencida, ele já está integrado; a `.claude/rules/domain.md`, que passa a mentir sobre o código assim que a S1 entrar | 5 |
+| [0030](#inquiry-0030--o-dead-mans-switch-que-nunca-vigiou) | `open` | Ninguém — falta desenho, não decisão | Supersede do [ADR-0042](../architecture/adr/0042-deadman-switch-redundant.md); detecção de job morto segue descoberta | 2 |
+| [0032](#inquiry-0032--título-remetido-pertence-ao-documento) | `open` | ✅ P.O. respondeu a forma da recusa na tela em 02/09; restam as 4 saídas, que são execução | ADR novo sobre a fronteira `Document`↔`Payable`; a Fatia B do ajuste de nota, cuja decisão de base era esperar o merge do PR [#814](https://github.com/ERP-Bem-Comum/core-api/pull/814) — premissa vencida, ele já está integrado; a `.claude/rules/domain.md`, que passa a mentir sobre o código assim que a S1 entrar | 4 |
 | [0035](#inquiry-0035--duas-normas-que-a-medição-contradiz) | `open` | Dono do repo — as duas saídas mexem em norma, não em código | Anti-padrão nº 4 do `CLAUDE.md`; §"Padrão de upsert" do [ADR-0020](../architecture/adr/0020-mysql-only-supersedes-dual-dialect.md) — nenhuma bloqueia código hoje | 4 |
 | [0036](#inquiry-0036--onde-a-documentação-deve-viver) | `open` | Dono do repo + o MCP `acdg-skills` de volta ao ar, para inventariar o que já indexa | Nada de código — decide o layout do repositório: 1.442 arquivos (84 % do volume) e 707 citações do harness | 2 |
 | [0038](#inquiry-0038--o-fim-do-composeyaml-como-modelo-de-execução) | `open` | Dono do repo em (a); em (b), olhar o `ERP-INFRA` | Remoção dos serviços do `compose.yaml` — hoje o único caminho local de integração, usado pelos 4 scripts de e2e; e a direção `compose → taskdef` que três artefatos afirmam e o [ADR-0068](../architecture/adr/0068-env-fail-fast-every-environment.md) nega | 2 |
+| [0039](#inquiry-0039--postgresql-no-lugar-do-mysql-84) | `open` | Gabriel — P1 (migra?) e P2 (homologação fora do DBaaS Magalu?); a versão já está respondida: PG 18.7 | Supersede do [ADR-0013](../architecture/adr/0013-mysql-database-engine.md) e do [ADR-0020](../architecture/adr/0020-mysql-only-supersedes-dual-dialect.md); a escolha da stack SQL-first (Skeema é só MySQL) | 4 |
 
 ---
 
@@ -59,6 +61,35 @@ somente se as coleções morrerem junto** — se sobreviverem como documentaçã
 
 ---
 
+## Inquiry-0030 — O dead-man's switch que nunca vigiou
+
+> **Origem:** [`0030-deadman-switch-nunca-vigiou.md`](./0030-deadman-switch-nunca-vigiou.md) §5 e §7
+> **Aberta em:** 2026-08-17 · **Destinatário:** ninguém — não espera resposta de terceiro, espera **desenho**
+> **Por que importa:** o mecanismo do ADR-0042 foi construído inteiro (emissor Go com HMAC, dois planos de
+> ingestão, dois workflows, contratos de dados) e **nunca recebeu um único ping** — `deadman/history.jsonl`
+> ficou em 0 linhas do início ao fim, porque o emissor jamais foi implantado. O auditor rodou 23 vezes e
+> escreveu 22 vereditos, todos em bootstrap. Em 2026-07-24 parou até de rodar, quando a proteção da `main`
+> passou a recusar o `git push` do keep-alive — e ficou **24 dias vermelho sem ninguém notar**, porque o
+> único canal por onde ele se manifestava era justamente esse push. Código removido em 2026-08-17.
+
+**Bloqueador para fechar:** não há pergunta a responder nem terceiro a consultar — falta **desenhar a
+substituição**. O ADR-0042 segue `Accepted` e **não superado**: não decidimos parar de detectar job morto,
+decidimos parar de manter um mecanismo que nunca detectou. O ponto cego fica descoberto até lá.
+
+- [ ] **D1.** Desenhar a substituição atendendo aos cinco requisitos da §5 — com destaque para os dois que
+      mataram a tentativa anterior: **o vigia precisa de quem o vigie** (silêncio não pode ser
+      indistinguível de "tudo bem") e **custo de operação compatível com o valor** (o desenho antigo pedia
+      emissor compilado, deploy próprio, Object Storage e dois workflows para vigiar **um** job — foi caro
+      demais para ser terminado). Vira ADR novo com `supersedes: [ADR-0042]`, e esta inquiry fecha nele.
+- [ ] **D2.** Decidir o destino das issues abertas do épico #67 que descrevem o mecanismo removido
+      (#70, #71, #72 e a #368 dos 14 falsos positivos).
+
+> _(A §5 da inquiry pede explicitamente para reabrir a rejeição de SaaS de heartbeat: o ADR-0042 a
+> descartou pesando controle, custo e privacidade contra um custo de construção que se assumiu pagável — e
+> que, medido agora, nunca foi pago.)_
+
+---
+
 ## Inquiry-0032 — Título remetido pertence ao documento?
 
 > **Origem:** [`0032-titulo-remetido-fronteira-do-agregado.md`](./0032-titulo-remetido-fronteira-do-agregado.md) §5 e §6
@@ -72,13 +103,8 @@ somente se as coleções morrerem junto** — se sobreviverem como documentaçã
 **Bloqueador para fechar:** as quatro saídas abaixo já estão **decididas** e esperam execução, não decisão.
 ~~O que ainda espera terceiro é a forma da recusa na tela.~~ ✅ **[02/09] A forma da recusa na tela foi
 respondida pela P.O.** — recusa antecipada por `FieldLocks` (campos financeiros somente-consulta, motivo
-visível), mensagem nomeando **qual título e em qual remessa**, e ~~**sim** ao caminho de escape para
-campos não-financeiros~~. Texto integral em `0032-…md` §3 e na discussion #956.
-
-✅ **[23/11] A P.O. revisou o caminho de escape:** por enquanto **nada se edita** em documento com título
-Transmitido, nem campo não-financeiro. O status segue Transmitido → Pago, como existe. A saída futura é
-**"destransmitir", nunca "retransmitir"**, num fluxo que a P.O. vai desenhar. **Sem mensagem de recusa:** o
-status e os campos travados bastam (supera a mensagem nomeando título e remessa de 02/09). Texto em `0032-…md` §3.
+visível), mensagem nomeando **qual título e em qual remessa**, e **sim** ao caminho de escape para campos
+não-financeiros (o `editMetadata` já os preserva). Texto integral em `0032-…md` §3 e na discussion #956.
 O encanamento de erro nomeado no front entrou em 02/09 (web-app#396). A decisão de base de 23/08 — a Fatia B esperar o
 merge do PR #814, para não resolver conflito à mão na região onde a ordem dos locks se decide — **deixa de
 valer nesta branch**, onde o #814 já está integrado.
@@ -100,7 +126,6 @@ valer nesta branch**, onde o #814 já está integrado.
       nunca o dado.**
 - [ ] **S4.** `withDeadlockRetry` no `remittance-repository` — rede, não correção. ⚠️ A política atual é
       `maxAttempts: 3` **sem jitter**: duas transações que colidiram no mesmo instante voltam juntas.
-- [ ] **S5.** Desenhar o fluxo **"destransmitir"** (nunca "retransmitir") — **P.O.** (decisão de 23/11).
 
 ---
 
@@ -177,6 +202,24 @@ real. Das inquiries que restam aqui, nenhuma espera terceiro: ou dependem do don
 - [ ] **(b)** Existe gerador `compose → taskdef` no `ERP-INFRA`? Fecha a divergência de **direção** da §4: três artefatos (`tests/infra/module-driver-matrix-compose.test.ts:4-5`, `tests/infra/sync-permissions-compose.test.ts:4-5`, `.claude/rules/jobs-and-workers.md:33`) afirmam `compose.yaml → taskdef`; o [ADR-0068](../architecture/adr/0068-env-fail-fast-every-environment.md):28 afirma `console AWS → taskdef`, com o compose restrito ao local. _`grep -i taskdef` fora do `handbook/` devolve só prosa — não há gerador nesta árvore, o que inclina a favor do ADR-0068 mas não fecha: ele poderia viver no `ERP-INFRA`, que não está neste repositório._
 
 **O que NÃO se decide aqui:** o que já está entregue e verde no gate (§8) — o manifesto declara as unidades executáveis e o que cada uma exige. A §7 lista as propriedades de `tests/infra/` que sobrevivem ao fim do compose e precisam ser **reapontadas ao manifesto antes** de remover os serviços, não depois.
+
+---
+
+## Inquiry-0039 — PostgreSQL no lugar do MySQL 8.4
+
+> **Origem:** [`0039-postgresql-no-lugar-do-mysql.md`](./0039-postgresql-no-lugar-do-mysql.md) §4 e §6
+> **Aberta em:** 2026-11-23 · **Destinatário:** Gabriel — P1 e P2 são decisão; P3 e P4 são medição e escolha técnica
+> **Por que importa:** o [ADR-0013](../architecture/adr/0013-mysql-database-engine.md) ficou com MySQL por continuidade
+> com o legado (dump MySQL→MySQL, Codebit operando), não por mérito técnico. **Se migrar, a versão é o PostgreSQL
+> 18.7**: é a primeira em que a busca por nome sem diferenciar caixa e acento (`utf8mb4_unicode_ci` + `like`) tem
+> equivalente direto, por collation ICU não-determinística com `LIKE`. O DBaaS da Magalu (homologação) só vai até a 17.
+
+- [ ] **P1.** As premissas do ADR-0013 ainda valem — o ETL do legado continua no plano, quem opera o banco do core-api, e o momento em relação ao 1.0? Responde se a migração acontece.
+- [ ] **P2.** A homologação sai do DBaaS da Magalu para ter PG 18 nos dois ambientes, ou tudo fica na 17.12, pagando a busca `_ci` com coluna normalizada?
+- [ ] **P3.** Medir num PostgreSQL 18 real o outbox com `SKIP LOCKED` e os cenários de deadlock da [0031](./0031-deadlock-na-reserva-atomica-de-remessa.md) e da [0032](#inquiry-0032--título-remetido-pertence-ao-documento) em `READ COMMITTED`.
+- [ ] **P4.** Escolher a stack SQL-first junto com o engine (Skeema é só MySQL; PgTyped, SafeQL e sqlc só existem do lado PG).
+
+**O que NÃO se decide aqui:** a tradução em si (97 upserts, 136 migrations, mapeamento de errno), que só começa depois de um ADR que substitua o 0013 e o 0020.
 
 ---
 
