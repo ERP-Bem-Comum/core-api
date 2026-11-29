@@ -6,7 +6,7 @@ Backend do ERP Bem Comum, modelado como **modular monolith**. Vários módulos d
 >
 > **Source of Truth:** [`handbook/`](./handbook/) (`handbook/architecture/adr/` vence tudo). Contexto canônico em [`CLAUDE.md`](./CLAUDE.md). Orquestrador, agentes e skills em [`./.claude/`](./.claude/).
 >
-> **Regras invariantes:** sempre `pnpm`, nunca `npm` (ADR-0012) · borda HTTP é a UX primária; **a CLI embutida foi retirada** (ADR-0037) — validação E2E é feita em **Hurl** (ADR-0074; substituiu o Bruno em 2026-10-06).
+> **Regras invariantes:** sempre `pnpm`, nunca `npm` (ADR-0076) · borda HTTP é a UX primária; **a CLI embutida foi retirada** (ADR-0037) — validação E2E é feita em **Hurl** (ADR-0074; substituiu o Bruno em 2026-10-06).
 
 ---
 
@@ -125,7 +125,7 @@ Características da borda:
 
 ## 🚀 Scripts
 
-> **Sempre `pnpm`, nunca `npm`** (ADR-0012). Versão pinada via `packageManager`, sem corepack (ADR-0076); há hook `PreToolUse(Bash)` que bloqueia `npm`.
+> **Sempre `pnpm`, nunca `npm`** (ADR-0076). Versão pinada via `packageManager`, sem corepack (ADR-0076); há hook `PreToolUse(Bash)` que bloqueia `npm`.
 
 ```bash
 pnpm install                           # respeita pnpm-lock.yaml

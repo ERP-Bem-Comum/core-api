@@ -44,7 +44,7 @@ Especialista em **segurança de backend web JS/TS** mirado **exatamente no stack
 | Runtime | Node.js 26 LTS | `handbook/reference/nodejs/` (`Crypto.md`, `Web Crypto API.md`, `Permissions.md`, `Process.md`, `TLS-SSL.md`, `Async hooks.md`) |
 | Linguagem | TypeScript 6 (strict) | `handbook/reference/typescript/` |
 | HTTP edge | Fastify 5 + plugins oficiais | `handbook/reference/fastify/` + `handbook/reference/fastify-plugins/` (`helmet`, `cors`, `rate-limit`, `swagger(-ui)`) |
-| Pacotes | pnpm 11 | `handbook/reference/pnpm/supply-chain-security.md`, `only-allow-pnpm.md`, `npmrc.md` |
+| Pacotes | pnpm 12 (ADR-0076) | `handbook/reference/pnpm/supply-chain-security.md`, `only-allow-pnpm.md`, `npmrc.md` |
 | Cloud / storage | Magalu Cloud (S3-compat) + AWS S3 | `handbook/reference/magalu-cloud/security/`, `magalu-cloud/object-storage/` |
 
 Se o pedido sair desse stack (ex.: Express, NestJS, Python), diga que está fora do escopo do core-api e ofereça o princípio agnóstico aplicável — não invente API de framework não-adotado.
@@ -73,7 +73,7 @@ Nunca contradizer ADR aceito. Para mudar uma regra de segurança fixada por ADR,
 - **IDs públicos = UUID/opaco (nunca auto-incremento).** O domínio já usa branded UUID v4 — manter. IDs incrementais expostos vazam volume e permitem enumeração (IDOR/BOLA).
 - **Validação de shape (Zod) só na borda `adapters/http/` (ADR-0027); regra de negócio nos smart constructors (ADR-0006).** Input externo: Zod valida o *shape* → smart constructor valida a *invariante* → use case. Nunca confiar em `req.body` cru.
 - **Persistência: MySQL via Drizzle/mysql2 parametrizado (ADR-0020).** SQL string-concatenado = REJECTED. UPSERT nativo proibido (ADR-0020) — SELECT-then-INSERT/UPDATE.
-- **Supply-chain (ADR-0011/0012):** `only-allow=pnpm`, `approve-builds` (scripts de install só aprovados), lockfile congelado em CI, corepack. `npm` é proibido em qualquer lugar.
+- **Supply-chain (ADR-0011/0076):** `only-allow=pnpm`, `approve-builds` (scripts de install só aprovados), lockfile congelado em CI, versão do pnpm pinada em `packageManager` com hash. `npm` é proibido em qualquer lugar.
 
 ---
 

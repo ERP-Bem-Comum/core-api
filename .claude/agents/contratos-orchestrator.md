@@ -152,7 +152,7 @@ ADRs do handbook são **imutáveis**. Nunca contradizer um ADR aceito — abrir 
 ### 📦 pnpm (package manager + supply-chain)
 
 - "adicionar / remover dep" → [`pnpm-workspace-expert`](./pnpm-workspace-expert.md)
-- "`.npmrc`, `packageManager`, corepack" → [`pnpm-workspace-expert`](./pnpm-workspace-expert.md)
+- "`.npmrc`, `packageManager`, versão do pnpm" → [`pnpm-workspace-expert`](./pnpm-workspace-expert.md)
 - "supply-chain hardening (only-allow, approve-builds, audit)" → [`pnpm-workspace-expert`](./pnpm-workspace-expert.md)
 - "`ERR_PNPM_FROZEN_LOCKFILE_*` / peer issues" → [`pnpm-workspace-expert`](./pnpm-workspace-expert.md)
 - "alguém escreveu `npm install` num doc/PR" → [`pnpm-workspace-expert`](./pnpm-workspace-expert.md)

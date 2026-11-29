@@ -177,10 +177,12 @@ FROM ghcr.io/pnpm/pnpm:<versão do packageManager> AS pnpm
 FROM node:${NODE_VERSION} AS deps
 WORKDIR /app
 COPY --from=pnpm /opt/pnpm /opt/pnpm
-RUN ln -s /opt/pnpm/pnpm /usr/local/bin/pnpm
+RUN for bin in pnpm pn pnpx pnx; do ln -s "/opt/pnpm/$bin" "/usr/local/bin/$bin"; done
 COPY package.json pnpm-lock.yaml ./
+# --store-dir explícito: sem ele, o pnpm 12 põe o store em node_modules/.pnpm-store (camada da
+# imagem) e o cache mount nunca é usado — ver o Dockerfile real.
 RUN --mount=type=cache,target=/root/.local/share/pnpm/store \
-    pnpm install --frozen-lockfile --prod=false
+    pnpm install --frozen-lockfile --prod=false --store-dir=/root/.local/share/pnpm/store
 
 # --- build (opcional — hoje strip-types não precisa) -----------------------
 FROM deps AS build

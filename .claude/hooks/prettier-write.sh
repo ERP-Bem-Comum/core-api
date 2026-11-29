@@ -55,7 +55,14 @@ esac
 # achado e o hook reformatava o `handbook/` — que o `.prettierignore` exclui de propósito.
 # Medido em 2026-11-23: `prettier --check` de dentro de `handbook/inquiries/` acusa o INDEX.md;
 # da raiz, o mesmo arquivo é ignorado.
-cd "${CLAUDE_PROJECT_DIR:-$(git -C "$(dirname "$FILE")" rev-parse --show-toplevel)}" || exit 0
+#
+# A raiz é a do checkout DO ARQUIVO, não a da sessão: numa worktree (`.claude/worktrees/<x>/`),
+# o `CLAUDE_PROJECT_DIR` aponta o checkout principal, cujo `.prettierignore` exclui
+# `.claude/worktrees/` — o arquivo seria ignorado e o `format:check` da worktree reprovaria longe
+# da causa. `CLAUDE_PROJECT_DIR` só entra quando o arquivo está fora de qualquer repositório.
+ROOT=$(git -C "$(dirname "$FILE")" rev-parse --show-toplevel 2>/dev/null) || ROOT="${CLAUDE_PROJECT_DIR:-}"
+[[ -n "$ROOT" ]] || exit 0
+cd "$ROOT" || exit 0
 if ! pnpm exec prettier --write --ignore-unknown --log-level warn "$FILE" 2>&1 | grep -v '^$' >&2; then
   # Prettier não instalado ou erro real — silencioso (não atrapalha o Claude).
   :

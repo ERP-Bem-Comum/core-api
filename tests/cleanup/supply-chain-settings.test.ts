@@ -82,4 +82,21 @@ describe('SUPPLY-CHAIN — a versão do pnpm é a mesma nos três lugares', () =
       `engines.pnpm não cobre o major ${String(major)} declarado em packageManager`,
     );
   });
+
+  it('a tag da imagem ghcr.io/pnpm/pnpm é a mesma do ENV PNPM_VERSION', () => {
+    const source = readSource('Dockerfile');
+    const env = /ENV PNPM_VERSION=(\d+\.\d+\.\d+)/.exec(source)?.[1];
+    const image = /FROM ghcr\.io\/pnpm\/pnpm:(\d+\.\d+\.\d+)@sha256:/.exec(source)?.[1];
+
+    assert.ok(
+      image !== undefined,
+      'Dockerfile não tem o stage FROM ghcr.io/pnpm/pnpm:<versão>@sha256',
+    );
+    assert.equal(
+      image,
+      env,
+      `o stage pnpm copia a imagem ${image} e o ENV PNPM_VERSION exige ${String(env)} — ` +
+        'o build da imagem falharia no `pnpm --version`, longe do bump',
+    );
+  });
 });
