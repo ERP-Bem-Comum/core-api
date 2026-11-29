@@ -23,7 +23,7 @@ Subir "de verdade" = **driver `mysql` + MinIO ligados via env vars**. Sem isso, 
 
 | Dependência                     | Papel                                   | Como sobe                    | ADR                |
 | ------------------------------- | --------------------------------------- | ---------------------------- | ------------------ |
-| **Node.js 24 + pnpm**           | Runtime do `core-api`                   | local (nvm + corepack)       | ADR-0009, ADR-0012 |
+| **Node.js 26 + pnpm 12**        | Runtime do `core-api`                   | local (nvm, pnpm avulso)     | ADR-0009, ADR-0076 |
 | **Docker + Compose**            | Orquestra a infra local                 | Docker Desktop               | —                  |
 | **MySQL 8.4**                   | Persistência relacional (dados)         | `docker compose up -d mysql` | ADR-0013, ADR-0020 |
 | **MinIO**                       | Object storage S3-compatível (arquivos) | `docker compose up -d minio` | ADR-0019           |
@@ -35,8 +35,10 @@ Subir "de verdade" = **driver `mysql` + MinIO ligados via env vars**. Sem isso, 
 ## 1. Pré-requisitos (verificar antes)
 
 ```bash
-node --version      # deve ser v24.x
-pnpm --version      # deve ser 11.x (via corepack); se faltar: corepack enable
+node --version      # deve ser v26.x (.nvmrc)
+pnpm --version      # deve ser 12.x — o pnpm troca sozinho para a versão de packageManager.
+                    # Se faltar: instale o pnpm avulso (https://pnpm.io/installation). Sem corepack:
+                    # ele saiu do Node a partir do 25 (ADR-0076).
 docker version      # daemon precisa estar rodando
 pnpm install --frozen-lockfile   # instala deps respeitando o lockfile
 ```

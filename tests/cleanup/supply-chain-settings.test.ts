@@ -13,7 +13,7 @@
  * perfil possível: alto impacto, custo zero de remover, detecção nenhuma.
  *
  * A segunda parte cobre a concordância de versão. O pnpm é declarado em TRÊS lugares —
- * `packageManager` (corepack ativa), `engines.pnpm` (recusa versão fora da faixa) e
+ * `packageManager` (o pnpm troca para ela), `engines.pnpm` (recusa versão fora da faixa) e
  * `ENV PNPM_VERSION` no Dockerfile (o que roda no build da imagem). Se divergirem, a imagem instala
  * com um resolvedor diferente do que o desenvolvedor testou, e o lockfile deixa de ser garantia.
  *
@@ -80,6 +80,23 @@ describe('SUPPLY-CHAIN — a versão do pnpm é a mesma nos três lugares', () =
       pkg.engines?.pnpm ?? '',
       new RegExp(`>=${String(major)}\\.`),
       `engines.pnpm não cobre o major ${String(major)} declarado em packageManager`,
+    );
+  });
+
+  it('a tag da imagem ghcr.io/pnpm/pnpm é a mesma do ENV PNPM_VERSION', () => {
+    const source = readSource('Dockerfile');
+    const env = /ENV PNPM_VERSION=(\d+\.\d+\.\d+)/.exec(source)?.[1];
+    const image = /FROM ghcr\.io\/pnpm\/pnpm:(\d+\.\d+\.\d+)@sha256:/.exec(source)?.[1];
+
+    assert.ok(
+      image !== undefined,
+      'Dockerfile não tem o stage FROM ghcr.io/pnpm/pnpm:<versão>@sha256',
+    );
+    assert.equal(
+      image,
+      env,
+      `o stage pnpm copia a imagem ${image} e o ENV PNPM_VERSION exige ${String(env)} — ` +
+        'o build da imagem falharia no `pnpm --version`, longe do bump',
     );
   });
 });
