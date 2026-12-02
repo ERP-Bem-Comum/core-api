@@ -21,6 +21,8 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { resolve, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { mysqlTestContainer } from '#tests/support/mysql-conn.ts';
+
 // ─── Paths ────────────────────────────────────────────────────────────────
 const HERE = fileURLToPath(new URL('.', import.meta.url));
 const PROJECT_ROOT = resolve(HERE, '..', '..', '..', '..', '..', '..');
@@ -69,7 +71,7 @@ const readMigrationSql = (): string => {
 // `pnpm test:integration`. Esta suite NÃO sobe/destrói o compose — apenas
 // fala com um container já em execução.
 const DUMMY_ROOT_PWD = 'rootpw-migration-test-only';
-const CONTAINER = 'core-api-mysql';
+const CONTAINER = mysqlTestContainer();
 const TEST_DB = 'core';
 
 // `--protocol=tcp` é obrigatório porque o mysql CLI default tenta socket Unix

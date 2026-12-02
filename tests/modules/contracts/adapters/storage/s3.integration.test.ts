@@ -45,7 +45,7 @@ import { runDocumentStorageContract } from './document-storage.contract.ts';
 
 const integrationOn = process.env['STORAGE_INTEGRATION'] === '1';
 
-const MINIO_ENDPOINT = 'http://localhost:9000';
+const MINIO_ENDPOINT = process.env['S3_ENDPOINT'] ?? 'http://localhost:9000';
 const MINIO_REGION = 'us-east-1';
 const MINIO_ACCESS_KEY = process.env['MINIO_ROOT_USER'] ?? 'dev-access-key';
 const MINIO_SECRET_KEY = process.env['MINIO_ROOT_PASSWORD'] ?? 'dev-secret-key-min-8-chars';

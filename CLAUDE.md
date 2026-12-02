@@ -67,7 +67,7 @@ git config core.hooksPath .githooks
 
 `core.hooksPath` é estado local em `.git/config`, não conteúdo versionado — clone novo não o traz, e sem isso **não há hook de commit instalado**. Escape de emergência: `git commit --no-verify`.
 
-**`pnpm run test:integration` sobe MySQL via Docker** e derruba a infra de dev no processo.
+**`pnpm run test:integration:*` sobe a infra num projeto Docker próprio**, `core-api-test`: containers e volumes `core-api-test-*` e portas 3316/9100/1125, ao lado da infra de dev, que fica intacta. Os nomes vêm de `CORE_API_NAME_PREFIX` no `compose.yaml`. Um nome fixo ali faz o teste não subir ou reusar o volume do dev, e `tests/scripts/compose-project.test.ts` barra isso.
 
 **Gate de qualidade:** `typecheck` + `format:check` + `lint` + `test`.
 

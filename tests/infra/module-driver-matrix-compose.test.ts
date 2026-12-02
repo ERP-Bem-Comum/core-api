@@ -123,8 +123,10 @@ describe('compose.yaml — matriz de drivers do serviço http (guard do #456, um
       );
       assert.match(
         compose,
-        new RegExp(`${esc(m.secret)}:\\s*\\n\\s*file:\\s*\\./secrets/${esc(m.secret)}\\.txt`),
-        `secret top-level \`${m.secret}\` (file: ./secrets/${m.secret}.txt) ausente`,
+        new RegExp(
+          `${esc(m.secret)}:\\s*\\n\\s*file:\\s*\\$\\{CORE_API_SECRETS_DIR:-\\./secrets\\}/${esc(m.secret)}\\.txt`,
+        ),
+        `secret top-level \`${m.secret}\` (file: \${CORE_API_SECRETS_DIR:-./secrets}/${m.secret}.txt) ausente`,
       );
     });
   }

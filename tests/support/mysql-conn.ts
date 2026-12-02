@@ -35,6 +35,19 @@ export const mysqlTestConnectionString = (opts: MysqlTestConnOptions = {}): stri
   return `mysql://${user}:${password}@${MYSQL_TEST_HOST}:${port}/${database}`;
 };
 
+/**
+ * Nome do container MySQL alvo de `docker exec`: `<CORE_API_NAME_PREFIX>-mysql`, com
+ * `core-api-mysql` (o do dev) quando a variável falta ou está em branco.
+ *
+ * @param env - ambiente lido, `process.env` por padrão
+ * @returns o nome do container
+ * @see tests/support/mysql-conn.test.ts
+ */
+export const mysqlTestContainer = (env: TestEnv = process.env): string => {
+  const raw = (env['CORE_API_NAME_PREFIX'] ?? '').trim();
+  return `${raw === '' ? 'core-api' : raw}-mysql`;
+};
+
 // Precedência preservada: `MYSQL_TEST_URL` sobrepõe a conn derivada (o que 2 arquivos já faziam).
 export const mysqlTestUrl = (env: TestEnv = process.env): string =>
   env['MYSQL_TEST_URL'] ?? mysqlTestConnectionString({ env });

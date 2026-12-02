@@ -26,7 +26,7 @@ import { isErr, isOk } from '#src/shared/index.ts';
 import { createS3VanStorage } from '#src/modules/financial/adapters/van/van-storage.s3.ts';
 import { parseVanS3Env } from '#src/modules/financial/adapters/van/van-s3-config.ts';
 
-const ENDPOINT = 'http://localhost:9000';
+const ENDPOINT = process.env['S3_ENDPOINT'] ?? 'http://localhost:9000';
 const REGION = 'us-east-1';
 const ACCESS_KEY = process.env['MINIO_ROOT_USER'] ?? 'dev-access-key';
 const SECRET_KEY = process.env['MINIO_ROOT_PASSWORD'] ?? 'dev-secret-key-min-8-chars';

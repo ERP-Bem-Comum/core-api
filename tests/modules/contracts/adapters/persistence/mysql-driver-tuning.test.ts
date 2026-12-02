@@ -19,7 +19,7 @@ import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 import { spawnSync } from 'node:child_process';
 import { sql } from 'drizzle-orm';
-import { mysqlTestConnectionString } from '#tests/support/mysql-conn.ts';
+import { mysqlTestConnectionString, mysqlTestContainer } from '#tests/support/mysql-conn.ts';
 
 import {
   openMysql,
@@ -29,7 +29,7 @@ import {
 // Credenciais sincronizadas com `pnpm test:integration`.
 const VALID_CONN = mysqlTestConnectionString();
 const DUMMY_ROOT_PWD = 'rootpw-migration-test-only';
-const CONTAINER = 'core-api-mysql';
+const CONTAINER = mysqlTestContainer();
 
 const integrationEnabled = (): boolean => process.env.MYSQL_INTEGRATION === '1';
 const skipReason = (): string =>

@@ -48,8 +48,7 @@ describe('test:integration:notifications — suíte no orquestrador (CI Mailpit 
   it('CA1c: a suíte notifications exporta as envs SMTP p/ o mailpit + mantém o gate', () => {
     assert.match(notifBlock, /NOTIFICATIONS_INTEGRATION/);
     assert.match(notifBlock, /SMTP_HOST/);
-    assert.match(notifBlock, /SMTP_PORT/);
-    assert.match(notifBlock, /1025/);
+    assert.match(notifBlock, /SMTP_PORT:\s*TEST_COMPOSE_ENV\['MAILPIT_SMTP_PORT'\]/);
     assert.match(notifBlock, /SMTP_SECURE/);
   });
 });

@@ -28,15 +28,19 @@ import { existsSync, mkdirSync, writeFileSync, chmodSync, rmSync } from 'node:fs
 import { resolve, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { TEST_COMPOSE_ENV, TEST_COMPOSE_PROJECT } from '../../scripts/ci/compose-project.ts';
+
 // ─── Paths ────────────────────────────────────────────────────────────────
 const HERE = fileURLToPath(new URL('.', import.meta.url));
 const PROJECT_ROOT = resolve(HERE, '..', '..');
 const COMPOSE_YAML = join(PROJECT_ROOT, 'compose.yaml');
 const COMPOSE_CI_YAML = join(PROJECT_ROOT, 'compose.ci.yaml');
-const SECRETS_DIR = join(PROJECT_ROOT, 'secrets');
+const SECRETS_DIR = join(PROJECT_ROOT, TEST_COMPOSE_ENV['CORE_API_SECRETS_DIR'] ?? 'secrets-test');
 
 // ─── Constants ────────────────────────────────────────────────────────────
-const CONTAINER = 'core-api-mysql';
+// Projeto e nomes de TESTE: o `down -v` desta suíte, no projeto default, apagaria o volume do dev.
+const COMPOSE = `docker compose -p ${TEST_COMPOSE_PROJECT}`;
+const CONTAINER = `${TEST_COMPOSE_ENV['CORE_API_NAME_PREFIX'] ?? TEST_COMPOSE_PROJECT}-mysql`;
 
 // Senhas dummies só para esta suite — sobrescritas em cada `before()`.
 const DUMMY_ROOT_PWD = 'rootpw-test-only-do-not-use-elsewhere';
@@ -56,7 +60,7 @@ const sh = (
 ): ExecOk => {
   const r = spawnSync('bash', ['-c', cmd], {
     cwd: PROJECT_ROOT,
-    env: { ...process.env, ...opts.env },
+    env: { ...process.env, ...TEST_COMPOSE_ENV, ...opts.env },
     encoding: 'utf-8',
     timeout: opts.timeoutMs ?? 30_000,
   });
@@ -115,9 +119,9 @@ const removeSecrets = (): void => {
 // Override CI (`compose.ci.yaml`: `ports: !reset null`) remove o bind do host → sem conflito
 // com a 3306 do stack de dev. Todas as queries usam `docker exec`, nunca a porta do host.
 const composeUp = (): ExecOk =>
-  sh('docker compose -f compose.yaml -f compose.ci.yaml up -d mysql', { timeoutMs: 120_000 });
+  sh(`${COMPOSE} -f compose.yaml -f compose.ci.yaml up -d mysql`, { timeoutMs: 120_000 });
 const composeDown = (volumes = false): ExecOk =>
-  sh(`docker compose down ${volumes ? '-v' : ''}`, { timeoutMs: 60_000 });
+  sh(`${COMPOSE} down ${volumes ? '-v' : ''}`, { timeoutMs: 60_000 });
 
 const waitHealthy = (deadlineMs = 90_000): boolean => {
   const start = Date.now();

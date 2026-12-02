@@ -24,7 +24,7 @@ import type {
   MysqlHandle,
 } from '#src/modules/contracts/adapters/persistence/drivers/mysql-driver.ts';
 import { openMysql } from '#src/modules/contracts/adapters/persistence/drivers/mysql-driver.ts';
-import { mysqlTestConnectionString } from '#tests/support/mysql-conn.ts';
+import { mysqlTestConnectionString, mysqlTestContainer } from '#tests/support/mysql-conn.ts';
 
 // ─── Paths ────────────────────────────────────────────────────────────────
 const HERE = fileURLToPath(new URL('.', import.meta.url));
@@ -48,7 +48,7 @@ const skipReason = (): string =>
 // (sem `__drizzle_migrations` orfã que o test do ticket #3 não popula).
 // Necessário antes do CA-8 quando suites integration rodam em série.
 const DUMMY_ROOT_PWD = 'rootpw-migration-test-only';
-const CONTAINER = 'core-api-mysql';
+const CONTAINER = mysqlTestContainer();
 const resetCoreDatabase = (): void => {
   spawnSync(
     'bash',
