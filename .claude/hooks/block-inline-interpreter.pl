@@ -1,4 +1,4 @@
-#!/usr/bin/env bash
+#!/usr/bin/env perl
 # Claude Code hook — PreToolUse(Bash) — bloqueia interpretador inline (python/perl) para editar
 # arquivo ou processar texto.
 #
@@ -10,20 +10,16 @@
 # Vale também para a preferência registrada do Gabriel: script utilitário nunca em Python.
 #
 # Stdin: JSON com `tool_name=Bash` + `tool_input.command=<string>`
-# Stdout: JSON com hookSpecificOutput.permissionDecision (allow|deny)
+# Stdout: JSON com hookSpecificOutput.permissionDecision (deny) — vazio = allow silencioso.
 #
-# IMPORTANTE (mesma nota do block-npm.sh): o `if:` do settings.json é best-effort e FALHA ABERTO —
+# IMPORTANTE (mesma nota do block-npm.pl): o `if:` do settings.json é best-effort e FALHA ABERTO —
 # https://code.claude.com/docs/en/hooks, §"Common fields": "The filter also fails open, running your
 # hook regardless of pattern, when the Bash command can't be parsed." Comando não-parseável é
 # justamente a forma dos casos que este hook existe para pegar (heredoc, loop, multilinha), então
 # este script roda SEM `if` registrado e a validação aqui dentro é a que vale.
-
-set -euo pipefail
-
-COMMAND=$(jq -r '.tool_input.command // ""')
-
+#
 # Detecção em POSIÇÃO DE COMANDO, não por substring. `python` só é bloqueado quando inicia um
-# comando: começo da string, ou depois de um separador (`;`, `&&`, `||`, `|`, `(`, nova linha).
+# comando: começo da linha, ou depois de um separador (`;`, `&&`, `||`, `|`, `(`).
 #
 # Isto é deliberado para não repetir o erro clássico de varredura desta base — acusar a MENÇÃO em
 # vez do USO. Casos:
@@ -37,42 +33,49 @@ COMMAND=$(jq -r '.tool_input.command // ""')
 #
 # O `(VAR=valor )*` cobre o prefixo de assignment, que é posição de comando tanto quanto o início
 # da linha — foi o caso que passou na primeira versão deste hook.
-ASSIGN='([A-Za-z_][A-Za-z0-9_]*=[^[:space:]]*[[:space:]]+)*'
-CMD_POS="(^|[;&|(]|&&|\\|\\|)[[:space:]]*${ASSIGN}"
-
+#
 # ⚠️ CONTEÚDO DE HEREDOC NÃO É COMANDO — e ignorar isso quase matou este hook na estreia.
 #
 # A segunda versão bloqueou o próprio commit que a introduzia: a mensagem descrevia o gate e tinha
-# `python` e `perl -0pi` abrindo linhas dentro do heredoc do `git commit -F -`. Como o grep casa
-# `^` por LINHA, a menção virou "posição de comando". Um gate que recusa qualquer heredoc citando
-# `python` é desligado no mesmo dia — e aí não protege de nada.
-#
-# A linha que ABRE o heredoc é preservada, porque é justamente onde mora o caso a pegar
-# (`python3 - <<'PY'`). Some só o corpo, até o delimitador de fechamento.
-#
-# A implementação saiu daqui para `lib/heredoc.sh` quando `block-bash-file-io.sh` passou a precisar
-# da mesma poda: duas cópias do mesmo awk divergem no dia em que só uma for corrigida.
-# shellcheck source=./lib/heredoc.sh
-. "${BASH_SOURCE[0]%/*}/lib/heredoc.sh"
+# `python` e `perl -0pi` abrindo linhas dentro do heredoc do `git commit -F -`. Como o casamento é
+# por LINHA, a menção virou "posição de comando". Um gate que recusa qualquer heredoc citando
+# `python` é desligado no mesmo dia — e aí não protege de nada. A poda vive em `lib/heredoc.pl`,
+# compartilhada com `block-bash-file-io.pl`: duas cópias da mesma rotina divergem no dia em que só
+# uma for corrigida.
 
-# `SCAN` é o que se inspeciona; `COMMAND` segue intacto para ser ecoado na recusa — quem lê a
+use strict;
+use warnings;
+use utf8;
+use FindBin ();
+require "$FindBin::Bin/lib/hook.pl";
+require "$FindBin::Bin/lib/heredoc.pl";
+
+my $command = field(decode_payload(read_payload()), 'tool_input.command');
+
+# `$scan` é o que se inspeciona; `$command` segue intacto para ser ecoado na recusa — quem lê a
 # mensagem precisa ver o que digitou, não a versão podada.
-SCAN=$(printf '%s' "$COMMAND" | strip_heredoc_bodies)
+my @lines = split /\n/, strip_heredoc_bodies($command);
 
-BLOCKED=''
-if echo "$SCAN" | grep -qE "${CMD_POS}python[0-9.]*([[:space:]]|$)"; then
-  BLOCKED='python'
+my $assign  = qr/(?:[A-Za-z_][A-Za-z0-9_]*=\S*\s+)*/;
+my $cmd_pos = qr/(?:^|[;&|(]|&&|\|\|)\s*$assign/;
+
+my $blocked = '';
+if (grep { /${cmd_pos}python[0-9.]*(\s|$)/ } @lines) {
+  $blocked = 'python';
+}
 # Perl só é bloqueado no modo INLINE (-e/-E executa código, -p/-n com -i reescrevem arquivo).
-# `perl script.pl` continua liberado: o problema é interpretador improvisado, não a linguagem.
+# `perl script.pl` continua liberado: o problema é interpretador improvisado, não a linguagem —
+# e, desde a migração dos scripts do repositório para Perl, `perl arquivo.pl` é o caminho normal.
 #
 # A classe da flag inclui DÍGITO: `perl -0pi -e` é a forma que foi usada aqui, e um `[a-zA-Z]*`
 # não a alcançava — o gate teria aprovado justamente o comando que causou o dano.
-elif echo "$SCAN" | grep -qE "${CMD_POS}perl[[:space:]]+-[a-zA-Z0-9]*[eEi]"; then
-  BLOCKED='perl inline'
-fi
+elsif (grep { /${cmd_pos}perl\s+-[a-zA-Z0-9]*[eEi]/ } @lines) {
+  $blocked = 'perl inline';
+}
 
-if [ -n "$BLOCKED" ]; then
-  read -r -d '' REASON <<'EOF' || true
+exit 0 unless $blocked;
+
+my $reason = <<'EOF';
 Use as ferramentas Edit/Write em vez de interpretador inline.
 
 Por que este hook existe:
@@ -88,28 +91,12 @@ Substituições:
   reescrever arquivo inteiro    →  Write
   ler parte de arquivo          →  Read (offset/limit)
   buscar padrão                 →  Grep
-  transformar texto em lote     →  script .ts executado com `node arquivo.ts`
-                                   (é o runtime do projeto — ver scripts/)
+  transformar texto em lote     →  script .pl gravado com Write e executado
+                                   com `perl arquivo.pl` (ver scripts/)
 
 Se precisar mesmo de processamento pontual em shell, `jq`, `grep`, `sed` e `awk`
 continuam liberados.
 EOF
+chomp $reason;
 
-  jq -c -n \
-    --arg name 'PreToolUse' \
-    --arg dec 'deny' \
-    --arg reason "$REASON" \
-    --arg what "$BLOCKED" \
-    --arg cmd "$COMMAND" \
-    '{
-      hookSpecificOutput: {
-        hookEventName: $name,
-        permissionDecision: $dec,
-        permissionDecisionReason: ($reason + "\n\nDetectado: " + $what + "\n\nComando bloqueado:\n" + $cmd)
-      }
-    }'
-  exit 0
-fi
-
-# Não usa interpretador inline — permite silenciosamente (exit 0 sem stdout JSON = allow).
-exit 0
+deny_pretooluse("$reason\n\nDetectado: $blocked\n\nComando bloqueado:\n$command");

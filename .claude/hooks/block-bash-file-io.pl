@@ -1,4 +1,4 @@
-#!/usr/bin/env bash
+#!/usr/bin/env perl
 # Claude Code hook — PreToolUse(Bash) — Bash não LÊ nem ESCREVE arquivo de código deste repositório.
 #
 # ─── A medição que originou este hook (2026-08-18, Claude Code 2.1.234) ──────────────────────────
@@ -18,7 +18,7 @@
 # instrui a preferir Bash (`cat`, `sed -n`, heredoc) às ferramentas dedicadas.
 #
 # O segundo vazamento é o `PostToolUse`: o matcher em `settings.json` é `Edit|Write`. Escrita por
-# `sed -i` ou `> arquivo.ts` escapa do `prettier-write.sh`, e o `format:check` reprova depois, no
+# `sed -i` ou `> arquivo.ts` escapa do `prettier-write.pl`, e o `format:check` reprova depois, no
 # Stop — longe da causa.
 #
 # ─── Escopo, e o que deliberadamente NÃO é bloqueado ─────────────────────────────────────────────
@@ -29,7 +29,7 @@
 #   • leitura só é recusada quando o comando EXIBE o arquivo e nada mais (sem `|`, sem `>`);
 #     `cat x.ts | jq`, `head x.ts | grep foo` continuam liberados — ali o shell processa, não lê.
 #   • só arquivos que o Prettier conhece e que as rules cobrem. `.log`, `.txt`, `.pdf`, `.sh`,
-#     `.sql`, `.env` não entram: `cat .claude/.last-quality-gate.log` é trabalho legítimo.
+#     `.pl`, `.sql`, `.env` não entram: `cat .claude/.last-quality-gate.log` é trabalho legítimo.
 #   • caminho fora do repositório (absoluto que não começa no CLAUDE_PROJECT_DIR, ou `/tmp/…`)
 #     passa sempre — o scratchpad da sessão é o lugar certo para arquivo temporário.
 #
@@ -42,85 +42,86 @@
 # Stdin: JSON com `tool_name=Bash` + `tool_input.command=<string>`
 # Stdout: JSON com hookSpecificOutput.permissionDecision (deny) — vazio = allow silencioso.
 #
-# ⚠️ Os quatro hooks do `PreToolUse`/`Bash` rodam EM PARALELO ("All matching hooks run in
-# parallel" — https://code.claude.com/docs/en/hooks.md), e a doc NÃO especifica como vereditos
-# conflitantes se combinam. Aqui isso não morde por desenho: nenhum dos quatro emite
-# `permissionDecision: "allow"` explícito — ou recusam, ou saem em silêncio. Só há um veredito
-# possível em jogo, então a união dos hooks é bem definida. Quem for acrescentar um `allow`
-# explícito a qualquer um deles precisa resolver a combinação antes.
+# ⚠️ Os hooks do `PreToolUse`/`Bash` rodam EM PARALELO ("All matching hooks run in parallel" —
+# https://code.claude.com/docs/en/hooks.md), e a doc NÃO especifica como vereditos conflitantes se
+# combinam. Aqui isso não morde por desenho: nenhum deles emite `permissionDecision: "allow"`
+# explícito — ou recusam, ou saem em silêncio. Só há um veredito possível em jogo, então a união
+# dos hooks é bem definida. Quem for acrescentar um `allow` explícito a qualquer um deles precisa
+# resolver a combinação antes.
 
-set -uo pipefail
+use strict;
+use warnings;
+use utf8;
+use FindBin ();
+require "$FindBin::Bin/lib/hook.pl";
+require "$FindBin::Bin/lib/heredoc.pl";
 
-COMMAND=$(jq -r '.tool_input.command // ""')
-[ -z "$COMMAND" ] && exit 0
+my $command = field(decode_payload(read_payload()), 'tool_input.command');
+exit 0 unless length $command;
 
-# shellcheck source=./lib/heredoc.sh
-. "${BASH_SOURCE[0]%/*}/lib/heredoc.sh"
-
-# Corpo de heredoc não é comando — ver lib/heredoc.sh. A mensagem de commit que descreve este gate
+# Corpo de heredoc não é comando — ver lib/heredoc.pl. A mensagem de commit que descreve este gate
 # não pode ser bloqueada por ele.
-SCAN=$(printf '%s' "$COMMAND" | strip_heredoc_bodies)
+my $scan  = strip_heredoc_bodies($command);
+my @lines = split /\n/, $scan;
 
 # Extensões que o Prettier formata E que as rules cobrem por glob. Fora daqui, o hook se cala.
-CODE_EXT='(ts|tsx|js|jsx|mjs|cjs|json|jsonc|md|mdx|yaml|yml|html|css|scss)'
+my $code_ext = qr/(?:ts|tsx|js|jsx|mjs|cjs|json|jsonc|md|mdx|yaml|yml|html|css|scss)/;
 
-# Posição de comando: início da string ou depois de um separador — nunca por substring, para não
+# Posição de comando: início da linha ou depois de um separador — nunca por substring, para não
 # repetir o erro reincidente desta base (acusar a MENÇÃO em vez do USO).
-ASSIGN='([A-Za-z_][A-Za-z0-9_]*=[^[:space:]]*[[:space:]]+)*'
-CMD_POS="(^|[;&|(]|&&|\\|\\|)[[:space:]]*${ASSIGN}"
+my $assign  = qr/(?:[A-Za-z_][A-Za-z0-9_]*=\S*\s+)*/;
+my $cmd_pos = qr/(?:^|[;&|(]|&&|\|\|)\s*$assign/;
 
-PROJECT_DIR="${CLAUDE_PROJECT_DIR:-$(pwd)}"
+my $project_dir = project_dir();
+
+sub any_line { my ($re) = @_; return scalar grep { /$re/ } @lines }
 
 # Há algum token que aponte para arquivo de código DESTE repositório?
 #
 # Externo passa: caminho absoluto que não começa no projeto, e qualquer coisa sob /tmp. É por isso
 # que o scratchpad da sessão continua utilizável sem atrito.
-targets_repo_code() {
-  local token
-  for token in $(printf '%s' "$SCAN" | tr '|&;<>()' '\n' | tr ' \t' '\n'); do
-    case "$token" in
-      *.[a-zA-Z]*) ;;
-      *) continue ;;
-    esac
-    printf '%s' "$token" | grep -qE "\.${CODE_EXT}$" || continue
-    case "$token" in
-      /tmp/* | /private/tmp/* | */node_modules/*) continue ;;
-      /*) [ "${token#"$PROJECT_DIR"}" = "$token" ] && continue ;;
-    esac
-    return 0
-  done
-  return 1
+sub targets_repo_code {
+  (my $flat = $scan) =~ tr/|&;<>()/\n/;
+  for my $token (split /\s+/, $flat) {
+    next unless $token =~ /\.[a-zA-Z]/;
+    next unless $token =~ /\.$code_ext$/;
+    next if $token =~ m{^(?:/tmp/|/private/tmp/)} || $token =~ m{/node_modules/};
+    next if $token =~ m{^/} && index($token, $project_dir) != 0;
+    return 1;
+  }
+  return 0;
 }
 
-BLOCKED=''
-ALTERNATIVE=''
+my ($blocked, $alternative) = ('', '');
 
 # ── ESCRITA ──────────────────────────────────────────────────────────────────────────────────────
 # Redirecionamento para arquivo de código, `sed -i`, `tee`. Todos furam o PostToolUse.
-if printf '%s' "$SCAN" | grep -qE ">>?[[:space:]]*[^[:space:]|&;]+\.${CODE_EXT}([[:space:]]|$)" && targets_repo_code; then
-  BLOCKED='redirecionamento (`>` ou `>>`) para arquivo de código'
-  ALTERNATIVE='Write (arquivo inteiro) ou Edit (trecho)'
-elif printf '%s' "$SCAN" | grep -qE "${CMD_POS}sed[[:space:]]+(-[a-zA-Z0-9]*[[:space:]]+)*-?[a-zA-Z0-9]*i" && targets_repo_code; then
-  BLOCKED='`sed -i` sobre arquivo de código'
-  ALTERNATIVE='Edit (old_string/new_string)'
-elif printf '%s' "$SCAN" | grep -qE "${CMD_POS}tee([[:space:]]|$)" && targets_repo_code; then
-  BLOCKED='`tee` gravando arquivo de código'
-  ALTERNATIVE='Write'
+if (any_line(qr/>>?\s*[^\s|&;]+\.$code_ext(\s|$)/) && targets_repo_code()) {
+  ($blocked, $alternative) =
+    ('redirecionamento (`>` ou `>>`) para arquivo de código', 'Write (arquivo inteiro) ou Edit (trecho)');
+}
+elsif (any_line(qr/${cmd_pos}sed\s+(-[a-zA-Z0-9]*\s+)*-?[a-zA-Z0-9]*i/) && targets_repo_code()) {
+  ($blocked, $alternative) = ('`sed -i` sobre arquivo de código', 'Edit (old_string/new_string)');
+}
+elsif (any_line(qr/${cmd_pos}tee(\s|$)/) && targets_repo_code()) {
+  ($blocked, $alternative) = ('`tee` gravando arquivo de código', 'Write');
+}
 
 # ── LEITURA ──────────────────────────────────────────────────────────────────────────────────────
 # Só quando o comando EXIBE o arquivo e nada mais. Presença de `|` significa processamento — ali o
 # shell está fazendo o que sabe fazer, e Grep/jq não têm equivalente em ferramenta dedicada.
-elif [[ "$SCAN" != *"|"* ]] && printf '%s' "$SCAN" | grep -qE "${CMD_POS}(cat|head|tail|less|more|bat)([[:space:]]|$)" && targets_repo_code; then
-  BLOCKED='leitura de arquivo de código por Bash'
-  ALTERNATIVE='Read (offset/limit para trecho)'
-elif [[ "$SCAN" != *"|"* ]] && printf '%s' "$SCAN" | grep -qE "${CMD_POS}sed[[:space:]]+-n" && targets_repo_code; then
-  BLOCKED='leitura de trecho por `sed -n`'
-  ALTERNATIVE='Read (offset/limit)'
-fi
+elsif (index($scan, '|') < 0 && any_line(qr/${cmd_pos}(cat|head|tail|less|more|bat)(\s|$)/)
+  && targets_repo_code())
+{
+  ($blocked, $alternative) = ('leitura de arquivo de código por Bash', 'Read (offset/limit para trecho)');
+}
+elsif (index($scan, '|') < 0 && any_line(qr/${cmd_pos}sed\s+-n/) && targets_repo_code()) {
+  ($blocked, $alternative) = ('leitura de trecho por `sed -n`', 'Read (offset/limit)');
+}
 
-[ -z "$BLOCKED" ] && exit 0
+exit 0 unless $blocked;
 
-read -r -d '' REASON <<'EOF' || true
+my $reason = <<'EOF';
 Use as ferramentas dedicadas (Read/Edit/Write) para arquivo de código deste repositório.
 
 Por que este hook existe — medido, não suposto:
@@ -141,22 +142,8 @@ Continua liberado, de propósito:
   • processar em pipeline: `cat x.ts | jq …`, `head x.ts | grep foo`, `wc -l x.ts`
   • ver versão do git: `git show HEAD:caminho.ts`, `git diff`
   • qualquer coisa fora do repositório e sob /tmp (use o scratchpad da sessão)
-  • arquivos que não são código: `.log`, `.txt`, `.sh`, `.sql`, `.env`, PDFs
+  • arquivos que não são código: `.log`, `.txt`, `.sh`, `.pl`, `.sql`, `.env`, PDFs
 EOF
+chomp $reason;
 
-jq -c -n \
-  --arg name 'PreToolUse' \
-  --arg dec 'deny' \
-  --arg reason "$REASON" \
-  --arg what "$BLOCKED" \
-  --arg alt "$ALTERNATIVE" \
-  --arg cmd "$COMMAND" \
-  '{
-    hookSpecificOutput: {
-      hookEventName: $name,
-      permissionDecision: $dec,
-      permissionDecisionReason: ($reason + "\n\nDetectado: " + $what + "\nUse: " + $alt + "\n\nComando bloqueado:\n" + $cmd)
-    }
-  }'
-
-exit 0
+deny_pretooluse("$reason\n\nDetectado: $blocked\nUse: $alternative\n\nComando bloqueado:\n$command");

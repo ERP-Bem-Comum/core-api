@@ -23,10 +23,12 @@ Runner: Node test runner nativo, executando `.ts` direto. O type stripping é de
 | --- | --- | --- |
 | `.test.ts` | **sim** | o teste propriamente dito — 785 arquivos |
 | `.suite.ts` · `.contract.ts` | não, por desenho | suíte parametrizada: exporta `(makeImpl) => void` que o adapter consome dentro do próprio `describe()`. 9 e 10 arquivos |
-| `.e2e.ts` | **não** | smoke contra servidor real, por `pnpm run test:e2e:*` (`scripts/e2e/*.sh`). Vivem só em `tests/e2e/` |
+| `.e2e.pl` | **não** | smoke **caixa-preta** contra servidor real — Perl, só HTTP, sem conhecer banco nem código —, por `pnpm run test:e2e:*` (`scripts/e2e/*.pl`). Vivem só em `tests/e2e/` |
 | `.md` · `.log` | não | cenário BDD e artefato forense — `tests/bdd/`, `tests/reports/` |
 
-⚠️ Escrever um `.e2e.ts` esperando que o gate o execute deixa o caso **sem cobertura e sem aviso**. O caminho do arquivo é o que torna a distinção visível.
+⚠️ Escrever um e2e esperando que o gate o execute deixa o caso **sem cobertura e sem aviso**. O caminho do arquivo é o que torna a distinção visível, e `tests/cleanup/test-discovery.test.ts` exige que todo `.e2e.pl` seja rodado por um orquestrador.
+
+**E2E não conhece a tecnologia.** O smoke fala HTTP e afirma só o que um cliente enxerga; o que depende de tecnologia (subir banco, migrate, env) mora no orquestrador. Trocar o banco não exige tocar o smoke — e é ele passando que prova que o comportamento sobreviveu. A régua de qualidade é a **taxa de detecção de falha**: `scripts/quality/fault-inject.pl` injeta os defeitos de `tests/quality/faults-e2e.pl` e conta quantos a suíte pega (placar e método em [`tests/quality/README.md`](../../tests/quality/README.md)).
 
 ## Mirror é a convenção de `tests/modules/`, não de `tests/`
 

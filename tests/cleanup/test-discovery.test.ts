@@ -11,15 +11,18 @@
  * acusa o bug que deveria pegar, e a ausência dele não acusa nada. Um teste que não roda é pior
  * que teste nenhum — teste nenhum ao menos não gera confiança falsa.
  *
- * A segunda asserção protege o outro lado da mesma moeda: os arquivos `.e2e.ts` NÃO são
- * descobertos pelo runner de propósito — rodam por `scripts/e2e/*.sh` (`pnpm run test:e2e:*`),
- * contra um servidor de verdade. Quem escrever um `.e2e.ts` esperando o gate do `pnpm test` fica
- * sem cobertura e sem aviso; mantê-los confinados a `tests/e2e/` é o que torna a distinção
- * visível no próprio caminho do arquivo.
+ * A segunda asserção protege o outro lado da mesma moeda: os smokes e2e NÃO são descobertos pelo
+ * runner de propósito — rodam por `scripts/e2e/*.pl` (`pnpm run test:e2e:*`), contra um servidor
+ * de verdade. Quem escrever um e2e esperando o gate do `pnpm test` fica sem cobertura e sem aviso;
+ * mantê-los confinados a `tests/e2e/` é o que torna a distinção visível no próprio caminho.
+ *
+ * Desde 2026-11-19 os smokes são Perl caixa-preta (`.e2e.pl`, só HTTP); a regra vale para os dois
+ * sufixos, para que um `.e2e.ts` novo não escape do confinamento por ser da forma antiga.
  */
 
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
+import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { PROJECT_ROOT, walkFiles } from '../support/source-scan.ts';
@@ -38,16 +41,32 @@ describe('TEST-DISCOVERY — nenhum teste fica fora do alcance do runner', () =>
     );
   });
 
-  it('todo *.e2e.ts está sob tests/e2e/ (rodam por script, não pelo runner)', () => {
-    const offenders = walkFiles(join(PROJECT_ROOT, 'tests'), { ext: '.e2e.ts' })
+  it('todo smoke e2e (*.e2e.pl, *.e2e.ts) está sob tests/e2e/ (rodam por script, não pelo runner)', () => {
+    const offenders = ['.e2e.pl', '.e2e.ts']
+      .flatMap((ext) => walkFiles(join(PROJECT_ROOT, 'tests'), { ext }))
       .filter((f) => !f.startsWith('tests/e2e/'))
       .sort();
     assert.deepEqual(
       offenders,
       [],
-      'Arquivo .e2e.ts fora de tests/e2e/ — os e2e rodam por `pnpm run test:e2e:*` contra um ' +
+      'Smoke e2e fora de tests/e2e/ — os e2e rodam por `pnpm run test:e2e:*` contra um ' +
         'servidor real, e não entram no `pnpm test`:\n' +
         offenders.join('\n'),
+    );
+  });
+
+  it('todo smoke e2e é alcançado por um orquestrador de scripts/e2e/', () => {
+    const smokes = walkFiles(join(PROJECT_ROOT, 'tests/e2e'), { ext: '.e2e.pl' });
+    const orchestrators = ['auth', 'contracts', 'collaborators']
+      .map((s) => readFileSync(join(PROJECT_ROOT, 'scripts/e2e', `${s}.pl`), 'utf8'))
+      .join('\n');
+    const orphans = smokes.filter((f) => !orchestrators.includes(`'${f}'`));
+    assert.ok(smokes.length > 0, 'nenhum tests/e2e/*.e2e.pl encontrado');
+    assert.deepEqual(
+      orphans,
+      [],
+      'Smoke e2e que nenhum scripts/e2e/*.pl roda — escrito e nunca executado:\n' +
+        orphans.join('\n'),
     );
   });
 

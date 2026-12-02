@@ -1,4 +1,4 @@
-#!/usr/bin/env bash
+#!/usr/bin/env perl
 # Claude Code hook — PostCompact — devolve à sessão a lista de rules que a compactação derrubou.
 #
 # ─── O problema, medido (2026-08-18, Claude Code 2.1.234) ────────────────────────────────────────
@@ -39,29 +39,35 @@
 #
 # Exit code: sempre 0 — lembrete nunca bloqueia trabalho.
 
-set -uo pipefail
+use strict;
+use warnings;
+use utf8;
+use FindBin ();
+use JSON::PP ();
+require "$FindBin::Bin/lib/hook.pl";
 
 # ⚠️ O stdin é DRENADO ANTES de qualquer saída antecipada, e a ordem é o conserto de um defeito,
 # não estilo. Quem invoca este hook escreve o payload JSON no stdin; se o script sai antes de ler,
 # o lado que escreve recebe EPIPE assim que o payload não couber no buffer do pipe.
 #
-# Medido em 06/10/2026: com o `cat` depois do `[ -r "$LOGFILE" ] || exit 0`, payload de ~70 KB
-# dava EPIPE em 5 de 5 execuções, e payload pequeno passava em 5 de 5 — o buffer do pipe (64 KB)
-# absorvia a escrita antes do exit. Daí o sintoma ser intermitente e parecer flake: no CI o
-# `post-compact-rules-reminder.test.ts` falhou com payload de ~60 bytes só porque o runner deixou
-# o script sair primeiro. Não era aleatório; era corrida.
+# Medido em 06/10/2026 (ainda na versão em shell): com a leitura depois do "log ausente → exit",
+# payload de ~70 KB dava EPIPE em 5 de 5 execuções, e payload pequeno passava em 5 de 5 — o buffer
+# do pipe (64 KB) absorvia a escrita antes do exit. Daí o sintoma ser intermitente e parecer flake:
+# no CI o `post-compact-rules-reminder.test.ts` falhou com payload de ~60 bytes só porque o runner
+# deixou o script sair primeiro. Não era aleatório; era corrida.
 #
 # Drenar primeiro custa uma leitura e remove a corrida inteira: a partir daqui, nenhum `exit`
 # deixa escritor pendurado.
-payload=$(cat 2>/dev/null || true)
+my $payload = read_payload();
 
-cd "${CLAUDE_PROJECT_DIR:-$(pwd)}" || exit 0
+chdir project_dir() or exit 0;
 
-LOGFILE=".claude/.last-instructions.log"
-[ -r "$LOGFILE" ] || exit 0
+my $logfile = '.claude/.last-instructions.log';
+exit 0 unless -r $logfile;
 
-SESSION=$(printf '%s' "$payload" | jq -r '.session_id // ""' 2>/dev/null || echo '')
-[ -z "$SESSION" ] && exit 0
+my $data    = decode_payload($payload);
+my $session = field($data, 'session_id');
+exit 0 unless length $session;
 
 # O evento vem do payload, não hardcoded: este mesmo script está registrado em DOIS eventos, e
 # devolver o nome errado em `hookEventName` é o tipo de erro que falha em silêncio.
@@ -73,41 +79,50 @@ SESSION=$(printf '%s' "$payload" | jq -r '.session_id // ""' 2>/dev/null || echo
 # ("startup, resume, clear, compact, fork"), e cobre o mesmo instante: a sessão retomando depois
 # da compactação. Registrar nos dois faz o lembrete sobreviver a qualquer um dos lados estar
 # errado — e se ambos dispararem, o pior caso é o aviso sair duas vezes.
-EVENT=$(printf '%s' "$payload" | jq -r '.hook_event_name // "PostCompact"' 2>/dev/null || echo 'PostCompact')
+my $event = field($data, 'hook_event_name', 'PostCompact');
 
-# Rules desta sessão que entraram por glob — únicas, na ordem em que apareceram.
-RULES=$(
-  cut -f2 "$LOGFILE" 2>/dev/null |
-    jq -r --arg s "$SESSION" \
-      'select(.session_id == $s and .load_reason == "path_glob_match") | .file_path' 2>/dev/null |
-    sed 's|.*/\.claude/rules/||' |
-    awk '!seen[$0]++'
-)
+# Rules desta sessão que entraram por glob — únicas, na ordem em que apareceram. Cada linha do log
+# é `<timestamp>\t<payload JSON>`; linha que não decodifica é pulada.
+my $json = JSON::PP->new->utf8;
+my (@rules, %seen);
+open my $fh, '<:raw', $logfile or exit 0;
+while (my $line = <$fh>) {
+  chomp $line;
+  my @cols = split /\t/, $line, -1;
+  my $raw  = @cols > 1 ? $cols[1] : $cols[0];
+  next unless defined $raw && length $raw;
+  my $entry = eval { $json->decode($raw) };
+  next unless ref $entry eq 'HASH';
+  next unless ($entry->{session_id} // '') eq $session;
+  next unless ($entry->{load_reason} // '') eq 'path_glob_match';
+  my $path = $entry->{file_path};
+  next unless defined $path;
+  $path =~ s{.*/\.claude/rules/}{};
+  push @rules, $path unless $seen{$path}++;
+}
+close $fh;
 
-[ -z "$RULES" ] && exit 0
+exit 0 unless @rules;
 
-LISTA=$(printf '%s' "$RULES" | sed 's/^/  • /')
-N=$(printf '%s\n' "$RULES" | grep -c .)
+my $n     = scalar @rules;
+my $lista = join "\n", map { "  • $_" } @rules;
 
-CONTEXTO="⚠️ A compactação derrubou ${N} rule(s) de .claude/rules/ que estavam valendo nesta sessão:
+my $contexto = "⚠️ A compactação derrubou ${n} rule(s) de .claude/rules/ que estavam valendo nesta sessão:
 
-${LISTA}
+${lista}
 
 Elas NÃO são reinjetadas automaticamente (medido: zero eventos load_reason=compact em 4
 compactações). Antes de continuar a mexer nos caminhos que essas rules cobrem, toque um
 arquivo do glob com Read — é o que dispara o path_glob_match e traz a regra de volta.
-Conferir se voltou: a última linha de .claude/.last-instructions.log."
+Conferir se voltou: a última linha de .claude/.last-instructions.log.";
 
-jq -c -n \
-  --arg name "$EVENT" \
-  --arg ctx "$CONTEXTO" \
-  --arg msg "Compactação derrubou ${N} rule(s) do projeto — releia um arquivo do glob para recarregar." \
-  '{
-    hookSpecificOutput: {
-      hookEventName: $name,
-      additionalContext: $ctx
-    },
-    systemMessage: $msg
-  }'
+print encode_json_line({
+  hookSpecificOutput => {
+    hookEventName     => $event,
+    additionalContext => $contexto,
+  },
+  systemMessage =>
+    "Compactação derrubou ${n} rule(s) do projeto — releia um arquivo do glob para recarregar.",
+}), "\n";
 
-exit 0
+exit 0;

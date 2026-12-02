@@ -9,7 +9,7 @@
 
 Ref: `handbook/reference/pnpm/{supply-chain-security,only-allow-pnpm,npmrc,continuous-integration}.md`.
 
-- **SC-001 (MUST):** **`pnpm` sempre, `npm`/`yarn` nunca.** `only-allow=pnpm` no `.npmrc` + hook `block-npm.sh`. Qualquer `npm install`/`npm run` em doc/script/PR ⇒ finding **Alta** (converter).
+- **SC-001 (MUST):** **`pnpm` sempre, `npm`/`yarn` nunca.** `only-allow=pnpm` no `.npmrc` + hook `block-npm.pl`. Qualquer `npm install`/`npm run` em doc/script/PR ⇒ finding **Alta** (converter).
 - **SC-002 (MUST):** **`approve-builds`** — scripts de lifecycle (`postinstall` etc.) de dependências só rodam se explicitamente aprovados. Dependência nova com build script não-aprovado ⇒ revisar antes (vetor clássico de supply-chain attack).
 - **SC-003 (MUST):** **lockfile congelado em CI** (`pnpm install --frozen-lockfile`); `pnpm-lock.yaml` commitado e revisado. Drift de lockfile ⇒ build não-reprodutível.
 - **SC-004 (MUST):** **versões pinadas** para deps sensíveis (exatas, sem `^`/`~` quando o ADR exigir); dep nova **auditada** (origem, manutenção, alternativa nativa) antes de entrar — ver Inquiry-0005.

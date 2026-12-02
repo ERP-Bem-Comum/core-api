@@ -65,8 +65,8 @@ const REDUNDANT: Readonly<Record<string, string>> = {
  * fora porque `handbook/specs/` e `handbook/interviews/` são acervo datado, onde a citação da
  * flag é registro histórico e não instrução.
  *
- * O critério de entrada é EXECUTAR o runtime, não citá-lo: `block-npm.sh` e
- * `block-inline-interpreter.sh` falam de `node` e `pnpm` dezenas de vezes no texto de ajuda que
+ * O critério de entrada é EXECUTAR o runtime, não citá-lo: `block-npm.pl` e
+ * `block-inline-interpreter.pl` falam de `node` e `pnpm` dezenas de vezes no texto de ajuda que
  * imprimem, e nenhuma dessas linhas invoca coisa alguma. Lista por menção acusaria justamente os
  * arquivos que explicam a norma — a mesma armadilha que o `codeLines` abaixo registra.
  *
@@ -80,15 +80,14 @@ const INVOCATION_POINTS: readonly string[] = [
   'Procfile',
   'compose.yaml',
   'scripts/ci/test-integration.ts',
-  'scripts/e2e/auth.sh',
-  'scripts/e2e/collaborators.sh',
-  'scripts/e2e/contracts.sh',
+  'scripts/e2e/_e2e-env.pl',
+  'scripts/debug/run-http-with-e2e-env.pl',
   '.githooks/commit-msg',
-  '.claude/hooks/pre-commit-tombstone.sh',
-  '.claude/hooks/regen-inquiry-index.sh',
-  '.claude/hooks/pre-commit-typecheck.sh',
-  '.claude/hooks/stop-quality-gate.sh',
-  '.claude/hooks/prettier-write.sh',
+  '.claude/hooks/pre-commit-tombstone.pl',
+  '.claude/hooks/regen-inquiry-index.pl',
+  '.claude/hooks/pre-commit-typecheck.pl',
+  '.claude/hooks/stop-quality-gate.pl',
+  '.claude/hooks/prettier-write.pl',
 ];
 
 const scripts = (): Readonly<Record<string, string>> =>
