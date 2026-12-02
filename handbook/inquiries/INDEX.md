@@ -9,9 +9,9 @@
 
 | Estado | Quantas | Quem destrava |
 | :--- | ---: | :--- |
-| `open` | 5 | quem trabalha nela |
+| `open` | 4 | quem trabalha nela |
 | `decided` | 25 | ninguém — fechada |
-| `deferred` | 5 | o gatilho declarado |
+| `deferred` | 6 | o gatilho declarado |
 | `superseded` | 3 | — |
 
 Total: **38**.
@@ -22,7 +22,6 @@ Total: **38**.
 
 | # | Título | Aberta | Decidida |
 | :--- | :--- | :--- | :--- |
-| [0026](./0026-async-human-in-the-loop-and-drizzle-1-0.md) | Três trocas estruturais em aberto — assíncrono human-in-the-loop, Drizzle 1.0 e Bruno × TS | 2026-08-05 |  |
 | [0032](./0032-titulo-remetido-fronteira-do-agregado.md) | Título remetido pertence ao documento? — a fronteira de agregado por trás do deadlock | 2026-08-23 |  |
 | [0035](./0035-norma-de-migration-e-proibicao-de-odku.md) | Duas normas que a medição contradiz — migration "sempre gerada" e a proibição global de ODKU | 2026-09-01 |  |
 | [0036](./0036-onde-a-documentacao-deve-viver.md) | Onde a documentação deve viver — o critério do `grep` e os 30 MB de handbook/reference | 2026-09-02 |  |
@@ -71,6 +70,7 @@ Total: **38**.
 | [0018](./0018-auditlog-transversal-todos-bcs.md) | `AuditLogGenerated` — trilha de auditoria transversal a todos os BCs | 2026-05-25 | 2026-05-26 |
 | [0019](./0019-hard-delete-tripwire-sem-superficie.md) | `TentativaDeExclusaoDetectada` — tripwire sem superfície de ataque | 2026-05-25 |  |
 | [0025](./0025-typedarrays-immutability-tc39-watchlist.md) | Imutabilidade real de `Uint8Array` em TS 6 — TC39 watchlist | 2026-05-22 |  |
+| [0026](./0026-async-human-in-the-loop-and-drizzle-1-0.md) | Três trocas estruturais em aberto — assíncrono human-in-the-loop, Drizzle 1.0 e Bruno × TS | 2026-08-05 |  |
 
 ---
 

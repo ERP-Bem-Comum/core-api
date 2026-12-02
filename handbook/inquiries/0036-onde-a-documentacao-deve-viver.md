@@ -3,7 +3,7 @@ inquiry: 0036
 title: 'Onde a documentação deve viver — o critério do `grep` e os 30 MB de handbook/reference'
 state: open
 opened: 2026-09-02
-last_reviewed: 2026-09-02
+last_reviewed: 2026-12-02
 open_outputs: 2 # destino do reference/ e do specs/ — ver §6
 ---
 
@@ -110,6 +110,97 @@ sessão**: uma sessão que começou com o host fora do ar não os recupera enqua
 O bloqueador deixou de ser "o servidor está fora" e passou a ser "esta sessão não alcança o MCP" — o que
 uma sessão nova resolve sozinha.
 
+### Revisão de 2026-12-02 — o gatilho não está cumprido, e a premissa de C perdeu chão
+
+Revisão dos 90 dias do `INQUIRY-HYGIENE`, conferida contra a `dev` em `d6a020ae`. Existência medida por
+`git ls-files`; atividade por `git log --since=2026-09-03`; acoplamento por `git grep -o`.
+
+**O gatilho da §5 — "uma sessão nova, com o MCP `acdg-skills` conectado no boot" — não está cumprido.**
+Não há de onde uma sessão nova conectá-lo:
+
+- `.mcp.json:2` declara `"mcpServers": {}`. O `acdg-skills` aparece só em `.mcp.json:4-9`, num bloco
+  `_fallback` que o próprio arquivo diz, em `.mcp.json:5`, que "não é um server MCP".
+- O caminho desse fallback, `.mcp.json:6`, é `/Users/gabriel_aderaldo/...`: um caminho de macOS, ausente
+  na máquina desta revisão. O `pathRelativoAoRepo` de `.mcp.json:7` também não existe nela.
+- A configuração de usuário do Claude Code desta máquina não registra o servidor, e
+  `mcp-server.tailf5e6ca.ts.net` não resolve hoje (`getent hosts` vazio).
+
+**O que mudou desde 02/09 e enfraquece a alternativa C, sem decidi-la:** `.mcp.json:8` declara as áreas do
+`acdg-skills`: `architecture`, `clean-code`, `database`, `ddd`, `requirements`, `security` e `tdd`. É
+teoria canônica, não documentação de fornecedor. Os subdiretórios de `handbook/reference/` com mais
+arquivos são `bruno` (191), `drizzle` (172), `magalu-cloud` (169), `claude-code` (139), `pnpm` (122),
+`mysql` (77) e `nodejs` (66), e nenhum casa com uma área declarada. Pelo que está versionado, a cobertura
+que decide entre A e C tende a zero. O inventário do servidor, que a §5 pede, continua não feito. Trocar a
+pergunta "quanto o MCP já serve?" pela leitura das áreas declaradas é decisão do dono do repo.
+
+**A medição da §3, refeita:**
+
+| Medida                                         | 2026-09-02 |          2026-12-02 | Fonte                                                       |
+| :--------------------------------------------- | ---------: | ------------------: | :---------------------------------------------------------- |
+| Arquivos em `handbook/reference/`              |      1.061 |               1.061 | `git ls-files handbook/reference`                           |
+| Commits em `handbook/reference/` nos 90 dias   |          6 |               **0** | `git log --since=2026-09-03 -- handbook/reference`          |
+| Ocorrências de `handbook/reference` em `.claude/` |        707 |   649 (520 linhas, 63 arq.) | `git grep -o 'handbook/reference' -- .claude`          |
+| Agentes de `.claude/agents/` que o citam       |         12 |          12 (de 14) | `git grep -l 'handbook/reference' -- .claude/agents`        |
+| Citações em `src/` (TSDoc e comentário)        |   não medido |           6 em 6 arq. | `git grep -o 'handbook/reference' -- src`                 |
+| Citações em `tests/`, `scripts/` e `README.md` |   não medido |  6 · 2 · 4 | idem                                                        |
+| Arquivos em `handbook/specs/`                  |        381 |                 381 | `git ls-files handbook/specs`                               |
+| Commits em `handbook/specs/` nos 90 dias       |          4 |                   2 | os dois da issue #1057 (`5f646eb4`, `8d8f1bb7`)             |
+
+Em `525c0392`, o commit que gravou esta inquiry, a mesma contagem dá 712 ocorrências e 13 agentes. Os
+707 eram uma medição um pouco anterior, com o mesmo método. A queda para 649 veio de 37 commits que
+mexeram em `.claude/` desde então, não de uma migração.
+
+O custo de mover o `reference/` ficou maior do que a §4 dizia: além do harness, há citação com âncora de
+linha em código, como `src/server.ts:85` (`handbook/reference/nodejs/Process.md:4156-4163`), e o espelho do
+gate de links aponta para o caminho em `scripts/handbook/link-scan.ts:252`. Nenhum gate cobre citação de
+`handbook/reference/` em skill ou agente: `tests/cleanup/harness-cites-live-paths.test.ts:41` só lista
+`src/modules/*`. Uma migração para A precisa de gate novo, ou quebra em silêncio. Nenhuma rule de
+`.claude/rules/` cita `handbook/reference` (zero ocorrências).
+
+**O `handbook/specs/` deixou de ter 2 consumidores.** Fora de `handbook/` ele é citado em 3 linhas de
+`.claude/`, 6 de `scripts/` e 9 de `tests/`. Quatro scripts de `scripts/handbook/` (`link-scan.ts:7`,
+`inquiry-index.ts:6`, `refs.ts:8`, `tombstone.ts:9`) apontam o plano
+`handbook/specs/041-handbook-reference-integrity/plan.md` como origem, e `scripts/handbook/refs.ts:42`
+registra `handbook/specs` como diretório de identificadores. O acoplamento continua pequeno, mas não é
+mais "350× menor".
+
+**O que a §5 deu como já decidido, conferido:** `context/`, `docs/` e `_workspace/` têm zero arquivos
+versionados. `handbook/operations`, `research` e `po-feedback` também. O repositório tem Discussions ativas
+(`has_discussions: true`, 12 discussões). `handbook/reviews/` (4) e `handbook/incidents/` (3) ficaram de
+propósito: o commit `525c0392` explica que são citados como justificativa por `src/` e `tests/`. A issue
+[#960](https://github.com/ERP-Bem-Comum/core-api/issues/960) foi fechada em 2026-11-18.
+
+### Revisão de 2026-12-02 (mais tarde) — o inventário, feito com a biblioteca no lugar do `acdg-skills`
+
+O dono do repo indicou, para valer **por enquanto**, a biblioteca pessoal (o repositório `biblioteca-rpg`,
+servido pelo MCP `biblioteca`) como substituta do `acdg-skills`. O acervo está no meio de uma reforma grande.
+Esse MCP é configurado no nível do usuário, não no `.mcp.json`, e estava conectado nesta sessão. Com ele, o
+inventário que a §5 pedia ficou possível. Medido em 02/12:
+
+- **Índice:** gerado em 2026-12-01, com 131 obras e 50.712 trechos (`status` do MCP). A busca semântica estava
+  sem embeddings, então as consultas abaixo são lexicais.
+- **As 7 áreas que o `acdg-skills` declarava (`.mcp.json:8`) estão cobertas por livros**, na seção CDD 005
+  (`listar_obras`): arquitetura (Fielding, Newman, Parnas), código limpo (Fowler, _Refactoring_; Stemmler,
+  _SOLID_; Shvets), banco de dados (Ramakrishnan e Gehrke), DDD (Evans; Vernon), requisitos (Moraes e Lopes;
+  Helm), segurança (Mueller) e TDD (Beck). Como fonte de teoria, a substituição se sustenta.
+- **Documentação de fornecedor: nenhuma.** `buscar` em modo lexical por `drizzle`, `pnpm` e `fastify` devolve
+  zero resultados. Por `innodb_lock_wait_timeout`, só devolve trechos genéricos sobre _timeout_, e nenhum é do
+  manual do MySQL. O acervo é de livros, organizado pela CDD.
+- O `CLAUDE.md` da biblioteca prevê uma pasta vizinha `Documentação/` ("documentação de linguagens e
+  ferramentas, uma pasta por ferramenta"), fora da CDD, do catálogo e da busca. Em 02/12 ela não existia
+  nesta máquina.
+
+**Resposta à pergunta da §5 ("quanto do `reference/` o MCP já serve?"): hoje, zero.** Os maiores
+subdiretórios de `handbook/reference/` (bruno, drizzle, magalu-cloud, claude-code, pnpm, mysql, nodejs) não
+têm correspondente no acervo. Mesmo que a `Documentação/` passe a recebê-los, ela é pessoal e local: não
+chega ao clone de outro contribuidor nem ao CI deste repositório, que é público. Assim, C falha no critério
+decisivo da §4 ("algum agente precisa `grep`ar isso?") para todos menos o dono do repo. Para a teoria, a
+biblioteca resolve. Para doc de fornecedor, a escolha volta a ser entre **A** e **B**.
+
+O `_fallback` do `.mcp.json:3-10` continua apontando para o `acdg-skills`, num caminho de macOS que não existe.
+
+**Estado:** segue `open`. O inventário está feito, e as duas saídas da §6 são decisão do dono do repo.
+
 ---
 
 ## 5. Decisão final
@@ -140,6 +231,8 @@ O que **já foi decidido** nesta sessão, e não depende deste bloqueador:
 ## 6. Saídas (outputs concretos)
 
 - [ ] Destino do `handbook/reference/` (1.061 arq · 707 refs) — reavaliar com o MCP `acdg-skills` no ar.
+      **[02/12]** Inventário feito com o MCP `biblioteca` no lugar dele: cobre a teoria e zero da doc de
+      fornecedor. A escolha fica entre A e B (ver §3, "Revisão de 2026-12-02 (mais tarde)").
 - [ ] Destino do `handbook/specs/` (381 arq · 2 refs · 4 commits/90d) — provável mesmo caminho do `reference/`.
 - [x] Issue [#960](https://github.com/ERP-Bem-Comum/core-api/issues/960) — a skill canônica de domínio
       cita `handbook/domain/`, aposentado por redirect, e o gate de links não vê caminho em código inline.
