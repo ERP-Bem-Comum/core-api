@@ -1,6 +1,6 @@
 import * as z from 'zod/v4';
 
-/** Param `:uf` — 2 chars maiúsculos. Validação do catálogo ocorre no use case. */
+/** Param `:uf` — 2 chars maiúsculos. */
 export const ufParamSchema = z.object({
   uf: z.string().min(1).max(2).toUpperCase().meta({ description: 'Sigla UF (2 chars)' }),
 });
@@ -30,7 +30,7 @@ export const partnerMunicipalitiesQuerySchema = z.object({
 
 export type PartnerMunicipalitiesQuery = z.infer<typeof partnerMunicipalitiesQuerySchema>;
 
-/** Param `:ibgeCode` — 7 dígitos. Validação do catálogo ocorre no use case. */
+/** Param `:ibgeCode` — 7 dígitos. */
 export const ibgeCodeParamSchema = z.object({
   ibgeCode: z
     .string()

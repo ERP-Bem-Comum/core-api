@@ -48,10 +48,7 @@ const trackedValues = (c: Collaborator): Readonly<Record<string, string | null>>
   pwd: pwdText(c),
 });
 
-/**
- * Diff por campo entre dois estados do mesmo colaborador. Retorna uma `CollaboratorFieldChange`
- * por campo rastreado cujo valor mudou. Determinístico e puro (sem I/O, sem `Date.now`).
- */
+/** Diff por campo entre dois estados do mesmo colaborador. */
 export const diffCollaborator = (
   before: Collaborator,
   after: Collaborator,

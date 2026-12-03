@@ -21,17 +21,13 @@ export type CollaboratorTeamProjection = Readonly<{
   experienceInPublicSector: boolean | null;
   genderIdentity: string | null;
   race: string | null;
-  /** Idade DERIVADA: anos completos em `today`. `dateOfBirth` morre neste mapper e nao cruza a borda. */
+  /** Idade DERIVADA: anos completos em `today`. */
   age: number | null;
-  /**
-   * Geracao DERIVADA do ANO de nascimento (recorte Pew — #1055). CODIGO, nunca `null`: sem data de
-   * nascimento -> `'NA'`. Nem a data nem o ano cruzam a borda, so o codigo (LGPD, igual a `age`).
-   */
+  /** Geracao DERIVADA do ANO de nascimento. */
   generation: string;
   /**
    * Pessoa com Deficiência (spec 131 do web-app): resposta (`SIM`/`NAO`/`PREFIRO_NAO_RESPONDER`, ou
-   * `null` = não respondeu) e os tipos marcados, como CÓDIGOS. O texto livre de "Outra" não cruza a
-   * borda — o relatório filtra e conta por tipo, não lê o relato.
+   * `null` = não respondeu) e os tipos marcados, como CÓDIGOS.
    */
   pwdAnswer: string | null;
   pwdTypes: readonly string[];
@@ -49,10 +45,7 @@ const ageAt = (birth: Date | null, today: PlainDateType): number | null => {
   return birthDate.ok ? completedYears(birthDate.value, today) : null;
 };
 
-/**
- * Mapper PURO do agregado para a projecao "Equipe ABC". A data de referencia da idade entra por
- * parametro (vem de `Clock.today()` na composicao) - nunca `Date.now()` aqui.
- */
+/** Mapper PURO do agregado para a projecao "Equipe ABC". */
 export const toTeamProjection = (
   c: Collaborator,
   today: PlainDateType,

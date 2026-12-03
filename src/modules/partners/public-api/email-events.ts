@@ -1,6 +1,6 @@
 import { type Result, ok, err } from '#src/shared/primitives/result.ts';
 
-/** Schema version corrente do wire format do par_email_outbox. Bump em breaking changes. */
+/** Schema version corrente do wire format do par_email_outbox. */
 export const PARTNERS_EMAIL_SCHEMA_VERSION = 1 as const;
 
 /** Colaborador convidado — o consumidor envia o e-mail de autocadastro com o link. */

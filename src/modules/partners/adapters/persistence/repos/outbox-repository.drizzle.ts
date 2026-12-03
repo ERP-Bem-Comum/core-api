@@ -94,19 +94,7 @@ const safe = async <T>(ctx: string, op: () => Promise<T>): Promise<Result<T, Out
   }
 };
 
-/**
- * createDrizzleOutboxRepository — OutboxPort + auxiliares do worker para MySQL via Drizzle.
- *
- * Funções públicas do port:
- *   - `append(messages)` — batch INSERT em `par_outbox`. ER_DUP_ENTRY → tagged.
- *
- * Auxiliares do worker:
- *   - `findPendingForUpdate(limit)` — SELECT WHERE processed_at IS NULL ORDER BY occurred_at FOR UPDATE SKIP LOCKED.
- *   - `withPendingBatch(limit, handler)` — UMA tx: claim + delivery + marcação (lock até COMMIT).
- *   - `markProcessed(eventId, now)` — UPDATE processed_at WHERE processed_at IS NULL (idempotente).
- *   - `markFailed(eventId, now, errorTag, attempt)` — UPDATE attempts.
- *   - `moveToDeadLetter(eventId, now, errorMessage)` — INSERT DLQ + DELETE outbox (transação).
- */
+/** createDrizzleOutboxRepository — OutboxPort + auxiliares do worker para MySQL via Drizzle. */
 export const createDrizzleOutboxRepository = (
   handle: PartnersMysqlHandle,
 ): OutboxPort & WorkerOutboxOps => {

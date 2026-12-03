@@ -35,10 +35,7 @@ export const LoggerEventDelivery = (consumerId: string, logPath?: string): Event
   },
 });
 
-/**
- * Cria (ou trunca) o arquivo de log antes de iniciar o worker.
- * Exposto para testes que precisam de um arquivo limpo.
- */
+/** Cria (ou trunca) o arquivo de log antes de iniciar o worker. */
 export const createLogFile = async (logPath: string): Promise<void> => {
   await writeFile(logPath, '', 'utf8');
 };

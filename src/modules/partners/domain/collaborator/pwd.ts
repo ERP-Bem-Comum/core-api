@@ -30,7 +30,7 @@ const PWD_ANSWERS: ReadonlySet<string> = new Set<PwdAnswer>([
 ]);
 const PWD_TYPE_SET: ReadonlySet<string> = new Set<string>(PWD_TYPES);
 
-/** Contrato de produto do texto de "Outra" — o mesmo da "Outra identidade de gênero" (#1054). */
+/** Contrato de produto do texto de "Outra" — o mesmo da "Outra identidade de gênero". */
 export const PWD_OTHER_DESCRIPTION_MAX_LENGTH = 120;
 
 export type Pwd =
@@ -55,10 +55,7 @@ export type PwdError =
 const canonicalTypes = (types: readonly PwdType[]): readonly PwdType[] =>
   PWD_TYPES.filter((t) => types.includes(t));
 
-/**
- * Valida uma resposta NOVA. Sai sempre completa: "Sim" com ao menos um tipo e, com "Outra", com o
- * texto. Tipos repetidos são absorvidos e reordenados na ordem do formulário.
- */
+/** Valida uma resposta NOVA. */
 export const parsePwd = (input: PwdInput): Result<Pwd, PwdError> => {
   if (!PWD_ANSWERS.has(input.answer)) return err('invalid-pwd-answer');
   const answer = input.answer as PwdAnswer;
@@ -90,7 +87,7 @@ export const parsePwd = (input: PwdInput): Result<Pwd, PwdError> => {
 
 /**
  * Completo = respondido de vez: "Não", "Prefiro não responder", ou "Sim" com tipo e — havendo
- * "Outra" — com o texto. Vazio ou incompleto fica ABERTO (P.O., 23/10).
+ * "Outra" — com o texto.
  */
 export const isComplete = (pwd: Pwd | null): boolean => {
   if (pwd === null) return false;
@@ -109,13 +106,7 @@ const same = (a: Pwd, b: Pwd): boolean => {
   );
 };
 
-/**
- * "Preenche até completar" (P.O., 23/10/2026) — a variação PcD do "preenche uma vez" da spec 124:
- *   - ausente/`null`              → MANTÉM o gravado;
- *   - gravado vazio ou incompleto → valida e GRAVA o recebido (que chega completo);
- *   - gravado completo, igual     → mantém (o formulário reenvia o que leu);
- *   - gravado completo, diferente → RECUSA (`collaborator-personal-data-immutable`).
- */
+/** Resolve o preenchimento PcD no modo "preenche até completar". */
 export const resolvePwdFill = (
   current: Pwd | null,
   input: PwdInput | null | undefined,
@@ -145,11 +136,7 @@ export const toColumns = (pwd: Pwd | null): PwdColumns => {
   };
 };
 
-/**
- * Reidrata SEM exigir completude — o dado anterior à mudança é "Sim" sem tipo. Código desconhecido
- * é corrupção (erro); texto com resposta ≠ "Sim" é descartado só na leitura do agregado, nunca do
- * banco (a migration não produz esse caso).
- */
+/** Reidrata SEM exigir completude — o dado anterior à mudança é "Sim" sem tipo. */
 export const fromColumns = (
   cols: PwdColumns,
 ): Result<Pwd | null, 'invalid-pwd-answer' | 'invalid-pwd-type'> => {

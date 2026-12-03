@@ -34,13 +34,7 @@ const presentText = (raw: string | null): string | null => {
   return trimmed.length === 0 ? null : trimmed;
 };
 
-/**
- * Identidade PF × PJ (#1022) — o documento decide quais campos existem:
- *   - CPF: razão social e nome fantasia NÃO existem. Preenchidos → recusa explícita
- *     (`*-not-allowed-for-pf`), nunca descarte silencioso de dado que o usuário digitou.
- *   - CNPJ: os dois são obrigatórios, como sempre foram.
- * Branco conta como ausente nos dois lados — a tela desativa os campos e pode mandar `""`.
- */
+/** Identidade PF × PJ — o documento decide quais campos existem. */
 const identityFrom = (
   document: SupplierDocument.SupplierDocument,
   corporateNameRaw: string | null,
@@ -72,9 +66,7 @@ const parseIdentity = (
 
 /**
  * Identidade de dado JÁ PERSISTIDO — a regra do CHECK do banco, e só ela: PF ⟺ os dois nomes
- * `null`. NÃO aplica a exigência de "não-branco" da entrada (`identityFrom`): uma PJ gravada com
- * razão social `''` por fora do domínio sempre reidratou, e passar a recusá-la derrubaria o
- * `list()` inteiro por uma linha só. Validar entrada é papel de `register`/`edit`.
+ * `null`.
  */
 const persistedIdentity = (
   document: SupplierDocument.SupplierDocument,
@@ -97,10 +89,7 @@ const persistedIdentity = (
 export const documentOf = (supplier: Supplier): string =>
   SupplierDocument.toRaw(supplier.identity.document);
 
-/**
- * Razão social e nome fantasia — só a PJ os tem; `null` na PF. Ponto único para os adapters
- * (DTO, CSV, mapper, busca) traduzirem a ausência no que cada um usa (`null`, `''`, nada).
- */
+/** Razão social e nome fantasia — só a PJ os tem; `null` na PF. */
 export const companyNamesOf = (
   identity: SupplierIdentity,
 ): Readonly<{ corporateName: string; fantasyName: string }> | null => {
@@ -171,8 +160,7 @@ export const register = (
 /**
  * Edição cadastral (PUT total): revalida campos/email/documento/categoria + invariantes de
  * identidade PF × PJ e de payment target, reconstrói o agregado preservando `id` e o estado
- * (Active/Inactive + deactivatedAt). Trocar PF ↔ PJ é trocar o documento: RBAC do campo vital
- * é decidido fora (use case/borda). Emite `SupplierEdited`.
+ * (Active/Inactive + deactivatedAt).
  */
 export const edit = (
   supplier: Supplier,

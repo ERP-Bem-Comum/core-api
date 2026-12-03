@@ -93,12 +93,8 @@ const safe = async <T>(ctx: string, op: () => Promise<T>): Promise<Result<T, Out
 };
 
 /**
- * createDrizzleParEmailOutboxRepository — EmailOutboxPort (`append`) + auxiliares do worker p/ MySQL.
- *
- * O caminho atomico (save + evento) usa `appendEmailOutboxInTx` no repo do invite-token; este
- * `append` direto serve testes contratuais / boot sem agregado. Os helpers do worker (assinados
- * pelo contrato canonico `WorkerOutboxOps`) sao consumidos pelo `email-dispatch` — cada
- * `consumerId` enxerga TODOS os eventos, nunca uma fatia deles.
+ * createDrizzleParEmailOutboxRepository — EmailOutboxPort (`append`) + auxiliares do worker p/
+ * MySQL.
  */
 export const createDrizzleParEmailOutboxRepository = (
   handle: PartnersMysqlHandle,

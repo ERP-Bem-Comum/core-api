@@ -55,7 +55,7 @@ export type RegisterSupplierInput = Readonly<{
   registeredAt: Date;
 }>;
 
-/** Payload de edição (PUT total): campos cadastrais + payment target. `id`/estado preservados. */
+/** Payload de edição (PUT total): campos cadastrais + payment target. */
 export type EditSupplierInput = Readonly<{
   name: string;
   email: string;

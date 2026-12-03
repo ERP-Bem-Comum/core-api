@@ -80,9 +80,8 @@ export const register = (
 };
 
 /**
- * Edição cadastral (PUT total): revalida os 6 campos + CNPJ e reconstrói o agregado,
- * preservando `id` e o estado de soft-delete (Active/Inactive + deactivatedAt). RBAC do
- * campo vital (CNPJ) é decidido fora (use case/borda). Emite `FinancierEdited`.
+ * Edição cadastral (PUT total): revalida os 6 campos + CNPJ e reconstrói o agregado, preservando
+ * `id` e o estado de soft-delete (Active/Inactive + deactivatedAt).
  */
 export const edit = (
   financier: Financier,
@@ -157,10 +156,7 @@ export const reactivate = (
   });
 };
 
-/**
- * Reidrata o agregado a partir de dados persistidos (sem emitir evento). VOs já
- * reconstruídos pela borda; valida apenas a coerência do estado.
- */
+/** Reidrata o agregado a partir de dados persistidos (sem emitir evento). */
 export const rehydrate = (input: RehydrateFinancierInput): Result<Financier, FinancierError> => {
   const core = {
     id: input.id,

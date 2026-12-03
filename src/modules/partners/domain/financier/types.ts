@@ -26,7 +26,7 @@ export type InactiveFinancier = FinancierCore &
 
 export type Financier = ActiveFinancier | InactiveFinancier;
 
-/** Payload de edição (PUT total): campos cadastrais + payment target. `id`/estado preservados pela operação. */
+/** Payload de edição (PUT total): campos cadastrais + payment target. */
 export type EditFinancierInput = Readonly<{
   name: string;
   corporateName: string;
@@ -51,11 +51,7 @@ export type RegisterFinancierInput = Readonly<{
   registeredAt: Date;
 }>;
 
-/**
- * Input de reidratação (a partir de dados persistidos). VOs já reconstruídos
- * pela borda (mapper): `id` e `cnpj` chegam tipados. `rehydrate` só valida a
- * coerência do estado (`status` × `deactivatedAt`) e monta o agregado.
- */
+/** Input de reidratação (a partir de dados persistidos). */
 export type RehydrateFinancierInput = Readonly<{
   id: FinancierId;
   name: string;

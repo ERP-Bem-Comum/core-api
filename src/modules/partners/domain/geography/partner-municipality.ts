@@ -19,10 +19,7 @@ export type InactivePartnerMunicipality = Readonly<{
 
 export type PartnerMunicipality = ActivePartnerMunicipality | InactivePartnerMunicipality;
 
-/**
- * Smart constructor: valida código IBGE via catálogo, carrega `uf` do registro encontrado.
- * Retorna Active.
- */
+/** Smart constructor: valida código IBGE via catálogo, carrega `uf` do registro encontrado. */
 export const activate = (
   rawIbgeCode: string,
 ): Result<ActivePartnerMunicipality, MunicipalityError> => {
@@ -37,10 +34,7 @@ export const activate = (
   );
 };
 
-/**
- * Desativa parceria de município (soft-delete). Idempotente: Inactive permanece Inactive.
- * `at` injetado pelo caller.
- */
+/** Desativa parceria de município (soft-delete). */
 export const deactivate = (state: PartnerMunicipality, at: Date): InactivePartnerMunicipality => {
   if (state.status === 'Inactive') return state;
   return immutable({
@@ -51,7 +45,7 @@ export const deactivate = (state: PartnerMunicipality, at: Date): InactivePartne
   }) as InactivePartnerMunicipality;
 };
 
-/** Reativa parceria de município. Idempotente: Active permanece Active. */
+/** Reativa parceria de município. */
 export const reactivate = (state: PartnerMunicipality): ActivePartnerMunicipality => {
   if (state.status === 'Active') return state;
   return immutable({

@@ -3,10 +3,7 @@ import type { CollaboratorDetailDto } from './schemas.ts';
 
 const isoOrNull = (d: Date | null): string | null => (d === null ? null : d.toISOString());
 
-/**
- * Detalhe espelhando o schema legado `Collaborator`. `status` recebe o `registrationStatus`;
- * `active` deriva do soft-delete (`status === 'Active'`); `disableBy` só existe em Inactive.
- */
+/** Detalhe espelhando o schema legado `Collaborator`. */
 export const collaboratorToDetailDto = (
   record: CollaboratorReadRecord,
   contractCount: number,

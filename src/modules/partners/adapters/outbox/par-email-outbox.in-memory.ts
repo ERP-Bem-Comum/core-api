@@ -28,10 +28,6 @@ const messageToRow = (message: Readonly<OutboxMessage>, now: Date): OutboxRow =>
 
 /**
  * InMemoryParEmailOutbox — adapter InMemory do EmailOutboxPort do partners + auxiliares do worker.
- *
- * Expoe `all()`/`pendingFor(consumerId)` para inspecao em testes e os helpers do worker (mesma
- * interface que o adapter Drizzle, POR CONSUMIDOR — #800/#824). `append` rejeita eventId
- * duplicado (espelha a PK do banco). `setAttempts`/`clear` sao exclusivos de teste.
  */
 export const InMemoryParEmailOutbox = (): {
   port: EmailOutboxPort;

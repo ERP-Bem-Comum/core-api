@@ -5,7 +5,7 @@ import { uuidV4 } from '#src/shared/http/uuid-schema.ts';
 const LIST_LIMIT_MAX = 100;
 const LIST_LIMIT_DEFAULT = 5;
 
-/** Param `:id` — UUID do Act (core-api). Formato inválido → 400. */
+/** Param `:id` — UUID do Act (core-api). */
 export const actIdParamSchema = z.object({
   id: uuidV4().meta({ description: 'UUID do Acordo (core-api)' }),
 });
@@ -22,7 +22,7 @@ const pixKeySchema = z.object({
   key: z.string(),
 });
 
-/** Detalhe do Acordo. `startDate`/`endDate` derivados da vigência (Period). */
+/** Detalhe do Acordo. */
 export const actDetailSchema = z.object({
   id: uuidV4(),
   legacyId: z.number().int().nullable(),
@@ -95,11 +95,7 @@ const pixKeyInputSchema = z.object({
   key: z.string(),
 });
 
-/**
- * Body do POST /acts. A invariante de repasse (hasFinancialTransfer ⇒ ≥1 payment target)
- * é do domínio (422), não do Zod. `cnpj` 14 caracteres alfanuméricos (DV no domínio); vigência via `startDate`/
- * `endDate` (validade da data e ordem validadas no domínio → 422).
- */
+/** Body do POST /acts. */
 export const createActBodySchema = z.object({
   actNumber: z.string().min(1),
   name: z.string().min(1),

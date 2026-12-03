@@ -52,7 +52,7 @@ const makeActive = (): CollaboratorType => {
 
 const DEFAULT_BIRTH = new Date('1990-05-10T00:00:00.000Z');
 
-/** Cadastro completo. `dateOfBirth` parametrizável para exercitar o corte do aniversário. */
+/** Cadastro completo. */
 const makeComplete = (dateOfBirth: Date | null = DEFAULT_BIRTH): CollaboratorType => {
   const r = Collaborator.completeRegistration(
     makeActive(),

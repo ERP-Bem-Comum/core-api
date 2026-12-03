@@ -78,7 +78,7 @@ const login = async (app: Awaited<ReturnType<typeof buildApp>>): Promise<string>
   return (res.json() as { accessToken: string }).accessToken;
 };
 
-/** CA1: operador autenticado cria pré-cadastro -> 201 + convite minteado/enviado. Retorna o token CLARO. */
+/** CA1: operador autenticado cria pré-cadastro -> 201 + convite minteado/enviado. */
 const preRegisterAndCaptureInvite = async (
   app: Awaited<ReturnType<typeof buildApp>>,
   partnersDeps: PartnersDepsWithInvites,

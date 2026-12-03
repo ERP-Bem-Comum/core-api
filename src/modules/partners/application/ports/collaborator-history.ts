@@ -10,12 +10,7 @@ export type CollaboratorHistoryEventType =
   | 'CollaboratorReactivated'
   | 'CollaboratorRegistrationCompleted';
 
-/**
- * Autor da alteração (#1029). `userName` é o nome NO MOMENTO da ação, desnormalizado na linha
- * (imutabilidade histórica, como o `fieldLabel`); `null` quando o auth não respondeu — o `userId`
- * continua sendo a referência autoritativa. `userId` é `null` só no autocadastro (spec 131): quem
- * responde é o próprio colaborador, que não é usuário do sistema — o nome registra a origem.
- */
+/** Autor da alteração. */
 export type HistoryAuthor = Readonly<{ userId: string | null; userName: string | null }>;
 
 /** Entrada de histórico já materializada (uma por campo alterado). */
@@ -28,7 +23,7 @@ export type CollaboratorHistoryEntry = Readonly<{
   valueBefore: string | null;
   valueAfter: string | null;
   occurredAt: Date;
-  /** `null` nas linhas anteriores à #1029 e nas de inativação/reativação (autor nelas: #1040). */
+  /** `null` nas linhas gravadas sem autor e nas de inativação/reativação. */
   changedByUserId: string | null;
   changedByName: string | null;
 }>;
@@ -40,10 +35,7 @@ export type RecordHistoryInput = Readonly<{
   after: Collaborator;
   occurredAt: Date;
   changedBy: HistoryAuthor | null;
-  /**
-   * Restringe o diff a estes campos. Ausente = todos os rastreados. Usado ao completar o cadastro
-   * (spec 131), em que só o PcD entra — os demais campos pessoais seguem fora do histórico ali.
-   */
+  /** Restringe o diff a estes campos. */
   fields?: readonly string[];
 }>;
 

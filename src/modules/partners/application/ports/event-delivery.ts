@@ -1,9 +1,6 @@
 import type { EventDelivery as SharedEventDelivery } from '#src/shared/outbox/index.ts';
 
-/**
- * Envelope de mensagem já lida do outbox — pronta para entrega ao consumer.
- * `payload` é a string opaca persistida em `par_outbox.payload` (JSON de integração).
- */
+/** Envelope de mensagem já lida do outbox — pronta para entrega ao consumer. */
 export type ProcessedEvent = Readonly<{
   eventId: string;
   eventType: string;
@@ -21,9 +18,5 @@ export type {
 } from '#src/shared/outbox/index.ts';
 export { deliveryUnavailable, deliveryRejectedByConsumer } from '#src/shared/outbox/index.ts';
 
-/**
- * EventDelivery — driven port para entrega de mensagens a um consumer.
- * É o `EventDelivery<P>` genérico do `shared/outbox` aplicado ao `ProcessedEvent`
- * (payload opaco) do partners.
- */
+/** EventDelivery — driven port para entrega de mensagens a um consumer. */
 export type EventDelivery = SharedEventDelivery<ProcessedEvent>;

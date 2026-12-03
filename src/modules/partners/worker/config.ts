@@ -25,10 +25,7 @@ const positiveIntOr = (raw: string | undefined, fallback: number): number | null
   return Number.isInteger(n) && n > 0 ? n : null;
 };
 
-/**
- * Lê a config do worker do ambiente. `PARTNERS_DATABASE_URL` é obrigatório (mesma env do
- * writer pool do módulo — ADR-0026). Os `OUTBOX_*` são opcionais com defaults seguros.
- */
+/** Lê a config do worker do ambiente. */
 export const readWorkerConfig = (
   env: Readonly<Record<string, string | undefined>>,
 ): Result<WorkerRuntimeConfig, WorkerConfigError> => {

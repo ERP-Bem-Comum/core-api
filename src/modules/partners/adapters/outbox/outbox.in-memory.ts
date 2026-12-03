@@ -27,22 +27,11 @@ const messageToRow = (message: Readonly<OutboxMessage>, now: Date): OutboxRow =>
   payload: message.payload,
 });
 
-/**
- * InMemoryOutbox — adapter InMemory do OutboxPort + auxiliares do worker.
- *
- * Expõe helpers de inspeção (`all`, `pending`, `deadLetter`) e os helpers do worker
- * (`withPendingBatch`, `findPendingForUpdate`, `markProcessed`, `markFailed`,
- * `moveToDeadLetter`) com a mesma semântica do adapter Drizzle. Detecta eventId
- * duplicado como a PK do banco (cada INSERT com mesmo `event_id` é rejeitado).
- */
+/** InMemoryOutbox — adapter InMemory do OutboxPort + auxiliares do worker. */
 export const InMemoryOutbox = (): {
   port: OutboxPort;
   all: () => readonly OutboxRow[];
-  /**
-   * Pendentes DE UM CONSUMIDOR. Substitui o antigo `pending()` sem argumento, que perguntava
-   * "está pendente?" sem dizer para quem — a própria pergunta que o defeito #800/#824 tornou
-   * ambígua. Agora não há como formulá-la errado.
-   */
+  /** Pendentes DE UM CONSUMIDOR. */
   pendingFor: (consumerId: string) => readonly OutboxRow[];
   deadLetter: () => readonly OutboxDeadLetterRow[];
   withPendingBatch: <R>(

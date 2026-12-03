@@ -151,13 +151,8 @@ export const register = (
 
 /**
  * Edição cadastral (PUT total): revalida os 7 campos cadastrais e os sobrescreve, **preservando**
- * via spread os campos pessoais, o `registrationStatus` e o estado de soft-delete (status/disableBy/
- * deactivatedAt). Banco/PIX (#1029): ausente ou `null` preserva; objeto valida e substitui — é o
- * caminho para preencher os migrados do legado, que vieram sem. Território (#1053): mesma semântica
- * de "preserva ou substitui", com a ressalva de que ESVAZIAR um território gravado é recusado (ver
- * `resolveTerritoryEdit`). RG, nascimento e raça: preenche o que falta, recusa trocar o gravado (ver
- * `PersonalData.resolveImmutablePersonalData`). RBAC do campo vital (CPF) é decidido fora (use
- * case/borda). Emite `CollaboratorEdited`.
+ * via spread os campos pessoais, o `registrationStatus` e o estado de soft-delete
+ * (status/disableBy/ deactivatedAt).
  */
 export const edit = (
   collaborator: Collaborator,

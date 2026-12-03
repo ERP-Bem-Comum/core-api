@@ -15,12 +15,7 @@ export const CNPJ_LENGTH = 14;
 
 const stripMask = (raw: string): string => raw.replace(/[.\-/\s]/g, '');
 
-/**
- * Decide o documento pelo formato e delega a validação ao VO do kernel:
- *   - qualquer letra ou 14 caracteres → `Cnpj.parse` (o CNPJ pode ser alfanumérico — ADR-0044);
- *   - 11 dígitos → `Cpf.parse`;
- *   - outro tamanho → `invalid-supplier-document`.
- */
+/** Decide o documento pelo formato e delega a validação ao VO do kernel. */
 export const parse = (raw: string): Result<SupplierDocument, SupplierDocumentError> => {
   const bare = stripMask(raw);
   if (/[A-Za-z]/.test(bare) || bare.length === CNPJ_LENGTH) {

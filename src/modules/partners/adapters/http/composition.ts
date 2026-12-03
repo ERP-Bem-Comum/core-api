@@ -114,14 +114,14 @@ import type {
 
 export type PartnersDriver = 'memory' | 'mysql';
 
-/** Seed dev/test (driver memory). Popula os readers com read-records. Ignorado em mysql. */
+/** Seed dev/test (driver memory). */
 export type PartnersSeed = Readonly<{
   collaborators?: readonly CollaboratorReadRecord[];
   collaboratorHistory?: readonly CollaboratorHistoryEntry[];
   suppliers?: readonly SupplierReadRecord[];
   financiers?: readonly FinancierReadRecord[];
   acts?: readonly ActReadRecord[];
-  /** Contagem de contratos por contraparte (read-model US6b) — popula o `ContractCountStore` (#105). */
+  /** Contagem de contratos por contraparte (read-model US6b) — popula o `ContractCountStore`. */
   contractCounts?: readonly { contractorRef: string; activeCount: number }[];
 }>;
 
@@ -129,19 +129,15 @@ export type PartnersCompositionConfig = Readonly<{
   driver: PartnersDriver;
   /** Pool writer (obrigatório p/ driver mysql). */
   writerUrl?: string;
-  /** Pool reader (réplica). Ausente/igual ao writer → reusa o writer (single-node). */
+  /** Pool reader (réplica). */
   readerUrl?: string;
-  /** Seed dev/test (memory). Ignorado em mysql. */
+  /** Seed dev/test (memory). */
   seed?: PartnersSeed;
   /** Autocadastro (US5): URL base do link de convite — origem confiável (anti Host-Header-Injection). */
   autocadastroBaseUrl?: string;
   /** TTL do convite em dias (default 7 — clarify). */
   inviteTtlDays?: number;
-  /**
-   * Nome do autor no histórico do colaborador (#1029). Aberto e fechado pelo composition root
-   * (`server.ts`, com a connection string do auth) e injetado aqui; ausente, o histórico grava o
-   * id do autor sem o nome.
-   */
+  /** Nome do autor no histórico do colaborador. */
   authUserReadPort?: AuthUserReadPort;
 }>;
 
@@ -160,7 +156,7 @@ export type PartnersHttpDeps = Readonly<{
   >;
   /** Escrita (writer pool, P2): cadastro e complementação. */
   registerCollaborator: ReturnType<typeof registerCollaborator>;
-  /** Import em lote (writer pool, US-001): reusa registerCollaborator por linha. */
+  /** Import em lote: reusa registerCollaborator por linha. */
   importCollaborators: ReturnType<typeof importCollaborators>;
   completeCollaboratorRegistration: ReturnType<typeof completeCollaboratorRegistration>;
   /** Autocadastro público (US5): emite convite (chamado após register na rota), view (CPF mascarado) e complete via token. */
@@ -169,7 +165,7 @@ export type PartnersHttpDeps = Readonly<{
   completeCollaboratorRegistrationViaInvite: ReturnType<
     typeof completeCollaboratorRegistrationViaInvite
   >;
-  /** Convites capturados do par_email_outbox (driver memory/test). Ausente em mysql. */
+  /** Convites capturados do par_email_outbox (driver memory/test). */
   sentInvites?: readonly SentInviteCapture[];
   /** Soft-delete (writer pool, P3). */
   deactivateCollaborator: ReturnType<typeof deactivateCollaborator>;
@@ -182,8 +178,7 @@ export type PartnersHttpDeps = Readonly<{
   /** Fornecedores — leitura (reader pool, S1). */
   getSupplierById: (id: string) => Promise<Result<SupplierReadRecord | null, SupplierReaderError>>;
   listSupplierRecords: () => Promise<Result<readonly SupplierReadRecord[], SupplierReaderError>>;
-  /** Fornecedores — resolução em lote por ref (BFF batch-by-id, ADR-0049/#350, #356).
-   * Identidade mínima (nome/CNPJ/categoria) — NUNCA dado bancário. */
+  /** Fornecedores — resolução em lote por ref. */
   getSuppliersView: (
     refs: readonly string[],
   ) => Promise<Result<SupplierBatchResult, SuppliersBatchReadError>>;
@@ -192,7 +187,7 @@ export type PartnersHttpDeps = Readonly<{
   deactivateSupplier: ReturnType<typeof deactivateSupplier>;
   reactivateSupplier: ReturnType<typeof reactivateSupplier>;
   editSupplier: ReturnType<typeof editSupplier>;
-  /** Financiadores — leitura + escrita (FINANCIERS-HTTP-V1). */
+  /** Financiadores — leitura + escrita. */
   getFinancierById: (
     id: string,
   ) => Promise<Result<FinancierReadRecord | null, FinancierReaderError>>;
@@ -201,7 +196,7 @@ export type PartnersHttpDeps = Readonly<{
   deactivateFinancier: ReturnType<typeof deactivateFinancier>;
   reactivateFinancier: ReturnType<typeof reactivateFinancier>;
   editFinancier: ReturnType<typeof editFinancier>;
-  /** Parceria territorial — leitura + toggle (US-002). */
+  /** Parceria territorial — leitura + toggle. */
   listPartnerStates: ReturnType<typeof listPartnerStates>;
   listPartnerMunicipalities: ReturnType<typeof listPartnerMunicipalities>;
   /** Municípios parceiros de TODAS as UFs (painel "Adicionados", cross-state). */
@@ -216,7 +211,7 @@ export type PartnersHttpDeps = Readonly<{
   deactivateAct: ReturnType<typeof deactivateAct>;
   reactivateAct: ReturnType<typeof reactivateAct>;
   editAct: ReturnType<typeof editAct>;
-  /** Contagem de contratos por contraparte (read-model US6b) — enriquece os grids (#105). */
+  /** Contagem de contratos por contraparte (read-model US6b) — enriquece os grids. */
   getContractCounts: (
     contractorRefs: readonly string[],
   ) => Promise<Result<ReadonlyMap<string, number>, ContractCountStoreError>>;
@@ -233,7 +228,7 @@ type Pools = Readonly<{
   getSentInvites?: () => readonly SentInviteCapture[];
   supplierReader: SupplierReader;
   supplierWriterRepo: SupplierRepository;
-  /** Resolução em lote por ref (#356) — 1 query (mysql) / filtro em memória. */
+  /** Resolução em lote por ref — 1 query (mysql) / filtro em memória. */
   suppliersBatchReader: SuppliersBatchReadPort;
   financierReader: FinancierReader;
   financierWriterRepo: FinancierRepository;

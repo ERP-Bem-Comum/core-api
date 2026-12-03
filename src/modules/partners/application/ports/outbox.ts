@@ -54,14 +54,7 @@ export const outboxAppendDuplicateEventId = (eventId: string): OutboxAppendDupli
   eventId,
 });
 
-/**
- * OutboxPort — driven port para persistência de mensagens no outbox do partners.
- *
- * Consumido pelo adapter de repositório (dentro da transação do agregado, via
- * `appendOutboxInTx`) ou diretamente em testes. A assinatura sem `tx` é intencional:
- * o InMemory funciona sem transação; a versão Drizzle usa `appendOutboxInTx(tx, ...)`
- * internamente mas expõe este port público simples para os testes contratuais.
- */
+/** OutboxPort — driven port para persistência de mensagens no outbox do partners. */
 export type OutboxPort = Readonly<{
   append: (messages: readonly OutboxMessage[]) => Promise<Result<void, OutboxAppendError>>;
 }>;

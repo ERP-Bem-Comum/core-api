@@ -23,7 +23,7 @@ export type TeamDemographicsSummary = Readonly<{
   race: readonly CategoryCount[];
 }>;
 
-/** Balde residual: valor fora da lista canonica. Ultimo da lista, so quando ha gente nele. */
+/** Balde residual: valor fora da lista canonica. */
 export const OTHERS_ID = 'OUTROS';
 const OTHERS_LABEL = 'Outros';
 
@@ -37,7 +37,7 @@ export const notAvailable: CategoryCount = {
   count: 0,
 };
 
-/** 9 identidades de genero do enum + N/A. Campo-fonte: `gender_identity`. */
+/** 9 identidades de genero do enum + N/A. */
 export const GENDER_CATEGORIES: readonly CategoryCount[] = [
   { id: 'PREFIRO_NAO_RESPONDER', label: 'Prefiro não responder', count: 0 },
   { id: 'HOMEM_CIS', label: 'Homem cis', count: 0 },
@@ -51,7 +51,7 @@ export const GENDER_CATEGORIES: readonly CategoryCount[] = [
   notAvailable,
 ];
 
-/** 6 categorias de raca/cor (incl. `INDIGENA`, omitida pelo front) + N/A. Campo-fonte: `race`. */
+/** 6 categorias de raca/cor (incl. */
 export const RACE_CATEGORIES: readonly CategoryCount[] = [
   { id: 'AMARELO', label: 'Amarelo', count: 0 },
   { id: 'BRANCO', label: 'Branco', count: 0 },
@@ -62,7 +62,7 @@ export const RACE_CATEGORIES: readonly CategoryCount[] = [
   notAvailable,
 ];
 
-/** 6 faixas etarias do legado (o N/A ja e uma delas). Derivadas no servidor. */
+/** 6 faixas etarias do legado (o N/A ja e uma delas). */
 export const AGE_RANGE_CATEGORIES: readonly CategoryCount[] = [
   { id: 'ATE_29', label: 'Até 29', count: 0 },
   { id: 'DE_30_A_39', label: '30 a 39', count: 0 },
@@ -87,10 +87,7 @@ const ageRangeIdOf = (birth: Date | null, reference: PlainDate.PlainDate): strin
   return 'MAIS_60';
 };
 
-/**
- * Distribui `values` sobre o template canonico. Nulo -> `NA`; desconhecido -> `OUTROS`
- * (acrescentado por ultimo, so com count > 0). Nada e descartado: soma == values.length.
- */
+/** Distribui `values` sobre o template canonico. */
 const distribute = (
   template: readonly CategoryCount[],
   values: readonly (string | null)[],

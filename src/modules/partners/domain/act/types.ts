@@ -50,7 +50,7 @@ export type RegisterActInput = Readonly<{
   registeredAt: Date;
 }>;
 
-/** Payload de edição (PUT total): campos do acordo + payment target. `id`/estado preservados. */
+/** Payload de edição (PUT total): campos do acordo + payment target. */
 export type EditActInput = Readonly<{
   actNumber: string;
   name: string;

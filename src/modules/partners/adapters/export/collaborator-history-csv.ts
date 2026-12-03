@@ -10,7 +10,7 @@ export type CollaboratorHistoryIdentity = Readonly<{
   startOfContract: Date;
 }>;
 
-/** Um colaborador + suas entradas de histórico. Colaborador sem alterações não gera linhas. */
+/** Um colaborador + suas entradas de histórico. */
 export type CollaboratorHistoryGroup = Readonly<{
   identity: CollaboratorHistoryIdentity;
   entries: readonly CollaboratorHistoryEntry[];

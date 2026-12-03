@@ -48,11 +48,7 @@ const parseJson = (raw: string): Result<unknown, 'not-json'> => {
   }
 };
 
-/**
- * PcD em PT para o CSV de histórico (P.O.: "antes → depois em português"). O domínio entrega o JSON
- * dos códigos; texto fora do formato esperado passa cru — histórico não pode perder a linha.
- * Ex.: `Sim — Deficiência Visual; Outra: baixa audição`.
- */
+/** PcD em PT para o CSV de histórico (P.O.: "antes → depois em português"). */
 export const formatPwdPt = (raw: string | null): string | null => {
   if (raw === null) return null;
   const json = parseJson(raw);
@@ -75,7 +71,7 @@ const VALUE_FORMATTERS: Readonly<Record<string, (raw: string | null) => string |
   pwd: formatPwdPt,
 };
 
-/** Diff por campo → entradas materializadas (id, label PT). Diff vazio → []. */
+/** Diff por campo → entradas materializadas (id, label PT). */
 export const buildHistoryEntries = (
   input: RecordHistoryInput,
 ): readonly CollaboratorHistoryEntry[] =>

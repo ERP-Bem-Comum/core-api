@@ -35,11 +35,8 @@ const buildPayload = (
 });
 
 /**
- * supplierEventsToOutboxMessages — filtra os eventos publicáveis e monta as
- * OutboxMessage de integração a partir do snapshot atual do agregado.
- *
- * `supplier` é o estado pós-operação (já persistido nesta mesma `save`): em
- * `SupplierRegistered` é o recém-cadastrado; em `SupplierEdited` é o pós-edição.
+ * supplierEventsToOutboxMessages — filtra os eventos publicáveis e monta as OutboxMessage de
+ * integração a partir do snapshot atual do agregado.
  */
 export const supplierEventsToOutboxMessages = (
   events: readonly SupplierEvent[],

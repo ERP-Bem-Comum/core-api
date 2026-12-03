@@ -16,7 +16,7 @@ export const financierListQuerySchema = z.object({
 
 export type FinancierListQuery = z.infer<typeof financierListQuerySchema>;
 
-/** Param `:id` — UUID do financiador. Formato inválido → 400. */
+/** Param `:id` — UUID do financiador. */
 export const financierIdParamSchema = z.object({
   id: uuidV4().meta({ description: 'UUID do financiador (core-api)' }),
 });
@@ -75,10 +75,7 @@ export const financierPaginatedSchema = z.object({
 
 export type FinancierPaginatedDto = z.infer<typeof financierPaginatedSchema>;
 
-/**
- * Body do POST /financiers. Espelha `CreateFinancier` legado + payment target (US1).
- * `bankAccount`/`pixKey` são OPCIONAIS (omitidos → null). `agency` (formato) validada no domínio.
- */
+/** Body do POST /financiers. */
 export const createFinancierBodySchema = z.object({
   name: z.string().min(1),
   corporateName: z.string().min(1),
@@ -94,7 +91,7 @@ export const createFinancierBodySchema = z.object({
 
 export type CreateFinancierBody = z.infer<typeof createFinancierBodySchema>;
 
-/** Body do PUT /financiers/:id — substituição total (= create). Espelha `UpdateFinancier` legado. */
+/** Body do PUT /financiers/:id — substituição total (= create). */
 export const updateFinancierBodySchema = createFinancierBodySchema;
 
 export type UpdateFinancierBody = z.infer<typeof updateFinancierBodySchema>;

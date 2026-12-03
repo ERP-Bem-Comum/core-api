@@ -14,7 +14,7 @@ export const queryToFilter = (
   ...(q.categories !== undefined ? { categories: q.categories } : {}),
 });
 
-/** Export (US-003): filtra (sem paginar) e ordena por nome; devolve os agregados p/ `suppliersToCsv`. */
+/** Export: filtra (sem paginar) e ordena por nome; devolve os agregados p/ `suppliersToCsv`. */
 export const suppliersForExport = (
   records: readonly SupplierReadRecord[],
   filter: SupplierListFilter,

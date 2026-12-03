@@ -87,10 +87,7 @@ export type RegisterCollaboratorInput = Readonly<{
   registeredAt: Date;
 }>;
 
-/**
- * Payload de edição cadastral (PUT total): os 7 campos cadastrais. Pessoais/estado preservados,
- * exceto RG/nascimento/raça, que o PUT pode preencher quando estão vazios.
- */
+/** Payload de edição cadastral (PUT total): os 7 campos cadastrais. */
 export type EditCollaboratorInput = Readonly<{
   name: string;
   email: string;

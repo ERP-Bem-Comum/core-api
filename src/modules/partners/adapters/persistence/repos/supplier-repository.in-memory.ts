@@ -11,7 +11,7 @@ export type InMemorySupplierStore = Readonly<{
   clear: () => void;
 }>;
 
-/** Outbox in-memory injetado (para inspeção em testes). `append` é a única operação usada. */
+/** Outbox in-memory injetado (para inspeção em testes). */
 type InjectableOutbox = Readonly<{ port: ReturnType<typeof InMemoryOutbox>['port'] }>;
 
 const sameDocument = (s: Supplier, document: SupplierDocument.SupplierDocument): boolean =>

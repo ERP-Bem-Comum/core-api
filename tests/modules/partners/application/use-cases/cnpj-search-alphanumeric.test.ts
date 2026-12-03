@@ -9,7 +9,7 @@ import * as FinancierId from '#src/modules/partners/domain/financier/financier-i
 import * as Financier from '#src/modules/partners/domain/financier/financier.ts';
 import { financierMatchesFilter } from '#src/modules/partners/application/use-cases/list-financiers.ts';
 
-/** CNPJ alfanumérico válido (12 alfanuméricos + 2 DVs), citado no ADR-0044. */
+/** CNPJ alfanumérico válido (12 alfanuméricos + 2 DVs). */
 const ALPHA_CNPJ = '12ABC34501DE35';
 /** CNPJ numérico legado — continua válido e precisa seguir buscável. */
 const LEGACY_CNPJ = '11222333000181';

@@ -23,16 +23,13 @@ export const activate = (rawUf: string): Result<ActivePartnerState, StateError> 
   return ok(immutable({ uf: parsed.value, status: 'Active' }) as ActivePartnerState);
 };
 
-/**
- * Desativa uma parceria (soft-delete). Se já Inactive, retorna o mesmo estado (idempotente).
- * `at` é injetado pelo caller (sem `new Date()` no domínio).
- */
+/** Desativa uma parceria (soft-delete). */
 export const deactivate = (state: PartnerState, at: Date): InactivePartnerState => {
   if (state.status === 'Inactive') return state;
   return immutable({ uf: state.uf, status: 'Inactive', deactivatedAt: at }) as InactivePartnerState;
 };
 
-/** Reativa uma parceria. Se já Active, retorna o mesmo estado (idempotente). */
+/** Reativa uma parceria. */
 export const reactivate = (state: PartnerState): ActivePartnerState => {
   if (state.status === 'Active') return state;
   return immutable({ uf: state.uf, status: 'Active' }) as ActivePartnerState;

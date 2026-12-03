@@ -12,15 +12,7 @@ const LIST_LIMIT_DEFAULT = 5;
 
 const toArray = (v: unknown): unknown => (v === undefined ? undefined : Array.isArray(v) ? v : [v]);
 
-/**
- * Query do GET /api/v1/collaborators (subconjunto legado — P1b). `status` = RegistrationStatus;
- * `active` (0|1) é o soft-delete.
- *
- * FR-012 (épico partners-http-gaps): os filtros `programa` e `idade` são DESCARTADOS (fora de
- * escopo) — `programa` não é conceito do BC do colaborador; `idade` é derivável de `birthDate` no
- * client. O contrato NÃO os anuncia; chaves desconhecidas são removidas (strip) por este `z.object`.
- * Guarda: `tests/modules/partners/adapters/http/collaborator-list-filters-contract.test.ts`.
- */
+/** Query do GET /api/v1/collaborators (subconjunto legado — P1b). */
 export const collaboratorListQuerySchema = z.object({
   page: z.coerce.number().int().min(1).default(1),
   limit: z.coerce.number().int().min(1).max(LIST_LIMIT_MAX).default(LIST_LIMIT_DEFAULT),
@@ -90,7 +82,7 @@ export const collaboratorListQuerySchema = z.object({
 
 export type CollaboratorListQuery = z.infer<typeof collaboratorListQuerySchema>;
 
-/** Param `:id` — UUID do colaborador (core-api). Formato inválido → 400 (Zod, antes do domínio). */
+/** Param `:id` — UUID do colaborador (core-api). */
 export const collaboratorIdParamSchema = z.object({
   id: uuidV4().meta({ description: 'UUID do colaborador (core-api)' }),
 });
@@ -100,10 +92,7 @@ export const collaboratorHistoryExportQuerySchema = z.object({
   type: z.literal('history').meta({ description: 'Tipo de export (alterações = history)' }),
 });
 
-/**
- * Query do GET /collaborators/export (#126): filtros da lista + `?type=history` opcional.
- * Sem `type` → CSV da lista (US-002). `type=history` → CSV combinado do histórico do filtro.
- */
+/** Query do GET /collaborators/export: filtros da lista + `?type=history` opcional. */
 export const collaboratorExportQuerySchema = collaboratorListQuerySchema.extend({
   type: z
     .literal('history')
@@ -113,12 +102,7 @@ export const collaboratorExportQuerySchema = collaboratorListQuerySchema.extend(
 
 export type CollaboratorExportQuery = z.infer<typeof collaboratorExportQuerySchema>;
 
-/**
- * Detalhe do colaborador — espelha o schema `Collaborator` do legado
- * (handbook/legacy_docs/openapi.yaml:2435). `id` é o UUID do core; `legacyId` é sempre `null`
- * desde que o ETL saiu (ADR-0078), mantido pelo contrato v1. `status` carrega o `registrationStatus`; `active` é o soft-delete
- * (booleano separado). Datas em ISO 8601.
- */
+/** Detalhe do colaborador — espelha o schema `Collaborator` do legado. */
 const bankAccountSchema = z.object({
   bank: z.string().max(50),
   agency: z.string().max(20),
@@ -147,17 +131,14 @@ const PWD_TYPE_CODES = [
   'OUTRA',
 ] as const;
 
-/** Resposta gravada. `types` vazio fora do "Sim"; "Sim" sem tipo = dado anterior, incompleto. */
+/** Resposta gravada. */
 const pwdDetailSchema = z.object({
   answer: z.enum(PWD_ANSWERS),
   types: z.array(z.enum(PWD_TYPE_CODES)),
   otherDescription: z.string().nullable(),
 });
 
-/**
- * Resposta enviada. Chega COMPLETA (domínio, 422): "Sim" pede ao menos um tipo, "Outra" pede o texto,
- * e tipos/texto só existem com "Sim". O teto do texto é o do domínio (fonte única, ADR-0027).
- */
+/** Resposta enviada. */
 const pwdInputSchema = z.object({
   answer: z.enum(PWD_ANSWERS),
   types: z.array(z.enum(PWD_TYPE_CODES)).max(PWD_TYPE_CODES.length).default([]),
@@ -239,16 +220,7 @@ export const collaboratorPaginatedSchema = z.object({
 
 export type CollaboratorPaginatedDto = z.infer<typeof collaboratorPaginatedSchema>;
 
-/**
- * Nascimento como DIA CIVIL (#1072). Aceita `YYYY-MM-DD` ou data-hora ISO (com `Z`, offset ou sem
- * fuso) e guarda o dia ESCRITO — `1990-05-10T22:00:00-03:00` é 10/05, não 11/05 em UTC. Sai como
- * `Date` à meia-noite UTC desse dia. Branco vira `null` (= mantém, contrato do #1070).
- *
- * Substitui o `z.coerce.date()`, que convertia o instante para UTC (trocando o dia), aceitava
- * `0` (1970-01-01), texto livre e calendário impossível (`2026-02-30` virava 02/03). Uma data errada
- * gravada fica TRAVADA pelo "preenche uma vez", por isso a borda é mais estrita aqui. Data futura e
- * ano fora da faixa do DATETIME são invariantes do domínio (422).
- */
+/** Nascimento como DIA CIVIL. */
 const civilDateSchema = z
   .union([z.iso.date(), z.iso.datetime({ offset: true, local: true }), z.literal('')])
   .transform((raw): Date | null => {
@@ -262,10 +234,7 @@ const civilDateSchema = z
     return midnight;
   });
 
-/**
- * Body do POST /collaborators (pré-cadastro). Espelha `CreateCollaborator` legado + payment
- * target (US1). `bankAccount`/`pixKey` OPCIONAIS (omitidos → null); `agency` validada no domínio.
- */
+/** Body do POST /collaborators (pré-cadastro). */
 export const createCollaboratorBodySchema = z.object({
   name: z.string().min(1),
   email: z.string().min(1),
@@ -281,26 +250,7 @@ export const createCollaboratorBodySchema = z.object({
 
 export type CreateCollaboratorBody = z.infer<typeof createCollaboratorBodySchema>;
 
-/**
- * Body do PUT /collaborators/:id — substituição total dos cadastrais. Pessoais não entram aqui,
- * exceto RG/nascimento/raça (preenche-uma-vez, abaixo).
- * Banco/PIX (#1029) e território (#1053) entram com semântica PRÓPRIA: ausente ou `null` MANTÉM o
- * gravado; objeto valida e substitui.
- *
- * ⚠️ Sem `.default(null)` e sem `null` = remover, ao contrário do create e do PUT do Fornecedor. O
- * front em produção envia `bankAccount: null, pixKey: null` em TODO PUT de colaborador (antes eram
- * descartados pelo `omit`); dar a esse `null` o sentido de "remover" apagaria os dados bancários a
- * cada edição cadastral. Não "alinhar" com o Fornecedor sem antes mudar todos os clientes.
- *
- * #1053: território pode ser SUBSTITUÍDO, nunca APAGADO. Ausente ou `null` mantém; objeto com ao
- * menos um campo preenchido valida (UF por sigla IBGE no domínio) e substitui — substituição parcial
- * permitida; zerar UF e município de quem já tem território é recusado no domínio com
- * `collaborator-territory-removal-forbidden` (422).
- *
- * RG, nascimento e raça são preenchidos UMA vez (decisão da P.O., 19/10/2026): ausente ou `null`
- * mantém; com o campo vazio no gravado, grava; igual ao gravado mantém; diferente do gravado é
- * recusado com `collaborator-personal-data-immutable` (409).
- */
+/** Body do PUT /collaborators/:id — substituição total dos cadastrais. */
 export const updateCollaboratorBodySchema = createCollaboratorBodySchema
   .omit({ bankAccount: true, pixKey: true, territory: true })
   .extend({
@@ -336,11 +286,7 @@ export const updateCollaboratorBodySchema = createCollaboratorBodySchema
 
 export type UpdateCollaboratorBody = z.infer<typeof updateCollaboratorBodySchema>;
 
-/**
- * Body do PATCH /:id/complete-registration. Campos pessoais — todos nullable, default null
- * (ausente = não informado). Enums validados no domínio (string aqui). Espelha
- * `CompleteRegistrationCollaborator` legado.
- */
+/** Body do PATCH /:id/complete-registration. */
 export const completeRegistrationBodySchema = z.object({
   rg: z.string().trim().max(RG_MAX_LENGTH).nullable().default(null),
   dateOfBirth: civilDateSchema.nullable().default(null),
@@ -377,11 +323,7 @@ export const completeRegistrationBodySchema = z.object({
 
 export type CompleteRegistrationBody = z.infer<typeof completeRegistrationBodySchema>;
 
-/**
- * Autocadastro público (US5). GET usa o token opaco na query; POST estende o
- * complete-registration com `token` + `cpfPrefix` (revalidação leve de identidade — os 3
- * primeiros dígitos do CPF, validados no domínio).
- */
+/** Autocadastro público (US5). */
 export const autocadastroQuerySchema = z.object({
   token: z.string().min(1),
 });
@@ -399,10 +341,7 @@ export const autocadastroPreviewSchema = z.object({
   cpfMasked: z.string(),
 });
 
-/**
- * Body do POST /:id/deactivate (P3). `disableBy` = motivo de RH. `LEGACY_MIGRATION` é
- * marcador de proveniência de ETL — fora da borda humana (valor inválido → 400).
- */
+/** Body do POST /:id/deactivate (P3). */
 export const deactivateCollaboratorBodySchema = z.object({
   disableBy: z.enum([
     'DESLIGAMENTO_ABC',

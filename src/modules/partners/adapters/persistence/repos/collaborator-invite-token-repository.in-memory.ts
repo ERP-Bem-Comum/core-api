@@ -19,8 +19,7 @@ export type InMemoryCollaboratorInviteTokenStore = Readonly<{
 
 /**
  * makeInMemoryCollaboratorInviteTokenStore — opcionalmente recebe um `outbox` (EmailOutboxPort
- * InMemory) para inspecao em testes. Quando ausente, `saveWithEvents` apenas grava o token (eventos
- * no-op).
+ * InMemory) para inspecao em testes.
  */
 export const makeInMemoryCollaboratorInviteTokenStore = (
   outbox?: EmailOutboxPort,

@@ -14,6 +14,6 @@ export type CollaboratorReader = Readonly<{
   getById: (
     id: CollaboratorId,
   ) => Promise<Result<CollaboratorReadRecord | null, CollaboratorReaderError>>;
-  /** Lista todos os read-records (filtro/paginação ficam na borda, ADR-0032 transitório). */
+  /** Lista todos os read-records. */
   list: () => Promise<Result<readonly CollaboratorReadRecord[], CollaboratorReaderError>>;
 }>;

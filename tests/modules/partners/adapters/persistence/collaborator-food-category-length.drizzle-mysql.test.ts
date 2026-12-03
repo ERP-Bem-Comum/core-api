@@ -16,10 +16,7 @@ const integrationEnabled = (): boolean => process.env['MYSQL_INTEGRATION'] === '
 
 const clock = ClockFixed(new Date('2026-06-01T12:00:00.000Z'));
 
-/**
- * Registra um colaborador base (PreRegistration, foodCategory: null).
- * Campos mínimos exigidos por Collaborator.register.
- */
+/** Registra um colaborador base (PreRegistration, foodCategory: null). */
 const buildBase = (over: Readonly<{ cpf?: string; email?: string }> = {}) => {
   const r = Collaborator.register({
     id: CollaboratorId.generate(),
@@ -36,11 +33,7 @@ const buildBase = (over: Readonly<{ cpf?: string; email?: string }> = {}) => {
   return r.value.collaborator;
 };
 
-/**
- * Completa o registro injetando o foodCategory especificado.
- * Todos os outros campos pessoais ficam null — apenas foodCategory é relevante
- * para o bug #274.
- */
+/** Completa o registro injetando o foodCategory especificado. */
 const completeWithFoodCategory = (base: ReturnType<typeof buildBase>, foodCategory: string) => {
   const r = Collaborator.completeRegistration(
     base,

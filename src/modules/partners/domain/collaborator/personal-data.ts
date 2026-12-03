@@ -6,7 +6,7 @@ import type { Collaborator } from './types.ts';
 /** Espelha `varchar('rg', { length: 20 })` de `par_collaborators`. */
 export const RG_MAX_LENGTH = 20;
 
-/** Contrato de borda do #1054 (a coluna é varchar(255); o produto fixou 120). */
+/** Tamanho máximo da descrição da identidade de gênero aceito na borda. */
 export const GENDER_IDENTITY_DESCRIPTION_MAX_LENGTH = 120;
 
 const MIN_BIRTH_YEAR = 1000;
@@ -44,10 +44,7 @@ export const parseGenderIdentityDescription = (
 
 const isValidDate = (d: Date): boolean => !Number.isNaN(d.getTime());
 
-/**
- * Meia-noite UTC do dia civil (UTC) do instante. Pressupõe `Date` válida. `setUTCFullYear`, não
- * `Date.UTC`: este mapeia os anos 0–99 para 1900–1999.
- */
+/** Meia-noite UTC do dia civil (UTC) do instante. */
 const toCivilDay = (d: Date): Date => {
   const midnight = new Date(0);
   midnight.setUTCFullYear(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate());
@@ -56,7 +53,7 @@ const toCivilDay = (d: Date): Date => {
 
 /**
  * Dia civil `YYYY-MM-DD` do instante — helper ÚNICO da comparação no "preenche uma vez" e da
- * serialização do histórico (antes eram dois cálculos, um em cada arquivo). Pressupõe `Date` válida.
+ * serialização do histórico (antes eram dois cálculos, um em cada arquivo).
  */
 export const civilDayIso = (d: Date): string => toCivilDay(d).toISOString().slice(0, 10);
 
@@ -106,7 +103,7 @@ export type ImmutablePersonalData = Readonly<{
 
 /**
  * Resolve RG, nascimento e raça para gravação: normaliza o recebido e o gravado e aplica o
- * "preenche uma vez". Único caminho de escrita desses três campos — todo comando passa por aqui.
+ * "preenche uma vez".
  */
 export const resolveImmutablePersonalData = (
   collaborator: Collaborator,

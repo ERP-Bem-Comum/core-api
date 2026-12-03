@@ -8,8 +8,7 @@ import {
 
 /**
  * Template zerado da distribuição geracional, no molde de `AGE_RANGE_CATEGORIES` (id + label +
- * count). `OUTROS` NÃO entra no template — é residual, acrescentado só quando há gente nele (igual
- * ao `distribute` dos demográficos). `NA` é bucket próprio do template.
+ * count).
  */
 export const GENERATION_CATEGORIES: readonly CategoryCount[] = [
   { id: 'BOOMER', label: 'Baby Boomer', count: 0 },
@@ -19,10 +18,7 @@ export const GENERATION_CATEGORIES: readonly CategoryCount[] = [
   notAvailable,
 ];
 
-/**
- * Deriva o CÓDIGO da geração a partir da data de nascimento. `null` → `NA`; ano fora dos recortes
- * Pew → `OUTROS`. NUNCA devolve `null` — o contrato do campo `generation` é `string`.
- */
+/** Deriva o CÓDIGO da geração a partir da data de nascimento. */
 export const generationIdOf = (birth: Date | null): string => {
   if (birth === null) return NOT_AVAILABLE_ID;
   const birthDate = PlainDate.fromDate(birth);
