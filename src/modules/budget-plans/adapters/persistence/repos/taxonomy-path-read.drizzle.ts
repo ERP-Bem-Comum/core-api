@@ -1,24 +1,3 @@
-// Adapter Drizzle do `TaxonomyPathReadPort` (BGP-TAXONOMY-PATH-READ) — LEITURA read-only do caminho
-// da taxonomia a partir da FOLHA (M2 · RN-M2-09/10). Boundary try/catch → Result. Só `bgp_*`
-// (ADR-0014); nenhum JOIN cross-módulo.
-//
-//   SELECT sub.id, cat.id, cc.id, plan.id, plan.program_ref,
-//          (sub.active AND cat.active AND cc.active) AS active
-//   FROM   bgp_subcategories sub
-//   JOIN   bgp_categories    cat  ON cat.id  = sub.category_id
-//   JOIN   bgp_cost_centers  cc   ON cc.id   = cat.cost_center_id
-//   JOIN   bgp_budget_plans  plan ON plan.id = cc.budget_plan_id
-//   WHERE  sub.id = :ref
-//
-// Os três JOINs são INNER e isso não é descuido: as FKs `bgp_subcategories → bgp_categories →
-// bgp_cost_centers → bgp_budget_plans` são todas NOT NULL com ON DELETE CASCADE, então a folha ou
-// tem o caminho inteiro ou não existe. Não há estado em que exista subcategoria órfã para um LEFT
-// JOIN resgatar.
-//
-// `active` é o EFETIVO (#454 gap 3): a intenção de cada nó é gravada por nó, e a leitura é que
-// deriva a herança. Uma folha ativa sob um centro desativado está morta — e é exatamente o caso do
-// M2-10 (ref desativado entre a leitura da tela e o confirm).
-
 import { eq } from 'drizzle-orm';
 import process from 'node:process';
 

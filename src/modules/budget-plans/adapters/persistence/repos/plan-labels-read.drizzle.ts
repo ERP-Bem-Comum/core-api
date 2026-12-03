@@ -1,17 +1,3 @@
-// Adapter Drizzle do `PlanLabelsReadPort` (BGP-PLAN-LABELS-READ) — LEITURA read-only do rótulo do
-// Plano Orçamentário (REP-3 · #446 Slice C). Boundary try/catch → Result. Só `bgp_*` (ADR-0014);
-// o nome do programa vem via `ProgramCatalogPort` (ACL do próprio módulo), NUNCA por JOIN
-// cross-módulo no SQL.
-//
-//   SELECT id, scenario_name, year, program_ref, version_major, version_minor
-//   FROM   bgp_budget_plans
-//   WHERE  id IN (:ids)
-//
-// Resolução do programa em LOTE (dedupe por ref, um getByRef por ref distinto) — o catálogo tem
-// poucas linhas e o adapter de programs relê tudo e filtra (sem cache, coerente com o módulo).
-// Programa não resolvido (catálogo indisponível OU ref órfã) → `programName: null` e o compositor
-// cai no fallback gracioso. Nunca quebra por causa do nome.
-
 import { inArray } from 'drizzle-orm';
 import process from 'node:process';
 
@@ -30,7 +16,6 @@ export const createDrizzlePlanLabelsReader = (
 ): PlanLabelsReadPort => {
   const { db } = handle;
 
-  // Resolve sigla+nome de cada `program_ref` distinto, gracioso: erro/null/ref-inválida → null.
   const resolveProgramInfo = async (
     refs: readonly string[],
   ): Promise<ReadonlyMap<string, { abbreviation: string | null; name: string | null }>> => {

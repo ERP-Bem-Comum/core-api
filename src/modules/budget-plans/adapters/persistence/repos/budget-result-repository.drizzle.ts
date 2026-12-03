@@ -42,15 +42,6 @@ export const createDrizzleBudgetResultRepository = (
   const db = handle.db;
 
   return {
-    // Upsert por (budget_id, subcategory_id, month) — #413. ON DUPLICATE KEY UPDATE em vez de
-    // SELECT-then-UPDATE-or-INSERT: é atômico (sem janela de corrida entre dois planejadores
-    // recalculando o mesmo mês) e permitido pelo ADR-0020 §"Lista normativa". A convenção
-    // SELECT-then-* do módulo é do bgp_budget_plans, que reconstrói um agregado inteiro; aqui a
-    // escrita é de UMA linha endereçada por chave natural — caso canônico de upsert. O `id` da
-    // linha existente é preservado (não está no SET): recalcular não troca a identidade da linha.
-    //
-    // A releitura depois do upsert NÃO é redundante: no recálculo o id gerado pelo chamador é
-    // descartado, e devolver a entrada faria a response anunciar um id inexistente (W2 Blocker-1).
     save: async (
       result: BudgetResult,
     ): Promise<Result<BudgetResult, BudgetResultRepositoryError>> => {
@@ -85,8 +76,6 @@ export const createDrizzleBudgetResultRepository = (
       return mapped.ok ? mapped : err('budget-result-corrupt');
     },
 
-    // Leitura com ORDER BY id determinístico (paridade com o in-memory na suíte). O mapper blinda
-    // cada row; qualquer corrupção -> erro único (não devolve resultado parcial).
     listByBudgetId: async (
       budgetId: BudgetId,
     ): Promise<Result<readonly BudgetResult[], BudgetResultRepositoryError>> => {
@@ -110,7 +99,6 @@ export const createDrizzleBudgetResultRepository = (
       }
     },
 
-    // #1092 (F9) — mesma blindagem do `listByBudgetId`, para N orçamentos num SELECT ... IN.
     listByBudgetIds: async (budgetIds: readonly BudgetId[]) => {
       if (budgetIds.length === 0) return ok([]);
       try {
@@ -137,7 +125,6 @@ export const createDrizzleBudgetResultRepository = (
       }
     },
 
-    // CA4/D2: delete explícito (sem FK cascade). O chamador roda na mesma tx do delete do orçamento.
     deleteByBudgetId: async (budgetId: BudgetId) =>
       safe('deleteByBudgetId', async () => {
         await db

@@ -27,8 +27,6 @@ type NewCategoryRow = typeof schema.categories.$inferInsert;
 type SubcategoryRow = typeof schema.subcategories.$inferSelect;
 type NewSubcategoryRow = typeof schema.subcategories.$inferInsert;
 
-// ─── Domínio → rows (para o save) ────────────────────────────────────────────
-// Achata a árvore em 3 listas de rows (1 por nível), prontas p/ INSERT.
 export type CostStructureRows = Readonly<{
   costCenters: readonly NewCostCenterRow[];
   categories: readonly NewCategoryRow[];
@@ -42,9 +40,6 @@ export const costStructureToRows = (structure: CostStructure): CostStructureRows
 
   const budgetPlanId = structure.budgetPlanId as unknown as string;
   for (const cc of structure.costCenters) {
-    // `active` grava a intenção do PRÓPRIO nó — nunca o efetivo (que é derivado na leitura por
-    // `withInheritedActive`). Se o efetivo viesse parar aqui, reativar o pai não teria como saber
-    // quem havia sido desativado à mão.
     costCenterRows.push({
       id: cc.id as unknown as string,
       budgetPlanId,
@@ -74,8 +69,6 @@ export const costStructureToRows = (structure: CostStructure): CostStructureRows
   return { costCenters: costCenterRows, categories: categoryRows, subcategories: subcategoryRows };
 };
 
-// ─── Rows → domínio (fail-closed) ────────────────────────────────────────────
-// Rejeita direction/launchType inválidos vindos do banco via os `parse` do domínio.
 const subcategoryFromRow = (
   row: Readonly<SubcategoryRow>,
 ): Result<Subcategory, CostStructureMapperError> => {

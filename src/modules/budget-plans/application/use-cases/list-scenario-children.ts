@@ -1,9 +1,3 @@
-/**
- * BGP-SCENARIO-CHILDREN (issue #401) — lista os planos-filhos (cenários/calibrações) diretos
- * de um plano. Espelha `get-budget-plan.ts` (validar -> fetch -> map). `budget-plan-not-found`
- * distingue "plano inexistente" (404) de "plano sem filhos" (200 + items:[]).
- */
-
 import { type Result, ok, err } from '../../../../shared/primitives/result.ts';
 import * as BudgetPlanId from '../../domain/shared/budget-plan-id.ts';
 import type { BudgetPlan as BudgetPlanEntity } from '../../domain/budget-plan/types.ts';
@@ -53,8 +47,6 @@ const toChildView = (plan: BudgetPlanEntity, totalInCents: number): BudgetPlanCh
   updatedByRef: plan.updatedByRef === null ? null : String(plan.updatedByRef),
 });
 
-// Ordena por versão ascendente comparando os inteiros major/minor ANTES de formatar
-// (evita comparação lexicográfica de string, que quebraria em major/minor >= 10).
 const byVersionAscending = (a: BudgetPlanEntity, b: BudgetPlanEntity): number => {
   const byMajor = a.version.major - b.version.major;
   return byMajor !== 0 ? byMajor : a.version.minor - b.version.minor;

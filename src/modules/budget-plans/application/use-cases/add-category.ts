@@ -24,8 +24,6 @@ export type AddCategoryDeps = Readonly<{
   costStructureRepo: CostStructureRepository;
 }>;
 
-// Valida id + costCenterId (pai) -> gera o CategoryId -> delega ao domínio dentro de `mutate`.
-// A existência do pai NA ÁRVORE é checada pelo domínio (cost-node-parent-not-found).
 export const addCategory =
   (deps: AddCategoryDeps) =>
   async (cmd: AddCategoryCommand): Promise<Result<CostStructure, AddCategoryError>> => {

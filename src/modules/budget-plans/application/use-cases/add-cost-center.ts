@@ -20,8 +20,6 @@ export type AddCostCenterDeps = Readonly<{
   costStructureRepo: CostStructureRepository;
 }>;
 
-// Valida o id -> gera o CostCenterId -> delega ao domínio DENTRO da escrita atômica (`mutate`),
-// que lê o status e guarda a editabilidade no mesmo commit. Devolve a árvore atualizada.
 export const addCostCenter =
   (deps: AddCostCenterDeps) =>
   async (cmd: AddCostCenterCommand): Promise<Result<CostStructure, AddCostCenterError>> => {

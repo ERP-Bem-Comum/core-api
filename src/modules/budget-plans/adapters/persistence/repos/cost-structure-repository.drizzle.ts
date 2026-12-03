@@ -29,13 +29,8 @@ const safe = async <T>(
 };
 
 type Db = BudgetPlansMysqlHandle['db'];
-// Executor de leitura: `db` (fora de tx) OU `tx` (dentro de mutate) — mesma API de query.
 type ReadExec = Db | PlanTx;
 
-// Reconstrói a árvore por 3 SELECTs (adjacency) + montagem em app — WITH RECURSIVE dispensável
-// (árvore FIXA em 3 níveis). ORDER BY (name, id) determinístico: sem ele o MySQL não garante
-// ordem entre irmãos, divergindo do in-memory e da árvore exposta no GET. Compartilhado por
-// findByBudgetPlanId (db) e mutate (tx, DENTRO do commit guardado).
 // eslint-disable-next-line @typescript-eslint/prefer-readonly-parameter-types
 const selectTree = async (exec: ReadExec, id: BudgetPlanId): Promise<CostStructure> => {
   const planId = id as unknown as string;
@@ -86,13 +81,6 @@ export const createDrizzleCostStructureRepository = (
     findByBudgetPlanId: async (id: BudgetPlanId) =>
       safe('findByBudgetPlanId', async () => selectTree(db, id)),
 
-    // Escrita ATÔMICA guardada (fecha o TOCTOU — Q4): numa única transação trava o cabeçalho
-    // do plano (`SELECT status ... FOR UPDATE`), carrega a árvore, aplica a op de domínio e
-    // reescreve — tudo no MESMO commit.
-    // Semântica de tx (driver mysql2): retornar um Result de ERRO do callback é retorno NORMAL
-    // -> o drizzle emite COMMIT. O COMMIT é INÓCUO porque nesse caminho nenhum INSERT/UPDATE/DELETE
-    // rodou antes (o SELECT ... FOR UPDATE só leu). NÃO é rollback — é commit vazio. O único
-    // ROLLBACK real vem da EXCEÇÃO (status corrompido no banco), capturada no catch abaixo.
     mutate: async (
       budgetPlanId: BudgetPlanId,
       apply: CostStructureMutation,
@@ -108,14 +96,13 @@ export const createDrizzleCostStructureRepository = (
 
           const statusRaw = statusRows[0]?.status;
           if (statusRaw === undefined) return err('budget-plan-not-found');
-          // Fail-closed: status fora do domínio no banco é corrupção -> erro de infra.
           if (!isBudgetPlanStatus(statusRaw)) {
             throw new Error(`cost-structure-repo:mutate status inválido no banco: ${statusRaw}`);
           }
 
           const structure = await selectTree(tx, budgetPlanId);
           const applied = apply(structure, statusRaw);
-          if (!applied.ok) return applied; // erro de domínio -> não escreve
+          if (!applied.ok) return applied;
 
           await writeTreeInTx(tx, applied.value);
           return ok(applied.value);
@@ -126,7 +113,6 @@ export const createDrizzleCostStructureRepository = (
       }
     },
 
-    // Primitivo low-level (NÃO guardado por status) — seeds/round-trip. Negócio usa `mutate`.
     save: async (structure: CostStructure) =>
       safe('save', async () => {
         await db.transaction(async (tx) => {

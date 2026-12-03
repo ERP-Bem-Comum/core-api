@@ -23,7 +23,5 @@ export const planTotal = (
   return total.ok ? total : err('budget-plan-total-exceeds-safe-integer');
 };
 
-// Coleta os ids dos orçamentos de um conjunto de planos — a entrada do `sumByBudgetIds` em lote,
-// que evita o N+1 na lista.
 export const budgetIdsOf = (plans: readonly BudgetPlan[]): readonly BudgetId[] =>
   plans.flatMap((p) => p.budgets.map((b) => b.id));

@@ -1,8 +1,3 @@
-/**
- * Mapeadores dos outcomes dos use cases de budget-plans -> DTOs HTTP. A casca da borda
- * serializa branded types (`BudgetPlanId`, `ProgramRef`) como string e datas como ISO-8601.
- */
-
 import * as PlanVersion from '#src/modules/budget-plans/domain/budget-plan/version.ts';
 import type { BudgetPlan as BudgetPlanEntity } from '#src/modules/budget-plans/domain/budget-plan/types.ts';
 import type { CreateBudgetPlanOutcome } from '#src/modules/budget-plans/application/use-cases/create-budget-plan.ts';
@@ -71,7 +66,6 @@ export const budgetPlanDetailToDto = (detail: BudgetPlanDetail): BudgetPlanDetai
   version: detail.version,
   programRef: detail.programRef,
   programName: detail.programName,
-  // Spread: o schema Zod infere array mutável; `detail.budgets` é `readonly Budget[]` (domínio).
   budgets: [...detail.budgets],
   totalInCents: detail.totalInCents,
   createdAt: detail.createdAt.toISOString(),

@@ -9,9 +9,6 @@ import type { BudgetPlansMysqlHandle } from '../drivers/mysql-driver.ts';
 import * as schema from '../schemas/mysql.ts';
 import { describeDbError } from './plan-writes-in-tx.drizzle.ts';
 
-// #1092 (F1) — numa consulta só: o launchType da subcategoria, o plano dono da árvore dela
-// (subcategoria → categoria → centro de custo) e o plano do orçamento (LEFT JOIN: o orçamento
-// inexistente já é recusado antes, pelo BudgetExistsReader). Plano diferente → recusa.
 export const createDrizzleSubcategoryLaunchTypeReader = (
   handle: BudgetPlansMysqlHandle, // eslint-disable-line @typescript-eslint/prefer-readonly-parameter-types
 ): SubcategoryLaunchTypeReader => {
@@ -35,7 +32,6 @@ export const createDrizzleSubcategoryLaunchTypeReader = (
 
         const row = rows[0];
         if (row === undefined) return err('subcategory-not-found');
-        // launch_type fora do enum no banco é corrupção (o CHECK deveria impedir) -> erro de infra.
         if (!isLaunchType(row.launchType)) return err('subcategory-reader-unavailable');
         if (row.budgetPlanId !== null && row.budgetPlanId !== row.subcategoryPlanId) {
           return err('subcategory-not-in-budget-plan');

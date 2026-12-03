@@ -1,11 +1,3 @@
-/**
- * W0 — REP-3 Slice C (#446). Compositor puro do RÓTULO do Plano Orçamentário.
- *
- * Decisão da P.O.: um plano não tem "nome"; segue o PADRÃO do sistema (programa pela SIGLA):
- *   label = scenarioName ?? `${programAbbreviation} — ${programName}`   (ex.: "PARC — Parceria pela Alfabetização")
- * Fallbacks graciosos: só o nome quando falta a sigla; `Plano ${year} v${maj}.${min}` quando falta o programa.
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 

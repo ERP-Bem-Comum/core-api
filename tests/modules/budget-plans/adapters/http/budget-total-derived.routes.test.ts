@@ -1,16 +1,3 @@
-/**
- * BGP-BUDGET-TOTAL-DERIVED (#458) — W0 RED — o total do plano/rede é DERIVADO dos lançamentos.
- *
- * Decisão A da P.O. (2026-07-15): o `valueInCents` informado é invenção do core-api v2 (o legado não
- * o tem e nunca o persiste). Some do input; o total passa a ser a soma dos `bgp_budget_results`.
- *
- * O bug que a P.O. vê: a LISTA mostra R$ 0,00 (informado) e o DETALHE do mesmo plano mostra o
- * calculado — dois números para o mesmo plano. Estes testes travam que as duas visões COINCIDEM.
- *
- * RED esperado: hoje o total vem de `budgets[].value` (informado, sempre 0), e `addBudgetBodySchema`
- * ainda aceita `valueInCents`.
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 
@@ -34,7 +21,6 @@ const SUB_IPCA = '22222222-2222-4222-8222-222222222222';
 const SUB_LOG = '33333333-3333-4333-8333-333333333333';
 const PROGRAM_PARC = '44444444-4444-4444-8444-444444444444';
 
-// IPCA: base * (1 + ipca/100) = 100000 * 1.045 = 104500. Dois meses (upsert por mês) = 209000.
 const IPCA_BASE = 100000;
 const IPCA_PCT = 4.5;
 const IPCA_ONE = 104500;
@@ -105,7 +91,6 @@ const createPlan = async (
   return (res.json() as { id: string }).id;
 };
 
-// Criar orçamento = plano + rede, SEM valor (CA6).
 const addBudget = async (
   app: App,
   token: string,
@@ -221,8 +206,8 @@ describe('total derivado — o número bate entre as telas (#458, CA1/CA4/CA5)',
       const planId = await createPlan(app, token);
       const budgetId = await addBudget(app, token, planId);
 
-      await launchIpca(app, token, budgetId, 1); // 104500
-      await launchIpca(app, token, budgetId, 1); // recalcula o MESMO mês → continua 104500
+      await launchIpca(app, token, budgetId, 1);
+      await launchIpca(app, token, budgetId, 1);
 
       const detail = await getDetail(app, token, planId);
       assert.equal(detail.totalInCents, IPCA_ONE, 'upsert do mês não soma em dobro');
@@ -245,7 +230,6 @@ describe('total derivado — CA6: valueInCents sai do input', () => {
         payload: { partnerKind: 'state', partnerRef: STATE_REF },
       });
       assert.equal(res.statusCode, 201, res.body);
-      // a resposta do orçamento novo traz total 0 (nasce sem lançamento)
       assert.equal((res.json() as { valueInCents: number }).valueInCents, 0);
     } finally {
       await teardown();
@@ -277,15 +261,7 @@ describe('total derivado — CA7: insights usam o Planejado derivado', () => {
   });
 });
 
-// Regressão do Blocker do W2: a response 201 de calibração/cenário fixava total 0, mas o filho volta
-// com os lançamentos clonados do pai — mostrava R$ 0,00 enquanto o detalhe do mesmo plano mostrava o
-// total real. Era o bug-mãe do #458 reintroduzido numa resposta HTTP.
-//
-// Estes casos montam a ÁRVORE de custos e lançam numa subcategoria dela — o clone remapeia cada
-// lançamento pela subcategoria clonada. Desde a #1092, lançamento fora da árvore do plano não é mais
-// ignorado: a cópia inteira é recusada com `budget-result-orphan-subcategory` (409).
 describe('total derivado — lifecycle-create devolve o total do filho clonado (#458, W2)', () => {
-  // Monta 1 centro → 1 categoria → 1 subcategoria(IPCA) e devolve o subId real da árvore.
   const seedTreeSub = async (app: App, token: string, planId: string): Promise<string> => {
     const cc = await app.inject({
       method: 'POST',
@@ -355,7 +331,6 @@ describe('total derivado — lifecycle-create devolve o total do filho clonado (
       const child = cal.json() as { id: string; totalInCents: number };
       assert.equal(child.totalInCents, IPCA_ONE * 2, 'a 201 já traz o total clonado, não 0');
 
-      // E o detalhe do filho concorda (não há dois números para o mesmo plano).
       const detail = await getDetail(app, token, child.id);
       assert.equal(detail.totalInCents, child.totalInCents, 'response 201 == detalhe');
     } finally {
@@ -399,7 +374,6 @@ describe('total derivado — CA4: consolidado usa a mesma fonte', () => {
       await launchIpca(app, token, budgetId, 1);
       await launchIpca(app, token, budgetId, 2);
 
-      // aprova (o consolidado agrega só APROVADO)
       const approve = await app.inject({
         method: 'POST',
         url: `/api/v2/budget-plans/${planId}/approve`,
@@ -957,9 +931,6 @@ describe('totais derivados — overflow vira 422, nunca 500', () => {
     }
   });
 
-  // A cópia (cenário, calibração, importação) grava tudo numa operação só (#1092). Cada Rede cabe no
-  // limite e só o TOTAL do plano estoura: estes casos travam que o total é verificado ANTES do
-  // planCloneWriter.write — verificado depois, a resposta seria a mesma 422, mas a cópia já gravada.
   const seedTwoBudgets = async (app: App, token: string, planId: string) => ({
     b1: await addBudget(app, token, planId, 'CE'),
     b2: await addBudget(app, token, planId, 'PI'),

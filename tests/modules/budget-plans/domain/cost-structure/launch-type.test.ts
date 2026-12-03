@@ -1,4 +1,3 @@
-// BDG-COST-STRUCTURE (#316) — W0 RED. VO LaunchType: os 4 modelos de lançamento (compartilhado com US3/#317).
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 
@@ -14,7 +13,7 @@ describe('LaunchType — 4 modelos do legado (SubCategoryReleaseType)', () => {
 
   it('rejeita valor fora do enum e vazio', () => {
     assert.equal(LaunchType.parse('OUTRO').ok, false);
-    assert.equal(LaunchType.parse('ipca').ok, false); // case-sensitive (valor de fio do legado)
+    assert.equal(LaunchType.parse('ipca').ok, false);
     assert.equal(LaunchType.parse('').ok, false);
   });
 });

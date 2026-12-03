@@ -40,18 +40,12 @@ export type PatchCostNodeDeps = Readonly<{
   costStructureRepo: CostStructureRepository;
 }>;
 
-// Um use case para os 3 níveis × 2 campos: o fluxo é idêntico (validar id → mutate → domínio) e a
-// única variação é qual função do domínio chamar. Seis use cases seriam seis cópias do mesmo texto.
-//
-// `name` e `active` na mesma chamada aplicam em sequência DENTRO do mesmo `mutate` — um só commit,
-// e o guard de status (plano APROVADO) roda uma vez, no primeiro.
 export const patchCostNode =
   (deps: PatchCostNodeDeps) =>
   async (cmd: PatchCostNodeCommand): Promise<Result<CostStructure, PatchCostNodeError>> => {
     const planId = BudgetPlanId.rehydrate(cmd.budgetPlanId);
     if (!planId.ok) return planId;
 
-    // PATCH sem campo nenhum não é sucesso silencioso — é pedido malformado (400 na borda).
     if (cmd.name === undefined && cmd.active === undefined) return err('cost-node-patch-empty');
 
     const { name, active } = cmd;

@@ -1,10 +1,3 @@
-/**
- * Composition root do módulo budget-plans para a borda HTTP (ADR-0006/0025/0027, issue #315).
- *
- * Monta os adapters por driver e instancia os use cases. `BudgetPlansHttpDeps` expõe os use
- * cases prontos — o plugin só os invoca. Espelha `programs/adapters/http/composition.ts`.
- */
-
 import { ClockReal } from '#src/shared/adapters/clock-real.ts';
 import { buildProgramsReadPort } from '#src/modules/programs/public-api/read.ts';
 import { buildPartnersReadPort } from '#src/modules/partners/public-api/read.ts';
@@ -75,22 +68,16 @@ export type BudgetPlansSeed = Readonly<{
   programs?: readonly ProgramSnapshot[];
   partnerStates?: readonly Readonly<{ ref: string; name: string; uf: string }>[];
   partnerMunicipalities?: readonly Readonly<{ ref: string; name: string; uf: string }>[];
-  // Planos pré-existentes (dev/testes). Habilita cenários que o agregado não produz —
-  // ex.: plano APROVADO p/ exercitar o bloqueio de escrita da árvore (CA3) na borda.
   plans?: readonly Readonly<{
     id: string;
     year: number;
     programRef: string;
     status: BudgetPlanStatus;
   }>[];
-  // Driver memory: alimenta os readers do lançamento (US3) — no mysql eles leem bgp_budgets/
-  // bgp_subcategories reais. `budgetsExisting` = ids que o budgetReader dá como existentes;
-  // `subcategoryLaunchTypes` = mapa subcategoryId -> launchType do subcategoryReader.
   budgetsExisting?: readonly string[];
   subcategoryLaunchTypes?: Readonly<Record<string, LaunchType>>;
 }>;
 
-// Timestamp fixo dos planos semeados — irrelevante para os cenários da árvore de custos.
 const PLAN_SEED_AT = new Date('2026-01-01T00:00:00.000Z');
 
 const seedPlans = async (
@@ -135,8 +122,6 @@ export type BudgetPlansCompositionConfig =
       /** Seed do driver memory (testes/dev). Ausente -> catálogos/repo vazios. */
       seed?: BudgetPlansSeed;
     }>
-  // Uma única connection string: bgp_* (writer) + prg_*/par_* (read ports) vivem no
-  // mesmo database (ADR-0014 — isolamento por prefixo), como no composition do financial.
   | Readonly<{ driver: 'mysql'; connectionString: string }>;
 
 export type BudgetPlansHttpDeps = Readonly<{
@@ -179,8 +164,6 @@ type Pools = Readonly<{
 }>;
 
 const buildMemoryPools = async (seed: BudgetPlansSeed | undefined): Promise<Pools> => {
-  // Store de results compartilhado com o planRepo: o removeBudget atômico apaga os results daquele
-  // budget no MESMO store que o budgetResultRepo lê/escreve (espelha a tx única do adapter mysql).
   const budgetResultRepo = InMemoryBudgetResultRepository().repo;
   const {
     repo: planRepo,
@@ -189,8 +172,6 @@ const buildMemoryPools = async (seed: BudgetPlansSeed | undefined): Promise<Pool
   } = InMemoryBudgetPlanRepository(undefined, budgetResultRepo);
   await seedPlans(planRepo, seed?.plans ?? []);
 
-  // O writer atômico da árvore lê o status por FORA da árvore — aqui derivado do planRepo
-  // (espelha o `SELECT status FOR UPDATE` do adapter drizzle). Plano ausente -> null.
   const costStructureHandle = InMemoryCostStructureRepository(async (id) => {
     const found = await planRepo.findById(id);
     return found.ok && found.value !== null ? found.value.status : null;
@@ -213,14 +194,12 @@ const buildMemoryPools = async (seed: BudgetPlansSeed | undefined): Promise<Pool
       states: seed?.partnerStates ?? [],
       municipalities: seed?.partnerMunicipalities ?? [],
     }),
-    // Sem lastro de conciliação no driver memory → Realizado 0 para todo plano (CA1 do #416).
     realizedReader: InMemoryRealizedByPlanReader(),
     shutdown: () => Promise.resolve(),
   };
 };
 
 const buildMysqlPools = async (connectionString: string): Promise<Pools> => {
-  // Boot NÃO migra (CORE-MIGRATE-BOOT-INVERT): schema vem do job `migrate`.
   const handleR = await openBudgetPlansMysql({ connectionString, applyMigrations: false });
   if (!handleR.ok) {
     throw new Error(`budget-plans-composition: falha ao abrir writer (${handleR.error})`);
@@ -246,9 +225,6 @@ const buildMysqlPools = async (connectionString: string): Promise<Pools> => {
   }
   const partnersPort = partnersPortR.value;
 
-  // Reader do Realizado (conciliado) do `financial` via ACL — pool boot-scoped, fechado no shutdown
-  // (incidente RDS 0001). Mesma connection string: fin_* convive com bgp_*/prg_*/par_* no mesmo
-  // database (ADR-0014 — isolamento por prefixo), como os read ports de programs/partners acima.
   const realizedReaderR = await openRealizedByPlanReader({ connectionString });
   if (!realizedReaderR.ok) {
     await partnersPort.close();

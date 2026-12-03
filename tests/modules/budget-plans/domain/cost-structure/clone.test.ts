@@ -1,6 +1,3 @@
-// BDG-PLAN-LIFECYCLE (US4) — W1-C RED. Clonagem profunda da árvore de custos pai→filho (calibração/
-// cenário). Função pura: id-factory injetado (pureza), devolve a nova árvore + mapa oldSubcat→newSubcat
-// (o legado casa subcategoria por NOME ao clonar; aqui casamos por id via o mapa — mais robusto).
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 
@@ -65,7 +62,7 @@ describe('CostStructure.clone — clonagem profunda pai→filho (US4/W1-C)', () 
     const cc = cloned.structure.costCenters[0];
     assert.equal(cc?.name, 'Pessoal');
     assert.equal(cc?.direction, 'A PAGAR');
-    assert.notEqual(String(cc?.id), String(source.costCenters[0]?.id)); // id novo
+    assert.notEqual(String(cc?.id), String(source.costCenters[0]?.id));
     const cat = cc?.categories[0];
     assert.equal(cat?.name, 'Salários');
     assert.equal(cat?.subcategories.length, 2);
@@ -90,7 +87,6 @@ describe('CostStructure.clone — clonagem profunda pai→filho (US4/W1-C)', () 
     const leaves = cloned.structure.costCenters[0]?.categories[0]?.subcategories ?? [];
     assert.equal(String(leaves[0]?.id), String(newA));
     assert.equal(String(leaves[1]?.id), String(newB));
-    // ids realmente novos
     assert.notEqual(String(newA), String(subA));
   });
 });

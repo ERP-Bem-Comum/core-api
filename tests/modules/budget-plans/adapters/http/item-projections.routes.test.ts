@@ -1,15 +1,3 @@
-/**
- * BGP-ITEM-PROJECTIONS — W0 (RED) — issue #372.
- *
- * O item de `GET /budget-plans` deve projetar 2 campos já presentes no agregado (via plan.budgets[]):
- *   - partnersCount: number  (= plan.budgets.length)
- *   - networkKind: 'state' | 'municipality' | 'mixed' | null  (de plan.budgets[].partner.kind)
- *
- * Regra networkKind: só state → 'state'; só municipality → 'municipality'; ambos → 'mixed'; sem budgets → null.
- * DEVE FALHAR: hoje o toItem descarta os budgets e o schema não tem esses campos.
- * (#373 updatedByRef foi SEPARADO — exige migration + captura do ator, não é projeção.)
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 

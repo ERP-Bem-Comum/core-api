@@ -1,9 +1,3 @@
-/**
- * BDG-BUDGET-CALC (#317) — contrato HTTP do budget CRUD (parte 1/US3 + CA4).
- *   POST   /budget-plans/:id/budgets            write -> 201 { id, partnerKind, partnerRef, valueInCents }
- *   DELETE /budget-plans/:id/budgets/:budgetId  write -> 204 (remove orçamento + resultados — CA4)
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 
@@ -120,7 +114,6 @@ describe('POST /budget-plans/:id/budgets', () => {
     const { app, teardown } = await makeApp();
     const token = await login(app, WRITER_EMAIL);
     const planId = await createPlan(app, token);
-    // #458 — o body não carrega mais valueInCents; um valor extra é ignorado (strip do Zod).
     const res = await app.inject({
       method: 'POST',
       url: `/api/v2/budget-plans/${planId}/budgets`,
@@ -130,7 +123,6 @@ describe('POST /budget-plans/:id/budgets', () => {
     assert.equal(res.statusCode, 201, res.body);
     const body = res.json() as { partner: { kind: string }; valueInCents: number };
     assert.equal(body.partner.kind, 'state');
-    // #458 — valueInCents é DERIVADO dos lançamentos; orçamento recém-criado não tem nenhum → 0.
     assert.equal(body.valueInCents, 0);
     await teardown();
   });

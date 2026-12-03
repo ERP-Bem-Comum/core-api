@@ -27,26 +27,17 @@ const safe = async <T>(
   try {
     return ok(await op());
   } catch (cause) {
-    // F3 da revisão — corrida entre a checagem de existência e o INSERT: 409, não 503.
     if (isPlanVersionDuplicate(cause)) return err('budget-plan-already-exists');
     process.stderr.write(`[budget-plan-repo:${ctx}] ${describeDbError(cause)}\n`);
     return err('budget-plan-repo-unavailable');
   }
 };
 
-// ER_ROW_IS_REFERENCED_2 (1451) na FK auto-referente `parent_id` — o banco recusando apagar um plano
-// que ainda tem filho. Só a FK de parent_id é RESTRICT nas tabelas do plano; as demais são CASCADE.
 const isParentRestrictViolation = (e: unknown): boolean => {
   const info = mysqlErrorOf(e);
   return info.errno === 1451 && info.key === 'bgp_budget_plans_parent_id_fk';
 };
 
-// #453 — `remove` precisa distinguir dois vermelhos que o `safe` genérico achataria em 503:
-// infra fora do ar (503, retry resolve) × plano com filho (409, retry NUNCA resolve).
-//
-// O caso real é TOCTOU: a guarda de domínio já checou `listChildren`, mas um `createScenery`
-// concorrente pode entrar entre a checagem e o delete. A integridade se preserva sozinha (RESTRICT
-// + rollback); o que estava errado era mandar o cliente tentar de novo para sempre.
 const safeRemove = async (
   op: () => Promise<void>,
 ): Promise<Result<void, BudgetPlanRepositoryError | 'budget-plan-has-children'>> => {
@@ -71,7 +62,6 @@ const listWhere = (query: ListBudgetPlansQuery): SQL | undefined => {
   if (query.programRef !== undefined) {
     clauses.push(eq(schema.budgetPlans.programRef, query.programRef as unknown as string));
   }
-  // Só raízes (parent_id IS NULL) — usa o índice bgp_budget_plans_parent_id_idx.
   if (query.rootsOnly === true) {
     clauses.push(isNull(schema.budgetPlans.parentId));
   }
@@ -97,8 +87,6 @@ export const createDrizzleBudgetPlanRepository = (
   ): Promise<readonly Readonly<typeof schema.budgets.$inferSelect>[]> =>
     db.select().from(schema.budgets).where(eq(schema.budgets.budgetPlanId, budgetPlanId));
 
-  // Hidratação em lote (evita N+1): 1 SELECT de budgets via inArray para o conjunto de planos.
-  // Compartilhada por listPaged + listApprovedByYear.
   const hydrateWithBudgets = async (
     planRows: readonly Readonly<typeof schema.budgetPlans.$inferSelect>[],
   ): Promise<BudgetPlan[]> => {
@@ -138,7 +126,6 @@ export const createDrizzleBudgetPlanRepository = (
         return children;
       }),
 
-    // Só a RAIZ (parent_id IS NULL) — pós-US4 a família compartilha (year, program_ref).
     findRootByYearAndProgram: async (year, programRef) =>
       safe('findRootByYearAndProgram', async () => {
         const rows = await db
@@ -179,8 +166,6 @@ export const createDrizzleBudgetPlanRepository = (
         return { items: await hydrateWithBudgets(planRows), total };
       }),
 
-    // Todos os APROVADOS do ano [, programa] — raiz E calibrações/cenários; ORDER BY id (a vigência
-    // por família é resolvida a jusante por selectCurrentApprovedByFamily). US5 (decisão Vigente).
     listApprovedByYear: async (query) =>
       safe('listApprovedByYear', async () => {
         const clauses: SQL[] = [
@@ -214,8 +199,6 @@ export const createDrizzleBudgetPlanRepository = (
         });
       }),
 
-    // F8 — INSERT puro, sem a leitura com trava do upsert (ver o port). O 1062 da UNIQUE de versão
-    // sai como `budget-plan-already-exists` pelo `safe`.
     create: async (plan, events) =>
       safe('create', async () => {
         await retryOnceOnDeadlock(async () =>
@@ -225,30 +208,16 @@ export const createDrizzleBudgetPlanRepository = (
         );
       }),
 
-    // Remoção atômica: upsert do plano-sem-o-budget + delete dos resultados dependentes na MESMA tx.
-    // Se o delete (ou o upsert/outbox) falha, a tx faz rollback total — nada órfão, nada removido.
     removeBudget: async (plan, budgetId, events) =>
       safe('removeBudget', async () => {
         await db.transaction(async (tx) => {
           await upsertPlanInTx(tx, plan, events);
-          // bgp_budget_results sem FK cascade (D1: o pai sofre replace-all) — delete explícito na tx.
           await tx
             .delete(schema.budgetResults)
             .where(eq(schema.budgetResults.budgetId, budgetId as unknown as string));
         });
       }),
 
-    // #453 — exclusão do plano inteiro, numa tx só.
-    //
-    // 1) `FOR UPDATE` no cabeçalho ANTES de qualquer leitura. Sem ele, o SELECT dos budgets é
-    //    leitura consistente (snapshot) e um `addBudget` concorrente escaparia: apagaríamos os
-    //    results do budget antigo, o DELETE do plano (current read) levaria os DOIS por CASCADE, e
-    //    o result do budget novo sobreviveria órfão — somando no total por Rede. Mesma trava que o
-    //    `upsertPlanInTx` já usa; este era o único caminho de escrita do módulo sem ela.
-    // 2) A ORDEM importa: results ANTES do plano. Invertido, o CASCADE já teria levado os
-    //    bgp_budgets e não haveria mais budget_id para achar os results (que não têm FK).
-    // 3) `inArray` escopado aos budgets DESTE plano — nunca delete global.
-    //    bgp_budgets e cost_centers → categories → subcategories saem por FK CASCADE.
     remove: async (planId) =>
       safeRemove(async () => {
         const id = planId as unknown as string;
