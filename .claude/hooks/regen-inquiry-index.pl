@@ -1,10 +1,10 @@
 #!/usr/bin/env perl
 # Regenera os derivados de `handbook/inquiries/` depois de escrever uma inquiry.
 #
-# Fase 1 da spec 041. O INDEX.md dizia "gerado a partir do disco" e era mantido à mão — este hook é
-# metade do que torna a frase verdadeira (a outra metade é o gate em tests/cleanup/inquiry-hygiene).
+# O INDEX.md é derivado do disco: este hook o regenera, e o gate em tests/cleanup/inquiry-hygiene
+# acusa quando ele diverge.
 #
-# Falha ABERTA de propósito, ao contrário do adr-guard: aqui não há decisão de segurança em jogo.
+# Falha ABERTA de propósito: aqui não há decisão de segurança em jogo.
 # Se o gerador quebrar, o gate de teste acusa no fim do turno; travar a edição de um .md porque um
 # script auxiliar falhou custaria mais do que protege.
 #

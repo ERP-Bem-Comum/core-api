@@ -1,9 +1,8 @@
 #!/usr/bin/env perl
 # Claude Code hook — PostToolUse(Edit|Write) — aplica Prettier no arquivo tocado.
 #
-# Por quê: nos últimos tickets (CTR-SHARED-IMMUTABLE, CTR-DOMAIN-TAGGED-ERRORS)
-# o W3 detectou drift de Prettier que W1/W2 deixaram passar. Esta heurística
-# elimina a classe inteira no momento certo — logo após o Edit/Write.
+# Por quê: formatar logo após o Edit/Write elimina o drift de Prettier no momento
+# em que nasce, em vez de o `format:check` reprovar depois, longe da causa.
 #
 # Stdin: JSON com `tool_input.file_path=<absolute path>`
 # Estratégia:
@@ -11,7 +10,7 @@
 #   2. Filtra: só roda em arquivos que o Prettier reconhece (`.ts`, `.tsx`,
 #      `.js`, `.json`, `.md`, `.yaml`, etc). `.pl` fica de fora: o Prettier não
 #      formata Perl sem plugin.
-#   3. Skip silencioso se arquivo está em `node_modules/`, `.pipeline/`,
+#   3. Skip silencioso se arquivo está em `node_modules/`, `.git/`, `dist/`, `build/` ou
 #      `handbook/reference/` (cópia offline da doc — não auto-formatar).
 #   4. Roda `pnpm exec prettier --write --ignore-unknown <file>`.
 #   5. Sucesso → exit 0 (Claude não vê nada). Falha → exit 0 mas printa stderr
@@ -33,7 +32,7 @@ exit 0 if !length $file || $file eq 'null';
 exit 0 unless -f $file;
 
 # Pasta-blocklist: não auto-formatar nesses paths.
-exit 0 if $file =~ m{/(?:node_modules|\.git|\.pipeline|dist|build)/} || $file =~ m{/handbook/reference/};
+exit 0 if $file =~ m{/(?:node_modules|\.git|dist|build)/} || $file =~ m{/handbook/reference/};
 
 # Extensão-allowlist: Prettier conhece bem essas.
 exit 0 unless $file =~ /\.(?:ts|tsx|js|jsx|mjs|cjs|json|jsonc|md|mdx|yaml|yml|html|css|scss)$/;

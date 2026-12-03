@@ -1,22 +1,12 @@
 #!/usr/bin/env perl
 # Claude Code hook — PostCompact — devolve à sessão a lista de rules que a compactação derrubou.
 #
-# ─── O problema, medido (2026-08-18, Claude Code 2.1.234) ────────────────────────────────────────
+# ─── O problema ─────────────────────────────────────────────────────────────────────────────────
 #
-# As rules de `.claude/rules/` entram por `load_reason: path_glob_match`, disparado quando uma
-# ferramenta dedicada (Read/Edit/Write) toca um arquivo que casa com o glob. A compactação limpa o
-# contexto — e o testemunho local diz que elas NÃO voltam: em `.claude/.last-instructions.log`,
-# 6 sessões produziram 14 `session_start` + 14 `path_glob_match` e **zero** eventos com
-# `load_reason: compact`, apesar de 4 compactações registradas nos transcripts.
-#
-# `compact` É um valor documentado do matcher de `InstructionsLoaded`
-# (https://code.claude.com/docs/en/hooks.md — `session_start`, `nested_traversal`,
-# `path_glob_match`, `include`, `compact`). O que se mediu aqui é que, para rule carregada por
-# glob, ele não dispara. Divergência entre o documentado e o observado: registrada, não resolvida
-# escolhendo o lado mais conveniente.
-#
-# Efeito prático: o agente começa a sessão aderente e degrada depois da primeira compactação, sem
-# que nada o avise. Foi a queixa que originou esta investigação.
+# As rules de `.claude/rules/` entram por `load_reason: path_glob_match`, quando um arquivo do glob
+# é lido. A compactação limpa o contexto, e o testemunho local (`.claude/.last-instructions.log`)
+# não registra a volta delas pelo matcher `compact` do `InstructionsLoaded`. Sem aviso, o agente
+# degrada depois da compactação sem saber.
 #
 # ─── O que este hook faz ─────────────────────────────────────────────────────────────────────────
 #
@@ -111,9 +101,9 @@ my $contexto = "⚠️ A compactação derrubou ${n} rule(s) de .claude/rules/ q
 
 ${lista}
 
-Elas NÃO são reinjetadas automaticamente (medido: zero eventos load_reason=compact em 4
-compactações). Antes de continuar a mexer nos caminhos que essas rules cobrem, toque um
-arquivo do glob com Read — é o que dispara o path_glob_match e traz a regra de volta.
+Elas podem não ter voltado sozinhas. Antes de continuar a mexer nos caminhos que essas
+rules cobrem, toque um arquivo do glob com Read — é o que dispara o path_glob_match e traz
+a regra de volta.
 Conferir se voltou: a última linha de .claude/.last-instructions.log.";
 
 print encode_json_line({
