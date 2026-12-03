@@ -7,7 +7,7 @@
  * ainda NAO existe — o import de topo quebra (ERR_MODULE_NOT_FOUND) e TODO este arquivo fica
  * vermelho. Esse E' o RED pelo motivo certo.
  *
- * Estrutura (molde budget-plans-etl-port.integration.test.ts):
+ * Estrutura:
  *   1. Bloco ESTRUTURAL — superficie do port + CA5 sem DB (conn malformada) + CA6 (fronteira
  *      ADR-0006 lida do fonte). Roda SEMPRE, sem Docker.
  *   2. Bloco INTEGRACAO (opt-in MYSQL_INTEGRATION=1) — CA1/CA2/CA3/CA4/CA6 contra MySQL real.
@@ -39,7 +39,7 @@ import {
   type BudgetPlansMysqlHandle,
 } from '#src/modules/budget-plans/adapters/persistence/drivers/mysql-driver.ts';
 
-// A request fixa esta connection-string literal (mesma das fatias do ETL).
+// A request fixa esta connection-string literal.
 const VALID_CONN = mysqlTestConnectionString();
 // String malformada: reprovada na validacao de formato do driver, SEM tocar o MySQL (CA5 sem DB).
 const MALFORMED_CONN = 'not-a-mysql-url';
@@ -154,7 +154,6 @@ if (integrationEnabled()) {
       createdAt: at,
       updatedAt: at,
       updatedBy: null,
-      legacyId: null,
     });
     await db.insert(s.costCenters).values({
       id: fx.costCenterId,
@@ -162,14 +161,12 @@ if (integrationEnabled()) {
       name: fx.costCenterName,
       direction: 'A PAGAR',
       active: true,
-      legacyId: null,
     });
     await db.insert(s.categories).values({
       id: fx.categoryId,
       costCenterId: fx.costCenterId,
       name: fx.categoryName,
       active: true,
-      legacyId: null,
     });
     await db.insert(s.subcategories).values([
       {
@@ -178,7 +175,6 @@ if (integrationEnabled()) {
         name: fx.subA.name,
         launchType: 'IPCA',
         active: true,
-        legacyId: null,
       },
       {
         id: fx.subB.id,
@@ -186,7 +182,6 @@ if (integrationEnabled()) {
         name: fx.subB.name,
         launchType: 'CAED',
         active: true,
-        legacyId: null,
       },
     ]);
     await db.insert(s.budgets).values([
@@ -195,14 +190,12 @@ if (integrationEnabled()) {
         budgetPlanId: fx.planId,
         partnerKind: 'state',
         partnerRef: fx.stateRef,
-        legacyId: null,
       },
       {
         id: fx.municipalityBudgetId,
         budgetPlanId: fx.planId,
         partnerKind: 'municipality',
         partnerRef: fx.municipalityRef,
-        legacyId: null,
       },
     ]);
     return fx;
@@ -223,7 +216,6 @@ if (integrationEnabled()) {
       month: args.month,
       model: 'IPCA',
       valueCents: args.valueCents,
-      legacyId: null,
     });
   };
 

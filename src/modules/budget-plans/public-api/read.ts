@@ -59,7 +59,7 @@ export type BuildBudgetPlansReadPortError =
 export const buildBudgetPlansReadPort = async (
   opts: BuildBudgetPlansReadPortOptions,
 ): Promise<Result<BudgetPlansReadPort, BuildBudgetPlansReadPortError>> => {
-  // Leitura pura: as bgp_* já existem (provisionadas pelo próprio módulo / ETL). Sem applyMigrations.
+  // Leitura pura: as bgp_* já existem (provisionadas pelo próprio módulo). Sem applyMigrations.
   const handleR = await openBudgetPlansMysql({
     connectionString: opts.connectionString,
     applyMigrations: false,

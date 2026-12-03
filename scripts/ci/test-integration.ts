@@ -137,12 +137,6 @@ const SUITES: Readonly<Record<string, Suite>> = {
     'tests/regression/budget-plans-1092/f03-concurrent-import-503.mysql.test.ts',
     'tests/regression/budget-plans-1092/f05-log-leaks-params.mysql.test.ts',
     'tests/regression/budget-plans-1092/f08-gap-lock-blocks-other-plans.mysql.test.ts',
-    // BGP-ETL-LEGACY-ID (fatia 1/3 ETL) — legacy_id INT NULL + UNIQUE nas 6 tabelas bgp_*:
-    // CA1 (information_schema) + CA2 (multiplos NULL) + CA3 (dup -> ER_DUP_ENTRY) + CA4 (regressao).
-    'tests/modules/budget-plans/adapters/persistence/legacy-id.drizzle-mysql.test.ts',
-    // BGP-ETL-WRITE-PORT (fatia 2/3 ETL) — buildBudgetPlansEtlPort: pool boot-scoped (CA1),
-    // grava legacy_id (CA2), idempotencia por legacy_id (CA3), erro de conexao -> Result (CA5).
-    'tests/modules/budget-plans/public-api/budget-plans-etl-port.integration.test.ts',
     // BGP-READ-PORT (fatia 1/3 REPORTS-REALIZED-VS-PLANNED) — buildBudgetPlansReadPort:
     // pool boot-scoped (CA1), 3 niveis da arvore (CA2), grade de 12 meses com zerados (CA3),
     // filtros combinaveis programa/plano/ano/Rede (CA4), plain rows (CA6).

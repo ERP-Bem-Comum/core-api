@@ -92,7 +92,6 @@ if (integrationEnabled()) {
       createdAt: at,
       updatedAt: at,
       updatedBy: null,
-      legacyId: null,
     });
     await db.insert(s.costCenters).values({
       id: costCenterId,
@@ -100,14 +99,12 @@ if (integrationEnabled()) {
       name: 'Centro OR',
       direction: 'A PAGAR',
       active: true,
-      legacyId: null,
     });
     await db.insert(s.categories).values({
       id: categoryId,
       costCenterId,
       name: 'Categoria OR',
       active: true,
-      legacyId: null,
     });
     await db.insert(s.subcategories).values({
       id: fx.subId,
@@ -115,7 +112,6 @@ if (integrationEnabled()) {
       name: 'Subcategoria OR',
       launchType: 'IPCA',
       active: true,
-      legacyId: null,
     });
     await db.insert(s.budgets).values([
       {
@@ -123,14 +119,12 @@ if (integrationEnabled()) {
         budgetPlanId: fx.planId,
         partnerKind: 'state',
         partnerRef: fx.stateRef,
-        legacyId: null,
       },
       {
         id: fx.municipalityBudgetId,
         budgetPlanId: fx.planId,
         partnerKind: 'municipality',
         partnerRef: fx.municipalityRef,
-        legacyId: null,
       },
     ]);
     return fx;
@@ -149,7 +143,6 @@ if (integrationEnabled()) {
       month,
       model: 'IPCA',
       valueCents,
-      legacyId: null,
     });
   };
 
