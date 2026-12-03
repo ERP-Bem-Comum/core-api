@@ -29,7 +29,7 @@ verify:
       - 'src/modules/contracts/adapters/persistence/repos/job-run.drizzle.ts'
 ---
 
-A disciplina one-shot do job — sem `setInterval`, sem listener de sinal — e o shutdown cooperativo do worker contínuo são cobrados por `tests/cleanup/jobs-oneshot-discipline.test.ts`, com a razão de cada uma no docblock de lá. Não repetir aqui.
+A disciplina one-shot do job — sem `setInterval`, sem listener de sinal — e o shutdown cooperativo do worker contínuo são cobrados por `tests/cleanup/jobs-oneshot-discipline.test.ts`. Não repetir aqui.
 
 - **Produção roda um processo por GRUPO, não um por worker.** O processo é `src/workers/runner/run.ts` com `WORKER_GROUP=outbox|projections|email|van` — é assim no `compose.yaml` e no `Procfile`, **que são os dois locais**. ⚠️ **Nos taskdefs são três, não quatro:** o `worker-van` está declarado com `provisioning: 'declared-only'` ([`workloads.ts:366`](../../src/deploy/workloads.ts)), e a [inquiry-0038](../../handbook/inquiries/0038-fim-do-compose-como-modelo-de-execucao.md) mediu no CloudWatch, em 04/09, que ele **não existe em nenhum ambiente**. Declarado não é provisionado.
 

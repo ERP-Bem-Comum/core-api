@@ -55,6 +55,13 @@ describe('stripPaths — remove o que a regra de comentários proíbe', () => {
     );
   });
 
+  it('remove o TSDoc separado da declaração por outro TSDoc, que fica', () => {
+    assert.equal(
+      stripOne('/** Primeiro. */\n/** Um número. */\nexport const a = 1;\n'),
+      '/** Um número. */\nexport const a = 1;\n',
+    );
+  });
+
   it('mantém a diretiva permitida', () => {
     const code = '// oxlint-disable-next-line no-explicit-any\nexport const a: any = 1;\n';
     assert.equal(stripOne(code), undefined);

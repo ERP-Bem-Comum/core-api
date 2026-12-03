@@ -511,6 +511,7 @@ const followingCodeStart = (
       const transparent =
         lexeme.kind === SyntaxKind.SingleLineCommentTrivia &&
         isAllowedLineComment(commentText, scope);
+      if (isTsdoc(commentText)) return { problem: 'há outro TSDoc entre ele e a declaração' };
       if (!transparent) return { problem: 'há outro comentário entre ele e a declaração' };
       newlines = 0;
     } else if (lexeme.kind !== SyntaxKind.WhitespaceTrivia) {

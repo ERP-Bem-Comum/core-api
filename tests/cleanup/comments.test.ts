@@ -16,29 +16,7 @@ import type { CommentRule, LocatedCommentFinding } from '../support/comment-scan
 import { gitFixtureEnv } from '../support/git-fixture.ts';
 import { PROJECT_ROOT } from '../support/source-scan.ts';
 
-const SANITIZED_ROOTS: readonly string[] = [
-  'tests/support/comment-scan.ts',
-  'tests/cleanup/comments.test.ts',
-  'scripts/ci/check-comments.ts',
-  'src/shared/primitives/',
-  'src/shared/kernel/',
-  'tests/shared/result.test.ts',
-  'tests/shared/brand.test.ts',
-  'tests/shared/exhaustive.test.ts',
-  'tests/shared/immutable.test.ts',
-  'tests/shared/kernel/cnpj.test.ts',
-  'tests/shared/kernel/cpf.test.ts',
-  'tests/shared/kernel/money.test.ts',
-  'tests/shared/kernel/non-zero-money.test.ts',
-  'tests/shared/kernel/period.test.ts',
-  'tests/shared/kernel/plain-date.test.ts',
-  'tests/shared/kernel/user-ref.test.ts',
-  'tests/shared/kernel/index.test.ts',
-  'src/jobs/contracts/sweeper/clock-sao-paulo.ts',
-  'tests/jobs/contracts/sweeper/clock-sao-paulo.test.ts',
-  'tests/cleanup/brand-cast-ownership.test.ts',
-  'tests/modules/budget-plans/adapters/persistence/repos/budget-result-repository.drizzle.test.ts',
-];
+const SANITIZED_ROOTS: readonly string[] = ['src/', 'scripts/', 'tests/'];
 
 type Fixture = Readonly<{
   file: string;
@@ -324,7 +302,7 @@ const runCli = (code: string): Readonly<{ status: number | null; stdout: string 
   }
 };
 
-describe('COMMENTS — só TSDoc colado em declaração, nos arquivos já saneados', () => {
+describe('COMMENTS — só TSDoc colado em declaração, em todo .ts de src/, scripts/ e tests/', () => {
   const files = tracked().filter((f) => SANITIZED_ROOTS.some((root) => isUnderRoot(f, root)));
   const { findings, unparsed } = scanPaths(PROJECT_ROOT, files);
 

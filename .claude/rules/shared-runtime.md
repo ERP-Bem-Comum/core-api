@@ -26,9 +26,9 @@ verify:
       - 'src/shared/utils/string.ts'
 ---
 
-Arquivos pequenos e muito consumidos (a lista exata é o `verify` acima, cobrado por `rules-self-verify`): `Clock` tem ~100 consumidores, `newUuid` 42, `correlation` 15. A proibição de ler o relógio no domínio é cobrada por `tests/cleanup/domain-clock-injection.test.ts`; a razão está no docblock de lá.
+Arquivos pequenos e muito consumidos (a lista exata é o `verify` acima, cobrado por `rules-self-verify`): `Clock` tem ~100 consumidores, `newUuid` 42, `correlation` 15. A proibição de ler o relógio no domínio é cobrada por `tests/cleanup/domain-clock-injection.test.ts`.
 
-- **`utils/` NÃO é a fronteira com `node:`.** Os docblocks de `id.ts` e `hash.ts` dizem "encapsula `node:crypto`", e isso descreve o que aqueles dois arquivos fazem — não uma norma do repositório. **21 arquivos importam `node:crypto` diretamente**, a maioria em `adapters/crypto/` do `auth` e `partners`, onde a primitiva é o próprio assunto. Não tratar um import de `node:*` fora daqui como violação, e não centralizar por centralizar.
+- **`utils/` NÃO é a fronteira com `node:`.** `id.ts` e `hash.ts` encapsulam `node:crypto`, e isso descreve o que aqueles dois arquivos fazem — não uma norma do repositório. **21 arquivos importam `node:crypto` diretamente**, a maioria em `adapters/crypto/` do `auth` e `partners`, onde a primitiva é o próprio assunto. Não tratar um import de `node:*` fora daqui como violação, e não centralizar por centralizar.
 
 - **`ClockFixed` é o mecanismo de determinismo, não um detalhe de teste.** 78 arquivos de `tests/` o usam. Ao escrever operação nova que dependa de tempo, o instante entra por parâmetro (`at`) resolvido pelo use case a partir do `Clock` — o que torna o teste determinístico sem congelar relógio global.
 

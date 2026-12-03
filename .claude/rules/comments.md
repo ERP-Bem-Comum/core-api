@@ -13,7 +13,7 @@ verify:
 
 Em `.ts`, a única forma de texto ao humano dentro do código é **TSDoc que documenta uma declaração**. Comentário em prosa sobre o código não existe: se um trecho precisa de explicação, o conserto é no código.
 
-Cobrado por `tests/cleanup/comments.test.ts` sobre os caminhos de `SANITIZED_ROOTS`; arquivo avulso: `node --enable-source-maps scripts/ci/check-comments.ts <arquivo.ts...>` (sai com 1 se houver achado). O scanner é `tests/support/comment-scan.ts`.
+Cobrado por `tests/cleanup/comments.test.ts` sobre **todo `.ts` versionado de `src/`, `scripts/` e `tests/`**, sem allowlist. Arquivo avulso: `node --enable-source-maps scripts/ci/check-comments.ts <arquivo.ts...>` (sai com 1 se houver achado); com `--fix`, remove o que a regra proíbe e deixa para conserto manual só as diretivas fora da R4. O scanner é `tests/support/comment-scan.ts`.
 
 ## R1 — onde o TSDoc pode estar
 
@@ -63,6 +63,8 @@ O scanner aceita como conteúdo inteiro do `@see` só `{@link Simbolo}`, `{@link
 | `#!` (shebang) e `/// <reference ... />` | sempre |
 
 Qualquer outra diretiva (`@ts-ignore`, `@ts-nocheck`, `eslint-disable` de bloco, `prettier-ignore`, regra fora da lista acima): conserte o código para não precisar dela.
+
+Tipo **de terceiro** que é mutável por desenho (o `db` do Drizzle, o `Pool` do mysql2, `Uint8Array`, `CryptoKey`) não se conserta no código: entra no `allow` de `typescript/prefer-readonly-parameter-types` no `.oxlintrc.json`, num lugar só e visível em diff. O `allow` casa pelo **nome** do tipo — um alias local (`type DbOrTx = MySql2Database<…>`) esconde o nome e volta a reprovar; use o tipo direto. Tipo **nosso** nunca entra no `allow`: vira `Readonly<…>`.
 
 ## R5 — o conserto é nome, extração ou tipo
 
