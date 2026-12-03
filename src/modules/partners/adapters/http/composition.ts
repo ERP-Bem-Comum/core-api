@@ -6,8 +6,8 @@
  * (`listCollaborators`, `getCollaboratorById`) roteiam ao reader. `PartnersHttpDeps` expõe
  * os use cases/readers prontos — o plugin só os invoca. Espelha `contracts/adapters/http/composition.ts`.
  *
- * P1a: read-model enriquecido (`CollaboratorReader`) para o detalhe (agregado + legacyId +
- * timestamps). `seed` (memory, dev/test) popula o reader.
+ * P1a: read-model enriquecido (`CollaboratorReader`) para o detalhe (agregado + timestamps).
+ * `seed` (memory, dev/test) popula o reader.
  */
 
 import { ok, type Result } from '#src/shared/primitives/result.ts';
@@ -166,7 +166,7 @@ const DEFAULT_INVITE_TTL_DAYS = 7;
 
 export type PartnersHttpDeps = Readonly<{
   listCollaborators: ReturnType<typeof listCollaborators>;
-  /** Detalhe enriquecido por UUID (read-model: agregado + legacyId + timestamps). */
+  /** Detalhe enriquecido por UUID (read-model: agregado + timestamps). */
   getCollaboratorById: (
     id: string,
   ) => Promise<Result<CollaboratorReadRecord | null, CollaboratorReaderError>>;

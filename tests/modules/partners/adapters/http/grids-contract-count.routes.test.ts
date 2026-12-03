@@ -71,7 +71,6 @@ const mkCollaborator = (name: string, cpf: string): Seeded => {
   assert.ok(r.ok, `fixture collaborator: ${r.ok ? '' : r.error}`);
   const record: CollaboratorReadRecord = {
     collaborator: r.value.collaborator,
-    legacyId: 1,
     createdAt: NOW,
     updatedAt: NOW,
   };
@@ -95,7 +94,6 @@ const mkSupplier = (name: string, cnpj: string): Seeded => {
   assert.ok(r.ok, `fixture supplier: ${r.ok ? '' : r.error}`);
   const record: SupplierReadRecord = {
     supplier: r.value.supplier,
-    legacyId: 1,
     createdAt: NOW,
     updatedAt: NOW,
   };
@@ -117,7 +115,6 @@ const mkFinancier = (name: string, cnpj: string): Seeded => {
   assert.ok(r.ok, `fixture financier: ${r.ok ? '' : r.error}`);
   const record: FinancierReadRecord = {
     financier: r.value.financier,
-    legacyId: 7,
     createdAt: NOW,
     updatedAt: NOW,
   };
@@ -144,7 +141,7 @@ const mkAct = (actNumber: string, name: string, cnpj: string): Seeded => {
     registeredAt: NOW,
   });
   assert.ok(r.ok, `fixture act: ${r.ok ? '' : r.error}`);
-  const record: ActReadRecord = { act: r.value.act, legacyId: 5, createdAt: NOW, updatedAt: NOW };
+  const record: ActReadRecord = { act: r.value.act, createdAt: NOW, updatedAt: NOW };
   return { id: String(id), record };
 };
 

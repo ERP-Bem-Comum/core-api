@@ -50,7 +50,6 @@ const mkSupplier = (serviceRating: string | null, ratingComment: string | null) 
 
 const record = (s: SupplierReadRecord['supplier']): SupplierReadRecord => ({
   supplier: s,
-  legacyId: null,
   createdAt: NOW,
   updatedAt: NOW,
 });

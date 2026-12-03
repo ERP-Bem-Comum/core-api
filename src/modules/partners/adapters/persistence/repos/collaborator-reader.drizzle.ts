@@ -2,7 +2,7 @@
  * Adapter Drizzle do `CollaboratorReader` (módulo partners) — LEITURA read-only.
  *
  *   - SELECT por id (limit 1) → reconstrói o agregado via `collaboratorFromRow` e projeta
- *     o read-record injetando `legacyId`/`createdAt`/`updatedAt` da row.
+ *     o read-record injetando `createdAt`/`updatedAt` da row.
  *   - id inexistente → ok(null). Mapper-error (dado corrompido) → tratado como infra →
  *     err('collaborator-read-unavailable'). Boundary: try/catch → Result.
  *
@@ -46,7 +46,6 @@ export const createDrizzleCollaboratorReader = (
       }
       return ok({
         collaborator: mapped.value,
-        legacyId: row.legacyId,
         createdAt: row.createdAt,
         updatedAt: row.updatedAt,
       });
@@ -70,7 +69,6 @@ export const createDrizzleCollaboratorReader = (
         }
         records.push({
           collaborator: mapped.value,
-          legacyId: row.legacyId,
           createdAt: row.createdAt,
           updatedAt: row.updatedAt,
         });

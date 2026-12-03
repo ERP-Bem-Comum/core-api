@@ -61,9 +61,6 @@ export const parFinanciers = mysqlTable(
     deactivatedAt: datetime('deactivated_at', { mode: 'date', fsp: 3 }),
     createdAt: datetime('created_at', { mode: 'date', fsp: 3 }).notNull(),
     updatedAt: datetime('updated_at', { mode: 'date', fsp: 3 }).notNull(),
-    // Correlação ETL (P2): id de origem no legado (int AUTO_INCREMENT). NULL = registro
-    // nativo do core-api; não-NULL = registro migrado. UNIQUE garante idempotência.
-    legacyId: int('legacy_id'),
   },
   (t) => [
     // CHECK: active=false ⟺ deactivated_at preenchido (coerência do soft-delete).
@@ -82,8 +79,6 @@ export const parFinanciers = mysqlTable(
     check('par_financiers_pix_block_chk', sql`(${t.pixKeyType} IS NULL) = (${t.pixKey} IS NULL)`),
     // UNIQUE(cnpj) — legado `financiers.cnpj` UNIQUE.
     uniqueIndex('par_financiers_cnpj_idx').on(t.cnpj),
-    // UNIQUE(legacy_id) — idempotência da ETL (múltiplos NULL convivem no InnoDB).
-    uniqueIndex('par_financiers_legacy_id_idx').on(t.legacyId),
   ],
 );
 
@@ -126,8 +121,6 @@ export const parSuppliers = mysqlTable(
     ratingComment: varchar('rating_comment', { length: 1000 }),
     createdAt: datetime('created_at', { mode: 'date', fsp: 3 }).notNull(),
     updatedAt: datetime('updated_at', { mode: 'date', fsp: 3 }).notNull(),
-    // Correlação ETL (P2): id de origem no legado. NULL = nativo; não-NULL = migrado.
-    legacyId: int('legacy_id'),
   },
   (t) => [
     // (a) soft-delete: active=false ⟺ deactivated_at preenchido.
@@ -166,8 +159,6 @@ export const parSuppliers = mysqlTable(
       sql`(CHAR_LENGTH(${t.document}) = 11) = (${t.fantasyName} IS NULL)`,
     ),
     uniqueIndex('par_suppliers_document_idx').on(t.document),
-    // UNIQUE(legacy_id) — idempotência da ETL (múltiplos NULL convivem no InnoDB).
-    uniqueIndex('par_suppliers_legacy_id_idx').on(t.legacyId),
   ],
 );
 
@@ -247,8 +238,6 @@ export const parCollaborators = mysqlTable(
     deactivatedAt: datetime('deactivated_at', { mode: 'date', fsp: 3 }),
     createdAt: datetime('created_at', { mode: 'date', fsp: 3 }).notNull(),
     updatedAt: datetime('updated_at', { mode: 'date', fsp: 3 }).notNull(),
-    // Correlação ETL (P2): id de origem no legado. NULL = nativo; não-NULL = migrado.
-    legacyId: int('legacy_id'),
   },
   (t) => [
     // soft-delete: active=false ⟺ deactivated_at preenchido ⟺ disable_by preenchido
@@ -273,8 +262,6 @@ export const parCollaborators = mysqlTable(
     // UNIQUE(cpf) e UNIQUE(email) — legado `collaborators`.
     uniqueIndex('par_collaborators_cpf_idx').on(t.cpf),
     uniqueIndex('par_collaborators_email_idx').on(t.email),
-    // UNIQUE(legacy_id) — idempotência da ETL (múltiplos NULL convivem no InnoDB).
-    uniqueIndex('par_collaborators_legacy_id_idx').on(t.legacyId),
   ],
 );
 
@@ -389,14 +376,8 @@ export const parUserProfiles = mysqlTable(
     collaboratorRef: uuidKey('collaborator_ref'),
     createdAt: datetime('created_at', { mode: 'date', fsp: 3 }).notNull(),
     updatedAt: datetime('updated_at', { mode: 'date', fsp: 3 }).notNull(),
-    // Correlação ETL (P2): id de origem no legado (`users.id`). NULL = nativo; não-NULL = migrado.
-    legacyId: int('legacy_id'),
   },
-  (t) => [
-    uniqueIndex('par_user_profiles_cpf_idx').on(t.cpf),
-    // UNIQUE(legacy_id) — idempotência da ETL (múltiplos NULL convivem no InnoDB).
-    uniqueIndex('par_user_profiles_legacy_id_idx').on(t.legacyId),
-  ],
+  (t) => [uniqueIndex('par_user_profiles_cpf_idx').on(t.cpf)],
 );
 
 export type UserProfileRow = typeof parUserProfiles.$inferSelect;
@@ -500,8 +481,6 @@ export const parActs = mysqlTable(
     deactivatedAt: datetime('deactivated_at', { mode: 'date', fsp: 3 }),
     createdAt: datetime('created_at', { mode: 'date', fsp: 3 }).notNull(),
     updatedAt: datetime('updated_at', { mode: 'date', fsp: 3 }).notNull(),
-    // Correlação ETL (P2): id de origem no legado. NULL = nativo; não-NULL = migrado.
-    legacyId: int('legacy_id'),
   },
   (t) => [
     // (a) soft-delete: active=false ⟺ deactivated_at preenchido.
@@ -525,8 +504,6 @@ export const parActs = mysqlTable(
     check('par_acts_pix_block_chk', sql`(${t.pixKeyType} IS NULL) = (${t.pixKey} IS NULL)`),
     // UNIQUE(act_number) — nº do instrumento jurídico (D1).
     uniqueIndex('par_acts_act_number_idx').on(t.actNumber),
-    // UNIQUE(legacy_id) — idempotência da ETL (múltiplos NULL convivem no InnoDB).
-    uniqueIndex('par_acts_legacy_id_idx').on(t.legacyId),
   ],
 );
 

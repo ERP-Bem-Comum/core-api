@@ -4,8 +4,8 @@
  * Único ponto pelo qual outro módulo (Contratos — rota gorda ADR-0032) lê o
  * contratado (supplier/financier/collaborator) com bancário/PIX read-only, SEM
  * tocar os internos de persistência nem `par_*` cru (ADR-0006/ADR-0014). Devolve
- * a PROJEÇÃO plana (`*View`). Espelha `buildPartnersEtlPort` — monta o store a
- * partir de uma connection-string, sem subir Fastify. Read-only (zero escrita).
+ * a PROJEÇÃO plana (`*View`). Monta o store a partir de uma connection-string, sem
+ * subir Fastify. Read-only (zero escrita).
  */
 
 import { type Result, ok, err } from '../../../shared/primitives/result.ts';

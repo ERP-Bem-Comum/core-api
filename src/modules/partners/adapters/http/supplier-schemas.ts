@@ -65,7 +65,8 @@ const pixKeySchema = z.object({
 });
 
 /**
- * Detalhe — espelha o schema `Supplier` legado. `id` UUID do core; `legacyId` int antigo.
+ * Detalhe — espelha o schema `Supplier` legado. `id` UUID do core; `legacyId` sempre `null`
+ * desde que o ETL saiu (ADR-0078), mantido pelo contrato v1.
  *
  * Fornecedor pessoa física (#1022): `document` + `personType` são os campos novos (aditivos).
  * `cnpj` segue na resposta como alias DEPRECATED de `document` por um ciclo, para o front atual

@@ -74,7 +74,7 @@ const seed = () => {
     suppliers: [],
     financiers: [],
     collaborators: [],
-    acts: [{ act, legacyId: null, createdAt: NOW, updatedAt: NOW }],
+    acts: [{ act, createdAt: NOW, updatedAt: NOW }],
   };
 };
 

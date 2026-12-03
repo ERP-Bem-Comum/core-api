@@ -43,12 +43,8 @@ const mk = (over: { name: string; cnpj: string; serviceCategory: string }) =>
     registeredAt: NOW,
   });
 
-const record = (
-  supplier: SupplierReadRecord['supplier'],
-  legacyId: number,
-): SupplierReadRecord => ({
+const record = (supplier: SupplierReadRecord['supplier']): SupplierReadRecord => ({
   supplier,
-  legacyId,
   createdAt: NOW,
   updatedAt: NOW,
 });
@@ -56,10 +52,10 @@ const record = (
 const seedOf = (
   ...specs: { name: string; cnpj: string; serviceCategory: string }[]
 ): readonly SupplierReadRecord[] =>
-  specs.map((s, i) => {
+  specs.map((s) => {
     const r = mk(s);
     assert.ok(r.ok, `fixture ${s.name}: ${r.ok ? '' : r.error}`);
-    return record(r.value.supplier, i + 1);
+    return record(r.value.supplier);
   });
 
 const makeApp = async (records: readonly SupplierReadRecord[]) => {

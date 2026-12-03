@@ -12,7 +12,7 @@ export const actToDetailDto = (record: ActReadRecord, contractCount: number): Ac
   const v = a.validity;
   return {
     id: String(a.id),
-    legacyId: record.legacyId,
+    legacyId: null,
     actNumber: String(a.actNumber),
     name: a.name,
     email: a.email,

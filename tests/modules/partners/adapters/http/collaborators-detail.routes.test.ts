@@ -4,7 +4,7 @@
  * DEVE FALHAR: `buildPartnersHttpDeps` ainda não aceita `seed` nem expõe
  * `getCollaboratorById`; a rota `/collaborators/:id` e o DTO de detalhe não existem.
  * GREEN quando o W1 entregar o read-model enriquecido (CollaboratorReader: agregado +
- * legacyId + createdAt/updatedAt), o seed em memory, a rota e o `collaboratorToDetailDto`
+ * createdAt/updatedAt), o seed em memory, a rota e o `collaboratorToDetailDto`
  * espelhando o schema legado `Collaborator` (handbook/legacy_docs/openapi.yaml:2435).
  *
  * Driver memory: o colaborador é semeado como read-record (agregado + meta de persistência).
@@ -36,7 +36,7 @@ const NOPERM_EMAIL = 'sem.permissao@example.com';
 const CREATED_AT = new Date('2026-01-10T08:00:00.000Z');
 const UPDATED_AT = new Date('2026-02-20T09:30:00.000Z');
 
-// Read-record semeado: agregado de domínio + metadados de persistência (legacyId/timestamps).
+// Read-record semeado: agregado de domínio + metadados de persistência (timestamps).
 const seedRecord = () => {
   const id = CollaboratorId.generate();
   const r = Collaborator.register({
@@ -55,7 +55,6 @@ const seedRecord = () => {
     id: String(id),
     record: {
       collaborator: r.value.collaborator,
-      legacyId: 4242,
       createdAt: CREATED_AT,
       updatedAt: UPDATED_AT,
     },
@@ -178,7 +177,7 @@ describe('COLLABORATORS-HTTP-DETAIL (P1a) — GET /api/v1/collaborators/:id', ()
     assert.equal(res.statusCode, 200);
     const body = res.json() as Record<string, unknown>;
     assert.equal(body['id'], id); // UUID do core (decisão do dono)
-    assert.equal(body['legacyId'], 4242);
+    assert.equal(body['legacyId'], null); // contrato v1 mantém o campo; sem ETL, sempre null
     assert.equal(body['name'], 'Maria Silva');
     assert.equal(body['email'], 'maria@bemcomum.org');
     assert.equal(body['cpf'], '11144477735');

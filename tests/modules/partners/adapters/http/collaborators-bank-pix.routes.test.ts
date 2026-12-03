@@ -60,7 +60,7 @@ const seedWithBankPix = (): { id: string; record: CollaboratorReadRecord } => {
   assert.ok(r.ok, `fixture register: ${r.ok ? '' : r.error}`);
   return {
     id: String(id),
-    record: { collaborator: r.value.collaborator, legacyId: 11, createdAt: NOW, updatedAt: NOW },
+    record: { collaborator: r.value.collaborator, createdAt: NOW, updatedAt: NOW },
   };
 };
 

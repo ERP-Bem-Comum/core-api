@@ -86,7 +86,7 @@ const seedComplete = (): { id: string; record: CollaboratorReadRecord } => {
   assert.ok(done.ok, `complete: ${done.ok ? '' : done.error}`);
   return {
     id: String(id),
-    record: { collaborator: done.value.collaborator, legacyId: 21, createdAt: NOW, updatedAt: NOW },
+    record: { collaborator: done.value.collaborator, createdAt: NOW, updatedAt: NOW },
   };
 };
 

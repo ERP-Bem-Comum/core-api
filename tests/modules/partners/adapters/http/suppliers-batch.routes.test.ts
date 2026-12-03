@@ -51,14 +51,13 @@ const seed = (): { records: readonly SupplierReadRecord[]; ids: readonly string[
   const b = mk('Beta', '11.444.777/0001-61', 'AGUA');
   assert.ok(a.ok && b.ok, 'fixture');
   if (!a.ok || !b.ok) throw new Error('fixture');
-  const rec = (s: SupplierReadRecord['supplier'], legacyId: number): SupplierReadRecord => ({
+  const rec = (s: SupplierReadRecord['supplier']): SupplierReadRecord => ({
     supplier: s,
-    legacyId,
     createdAt: NOW,
     updatedAt: NOW,
   });
   return {
-    records: [rec(a.value.supplier, 1), rec(b.value.supplier, 2)],
+    records: [rec(a.value.supplier), rec(b.value.supplier)],
     ids: [String(a.value.supplier.id), String(b.value.supplier.id)],
   };
 };

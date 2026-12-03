@@ -43,7 +43,7 @@ const seedRecord = (): { id: string; record: FinancierReadRecord } => {
   assert.ok(r.ok, `fixture register: ${r.ok ? '' : r.error}`);
   return {
     id: String(id),
-    record: { financier: r.value.financier, legacyId: 7, createdAt: NOW, updatedAt: NOW },
+    record: { financier: r.value.financier, createdAt: NOW, updatedAt: NOW },
   };
 };
 

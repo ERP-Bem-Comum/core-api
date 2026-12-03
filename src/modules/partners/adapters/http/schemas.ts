@@ -124,8 +124,8 @@ export type CollaboratorExportQuery = z.infer<typeof collaboratorExportQuerySche
 
 /**
  * Detalhe do colaborador — espelha o schema `Collaborator` do legado
- * (handbook/legacy_docs/openapi.yaml:2435). `id` é o UUID do core; `legacyId` é o int
- * antigo (decisão do dono). `status` carrega o `registrationStatus`; `active` é o soft-delete
+ * (handbook/legacy_docs/openapi.yaml:2435). `id` é o UUID do core; `legacyId` é sempre `null`
+ * desde que o ETL saiu (ADR-0078), mantido pelo contrato v1. `status` carrega o `registrationStatus`; `active` é o soft-delete
  * (booleano separado). Datas em ISO 8601.
  */
 // Payment target (US1 feature 015) — espelha o molde de Supplier/Act. `agency` valida no domínio.

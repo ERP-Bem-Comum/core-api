@@ -58,7 +58,6 @@ const record = (over: {
       registeredAt: NOW,
     }),
   ).collaborator,
-  legacyId: null,
   createdAt: NOW,
   updatedAt: NOW,
 });

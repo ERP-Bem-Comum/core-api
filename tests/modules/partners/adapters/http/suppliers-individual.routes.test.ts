@@ -69,7 +69,7 @@ const seedRecord = (body: Record<string, unknown>): SupplierReadRecord => {
   } as unknown as RegisterInput;
   const r = Supplier.register(input);
   assert.ok(r.ok, `seed inválido: ${r.ok ? '' : r.error}`);
-  return { supplier: r.value.supplier, legacyId: null, createdAt: NOW, updatedAt: NOW };
+  return { supplier: r.value.supplier, createdAt: NOW, updatedAt: NOW };
 };
 
 const makeApp = async (suppliers: readonly SupplierReadRecord[] = []) => {

@@ -41,7 +41,7 @@ const recordOf = (cpf: string, role: string, year: number): CollaboratorReadReco
     registeredAt: NOW,
   });
   assert.ok(r.ok, `register: ${r.ok ? '' : r.error}`);
-  return { collaborator: r.value.collaborator, legacyId: null, createdAt: NOW, updatedAt: NOW };
+  return { collaborator: r.value.collaborator, createdAt: NOW, updatedAt: NOW };
 };
 
 const makeApp = async (records: readonly CollaboratorReadRecord[]) => {

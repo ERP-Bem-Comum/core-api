@@ -118,10 +118,10 @@ const seed = () => {
     collaboratorId: String(collaborator.id),
     actId: String(act.id),
     records: {
-      suppliers: [{ supplier, legacyId: null, createdAt: NOW, updatedAt: NOW }],
-      financiers: [{ financier, legacyId: null, createdAt: NOW, updatedAt: NOW }],
-      collaborators: [{ collaborator, legacyId: null, createdAt: NOW, updatedAt: NOW }],
-      acts: [{ act, legacyId: null, createdAt: NOW, updatedAt: NOW }],
+      suppliers: [{ supplier, createdAt: NOW, updatedAt: NOW }],
+      financiers: [{ financier, createdAt: NOW, updatedAt: NOW }],
+      collaborators: [{ collaborator, createdAt: NOW, updatedAt: NOW }],
+      acts: [{ act, createdAt: NOW, updatedAt: NOW }],
     },
   };
 };

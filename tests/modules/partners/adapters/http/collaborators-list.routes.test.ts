@@ -7,7 +7,7 @@
  * `meta { itemCount,totalItems,itemsPerPage,totalPages,currentPage }`, lendo do reader
  * semeado, com os 5 filtros (reusa `collaboratorMatchesFilter`) + paginação.
  *
- * Driver memory: colaboradores semeados como read-records (agregado + legacyId/timestamps).
+ * Driver memory: colaboradores semeados como read-records (agregado + timestamps).
  */
 
 import { describe, it } from 'node:test';
@@ -49,9 +49,8 @@ const mkActive = (name: string, cpf: string, occupationArea: string) => {
   return r.value.collaborator;
 };
 
-const recordOf = (collaborator: CollaboratorEntity, legacyId: number): CollaboratorReadRecord => ({
+const recordOf = (collaborator: CollaboratorEntity): CollaboratorReadRecord => ({
   collaborator,
-  legacyId,
   createdAt: NOW,
   updatedAt: NOW,
 });
@@ -63,7 +62,7 @@ const seedRecords = (): readonly CollaboratorReadRecord[] => {
   const carlaActive = mkActive('Carla', '39053344705', 'PARC');
   const deact = Collaborator.deactivate(carlaActive, 'SOLICITACAO_RESCISAO_CONTRATUAL', NOW);
   assert.ok(deact.ok, `fixture deactivate: ${deact.ok ? '' : deact.error}`);
-  return [recordOf(ana, 1), recordOf(bruno, 2), recordOf(deact.value.collaborator, 3)];
+  return [recordOf(ana), recordOf(bruno), recordOf(deact.value.collaborator)];
 };
 
 const makeApp = async (records: readonly CollaboratorReadRecord[]) => {

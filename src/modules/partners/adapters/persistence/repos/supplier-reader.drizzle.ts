@@ -1,6 +1,6 @@
 /**
  * Adapter Drizzle do `SupplierReader` (módulo partners) — LEITURA read-only.
- * SELECT → `supplierFromRow` + projeta legacyId/createdAt/updatedAt. Espelha
+ * SELECT → `supplierFromRow` + projeta createdAt/updatedAt. Espelha
  * `collaborator-reader.drizzle.ts`. ADR-0014 (só `par_*`). ADR-0020 (SELECT). Zero throw na borda.
  */
 
@@ -40,7 +40,6 @@ export const createDrizzleSupplierReader = (
       }
       return ok({
         supplier: mapped.value,
-        legacyId: row.legacyId,
         createdAt: row.createdAt,
         updatedAt: row.updatedAt,
       });
@@ -62,7 +61,6 @@ export const createDrizzleSupplierReader = (
         }
         records.push({
           supplier: mapped.value,
-          legacyId: row.legacyId,
           createdAt: row.createdAt,
           updatedAt: row.updatedAt,
         });

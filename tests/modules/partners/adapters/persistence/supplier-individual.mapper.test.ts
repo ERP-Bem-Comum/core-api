@@ -60,7 +60,6 @@ const rowOf = (supplier: ReturnType<typeof individual>): SupplierRow => {
     ratingComment: ins.ratingComment ?? null,
     createdAt: ins.createdAt,
     updatedAt: ins.updatedAt,
-    legacyId: ins.legacyId ?? null,
   };
 };
 

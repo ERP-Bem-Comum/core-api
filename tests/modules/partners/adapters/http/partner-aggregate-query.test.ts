@@ -100,13 +100,11 @@ const seed = () => ({
   suppliers: [
     {
       supplier: aSupplier('Alpha', '11.222.333/0001-81'),
-      legacyId: null,
       createdAt: NOW,
       updatedAt: NOW,
     },
     {
       supplier: aSupplier('Zeta', '11.444.777/0001-61'),
-      legacyId: null,
       createdAt: NOW,
       updatedAt: NOW,
     },
@@ -114,7 +112,6 @@ const seed = () => ({
   financiers: [
     {
       financier: aFinancier('Beta', '11.444.777/0001-61'),
-      legacyId: null,
       createdAt: NOW,
       updatedAt: NOW,
     },
@@ -122,12 +119,11 @@ const seed = () => ({
   collaborators: [
     {
       collaborator: aCollaborator('Gama', '111.444.777-35'),
-      legacyId: null,
       createdAt: NOW,
       updatedAt: NOW,
     },
   ],
-  acts: [{ act: anAct('Delta', 'ACT-2026-010'), legacyId: null, createdAt: NOW, updatedAt: NOW }],
+  acts: [{ act: anAct('Delta', 'ACT-2026-010'), createdAt: NOW, updatedAt: NOW }],
 });
 
 const DEFAULT_QUERY = { page: 1, limit: 20 } as const;

@@ -1,6 +1,6 @@
 /**
  * Adapter Drizzle do `FinancierReader` — LEITURA read-only. SELECT → `financierFromRow` +
- * projeta legacyId/createdAt/updatedAt. Espelha `supplier-reader.drizzle.ts`. ADR-0014/0020.
+ * projeta createdAt/updatedAt. Espelha `supplier-reader.drizzle.ts`. ADR-0014/0020.
  */
 
 import { eq } from 'drizzle-orm';
@@ -39,7 +39,6 @@ export const createDrizzleFinancierReader = (
       }
       return ok({
         financier: mapped.value,
-        legacyId: row.legacyId,
         createdAt: row.createdAt,
         updatedAt: row.updatedAt,
       });
@@ -61,7 +60,6 @@ export const createDrizzleFinancierReader = (
         }
         records.push({
           financier: mapped.value,
-          legacyId: row.legacyId,
           createdAt: row.createdAt,
           updatedAt: row.updatedAt,
         });

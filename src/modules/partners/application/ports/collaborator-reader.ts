@@ -1,7 +1,7 @@
 /**
  * Port `CollaboratorReader` — leitura enriquecida do colaborador para a borda HTTP v1.
  *
- * O agregado `Collaborator` não carrega `legacyId`/`createdAt`/`updatedAt` (são da row
+ * O agregado `Collaborator` não carrega `createdAt`/`updatedAt` (são da row
  * `par_collaborators`). A borda v1 espelha o schema legado `Collaborator`
  * (handbook/legacy_docs/openapi.yaml:2435), que inclui esses campos — daí um read-model
  * que compõe o agregado + metadados de persistência (read-only, ADR-0022/0032).
@@ -16,7 +16,6 @@ import type { Collaborator } from '#src/modules/partners/domain/collaborator/typ
 
 export type CollaboratorReadRecord = Readonly<{
   collaborator: Collaborator;
-  legacyId: number | null;
   createdAt: Date;
   updatedAt: Date;
 }>;
