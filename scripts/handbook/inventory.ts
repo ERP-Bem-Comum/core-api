@@ -7,17 +7,6 @@ import { fileURLToPath } from 'node:url';
 import { markdownFiles, loadRedirects } from './link-scan.ts';
 import { buildBacklinks, SOURCE_DIRS } from './tombstone.ts';
 
-// Inventário de `handbook/` e `.claude/` — o levantamento que precede qualquer higienização.
-//
-// POR QUE GERADO, e não escrito: um documento com estes números nasce desatualizado no primeiro
-// commit seguinte. Foi exatamente assim que o `PERGUNTAS-EM-ABERTO.md` ficou três meses divergente
-// e que o `INDEX.md` passou a declarar-se "gerado" sem gerador. A interpretação é humana e datada;
-// os números se pedem de novo com `pnpm run docs:inventory`.
-//
-// O QUE ESTE INVENTÁRIO NÃO DIZ: se um documento é BOM, ou se ainda descreve a realidade. Ele mede
-// alcance (quem cita), silêncio (há quanto tempo ninguém toca) e volume. Documento órfão e antigo é
-// candidato a revisão, não condenado — a leitura continua sendo julgamento de quem conhece o
-// conteúdo.
 
 /**
  * Caminho do repositório citado em PROSA — `handbook/research/x.md` escrito no texto, geralmente
@@ -45,8 +34,6 @@ const MENTION =
 const DIR_CREDIT = /^(?:handbook|\.claude|context)\/[^/]+\/[^/]+/;
 
 export function extractMentions(markdown: string): readonly string[] {
-  // Sobre o texto CRU, de propósito: é justamente o que `stripCode` remove que interessa aqui.
-  // O único recorte é o bloco cercado, onde caminho costuma ser saída de comando, não referência.
   const semBloco = markdown.replace(/```[\s\S]*?```/g, '');
   return [...new Set([...semBloco.matchAll(MENTION)].map((m) => m[0].replace(/[.,;:)]+$/, '')))];
 }
@@ -119,25 +106,10 @@ export function buildReferences(
   };
 
   const add = (target: string, from: string): void => {
-    // `??` aqui era bug: colapsa `null` (lápide declarada) com `undefined` (sem entrada no mapa),
-    // e a lápide passava a creditar o próprio alvo morto. O lint pegou como "tipos sem overlap";
-    // a consequência era um documento enterrado aparecer com alcance.
     const entry = redirects.get(target);
-    if (entry === null) return; // lápide: o alvo morreu, não há o que creditar
+    if (entry === null) return;
     const resolved = entry ?? target;
     credit(resolved, from);
-    // Referência a DIRETÓRIO credita o que vive dentro. "O insumo é `…/gestao_de_usuarios`" fala
-    // dos documentos daquela pasta — creditar só a pasta deixaria cada arquivo dela órfão, que foi
-    // como dois documentos vivos apareceram sem citador nenhum na primeira leitura.
-    // Crédito por diretório vale só para caminho ESPECÍFICO — 3 segmentos ou mais. Duas razões,
-    // ambas descobertas quebrando:
-    //
-    //   · sem exigir subdiretório de raiz conhecida, um alvo curto mandava a varredura recursiva
-    //     subir e estourar fora do repositório (`EACCES` em `/Library/…`);
-    //   · creditando diretório de TOPO, este próprio inventário zerava os órfãos do repositório
-    //     inteiro: o review que lista `handbook/research`, `handbook/specs` etc. numa tabela
-    //     passava a "citar" os 1418 arquivos. Documento que enumera diretórios é índice, não
-    //     referência ao conteúdo de cada um.
     if (!resolved.endsWith('.md') && DIR_CREDIT.test(resolved)) {
       const abs = join(root, resolved);
       if (!existsSync(abs) || !statSync(abs).isDirectory()) return;

@@ -1,14 +1,3 @@
-/**
- * TOMBSTONE — o gate que impede a remoção SILENCIOSA de documento citado (Fase 2 da spec 041).
- *
- * O caso real que ele existe para impedir: `handbook/domain/` deixou de existir num commit levando
- * 59 referências junto, e nada acusou. Três meses depois, o custo caiu sobre quem foi seguir os
- * links — e metade deles não pode nem ser consertada, porque vive em ADR imutável.
- *
- * A lápide (`to: null`) PASSA de propósito. O gate não decide se um documento pode morrer; decide
- * que a morte precisa ser declarada.
- */
-
 import { describe, it, before, after } from 'node:test';
 import { strict as assert } from 'node:assert';
 import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs';
@@ -92,9 +81,7 @@ describe('TOMBSTONE — backlinks a partir do disco', () => {
     writeFileSync(join(root, 'handbook/alvo.md'), '# alvo\n');
     writeFileSync(join(root, 'handbook/cita.md'), 'veja [alvo](./alvo.md)\n');
     writeFileSync(join(root, 'handbook/sub/relativo.md'), 'sobe [alvo](../alvo.md)\n');
-    // Citado de FORA do handbook — o caso que motivou varrer .claude/ e context/ também.
     writeFileSync(join(root, '.claude/regra.md'), 'ver [alvo](../handbook/alvo.md)\n');
-    // Menção, não uso: em crase não conta e não deve travar remoção.
     writeFileSync(join(root, 'handbook/menciona.md'), 'exemplo: `[alvo](./alvo.md)`\n');
   });
 
@@ -130,9 +117,6 @@ describe('TOMBSTONE — rename devolve o caminho ANTIGO (o que derrubou a 1ª re
 
   before(() => {
     repo = mkdtempSync(join(tmpdir(), 'tombstone-rename-'));
-    // `env` sanitizado, e não só `cwd`: dentro do `git commit` o hook roda a suíte com `GIT_DIR`
-    // exportado, e ele VENCE o `cwd` — o fixture viraria decorativo e estes comandos operariam no
-    // repositório real. Ver `tests/support/git-fixture.ts` para o estrago medido.
     const git = (...args: readonly string[]): void => {
       execFileSync('git', [...args], { cwd: repo, stdio: 'ignore', env: gitFixtureEnv() });
     };
@@ -152,12 +136,6 @@ describe('TOMBSTONE — rename devolve o caminho ANTIGO (o que derrubou a 1ª re
   });
 
   it('reporta o caminho que deixou de existir, não o recém-criado', () => {
-    // Com `--name-only`, o git devolve o DESTINO do rename: o gate lia o arquivo novo como
-    // removido e recusava toda reorganização de pasta — inclusive a que preserva os links.
-    //
-    // `withoutGitEnv` porque `stagedRemovedMarkdown` herda o ambiente do processo — e deve mesmo:
-    // no uso real ela roda dentro do pre-commit, sobre o repositório do hook. Aqui o alvo é o
-    // fixture, e sem limpar o ambiente ela leria o index do repositório de verdade.
     assert.deepEqual(
       withoutGitEnv(() => stagedRemovedMarkdown(repo)),
       ['todo/card.md'],

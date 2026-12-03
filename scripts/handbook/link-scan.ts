@@ -4,18 +4,6 @@ import { execFileSync } from 'node:child_process';
 import { join, dirname, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-// Fase 0 do plano `handbook/specs/041-handbook-reference-integrity/plan.md`.
-//
-// Varre os links relativos do handbook e classifica cada um. NÃO bloqueia nada: a Fase 4 é que liga
-// o gate, e só depois que o estoque estiver endereçado — gate que nasce vermelho obriga a violar o
-// ADR-0057 §5 (registro histórico não se reescreve) para ficar verde.
-//
-// A medição de 2026-08-07 que originou o plano: 3045 ESCAPES-REPO, 45 MIRROR, 138 não endereçados.
-//
-// MENÇÃO NÃO É USO — e esta é a regra que mais custou. A primeira varredura do próprio plano acusou
-// dois "links mortos" que eram EXEMPLOS de sintaxe escritos para explicar o defeito. Por isso o
-// extrator remove blocos cercados E código inline antes de procurar link: todo documento que
-// DOCUMENTA a convenção cita a forma quebrada, e um extrator ingênuo o acusa por documentá-la.
 
 /** Onde o link aparece e para onde aponta, tudo relativo à raiz do repositório. */
 export interface LinkRef {
@@ -28,31 +16,13 @@ export interface LinkRef {
 }
 
 export type LinkClass =
-  /** Resolve para fora da raiz — espelho de doc de terceiro, cópia fiel da origem. */
   | 'escapes-repo'
-  /**
-   * O alvo não está no repositório, mas o `.gitignore` o exclui DELIBERADAMENTE — caso do
-   * `handbook/guidelines/` (PDFs Bradesco, restrição de redistribuição; ver CLAUDE.md §Material
-   * local-only). Existe na máquina de quem tem os arquivos e não existe no CI, e as duas coisas
-   * estão certas. Conta como endereçado: a ausência é a política, não um defeito.
-   */
   | 'local-only'
-  /** Citado por `handbook/reference/` — material de terceiro, não autoral. */
   | 'mirror'
-  /** O alvo existe. */
   | 'live'
-  /** O alvo não existe, mas há entrada de redirect com destino vivo. */
   | 'redirected'
-  /**
-   * O alvo não existe e `redirects.json` o declara morto sem substituto (`to: null` + motivo).
-   * Conta como ENDEREÇADO: o link segue quebrado para quem clica, mas deixou de ser um mistério —
-   * alguém decidiu, escreveu por quê, e datou. O gate existe para exigir a decisão, não para
-   * proibir que documento morra.
-   */
   | 'tombstoned'
-  /** O alvo não existe e é aparato expurgado — declarado, nunca consertado (ADR-0057 §5). */
   | 'historical'
-  /** O alvo não existe e nenhuma saída o cobre. É o passivo que o plano zera. */
   | 'unaddressed';
 
 export interface ClassifyInput {
@@ -91,14 +61,14 @@ const EXTERNAL = /^(https?:|mailto:|data:|tel:|#)/;
  * ressuscitar `.specify/` e manter a entrada transformaria a allowlist em desculpa.
  */
 export const HISTORICAL_PREFIXES: readonly string[] = [
-  '.claude/.pipeline/', // tickets do pipeline W0→W3 (spec 038)
-  '.claude/.planning/', // planejamento do mesmo aparato
-  '.claude/skills/pipeline-maestro/', // skill orquestradora do pipeline
-  '.claude/skills/speckit-', // família speckit-* (spec 039)
-  '.specify/', // engine do spec-kit
-  'scripts/pipeline/', // CLI de estado do pipeline
-  'AGENTS.md', // doc canônica anterior, aposentada em 2026-08-03 (ADR-0057)
-  'ERP-CONTRACTS/', // topologia de repositório anterior ao core-api ser a raiz
+  '.claude/.pipeline/',
+  '.claude/.planning/',
+  '.claude/skills/pipeline-maestro/',
+  '.claude/skills/speckit-',
+  '.specify/',
+  'scripts/pipeline/',
+  'AGENTS.md',
+  'ERP-CONTRACTS/',
 ];
 
 /**
@@ -177,12 +147,6 @@ export function trackedPaths(root: string): ReadonlySet<string> {
  */
 export function ignoredPaths(root: string, candidates: readonly string[]): ReadonlySet<string> {
   if (candidates.length === 0) return new Set();
-  // Consulta as DUAS formas, `x` e `x/`, e a razão é uma armadilha comprovada em repo isolado:
-  // padrão de DIRETÓRIO no .gitignore (`handbook/guidelines/`) só casa o caminho SEM barra quando
-  // o diretório existe no disco — o git não tem como saber que um caminho ausente seria um
-  // diretório. Como o material local-only justamente não existe no CI, consultar só a forma sem
-  // barra respondia "ignorado" na máquina de quem tem os arquivos e "não ignorado" no runner.
-  // Foi este detalhe, e não a lógica de classificação, que derrubou o gate duas vezes.
   const probes = candidates.flatMap((c) => [c, `${c}/`]);
   try {
     const out = execFileSync('git', ['check-ignore', '--stdin'], {
@@ -193,8 +157,6 @@ export function ignoredPaths(root: string, candidates: readonly string[]): Reado
     });
     return new Set(out.split('\n').filter(Boolean).map((p) => p.replace(/\/$/, '')));
   } catch {
-    // exit 1 = nenhum candidato ignorado; qualquer outra falha degrada para "nada ignorado", que
-    // é o lado seguro: acusa link em vez de escondê-lo.
     return new Set();
   }
 }
@@ -326,8 +288,6 @@ function main(): void {
     }
   }
 
-  // `--check` é o modo que a Fase 4 liga no gate. Hoje ele falha de propósito: o estoque de 138
-  // ainda não foi endereçado, e é isso que o plano executa.
   if (process.argv.includes('--check') && unaddressed.length > 0) process.exitCode = 1;
 }
 

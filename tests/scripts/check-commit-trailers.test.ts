@@ -1,16 +1,3 @@
-/**
- * ASSISTED-BY-TRAILER-CHECK (#549) — W0 RED.
- *
- * Enforcement mecânico da ADR-0054 §1 (formato do trailer `Assisted-by`) via check de CI, no
- * modelo LABEL-GATED (decisão do dono, 2026-07-24):
- *   - PR com label `ai-assisted` → TODO commit do range deve ter `Assisted-by` bem-formado.
- *   - PR sem a label → só valida o FORMATO quando o trailer está presente (não exige presença;
- *     um commit humano puro legitimamente não tem o trailer).
- *
- * Testa a função PURA `checkCommitTrailers` (o parsing de git fica no `main()`, glue fina). RED
- * agora porque `scripts/ci/check-commit-trailers.ts` ainda não existe.
- */
-
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { checkCommitTrailers } from '../../scripts/ci/check-commit-trailers.ts';
@@ -37,10 +24,6 @@ describe('checkCommitTrailers — presença (label-gated)', () => {
 });
 
 describe('checkCommitTrailers — merge commit não é autoria (ADR-0054 §1)', () => {
-  // O ADR-0054 §1 exige o trailer em "todo commit cujo CONTEÚDO foi gerado ou materialmente
-  // modificado por um assistente de IA". Um merge commit não gera nem modifica conteúdo — integra
-  // duas linhas de história. Exigir trailer dele é o gate ser mais restritivo que a norma, e quebra
-  // qualquer PR atualizado pelo botão "Update branch" do GitHub (que gera o merge sem trailer).
   it('CA7: merge commit sem Assisted-by → sem violação, mesmo com label ai-assisted', () => {
     const v = checkCommitTrailers([{ sha: 'merge01', assistedBy: [], parentCount: 2 }], {
       aiAssisted: true,

@@ -3,17 +3,6 @@ import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-// Fase 1 do plano `handbook/specs/041-handbook-reference-integrity/plan.md`.
-//
-// O `INDEX.md` das inquiries declarava "Gerado a partir do disco. Não editar à mão" e o
-// `inquiry-hygiene.test.ts` mandava "regere com o script do README" — esse script NUNCA existiu. O
-// índice era mantido à mão fingindo ser derivado, e o teste era a muleta que segurava a ficção.
-// Este arquivo é o script que faltava.
-//
-// SEM DATA DE GERAÇÃO — decisão deliberada. O `INDEX.md` trazia "Última geração: 2026-08-06", e
-// carimbar a data de hoje num arquivo derivado faz o `--check` ficar vermelho amanhã sem ninguém
-// ter tocado em nada. Gate que acende sozinho é gate que se aprende a ignorar. O que data o índice
-// é o `git log` do arquivo, que não mente nem precisa ser mantido.
 
 export interface Inquiry {
   /** Prefixo de 4 dígitos — a identidade estável. */
@@ -53,8 +42,6 @@ export function parseFrontmatter(raw: string): Readonly<Record<string, string>> 
     out[key] = (kv?.[2] ?? '')
       .replace(/\s+#.*$/, '')
       .trim()
-      // Aspas simples E duplas: as duas são YAML válido, e o `\1` exige que a que fecha seja a
-      // mesma que abriu — senão um título que termina em apóstrofo perderia o último caractere.
       .replace(/^(["'])(.*)\1$/, '$2');
   }
   return out;
@@ -133,8 +120,6 @@ const END = '<!-- END:generated -->';
  */
 export function renderCounts(inquiries: readonly Inquiry[], openQuestions: number): string {
   const awaiting = inquiries.filter((i) => i.state === 'open' || i.state === 'blocked');
-  // Link para o ARQUIVO, não para a âncora interna: âncora depende do heading em prosa (que muda),
-  // o nome do arquivo vem do disco. Derivado só pode citar o que ele mesmo consegue verificar.
   const ids = awaiting.map((i) => `[${i.id}](./${i.file})`).join(' · ');
   const others = inquiries.length - awaiting.length;
   const count = (s: string): number => inquiries.filter((i) => i.state === s).length;

@@ -1,20 +1,3 @@
-/**
- * WIKI-SYNC — traz a wiki do GitHub para dentro do disco, onde o Claude Code consegue lê-la.
- *
- * A wiki de um repositório vive num repo git SEPARADO (`<repo>.wiki.git`). Isso significa que ela
- * NÃO está no working dir: `Read`, `Grep` e `Glob` não a alcançam, as rules não carregam sobre ela,
- * e nenhum gate a verifica. Uma wiki não-clonada é conhecimento que ninguém lê — exatamente o que
- * este repositório acabou de gastar uma auditoria inteira para eliminar do `handbook/`.
- *
- * Este script fecha essa distância: clona (ou atualiza) a wiki em `.wiki/`, que está no `.gitignore`
- * do repo principal. Depois disso a wiki é lida como qualquer arquivo do projeto.
- *
- * ⚠️ A wiki NÃO é fonte de verdade e não entra no gate. O código é a verdade sobre o que existe; o
- * ADR aceito, sobre o que foi decidido. A wiki é para o que não é nenhum dos dois — conhecimento
- * geral, guia de onboarding, receita de ambiente. Nada que uma rule ou um ADR deva dizer vai para lá.
- *
- * Uso:  pnpm run wiki:sync
- */
 
 import { execFileSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
@@ -44,8 +27,6 @@ const main = (): void => {
       run(WIKI_DIR, 'pull', '--ff-only');
       process.stdout.write('wiki atualizada\n');
     } catch (e) {
-      // Um `.wiki/` que existe mas não é repo git (clone interrompido, cópia manual) fazia o script
-      // morrer com stack trace cru — o `pull` estava fora de qualquer catch.
       process.stderr.write(
         `não consegui atualizar ${WIKI_DIR}:\n${stderrOf(e)}\n\n` +
           'Se o diretório não for um clone válido, apague-o e rode de novo para clonar do zero.\n',
@@ -61,8 +42,6 @@ const main = (): void => {
     process.stdout.write('wiki clonada — o Claude já a lê por Read/Grep/Glob\n');
   } catch (e) {
     const stderr = stderrOf(e);
-    // `Repository not found` na wiki quase nunca é permissão: é a wiki nunca ter sido inicializada.
-    // O repo `.wiki.git` só passa a existir depois que a PRIMEIRA página é criada pela interface web.
     if (/not found|não encontrado/iu.test(stderr)) {
       process.stderr.write(
         'wiki não encontrada.\n\n' +

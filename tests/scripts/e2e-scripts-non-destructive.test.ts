@@ -1,13 +1,3 @@
-// Os smokes de e2e não podem destruir o ambiente de dev de quem os roda (#517).
-//
-// Duas naturezas de verificação, e as duas são necessárias:
-//
-//   1. ESTRUTURAL — nenhum script volta a chamar `docker compose` sem projeto isolado nem a apagar
-//      secrets sem backup. É o que impede a regressão de voltar por cópia, que foi exatamente como
-//      ela nasceu: a #500 corrigiu o runner de integração e os quatro `.sh` ficaram para trás.
-//   2. FUNCIONAL — o backup/restore realmente devolve o que existia e remove o que não existia.
-//      Roda o helper de verdade (Perl, desde a migração dos scripts), sem Docker: o que se prova
-//      aqui é o contrato dos secrets.
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 import { execFileSync } from 'node:child_process';
@@ -19,9 +9,6 @@ import { readdirSync } from 'node:fs';
 const E2E_DIR = 'scripts/e2e';
 const HELPER = '_e2e-env.pl';
 
-// Arquivos que são carregados (`require`) por outros scripts, não executados como smoke. Não sobem
-// stack, não apagam nada e, por definição, não podem exigir de si mesmos o que exigem de quem os
-// carrega. `server-env` entrou nessa natureza no b4d28e7e (ADR-0068) — depois desta guarda ser escrita.
 const HELPERS: ReadonlySet<string> = new Set([HELPER, 'server-env.pl']);
 
 const scriptsUnderTest = (): readonly string[] =>
@@ -30,8 +17,6 @@ const scriptsUnderTest = (): readonly string[] =>
     .map((f) => join(E2E_DIR, f));
 
 describe('scripts de e2e — não destroem o ambiente de dev (#517)', () => {
-  // Guarda contra verde por vacuidade: se o glob esvaziar, os testes abaixo passariam sem verificar
-  // nada. Asserta a PROPRIEDADE "há scripts a verificar", não a contagem — que muda legitimamente.
   it('há scripts de e2e a verificar', () => {
     assert.ok(scriptsUnderTest().length > 0, 'nenhum script encontrado em scripts/e2e/');
   });
@@ -65,8 +50,6 @@ describe('scripts de e2e — não destroem o ambiente de dev (#517)', () => {
     }
   });
 
-  // Paridade com o runner de integração: os dois derrubam o MESMO projeto. Se um mudar de nome e o
-  // outro não, volta a existir um caminho que apaga o volume errado.
   it('o projeto do helper é o mesmo do runner de integração', () => {
     const helper = readFileSync(join(E2E_DIR, HELPER), 'utf8');
     const runner = readFileSync('scripts/ci/compose-project.ts', 'utf8');
@@ -77,9 +60,6 @@ describe('scripts de e2e — não destroem o ambiente de dev (#517)', () => {
 });
 
 describe('scripts de e2e — backup/restore dos secrets, exercitado de verdade', () => {
-  // Roda as funções do helper num diretório temporário. Sem Docker: `e2e_setup` e
-  // `e2e_restore_secrets` só tocam o filesystem, e é o filesystem que o dev perde quando dá errado.
-  // Devolve o sandbox para quem chamou inspecionar o resultado — e limpar depois.
   const runInSandbox = (script: string): string => {
     const sandbox = mkdtempSync(join(tmpdir(), 'e2e-secrets-'));
     try {

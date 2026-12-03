@@ -3,19 +3,6 @@ import { execFileSync } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
-// Gera o CHANGELOG.md a partir do HISTÓRICO, nunca de redação à mão.
-//
-// O porquê: um CHANGELOG escrito manualmente é um registro que passa a mentir sobre o código no dia
-// seguinte — a mesma classe de defeito que o CLAUDE.md trata como invariante. Derivar de `git log`
-// amarra o documento à única fonte que não pode divergir da entrega.
-//
-// `--first-parent` é deliberado: ele conta as UNIDADES DE ENTREGA (192 merges de PR revisados) em vez
-// dos 572 commits internos das branches. Quem lê um CHANGELOG quer a primeira medida; a segunda é
-// arqueologia e já vive no `git log`.
-//
-// A janela padrão é `origin/main..HEAD` porque `main` É produção neste repo (o merge nela dispara o
-// deploy). Quando existir tag de versão, passe o range explicitamente: `pnpm release:notes v1.0.0..HEAD`.
-
 /** Seções do CHANGELOG, em PT-BR (o documento é para humano — ver tabela de idioma do CLAUDE.md). */
 export type ChangelogSection = 'Adicionado' | 'Corrigido' | 'Alterado' | 'Interno';
 
@@ -68,10 +55,6 @@ const BULLET_CONVENTIONAL =
 export function parseEntry(sha: string, subject: string, body: string): readonly ReleaseEntry[] {
   const mergeCommitPr = MERGE_PR.exec(subject);
 
-  // Duas estratégias de merge convivem neste histórico e guardam a mensagem em lugares diferentes:
-  //   merge commit → assunto é "Merge pull request #N from …", a mensagem real está no CORPO;
-  //   squash       → o próprio ASSUNTO é a mensagem convencional, com "(#N)" no fim.
-  // Ler só o corpo perdia 30 dos 192 merges do range, todos squash — e os perdia em silêncio.
   const candidates = mergeCommitPr === null ? [subject, ...body.split('\n')] : body.split('\n');
 
   const squashPr = SQUASH_PR.exec(subject);
@@ -88,22 +71,11 @@ export function parseEntry(sha: string, subject: string, body: string): readonly
       pr: prNumber === undefined ? null : Number(prNumber),
       type,
       scope: scope ?? null,
-      // O `(#N)` do squash sai daqui: o nº do PR já vira link no render, e mantê-lo no texto o
-      // imprimiria duas vezes na mesma linha.
       description: description.replace(SQUASH_PR, '').trim(),
       breaking: bang === '!' || breakingFooter,
     };
   };
 
-  // Entrega consolidada lista as mudanças como BULLETS convencionais, uma por linha — e cada uma é
-  // uma entrega distinta, que merece sua própria linha na sua própria seção. Varrer o corpo e
-  // devolver só a primeira transformaria cinco mudanças numa, e um `feat(x)!` na terceira bullet
-  // sumiria com o aviso de quebra junto.
-  //
-  // Medido em 06/10/2026 no PR #1037: cinco bullets (`fix(auth)`, `fix(http)`, `fix(programs)`,
-  // `feat(api-collections)!`, `fix(deps)`). Antes desta mudança o merge inteiro caía em "Não
-  // classificado", porque o `CONVENTIONAL` exige o tipo no início da linha e o `- ` o empurrava —
-  // a release omitia a troca de ferramenta da borda HTTP, que é breaking.
   const bulleted = candidates
     .map((line) => BULLET_CONVENTIONAL.exec(line.trim()))
     .filter((match) => match !== null)
@@ -111,7 +83,6 @@ export function parseEntry(sha: string, subject: string, body: string): readonly
     .filter((entry) => entry !== null);
   if (bulleted.length > 0) return bulleted;
 
-  // Sem bullets, vale o formato de sempre: um merge, uma entrada, a primeira linha convencional.
   const conventional = candidates
     .map((line) => CONVENTIONAL.exec(line.trim()))
     .find((match) => match !== null);
@@ -155,8 +126,6 @@ const PROCESS_SCOPES: ReadonlySet<string> = new Set([
   'infra',
   'integration',
   'lint',
-  // Processo W0→W3 removido em 2026-08-06. Os 11 `chore(pipeline): registra STATE do ticket …` do
-  // range descrevem um harness que já não existe — ruído puro numa release de produto.
   'pipeline',
   'release',
   'rules',
@@ -176,8 +145,6 @@ const PROCESS_SCOPES: ReadonlySet<string> = new Set([
  * declaração é ambígua neste repositório (`chore` acima de tudo).
  */
 export function sectionFor(entry: ReleaseEntry): ChangelogSection {
-  // Quebra de contrato é visível a quem consome a API qualquer que seja o tipo do commit — e é o que
-  // o leitor mais precisa achar. Vence tudo o que vem abaixo.
   if (entry.breaking) return 'Alterado';
 
   switch (entry.type) {
@@ -185,13 +152,10 @@ export function sectionFor(entry: ReleaseEntry): ChangelogSection {
       return 'Adicionado';
     case 'fix':
       return 'Corrigido';
-    // `revert` desfaz comportamento que já esteve publicado: não é defeito corrigido nem novidade.
     case 'revert':
       return 'Alterado';
     default:
       if (NEVER_USER_FACING.has(entry.type)) return 'Interno';
-      // Sobram `chore`, `build`, `perf` e qualquer tipo novo. Escopo desconhecido — inclusive ausente
-      // — cai em "Alterado" por decisão: o default desta função é MOSTRAR.
       return entry.scope === null || !PROCESS_SCOPES.has(entry.scope) ? 'Alterado' : 'Interno';
   }
 }
@@ -249,8 +213,6 @@ export function renderChangelog(
 ): string {
   const skipped = options.skipped ?? [];
   const repoUrl = options.repoUrl ?? FALLBACK_REPO_URL;
-  // Entrada `breaking` sai UMA vez, na seção de destaque — repeti-la na seção temática seria ruído
-  // exatamente onde o leitor precisa de sinal.
   const grouped = groupBySection(entries.filter((entry) => !entry.breaking));
   const lines: string[] = [
     '# Changelog',
@@ -280,8 +242,6 @@ export function renderChangelog(
     lines.push('');
   }
 
-  // O que o gerador não conseguiu classificar aparece NO DOCUMENTO, não só no stderr de quem rodou.
-  // Sem isto, o leitor não teria como suspeitar que a lista acima está incompleta.
   if (skipped.length > 0) {
     lines.push(
       '### Não classificado',
@@ -349,8 +309,6 @@ function main(): void {
 
   const version = 'version' in manifest ? String(manifest['version']) : 'desconhecida';
 
-  // A URL dos links de PR sai do manifesto, e não de constante daqui: duplicar o endereço do
-  // repositório em dois arquivos é como o segundo passa a mentir quando o primeiro muda.
   const repository = manifest['repository'];
   const repoUrl = repoUrlFrom(
     typeof repository === 'object' && repository !== null
@@ -358,8 +316,6 @@ function main(): void {
       : repository,
   );
 
-  // A data vem do ÚLTIMO COMMIT do range, não do relógio: assim rodar o gerador duas vezes no mesmo
-  // conteúdo produz o mesmo arquivo, e o diff só muda quando a entrega muda.
   const date = git(['log', '-1', '--format=%ad', '--date=short', range.split('..').pop() ?? 'HEAD'])
     .trim()
     .slice(0, 10);

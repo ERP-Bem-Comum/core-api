@@ -2,11 +2,6 @@ import process from 'node:process';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
-// Enforcement da ADR-0054 §1 (formato do trailer `Assisted-by`) via check de CI, LABEL-GATED:
-//   - PR com label `ai-assisted` → TODO commit do range precisa de `Assisted-by` bem-formado.
-//   - PR sem a label → só valida o FORMATO quando presente (commit humano puro legitimamente não tem).
-// A função pura `checkCommitTrailers` é testável; o `main()` é glue fina (lê git + env, exit 1).
-
 export interface CommitTrailers {
   readonly sha: string;
   readonly assistedBy: readonly string[];
@@ -20,8 +15,6 @@ export interface TrailerViolation {
   readonly detail: string;
 }
 
-// ADR-0054 §1: `AGENT_NAME:MODEL_VERSION [ferramenta]`. AGENT/MODEL = tokens sem espaço separados
-// por `:`; sufixo `[ferramenta]` opcional. Ex.: `Claude-Code:claude-opus-4-8`.
 export const ASSISTED_BY_FORMAT = /^\S+:\S+(?:\s+\[[^\]]+\])?$/;
 
 export function checkCommitTrailers(
@@ -30,10 +23,6 @@ export function checkCommitTrailers(
 ): TrailerViolation[] {
   const violations: TrailerViolation[] = [];
   for (const commit of commits) {
-    // ADR-0054 §1 exige o trailer no commit cujo CONTEÚDO foi gerado ou materialmente modificado
-    // por IA. Merge commit integra história, não produz conteúdo — a exigência de presença não se
-    // aplica. Sem esta isenção, o botão "Update branch" do GitHub quebra o próprio PR: o merge que
-    // ele gera nunca carrega trailer. O FORMATO segue validado quando o trailer existe.
     const isMerge = (commit.parentCount ?? 1) > 1;
     if (opts.aiAssisted && !isMerge && commit.assistedBy.length === 0) {
       violations.push({
@@ -51,12 +40,10 @@ export function checkCommitTrailers(
   return violations;
 }
 
-// Separadores de controle no output do git: 0x1f (%x1f) entre campos, 0x1e entre valores de trailer.
 const UNIT_SEP = String.fromCharCode(0x1f);
 const REC_SEP = String.fromCharCode(0x1e);
 
 function readCommits(range: string): CommitTrailers[] {
-  // %P = pais separados por espaço; 2+ ⇒ merge commit (isento da exigência de presença).
   const out = execFileSync(
     'git',
     ['log', '--format=%H%x1f%P%x1f%(trailers:key=Assisted-by,valueonly,separator=%x1e)', range],

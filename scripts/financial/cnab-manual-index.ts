@@ -4,29 +4,6 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-// Indexa o layout CNAB 240 Multipag do Bradesco: código de campo → página do PDF.
-//
-// POR QUE EXISTE. As referências da skill `cnab240-bradesco` citavam páginas de um manual que não é
-// o do repositório — declaravam "Versão 6 – julho/2023" enquanto o PDF local é a **Versão 08,
-// revisado em julho/2025** (Nº 4008.523.687). O deslocamento não é constante: G009 caía em 82 e
-// está em 95; G059 caía em 89 e está em 106. Um agente instruído a "citar a página do manual"
-// produzia âncora que aponta para outro campo — que é o defeito descrito no CLAUDE.md §"Fonte de
-// verdade", onde onze artefatos afirmaram por meses um layout que o banco recusa.
-//
-// A saída é ÍNDICE, nunca cópia. `handbook/guidelines/` está no `.gitignore` por restrição de
-// redistribuição (o PDF é carimbado INTERNA), e `.claude/skills/` é commitável num repositório
-// PÚBLICO. Reproduzir a tabela do manual ali publica material restrito; apontar para a página dele
-// não. Por isso o índice carrega código, nome do campo e página — e manda abrir o PDF para ler a
-// norma.
-//
-// SEM DATA DE GERAÇÃO, pelo mesmo motivo que `inquiry-index.ts`: carimbar a data de hoje num
-// derivado deixa o `--check` vermelho amanhã sem ninguém ter tocado em nada, e gate que acende
-// sozinho é gate que se aprende a ignorar. Quem data o índice é o `git log`.
-//
-// UMA chamada ao `pdftotext`, não 139: o extrator separa páginas por form feed (`\f`), então o
-// índice do fragmento É o número da página. Rodar o binário por página custa 139 processos para
-// chegar ao mesmo lugar.
-
 /** Um campo do manual — `G029`, `P001` — e onde a seção de descrição o define. */
 export interface FieldEntry {
   readonly code: string;
@@ -46,15 +23,9 @@ export interface ManualIndex {
   readonly occurrences: readonly OccurrenceEntry[];
 }
 
-// O layout de duas colunas do PDF quebra a célula do código separada da célula do nome: a seção de
-// descrição emite ora `G029 Forma de Lançamento`, ora `G029` sozinho com o nome na linha seguinte.
-// Casar só o primeiro formato perdia 23 dos 111 campos — entre eles G007 e G009, dois dos mais
-// citados.
 const CODE_ALONE = /^([GP]\d{3})$/;
 const CODE_WITH_NAME = /^([GP]\d{3})\s+(\S.*)$/;
 
-// A ocorrência aparece como `'AK' = Código da Câmara...` na tabela e como `G059 'AG' – Agência...`
-// no cabeçalho da página que a continua. As aspas do PDF são tipográficas em parte das linhas.
 const OCCURRENCE = /^(?:G059\s+)?['‘]([A-Z0-9]{2})['’]\s*[=–-]\s*(\S.*)$/;
 
 /**
@@ -81,9 +52,6 @@ export function parseIndex(pages: readonly string[]): ManualIndex {
       const code = withName?.[1] ?? alone?.[1];
       if (code === undefined || seenField.has(code)) return;
 
-      // Nome inline quando a célula não quebrou; senão, a primeira linha não-vazia seguinte. Uma
-      // entrada sem nome legível entra mesmo assim: a página é o que o agente precisa, e omitir o
-      // campo por causa da coluna cosmética esconderia a âncora que ele foi buscar.
       const inline = withName?.[2];
       const next = lines.slice(li + 1).find((l) => l !== '');
       const name = (inline ?? next ?? '').replace(/\s+/g, ' ');
@@ -115,8 +83,6 @@ export function parseOccurrences(
   const g059 = fields.find((f) => f.code === 'G059');
   if (g059 === undefined) return [];
 
-  // O primeiro campo definido DEPOIS do G059 fecha a seção. Sem ele — G059 sendo o último do
-  // manual — a seção vai até o fim, que é o comportamento correto e não um caso de erro.
   const after = fields
     .filter((f) => f.page > g059.page)
     .reduce<number>((min, f) => Math.min(min, f.page), pages.length + 1);
@@ -188,9 +154,6 @@ const MANUAL = 'handbook/guidelines/bradesco_guideline/jun-19-layout-multipag.pd
 const OUTPUT = '.claude/skills/cnab240-bradesco/referencias/00-indice-campos.md';
 
 export function extractPages(pdfPath: string): readonly string[] {
-  // `execFileSync`, nunca `exec`: sem shell não há caminho para interpretação de metacaractere no
-  // nome do arquivo. `-layout` preserva a ordem de leitura das duas colunas — sem ele, o nome do
-  // campo se descola do código e o índice sai com nomes trocados.
   const raw = execFileSync('pdftotext', ['-layout', pdfPath, '-'], {
     encoding: 'utf-8',
     maxBuffer: 64 * 1024 * 1024,

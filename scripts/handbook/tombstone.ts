@@ -6,18 +6,6 @@ import { fileURLToPath } from 'node:url';
 
 import { extractRelativeLinks, markdownFiles, loadRedirects } from './link-scan.ts';
 
-// Fase 2 do plano `handbook/specs/041-handbook-reference-integrity/plan.md`.
-//
-// O único item do plano que ataca a CAUSA e não o estoque: `handbook/domain/` evaporou num commit
-// levando 59 referências, e nada avisou. Este gate exige que apagar ou mover um `.md` citado seja
-// um ato DECLARADO — com destino novo, ou com lápide (`to: null` + motivo) em `handbook/redirects.json`.
-//
-// Lápide PASSA de propósito. O objetivo não é impedir a remoção — é impedir a remoção SILENCIOSA.
-// Quem declara "este documento morreu e não tem substituto" deixou rastro para o próximo leitor;
-// quem apaga sem declarar transfere o custo para quem for seguir o link daqui a três meses.
-//
-// Por que não vive dentro do `pre-commit-typecheck.sh`: aquele gate sai cedo quando não há `.ts`
-// staged — e o commit que apaga só documentação é exatamente o que ele nunca inspecionaria.
 
 /** Onde procurar por quem cita. Documentação do handbook é citada de fora dele. */
 export const SOURCE_DIRS: readonly string[] = ['handbook', '.claude', 'docs'];

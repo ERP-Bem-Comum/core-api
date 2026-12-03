@@ -1,16 +1,3 @@
-/**
- * #1103 — quando o `docker compose up --wait` falha, o runner de integração tem de dizer que a
- * INFRA não subiu (e não que um teste falhou) e deixar no log a evidência para medir a causa:
- * o estado de saúde do container (com a saída das sondas) e o log do serviço.
- *
- * Antes desta correção o runner só repassava o exit code do `up`: o CI mostrava
- * `container core-api-mailpit is unhealthy` seguido de `exit code 1`, sem nenhum dado que
- * distinguisse as hipóteses da issue.
- *
- * Estilo: inspeção de args (módulo puro, sem Docker) — mesmo molde de
- * `test-integration-non-destructive.test.ts`.
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 import { readFileSync } from 'node:fs';

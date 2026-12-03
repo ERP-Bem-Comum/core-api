@@ -1,18 +1,4 @@
 #!/usr/bin/env node
-// scripts/setup/secrets.ts
-//
-// Gera os 3 arquivos de secret consumidos pelo compose MySQL. Veja design
-// detalhado em scripts/setup/secrets.design.txt.
-//
-// Substitui setup-secrets.sh (bash) — Node + TS é mais legível, tipado e
-// resolve I-3 do W2 review (TTY-aware automático sem precisar de flag).
-//
-// Aplica skill `nodejs-fs-scripter`:
-//   - node:fs/promises como API canônica
-//   - writeAtomic (tmp + rename) para escritas em arquivos sensíveis
-//   - stdout reservado para dados consumíveis; progresso/erros vão pra stderr
-//   - exit codes sysexits.h (0/64/74)
-//   - sem `any`, sem `throw` fora do main(), sem dep externa
 
 import { randomBytes, randomUUID } from 'node:crypto';
 import { access, chmod, mkdir, rename, writeFile } from 'node:fs/promises';
@@ -20,18 +6,14 @@ import { constants } from 'node:fs';
 import { resolve } from 'node:path';
 import { argv, exit, stderr, stdin, stdout } from 'node:process';
 
-// ─── Paths ────────────────────────────────────────────────────────────────
 const HERE = import.meta.dirname;
-// scripts/setup/ → sobe 2 níveis até a raiz do projeto.
 const PROJECT_ROOT = resolve(HERE, '..', '..');
 const SECRETS_DIR = resolve(PROJECT_ROOT, 'secrets');
 
-// ─── Exit codes (sysexits.h) ──────────────────────────────────────────────
 const EXIT_OK = 0;
 const EXIT_USAGE = 64;
 const EXIT_IOERR = 74;
 
-// ─── Tipos ────────────────────────────────────────────────────────────────
 type Mode = 'prompt' | 'random' | 'auto';
 type EffectiveMode = 'prompt' | 'random';
 
@@ -45,41 +27,22 @@ type WriteResult =
 
 type SecretSpec = Readonly<{ name: string; label: string }>;
 
-// ─── Configuração de secrets ──────────────────────────────────────────────
 const SECRETS_TO_GENERATE: readonly SecretSpec[] = [
   { name: 'mysql_root_password', label: 'root MySQL' },
   { name: 'mysql_app_password', label: 'core_app (escritor único de core.*)' },
   { name: 'mysql_readonly_password', label: 'readonly_bi (SELECT em core.*)' },
-  // MinIO exige: user >= 3 chars, password >= 8 chars. randomBytes(32).hex = 64
-  // chars — satisfaz ambos os requisitos. Modo 0644 (mesmo padrão dos secrets
-  // MySQL): o MinIO roda como root no container, portanto 0644 funciona; a
-  // consistência com os outros secrets facilita auditoria de permissões.
   { name: 'minio_root_user', label: 'MinIO root user (access key)' },
   { name: 'minio_root_password', label: 'MinIO root password (secret key)' },
-  // SMTP do worker `email-dispatch`. Em dev é placeholder (mailpit ignora auth); em
-  // produção o ERP-INFRA injeta a credencial SMTP do Amazon SES via Secrets Manager.
   { name: 'smtp_pass', label: 'SMTP password (SES em prod; placeholder em dev/mailpit)' },
 ];
 
-// Connection-string secrets — um por módulo com persistência MySQL. Todos apontam
-// para o MESMO database `core` (ADR-0014: isolamento por prefixo de tabela, não por
-// database). Ficam nominalmente separados para permitir divergência futura (extração
-// de serviço, ADR-0006) e para que cada serviço do compose monte só o secret que
-// precisa. O host `mysql` é o nome do serviço no compose; em produção o ERP-INFRA
-// injeta a URL real via Secrets Manager. `contracts_database_url` é também consumido
-// pelo job one-shot `contracts-sweeper` (compose profile `jobs`).
 const DATABASE_URL_SECRETS: readonly string[] = [
   'contracts_database_url',
   'auth_database_url',
   'programs_database_url',
   'partners_database_url',
   'financial_database_url',
-  // #374 — o `http` monta este secret e exporta BUDGET_PLANS_DATABASE_URL. Sem ele o módulo
-  // budget-plans degrada para in-memory EM SILÊNCIO e o dado some no restart. `reports` não
-  // aparece aqui de propósito: é read-only e reusa as URLs dos módulos-fonte (server.ts:247-249).
   'budget_plans_database_url',
-  // Consumido pelo job one-shot `migrate` (compose profile `jobs`) — aplica as
-  // migrations dos 6 módulos antes de http/workers. Mesma URL (DB único `core`).
   'migrate_database_url',
 ];
 
@@ -94,7 +57,6 @@ Sem flags, detecta TTY automaticamente:
   - Sem TTY (CI, stdin redirected): cai para --random com aviso em stderr
 `;
 
-// ─── Helpers ──────────────────────────────────────────────────────────────
 const isParseError = (p: ParsedArgs): p is ParseError => 'error' in p;
 
 const parseArgs = (raw: readonly string[]): ParsedArgs => {
@@ -131,7 +93,6 @@ const fileExists = async (path: string): Promise<boolean> => {
 const writeAtomic = async (path: string, data: string, mode: number): Promise<void> => {
   const tmp = `${path}.${randomUUID()}.tmp`;
   await writeFile(tmp, data, { mode });
-  // chmod explícito é defesa em profundidade (alguns FS ignoram `mode` do writeFile)
   await chmod(tmp, mode);
   await rename(tmp, path);
 };
@@ -155,8 +116,6 @@ const promptSilent = async (label: string): Promise<string> =>
 
     let buffer = '';
 
-    // Function declarations (não arrow) — o lint permite hoisting (`functions: false`)
-    // e cleanup precisa referenciar onData (e vice-versa via remoção do listener).
     function cleanup(): void {
       stdin.removeListener('data', onData);
       stdin.setRawMode(wasRaw);
@@ -167,25 +126,21 @@ const promptSilent = async (label: string): Promise<string> =>
       for (const char of chunk) {
         const code = char.charCodeAt(0);
         if (code === 0x0d || code === 0x0a) {
-          // CR ou LF — Enter
           stderr.write('\n');
           cleanup();
           resolveOuter(buffer);
           return;
         }
         if (code === 0x03) {
-          // Ctrl+C
           stderr.write('\n');
           cleanup();
           rejectOuter(new Error('input cancelled by user (Ctrl+C)'));
           return;
         }
         if (code === 0x7f || code === 0x08) {
-          // Backspace / BS
           if (buffer.length > 0) buffer = buffer.slice(0, -1);
           continue;
         }
-        // char comum — NÃO ecoa, vai pro buffer
         buffer += char;
       }
     }
@@ -195,8 +150,6 @@ const promptSilent = async (label: string): Promise<string> =>
 
 const resolveEffectiveMode = (requested: Mode): EffectiveMode => {
   if (requested === 'prompt' || requested === 'random') return requested;
-  // auto: detecta TTY (resolve I-3 do W2 review). `isTTY` é `true | undefined`
-  // em @types/node — truthy check é semanticamente correto e lint-clean.
   if (stdin.isTTY) return 'prompt';
   stderr.write('  ℹ stdin não-TTY detectado — usando --random automaticamente\n');
   return 'random';
@@ -238,14 +191,6 @@ const writeSecret = async (
   if (!pwResult.ok) return { ok: false, error: pwResult.error };
 
   try {
-    // 0644 (não 0600): o compose monta `secrets.file:` como bind-mount
-    // preservando uid/gid/mode do host. O initdb script `01-databases-and-users.sh`
-    // roda como o user `mysql` (uid 999), depois do step-down `gosu` do entrypoint,
-    // e faz `cat /run/secrets/mysql_readonly_password`. Com 0600 owned pelo uid do
-    // host, esse `cat` falha (Permission denied) e `readonly_bi` nunca é criado.
-    // `core_app` escapa por ser lido pelo entrypoint AINDA como root, antes do gosu.
-    // 0644 dá o read-bit para `others` (sem write) — alinhado ao modo 0444 dos
-    // secrets do Docker Swarm e a CA-16 (sem world/group write).
     await writeAtomic(file, pwResult.password, 0o644);
   } catch (e: unknown) {
     return { ok: false, error: e instanceof Error ? e.message : String(e) };
@@ -305,7 +250,6 @@ const tryComposeConnectionUrl = async (): Promise<ConnectionUrlResult> => {
   }
 };
 
-// ─── Main ─────────────────────────────────────────────────────────────────
 const main = async (): Promise<number> => {
   const parsed = parseArgs(argv.slice(2));
 
@@ -315,7 +259,6 @@ const main = async (): Promise<number> => {
   }
 
   if (parsed.help) {
-    // --help vai pra stdout (permite `pnpm secrets:setup --help | less`)
     stdout.write(USAGE);
     return EXIT_OK;
   }
@@ -340,9 +283,6 @@ const main = async (): Promise<number> => {
     }
   }
 
-  // Connection-string secrets (um por módulo) — compostas a partir de
-  // mysql_app_password.txt (já escrito acima). Mesma URL para todos: o database é
-  // único (`core`, ADR-0014) e o escritor é `core_app`.
   const urlResult = await tryComposeConnectionUrl();
   if (!urlResult.ok) {
     stderr.write(`Erro ao compor as connection strings: ${urlResult.error}\n`);

@@ -1,21 +1,3 @@
-/**
- * Gera o `.env.example` e a documentação de variáveis de ambiente a partir do manifesto.
- *
- * @remarks
- * Fonte: `src/deploy/env-catalog.ts` (o que cada variável é) + `src/deploy/workloads.ts` (quem a
- * exige e em que categoria). Os dois artefatos são DERIVADOS — editá-los à mão é o que produziu o
- * defeito da #1059, em que o `.env.example` não declarava as `VAN_S3_*` e um clone novo não subia.
- *
- * Gerar, e não conferir, é decisão deliberada: o [ADR-0073](../../handbook/architecture/adr/0073-nvmrc-single-source-supersedes-0058-partial.md)
- * mediu que conferir deixa passar o que gerar impede — o gate da versão do Node cobrava só o major
- * e a divergência de minor sobreviveu verde.
- *
- * Uso:
- *   node scripts/deploy/generate-env-artifacts.ts            escreve nos destinos reais
- *   node scripts/deploy/generate-env-artifacts.ts --check     não escreve; sai 1 se houver diferença
- *   node scripts/deploy/generate-env-artifacts.ts --out-dir X escreve numa pasta alternativa
- */
-
 import { writeFileSync, readFileSync, existsSync, mkdirSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 
@@ -47,17 +29,8 @@ const inList = (list: readonly string[], name: string): boolean => list.some((e)
 /**
  * Em que categoria a variável cai, pela lista mais exigente em que aparece.
  *
- * @remarks
- * `constraintOnly` existe porque uma variável pode ser exigida por RELAÇÃO e por nenhuma das três
- * listas: `EMAIL_FROM` e seus irmãos vivem só no `at-least-one` do `worker-email`. A primeira
- * versão deste gerador não tinha essa categoria, e as três sumiram do `.env.example` — justamente
- * as que decidem se a spec de e-mail monta. O gate `env-catalog.test.ts` não pegou porque a
- * varredura dele conta as constraints e a daqui não contava: duas definições de "declarada" no
- * mesmo trabalho, que é o defeito que ele existe para impedir.
  */
 const categoryOf = (name: string): Category | undefined => {
-  // Adapter primeiro: a obrigação dela é condicional à escolha, e ela sai numa seção por adapter.
-  // Sem este desvio, apareceria DUAS vezes no template — uma na categoria plana e outra no bloco.
   if (adapterOwning(name) !== undefined) return 'adapter';
   if (WORKLOADS.some((w) => inList(w.env, name))) return 'required';
   if (WORKLOADS.some((w) => inList(w.envProductionOnly, name))) return 'productionOnly';
@@ -71,9 +44,6 @@ const categoryOf = (name: string): Category | undefined => {
 const unitsOf = (name: string): readonly string[] =>
   WORKLOADS.filter(
     (w) =>
-      // Comparação, e não `includes`: as listas do manifesto são tuplas literais `readonly`, e o
-      // compilador estreita o parâmetro de `includes` para os nomes declarados ali — passar um
-      // `string` genérico vira erro contra `never`.
       inList(w.env, name) ||
       inList(w.envWithDefault, name) ||
       inList(w.envProductionOnly, name) ||
@@ -103,11 +73,6 @@ const asComment = (text: string, prefix = '# '): string => {
 /**
  * As variáveis de adapter, agrupadas por adapter e por capacidade.
  *
- * @remarks
- * Seção própria porque a obrigação delas é CONDICIONAL à escolha: entre os adapters de uma mesma
- * capacidade, só o selecionado exige o seu bloco. Misturá-las com as da unidade produziria um
- * template que afirma exigir, ao mesmo tempo, `SMTP_USER` e `RESEND_API_KEY` — e nenhuma
- * configuração real precisa dos dois.
  */
 const adapterSections = (): readonly string[] => {
   const out: string[] = [];
@@ -150,8 +115,6 @@ const adapterSections = (): readonly string[] => {
         out.push(asComment(d.description));
         out.push(`# lida em: src/${d.readBy}`);
         if (d.defaultValue !== undefined) out.push(`# default no código: ${d.defaultValue}`);
-        // Só o bloco do adapter sem seletor, ou do primeiro selecionável, nasce ativo: um template
-        // com dois blocos ativos da mesma capacidade descreveria uma config impossível.
         const active = a.notComposed === undefined && a.name === adapters[0]?.name;
         out.push(`${active ? '' : '# '}${name}=${d.example}`);
         if (!required) out.push('#   (tem default; declarar é opcional)');
@@ -310,7 +273,6 @@ const docContent = (): string => {
     'Existe código que as lê, e esse código não está no caminho de boot de unidade alguma. Ficam aqui para a lacuna permanecer visível.',
   );
 
-  // Adapters: a obrigação é CONDICIONAL à escolha, então a tabela é por adapter, não por categoria.
   out.push(
     '## Por adapter de capacidade',
     '',
@@ -377,10 +339,6 @@ const outDir = outDirFlag === -1 ? ROOT : resolve(ROOT, args[outDirFlag + 1] ?? 
 /**
  * Com `--txt`, o template sai como `env-example.txt` em vez de `.env.example`.
  *
- * @remarks
- * Existe para inspecionar a saída antes de escrever no destino real, e para arquivar o artefato no
- * CI. Nome de arquivo começando com `.env` é barrado por política em várias ferramentas — incluindo
- * as do agente que escreveu este script —, então uma prévia legível precisa de outro nome.
  */
 const asTxt = args.includes('--txt');
 const pathFor = (p: string): string => (asTxt && p === ENV_EXAMPLE ? 'env-example.txt' : p);

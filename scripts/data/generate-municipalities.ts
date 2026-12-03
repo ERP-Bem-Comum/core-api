@@ -1,17 +1,6 @@
-// Gera src/modules/partners/domain/geography/municipalities.data.ts a partir de
-// .tmp/ibge-municipios.json (baixado por fetch-ibge-municipios.ts).
-//
-//   node scripts/data/generate-municipalities.ts
-//
-// Build-time only: o transform IBGE→domínio acontece aqui; o runtime carrega o
-// array já normalizado. O data file gerado É commitado (faz parte do source/seed).
-
 import { readFile, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 
-// O JSON nivelado do IBGE usa chaves com hífen (`municipio-id`, `UF-sigla`).
-// Tipamos como Record frouxo (chaves hifenadas não passam no naming-convention) e
-// lemos via bracket + String() na transformação.
 type IbgeRow = Readonly<Record<string, string | number>>;
 
 const IN = resolve(import.meta.dirname, '../../.tmp/ibge-municipios.json');
