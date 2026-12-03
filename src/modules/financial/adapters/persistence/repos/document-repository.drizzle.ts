@@ -80,7 +80,7 @@ export type DrizzleDocumentRepositoryOptions = Readonly<{
 }>;
 
 export const createDrizzleDocumentRepository = (
-  handle: FinancialMysqlHandle, // eslint-disable-line @typescript-eslint/prefer-readonly-parameter-types
+  handle: FinancialMysqlHandle,
   options: DrizzleDocumentRepositoryOptions = {},
 ): DocumentRepository => {
   const { db, schema } = handle;

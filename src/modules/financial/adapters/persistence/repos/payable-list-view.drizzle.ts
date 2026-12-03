@@ -22,9 +22,7 @@ const logStore = (op: string, cause: unknown): void => {
   process.stderr.write(`[fin-payable-list-view] ${op} failed: ${String(cause)}\n`);
 };
 
-export const createDrizzlePayableListView = (
-  handle: FinancialMysqlHandle, // eslint-disable-line @typescript-eslint/prefer-readonly-parameter-types
-): PayableListView => {
+export const createDrizzlePayableListView = (handle: FinancialMysqlHandle): PayableListView => {
   const { db } = handle;
 
   const wheres = (filter: PayableListFilter): SQL | undefined => {

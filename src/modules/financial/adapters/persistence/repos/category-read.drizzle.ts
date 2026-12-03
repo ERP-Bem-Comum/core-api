@@ -16,9 +16,7 @@ const logStore = (op: string, cause: unknown): void => {
   process.stderr.write(`[fin-category-read] ${op} failed: ${String(cause)}\n`);
 };
 
-export const createDrizzleCategoryReadStore = (
-  handle: FinancialMysqlHandle, // eslint-disable-line @typescript-eslint/prefer-readonly-parameter-types
-): CategoryReadPort => {
+export const createDrizzleCategoryReadStore = (handle: FinancialMysqlHandle): CategoryReadPort => {
   const { db } = handle;
 
   return {

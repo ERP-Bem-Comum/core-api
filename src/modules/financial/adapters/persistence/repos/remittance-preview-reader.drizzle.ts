@@ -42,7 +42,7 @@ const payeeCacheKey = (kind: string | null, id: string | null): string =>
   `${kind ?? ''}:${id ?? ''}`;
 
 export const createDrizzleRemittancePreviewReader = (
-  handle: FinancialMysqlHandle, // eslint-disable-line @typescript-eslint/prefer-readonly-parameter-types
+  handle: FinancialMysqlHandle,
   lookupPayeeBank: PayeeBankLookup,
 ): RemittancePreviewReader => {
   const { db } = handle;

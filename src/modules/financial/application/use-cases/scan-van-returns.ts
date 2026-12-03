@@ -36,7 +36,6 @@ export type ScanVanReturnsError =
   | 'van-status-unavailable'
   | 'van-quarantine-persist-failed';
 
-// eslint-disable-next-line @typescript-eslint/prefer-readonly-parameter-types
 const sha256OfBytes = (bytes: Uint8Array): string =>
   createHash('sha256').update(bytes).digest('hex');
 

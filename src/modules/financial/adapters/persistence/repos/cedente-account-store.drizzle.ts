@@ -61,7 +61,7 @@ const logStore = (op: string, cause: unknown): void => {
 };
 
 export const createDrizzleCedenteAccountStore = (
-  handle: FinancialMysqlHandle, // eslint-disable-line @typescript-eslint/prefer-readonly-parameter-types
+  handle: FinancialMysqlHandle,
 ): CedenteAccountStore => {
   const { db } = handle;
 

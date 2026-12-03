@@ -18,7 +18,6 @@ const hasFields = (r: DocumentReaderResult): boolean =>
   r.documentNumber !== undefined || r.grossValue !== undefined;
 
 export const createCascadeReader = (readers: CascadeReaders): DocumentReaderPort => ({
-  // eslint-disable-next-line @typescript-eslint/prefer-readonly-parameter-types
   read: async (input: DocumentReaderInput) => {
     const viaXml = await readers.xml.read(input);
     if (viaXml.ok) return viaXml;

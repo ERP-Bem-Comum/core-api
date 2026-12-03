@@ -23,8 +23,6 @@ import {
 const MAX_OPERAND = 4096;
 const MAX_PENDING_OPERANDS = 2048;
 
-/* eslint-disable @typescript-eslint/prefer-readonly-parameter-types */
-
 const latin1 = (b: Uint8Array): string => Buffer.from(b).toString('latin1');
 
 const decodeLiteral = (inner: string): string =>

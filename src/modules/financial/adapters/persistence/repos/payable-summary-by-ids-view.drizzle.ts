@@ -49,7 +49,7 @@ const toPayableSummaryRow = (
 };
 
 export const createDrizzlePayableSummaryByIdsView = (
-  handle: FinancialMysqlHandle, // eslint-disable-line @typescript-eslint/prefer-readonly-parameter-types
+  handle: FinancialMysqlHandle,
 ): PayableSummaryByIdsView => {
   const { db } = handle;
 

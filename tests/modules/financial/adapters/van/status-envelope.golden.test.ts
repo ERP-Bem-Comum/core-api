@@ -234,25 +234,6 @@ describe('status/ — a cópia do golden é verificável', () => {
   });
 });
 
-/**
- * A PREMISSA DO CONSUMIDOR — uma chave de remessa por arquivo.
- *
- * Medido em 19/08/2026 contra o worker real: quando existem DOIS envelopes de tipo `remittance` para
- * o mesmo arquivo, vence o **primeiro na ordem lexicográfica da chave**; o `executadoEm` não é
- * consultado, e o agregado recusa a segunda mudança em qualquer direção — inclusive promoção de
- * falha para sucesso. Um envelope de sucesso pode, nesse cenário, ficar de fora em silêncio.
- *
- * Isso é inofensivo hoje **porque o produtor não gera duas chaves**: `envelope.Key` é função só do
- * nome (van-agent, travado por três camadas no PR #15 dele). Ou seja: a razão pela qual o nosso
- * comportamento está correto mora no repositório DELE.
- *
- * Decisão do Gabriel: não trocar a ordenação — com a irreversibilidade atual, ordenar por relógio
- * faria o desfecho MAIS ANTIGO vencer, e o que se quereria ("transmitido prevalece") é mudança na
- * regra do agregado, não na ordenação. Em vez disso, **travar a premissa aqui**.
- *
- * ⚠️ Este teste afirma a PROPRIEDADE e não pergunta ao golden qual é a chave certa — um teste que
- * pergunta ao produtor qual é a resposta certa acompanha a mudança dele e não protege o consumidor.
- */
 /** Arquivos com mais de uma chave de remessa. Função pura — testável sem tocar o golden. */
 const arquivosComChaveAmbigua = (
   casos: readonly Pick<GoldenCase, 'tipo' | 'chave' | 'envelope'>[],

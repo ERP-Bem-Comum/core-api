@@ -31,7 +31,7 @@ const chunked = <T>(items: readonly T[], size: number): readonly (readonly T[])[
 };
 
 export const createDrizzleVanReturnMatchReader = (
-  handle: FinancialMysqlHandle, // eslint-disable-line @typescript-eslint/prefer-readonly-parameter-types
+  handle: FinancialMysqlHandle,
 ): VanReturnMatchReader => {
   const { db } = handle;
 

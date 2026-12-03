@@ -25,10 +25,7 @@ export type ParseDocumentError = DocumentReaderError;
 
 export const parseDocument =
   (deps: ParseDocumentDeps) =>
-  async (
-    // eslint-disable-next-line @typescript-eslint/prefer-readonly-parameter-types -- bytes: Uint8Array sem variant readonly no TS 6
-    cmd: ParseDocumentCommand,
-  ): Promise<Result<ParseDocumentOutput, ParseDocumentError>> => {
+  async (cmd: ParseDocumentCommand): Promise<Result<ParseDocumentOutput, ParseDocumentError>> => {
     const read = await deps.reader.read({ bytes: cmd.bytes, declaredMime: cmd.mimeType });
     if (!read.ok && READER_ERROR_CLASS[read.error] === 'resource') return err(read.error);
     const result = read.ok ? read.value : null;

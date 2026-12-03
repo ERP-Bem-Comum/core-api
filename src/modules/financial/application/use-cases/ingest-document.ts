@@ -50,7 +50,6 @@ export const READER_ERROR_CLASS: Record<DocumentReaderError, 'resource' | 'read'
 export const ingestDocument =
   (deps: IngestDocumentDeps) =>
   async (
-    // eslint-disable-next-line @typescript-eslint/prefer-readonly-parameter-types -- bytes: Uint8Array sem variant readonly no TS 6
     cmd: IngestDocumentCommand,
   ): Promise<Result<IngestDocumentOutput, IngestDocumentError>> => {
     const documentId = deps.idGen();

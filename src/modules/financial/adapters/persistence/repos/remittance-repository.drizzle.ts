@@ -77,7 +77,7 @@ const toDomain = (
 };
 
 export const createDrizzleRemittanceRepository = (
-  handle: FinancialMysqlHandle, // eslint-disable-line @typescript-eslint/prefer-readonly-parameter-types
+  handle: FinancialMysqlHandle,
 ): RemittanceRepository => {
   const { db } = handle;
 

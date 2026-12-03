@@ -2,8 +2,6 @@ import { inflateSync, inflateRawSync, constants as zlibConstants } from 'node:zl
 import { ok, err } from '../../../../shared/primitives/result.ts';
 import type { Result } from '../../../../shared/primitives/result.ts';
 
-/* eslint-disable @typescript-eslint/prefer-readonly-parameter-types -- modulo de parsing de bytes: Uint8Array nao tem variant readonly no TS 6 */
-
 export type PdfStructureError = 'unsupported-pdf-structure' | 'malformed-document';
 export type InflateError = 'decompression-limit-exceeded' | 'malformed-document';
 
@@ -29,8 +27,8 @@ export const detectStructure = (bytes: Uint8Array): Result<true, PdfStructureErr
 
 export const inflateGuarded = (data: Uint8Array): Result<Uint8Array, InflateError> => {
   const attempt = (
-    fn: (d: Uint8Array, o: { maxOutputLength: number; finishFlush?: number }) => Buffer,
-    opts: { finishFlush?: number } = {},
+    fn: (d: Uint8Array, o: Readonly<{ maxOutputLength: number; finishFlush?: number }>) => Buffer,
+    opts: Readonly<{ finishFlush?: number }> = {},
   ): Result<Uint8Array, InflateError> | 'format-error' => {
     try {
       return ok(new Uint8Array(fn(data, { maxOutputLength: MAX_INFLATE, ...opts })));

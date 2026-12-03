@@ -19,7 +19,7 @@ const logStore = (op: string, cause: unknown): void => {
 const incoming = (column: string): ReturnType<typeof sql.raw> => sql.raw(`values(\`${column}\`)`);
 
 export const createDrizzlePayableViewStore = (
-  handle: FinancialMysqlHandle, // eslint-disable-line @typescript-eslint/prefer-readonly-parameter-types
+  handle: FinancialMysqlHandle,
   clock: Clock,
 ): PayableViewStore => {
   const { db } = handle;

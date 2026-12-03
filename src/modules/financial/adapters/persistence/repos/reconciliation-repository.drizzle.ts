@@ -57,7 +57,7 @@ const actorOf = (raw: string | null): UserRef.UserRef | null => {
 };
 
 export const createDrizzleReconciliationRepository = (
-  handle: FinancialMysqlHandle, // eslint-disable-line @typescript-eslint/prefer-readonly-parameter-types
+  handle: FinancialMysqlHandle,
 ): ReconciliationRepository => {
   const { db } = handle;
 
@@ -467,7 +467,6 @@ export const createDrizzleReconciliationRepository = (
       events?: readonly FinancialAppendableEvent[],
     ): Promise<Result<void, ReconciliationRepositoryError>> => {
       const undoLeg = async (
-        // eslint-disable-next-line @typescript-eslint/prefer-readonly-parameter-types
         tx: Parameters<Parameters<typeof db.transaction>[0]>[0],
         leg: Reconciliation,
       ): Promise<void> => {

@@ -24,7 +24,6 @@ const SCHEDULER_CRON = /^cron\((?:[^\s)]+\s+){5}[^\s)]+\)$/;
 const ENV_READERS_OUTSIDE_CONFIG: readonly string[] = [
   'src/modules/notifications/adapters/email/rate-limit.ts',
   'src/modules/financial/adapters/http/van-sandbox-auth.ts',
-  'src/modules/financial/adapters/http/plugin.ts',
   'src/modules/auth/adapters/http/rbac-mode.ts',
   'src/modules/auth/adapters/http/e2e-seed.ts',
   'src/modules/budget-plans/adapters/http/e2e-seed.ts',

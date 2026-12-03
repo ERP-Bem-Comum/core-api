@@ -37,7 +37,7 @@ const safe = async <T>(ctx: string, op: () => Promise<T>): Promise<Result<T, Out
 };
 
 export const createDrizzleFinancialOutboxReader = (
-  handle: FinancialMysqlHandle, // eslint-disable-line @typescript-eslint/prefer-readonly-parameter-types
+  handle: FinancialMysqlHandle,
 ): WorkerOutboxOps => {
   const { db } = handle;
 

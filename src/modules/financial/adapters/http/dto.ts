@@ -536,12 +536,6 @@ export const statementSuggestionsToDto = (
 });
 
 /**
- * Serializa o pré-voo da remessa (#720).
- *
- * Centavos saem como string, como no resto da borda: o valor é dado, não apresentação, e string de
- * dígitos atravessa JSON sem o risco de precisão que um `number` grande carrega.
- */
-/**
  * Rótulo legível da forma de lançamento (G029), para a tela de confirmação (#804, CA7).
  *
  * Vive na BORDA, e não no adapter CNAB, porque é string ao humano — a tabela de idioma do

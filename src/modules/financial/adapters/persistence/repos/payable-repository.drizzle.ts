@@ -42,9 +42,7 @@ const readCasConflict = (cause: unknown): CasConflictError | null => {
     : null;
 };
 
-export const createDrizzlePayableRepository = (
-  handle: FinancialMysqlHandle, // eslint-disable-line @typescript-eslint/prefer-readonly-parameter-types
-): PayableRepository => {
+export const createDrizzlePayableRepository = (handle: FinancialMysqlHandle): PayableRepository => {
   const { db, schema } = handle;
 
   const writeWithCas = async (
@@ -52,7 +50,6 @@ export const createDrizzlePayableRepository = (
       ctx: string;
       payableId: string;
       conflictError: CasConflictError;
-      // eslint-disable-next-line @typescript-eslint/prefer-readonly-parameter-types
       applyUpdate: (tx: Parameters<Parameters<typeof db.transaction>[0]>[0]) => Promise<number>;
       timelineEntries: readonly FinancialTimelineEntry[];
       events: readonly DocumentEvent[];

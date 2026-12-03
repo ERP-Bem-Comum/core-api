@@ -10,7 +10,6 @@ import type {
 const UNPDF_TIMEOUT_MS = 5000;
 
 export const createUnpdfDocumentReader = (): DocumentReaderPort => ({
-  // eslint-disable-next-line @typescript-eslint/prefer-readonly-parameter-types
   read: async (input: DocumentReaderInput) => {
     if (input.bytes.length === 0) return err('empty-input');
     if (input.bytes.length > MAX_BYTES) return err('source-too-large');

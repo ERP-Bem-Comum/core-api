@@ -26,7 +26,7 @@ const logStore = (op: string, cause: unknown): void => {
 };
 
 export const createDrizzleBankStatementRepository = (
-  handle: FinancialMysqlHandle, // eslint-disable-line @typescript-eslint/prefer-readonly-parameter-types
+  handle: FinancialMysqlHandle,
 ): BankStatementRepository => {
   const { db } = handle;
 

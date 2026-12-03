@@ -12,11 +12,9 @@ import type {
 import type * as schema from '../schemas/mysql.ts';
 import { mapEntryToRows, mapRowToTimelineEntry } from '../mappers/timeline.mapper.ts';
 
-type DbOrTx = MySql2Database<typeof schema>;
-
 const appendWithDb = async (
-  db: DbOrTx, // eslint-disable-line @typescript-eslint/prefer-readonly-parameter-types
-  s: typeof schema, // eslint-disable-line @typescript-eslint/prefer-readonly-parameter-types
+  db: MySql2Database<typeof schema>,
+  s: typeof schema,
   entries: readonly FinancialTimelineEntry[],
 ): Promise<Result<void, TimelineRepositoryError>> => {
   if (entries.length === 0) return ok(undefined);
@@ -40,8 +38,8 @@ const appendWithDb = async (
 };
 
 const findByDocumentWithDb = async (
-  db: DbOrTx, // eslint-disable-line @typescript-eslint/prefer-readonly-parameter-types
-  s: typeof schema, // eslint-disable-line @typescript-eslint/prefer-readonly-parameter-types
+  db: MySql2Database<typeof schema>,
+  s: typeof schema,
   id: DocumentId,
 ): Promise<Result<readonly FinancialTimelineEntry[], TimelineRepositoryError>> => {
   try {
@@ -84,15 +82,15 @@ const findByDocumentWithDb = async (
 };
 
 export const createDrizzleTimelineRepository = (
-  handle: Readonly<{ db: DbOrTx; schema: typeof schema }>, // eslint-disable-line @typescript-eslint/prefer-readonly-parameter-types
+  handle: Readonly<{ db: MySql2Database<typeof schema>; schema: typeof schema }>,
 ): FinancialTimelineRepository => ({
   append: async (entries) => appendWithDb(handle.db, handle.schema, entries),
   findByDocument: async (id) => findByDocumentWithDb(handle.db, handle.schema, id),
 });
 
 export const createDrizzleTimelineRepositoryForTx = (
-  tx: DbOrTx, // eslint-disable-line @typescript-eslint/prefer-readonly-parameter-types
-  s: typeof schema, // eslint-disable-line @typescript-eslint/prefer-readonly-parameter-types
+  tx: MySql2Database<typeof schema>,
+  s: typeof schema,
 ): FinancialTimelineRepository => ({
   append: async (entries) => appendWithDb(tx, s, entries),
   findByDocument: async (id) => findByDocumentWithDb(tx, s, id),

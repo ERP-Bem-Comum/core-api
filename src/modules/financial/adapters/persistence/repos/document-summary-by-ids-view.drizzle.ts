@@ -47,7 +47,7 @@ const toDocumentSummaryRow = (
 };
 
 export const createDrizzleDocumentSummaryByIdsView = (
-  handle: FinancialMysqlHandle, // eslint-disable-line @typescript-eslint/prefer-readonly-parameter-types
+  handle: FinancialMysqlHandle,
 ): DocumentSummaryByIdsView => {
   const { db } = handle;
 

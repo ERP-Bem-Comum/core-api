@@ -4,8 +4,7 @@ import { mapEntryToRows } from '../mappers/timeline.mapper.ts';
 import { finDocumentTimeline, finTimelineFieldChanges } from '../schemas/mysql.ts';
 
 export const appendTimelineInTx = async (
-  // eslint-disable-next-line @typescript-eslint/prefer-readonly-parameter-types
-  tx: { insert: FinancialMysqlHandle['db']['insert'] },
+  tx: Readonly<{ insert: FinancialMysqlHandle['db']['insert'] }>,
   entries: readonly FinancialTimelineEntry[],
 ): Promise<void> => {
   if (entries.length === 0) return;

@@ -14,7 +14,7 @@ import { parsePdf } from './pdf-parser.ts';
 const extractPdfText = async (base64: string): Promise<Result<string, ParseError>> => {
   try {
     const bytes = new Uint8Array(Buffer.from(base64, 'base64'));
-    // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment -- `unpdf` tipa o proxy de forma frouxa; handle opaco só repassado ao extractText.
+    // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
     const pdf = await getDocumentProxy(bytes);
     const { text } = (await extractText(pdf, { mergePages: true })) as { text: string };
     return ok(text);

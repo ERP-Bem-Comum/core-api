@@ -30,7 +30,7 @@ const logStore = (op: string, cause: unknown): void => {
 };
 
 export const createDrizzlePayableReconciliationView = (
-  handle: FinancialMysqlHandle, // eslint-disable-line @typescript-eslint/prefer-readonly-parameter-types
+  handle: FinancialMysqlHandle,
 ): PayableReconciliationView => {
   const { db } = handle;
 

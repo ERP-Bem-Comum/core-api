@@ -14,9 +14,7 @@ const logStore = (op: string, cause: unknown): void => {
   process.stderr.write(`[fin-suggestion-view] ${op} failed: ${String(cause)}\n`);
 };
 
-export const createDrizzleSuggestionView = (
-  handle: FinancialMysqlHandle, // eslint-disable-line @typescript-eslint/prefer-readonly-parameter-types
-): SuggestionView => {
+export const createDrizzleSuggestionView = (handle: FinancialMysqlHandle): SuggestionView => {
   const { db } = handle;
 
   return {

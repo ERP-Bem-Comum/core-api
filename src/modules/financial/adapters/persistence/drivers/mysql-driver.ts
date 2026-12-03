@@ -51,7 +51,6 @@ const validateConnectionString = (s: string): Result<true, FinancialMysqlDriverE
   return ok(true);
 };
 
-// eslint-disable-next-line @typescript-eslint/prefer-readonly-parameter-types
 const smokeCheck = async (pool: Pool): Promise<Result<true, FinancialMysqlDriverError>> => {
   try {
     await pool.query('SELECT 1');
@@ -79,7 +78,6 @@ const createPoolSafe = (
 };
 
 const applyMigrationsTo = async (
-  // eslint-disable-next-line @typescript-eslint/prefer-readonly-parameter-types
   db: MySql2Database<typeof schema>,
 ): Promise<Result<true, FinancialMysqlDriverError>> => {
   try {
@@ -94,14 +92,10 @@ const applyMigrationsTo = async (
   }
 };
 
-export const openMysqlFinancialOnPool = (
-  // eslint-disable-next-line @typescript-eslint/prefer-readonly-parameter-types
-  pool: Pool,
-): FinancialMysqlHandle => ({
+export const openMysqlFinancialOnPool = (pool: Pool): FinancialMysqlHandle => ({
   db: drizzle(pool, { schema, mode: 'default' }),
   schema,
-  // eslint-disable-next-line @typescript-eslint/promise-function-async
-  close: () => Promise.resolve(),
+  close: async () => undefined,
 });
 
 export const openMysqlFinancial = async (

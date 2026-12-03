@@ -8,6 +8,5 @@ export type DocumentReaderInput = Readonly<{
 }>;
 
 export type DocumentReaderPort = Readonly<{
-  // eslint-disable-next-line @typescript-eslint/prefer-readonly-parameter-types
   read: (input: DocumentReaderInput) => Promise<Result<DocumentReaderResult, DocumentReaderError>>;
 }>;

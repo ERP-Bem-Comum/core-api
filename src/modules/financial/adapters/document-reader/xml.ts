@@ -61,14 +61,12 @@ const buildCompetence = (dCompet: string | undefined): Competencia.Competencia |
   return c.ok ? c.value : undefined;
 };
 
-// eslint-disable-next-line @typescript-eslint/prefer-readonly-parameter-types -- Uint8Array não é readonly nativo no TS 6
 const sniffEncoding = (bytes: Uint8Array): string => {
   const head = new TextDecoder('iso-8859-1').decode(bytes.subarray(0, 256));
   const m = /encoding=["']([^"']+)["']/i.exec(head);
   return m?.[1]?.toLowerCase() ?? 'utf-8';
 };
 
-// eslint-disable-next-line @typescript-eslint/prefer-readonly-parameter-types -- Uint8Array não é readonly nativo no TS 6
 const decodeBytes = (bytes: Uint8Array): string => {
   try {
     return new TextDecoder(sniffEncoding(bytes)).decode(bytes);
@@ -154,7 +152,6 @@ const mapNfe = (infNFe: Node): Result<DocumentReaderResult, DocumentReaderError>
 };
 
 export const createXmlDocumentReader = (): DocumentReaderPort => ({
-  // eslint-disable-next-line @typescript-eslint/prefer-readonly-parameter-types
   read: async (input: DocumentReaderInput) => {
     if (input.bytes.length === 0) return err('empty-input');
     if (input.bytes.length > MAX_BYTES) return err('source-too-large');

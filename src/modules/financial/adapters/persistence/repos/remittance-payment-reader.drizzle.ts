@@ -170,7 +170,7 @@ const toPaymentData = (
 };
 
 export const createDrizzleRemittancePaymentReader = (
-  handle: FinancialMysqlHandle, // eslint-disable-line @typescript-eslint/prefer-readonly-parameter-types
+  handle: FinancialMysqlHandle,
   lookupPayeeContractor: PayeeContractorLookup,
 ): RemittancePaymentReader => {
   const { db } = handle;

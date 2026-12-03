@@ -5,8 +5,6 @@ import type {
   FastifyZodOpenApiTypeProvider,
 } from 'fastify-zod-openapi';
 
-import process from 'node:process';
-
 import { ok } from '#src/shared/primitives/result.ts';
 import { sendResult } from '#src/shared/http/reply.ts';
 import { toErrorEnvelope } from '#src/shared/http/errors.ts';
@@ -55,7 +53,7 @@ import {
 } from './dto.ts';
 import type { DocumentListFilter } from '../../domain/document/query.ts';
 import type { PayableListFilter, PayableListItem } from '../../domain/payable/query.ts';
-import { isProductionEnv } from '#src/shared/runtime/node-env.ts';
+import { replaceAsciiControl } from '#src/shared/utils/string.ts';
 import type { FinancialHttpDeps } from './composition.ts';
 import { DATE_WINDOW_QUERY_FIELDS, dateWindowFromQuery } from './date-window-query.ts';
 import {
@@ -433,39 +431,11 @@ const magicBytesMatch = (mimeType: string, bytes: Buffer): boolean => {
   }
   return true;
 };
-// eslint-disable-next-line no-control-regex
-const FILENAME_UNSAFE = /["\\\r\n\x00-\x1F\x7F]/g;
+const QUOTE_OR_BACKSLASH = /["\\]/g;
 const sanitizeFilename = (name: string): string => {
-  const cleaned = name.replace(FILENAME_UNSAFE, '_').trim();
+  const cleaned = replaceAsciiControl(name.replace(QUOTE_OR_BACKSLASH, '_'), '_').trim();
   return cleaned.length > 0 ? cleaned : 'document';
 };
-
-/**
- * Força o registro de `GET /financial/remittances/:id/file` em TODO ambiente — decisão do dono
- * (Gabriel, 24/08/2026), risco assumido.
- *
- * MECANISMO, e a razão de ele ser um OR: a condição original (`!isProductionEnv`) fica **intacta**
- * logo ao lado. Para desfazer, apaga-se esta constante e o `|| FORCE_REMITTANCE_FILE_ROUTE` do `if`
- * — a validação de origem volta a valer sozinha, sem ninguém precisar reconstruí-la de memória.
- *
- * POR QUE existe: o comentário da rota promete "homologação apenas", mas o discriminador é o
- * `NODE_ENV`, e `Dockerfile:96` fixa `NODE_ENV=production` em toda imagem. Para o helper,
- * homologação **é** produção — então a rota não existia em nenhum ambiente containerizado, só em dev
- * local. O front recebia `404 Route not found` e o operador via o texto cru em inglês.
- *
- * ⚠️ O QUE ISSO ABRE: a rota passa a existir em produção, e serve um arquivo com o cadastro bancário
- * de TODOS os favorecidos do lote. O `authorize(remittanceRead)` dela não segura mais nada enquanto
- * `resolveRbacMode` estiver fixo em `bypass` — e o comentário da própria rota (logo abaixo) dizia que
- * não-registrar era a defesa justamente contra isso. Enquanto este toggle estiver `true`, não há
- * defesa nenhuma nessa rota. A via segura é território da #822.
- *
- * O `eslint-disable` no ponto de uso é parte do mecanismo, não descuido: o TS estreita esta const
- * para o literal `true`, e o `no-unnecessary-condition` está CERTO ao dizer que o OR é sempre
- * verdadeiro — é exatamente o que se quer aqui. Anotar `: boolean` para escapar dele apenas troca o
- * erro pelo `no-inferrable-types`. O disable fica como marcador visível da dívida e sai junto com o
- * resto do toggle.
- */
-const FORCE_REMITTANCE_FILE_ROUTE = true;
 
 const financialRoutes =
   (deps: FinancialHttpDeps, hooks: FinancialHttpHooks): FastifyPluginAsyncZodOpenApi =>
@@ -1287,29 +1257,26 @@ const financialRoutes =
       },
     });
 
-    // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- o OR é sempre verdadeiro DE PROPÓSITO; ver FORCE_REMITTANCE_FILE_ROUTE
-    if (!isProductionEnv(process.env) || FORCE_REMITTANCE_FILE_ROUTE) {
-      scope.route({
-        method: 'GET',
-        url: '/financial/remittances/:id/file',
-        preHandler: [hooks.requireAuth, hooks.authorize(FINANCIAL_PERMISSION.remittanceRead)],
-        schema: {
-          params: remittanceIdParamSchema,
-        } satisfies FastifyZodOpenApiSchema,
-        handler: async (req, reply) => {
-          const result = await deps.downloadRemittanceFile(req.params.id);
-          if (!result.ok) return sendDomainError(reply, result.error);
+    scope.route({
+      method: 'GET',
+      url: '/financial/remittances/:id/file',
+      preHandler: [hooks.requireAuth, hooks.authorize(FINANCIAL_PERMISSION.remittanceRead)],
+      schema: {
+        params: remittanceIdParamSchema,
+      } satisfies FastifyZodOpenApiSchema,
+      handler: async (req, reply) => {
+        const result = await deps.downloadRemittanceFile(req.params.id);
+        if (!result.ok) return sendDomainError(reply, result.error);
 
-          reply.header('content-type', 'application/octet-stream');
-          reply.header(
-            'content-disposition',
-            `attachment; filename="${sanitizeFilename(result.value.fileName)}"`,
-          );
-          reply.header('x-van-object-key', result.value.key);
-          return reply.send(Buffer.from(result.value.bytes)) as unknown as Promise<void>;
-        },
-      });
-    }
+        reply.header('content-type', 'application/octet-stream');
+        reply.header(
+          'content-disposition',
+          `attachment; filename="${sanitizeFilename(result.value.fileName)}"`,
+        );
+        reply.header('x-van-object-key', result.value.key);
+        return reply.send(Buffer.from(result.value.bytes)) as unknown as Promise<void>;
+      },
+    });
 
     scope.route({
       method: 'GET',

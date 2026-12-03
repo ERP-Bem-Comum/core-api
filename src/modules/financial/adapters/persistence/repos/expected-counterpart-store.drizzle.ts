@@ -22,7 +22,7 @@ const logStore = (op: string, cause: unknown): void => {
 };
 
 export const createDrizzleExpectedCounterpartStore = (
-  handle: FinancialMysqlHandle, // eslint-disable-line @typescript-eslint/prefer-readonly-parameter-types
+  handle: FinancialMysqlHandle,
 ): ExpectedCounterpartStore => {
   const { db } = handle;
 

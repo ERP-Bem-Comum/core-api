@@ -45,8 +45,7 @@ export const finEventToOutboxInsert = (
  * (a transação inteira reverte: estado + outbox, tudo-ou-nada — ADR-0015).
  */
 export const appendFinOutboxInTx = async (
-  // eslint-disable-next-line @typescript-eslint/prefer-readonly-parameter-types
-  tx: { insert: FinancialMysqlHandle['db']['insert'] },
+  tx: Readonly<{ insert: FinancialMysqlHandle['db']['insert'] }>,
   events: readonly FinancialAppendableEvent[],
   now: Date = new Date(),
 ): Promise<void> => {

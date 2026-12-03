@@ -54,7 +54,7 @@ const toIdentityInput = (row: IdentityRow): Result<DocumentIdentityInput, string
  * @see tests/modules/financial/adapters/persistence/document-identity-reader.drizzle-mysql.test.ts
  */
 export const createDrizzleDocumentIdentityReader = (
-  handle: FinancialMysqlHandle, // eslint-disable-line @typescript-eslint/prefer-readonly-parameter-types
+  handle: FinancialMysqlHandle,
 ): DocumentIdentityReader => {
   const { db, schema } = handle;
   const t = schema.finDocuments;

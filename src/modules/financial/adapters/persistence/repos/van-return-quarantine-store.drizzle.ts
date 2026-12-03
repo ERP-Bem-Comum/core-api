@@ -29,7 +29,7 @@ const toDomain = (row: Readonly<FinVanReturnQuarantineRow>): QuarantinedObject =
 });
 
 export const createDrizzleVanReturnQuarantineStore = (
-  handle: FinancialMysqlHandle, // eslint-disable-line @typescript-eslint/prefer-readonly-parameter-types
+  handle: FinancialMysqlHandle,
 ): VanReturnQuarantineStore => {
   const { db } = handle;
 

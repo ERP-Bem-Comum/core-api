@@ -4,7 +4,6 @@ import {
   PutObjectCommand,
   GetObjectCommand,
   ListObjectsV2Command,
-  type GetObjectCommandOutput,
   type ListObjectsV2CommandInput,
   type ListObjectsV2CommandOutput,
 } from '@aws-sdk/client-s3';
@@ -16,6 +15,11 @@ import type {
   VanStoragePort,
 } from '../../application/ports/van-storage.ts';
 import type { VanS3Config } from './van-s3-config.ts';
+
+type ObjectBody = Readonly<{
+  transformToString: (encoding?: string) => Promise<string>;
+  transformToByteArray: () => Promise<Uint8Array>;
+}>;
 
 const logStorage = (op: string, cause: unknown): void => {
   process.stderr.write(`[fin-van-storage] ${op} failed: ${String(cause)}\n`);
@@ -105,8 +109,7 @@ export const createS3VanStorage = (config: VanS3Config): VanStoragePort => {
 
   const get = async <T>(
     key: VanObjectKey,
-    // eslint-disable-next-line @typescript-eslint/prefer-readonly-parameter-types
-    transform: (body: NonNullable<GetObjectCommandOutput['Body']>) => Promise<T>,
+    transform: (body: ObjectBody) => Promise<T>,
   ): Promise<Result<T, VanStorageError>> => {
     try {
       const res = await client.send(new GetObjectCommand({ Bucket: config.bucket, Key: key }));

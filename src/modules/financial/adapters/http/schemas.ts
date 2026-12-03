@@ -1,6 +1,9 @@
 import * as z from 'zod/v4';
 import { uuidV4 } from '#src/shared/http/uuid-schema.ts';
+import { hasAsciiControl } from '#src/shared/utils/string.ts';
 import { TIMELINE_EVENT_TYPES } from '../../domain/document/events.ts';
+
+const CONTROL_CHARS_MESSAGE = 'caracteres de controle não são permitidos';
 
 /**
  * Centavos serializados como string decimal de inteiro não-negativo.
@@ -66,8 +69,7 @@ const paymentDetailInput = z
   .trim()
   .min(1)
   .max(255)
-  // eslint-disable-next-line no-control-regex -- a rejeição de caracteres de controle é o objetivo (segurança: log injection via CR/LF, NUL em varchar)
-  .regex(/^[^\x00-\x1F\x7F]*$/, 'caracteres de controle não são permitidos');
+  .refine((s) => !hasAsciiControl(s), CONTROL_CHARS_MESSAGE);
 
 /**
  * Body de criação de documento fiscal. `asDraft: false` (default) → Open com títulos;
@@ -208,8 +210,7 @@ export const listDocumentsQuerySchema = z.object({
     .trim()
     .min(1)
     .max(100)
-    // eslint-disable-next-line no-control-regex -- rejeição de control chars é o objetivo (defesa em profundidade)
-    .regex(/^[^\x00-\x1F\x7F]*$/, 'caracteres de controle não são permitidos')
+    .refine((s) => !hasAsciiControl(s), CONTROL_CHARS_MESSAGE)
     .optional(),
   contractRef: uuidV4().optional(),
   programRef: uuidV4().optional(),

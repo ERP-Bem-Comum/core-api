@@ -16,7 +16,7 @@ const logStore = (op: string, cause: unknown): void => {
 };
 
 export const createDrizzleRejectedSuggestionRepository = (
-  handle: FinancialMysqlHandle, // eslint-disable-line @typescript-eslint/prefer-readonly-parameter-types
+  handle: FinancialMysqlHandle,
 ): RejectedSuggestionRepository => {
   const { db } = handle;
 

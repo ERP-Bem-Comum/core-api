@@ -24,7 +24,6 @@ export const createInMemoryVanStorage = (
 ): VanStoragePort &
   Readonly<{
     seed: (key: string, content: string) => void;
-    // eslint-disable-next-line @typescript-eslint/prefer-readonly-parameter-types
     seedBytes: (key: string, bytes: Uint8Array) => void;
   }> => {
   const objects = new Map<string, Uint8Array>();
