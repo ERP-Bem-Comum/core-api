@@ -114,7 +114,6 @@ export const memoryRepos = (): Repos => {
   };
 };
 
-// eslint-disable-next-line @typescript-eslint/prefer-readonly-parameter-types
 export const mysqlRepos = (handle: BudgetPlansMysqlHandle): Repos => ({
   planRepo: createDrizzleBudgetPlanRepository(handle),
   costStructureRepo: createDrizzleCostStructureRepository(handle),
@@ -256,7 +255,6 @@ export const seedPlan = async (
   return { planId, budgetIds, categoryId, subcategoryIds };
 };
 
-// eslint-disable-next-line @typescript-eslint/prefer-readonly-parameter-types
 export const truncateBudgetPlans = async (h: BudgetPlansMysqlHandle): Promise<void> => {
   await h.db.delete(h.schema.budgetResults);
   await h.db.delete(h.schema.subcategories);

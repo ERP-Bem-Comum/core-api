@@ -20,7 +20,6 @@ import {
 } from './_world.ts';
 
 const counter = async (
-  // eslint-disable-next-line @typescript-eslint/prefer-readonly-parameter-types
   h: BudgetPlansMysqlHandle,
   query: ReturnType<typeof sql>,
 ): Promise<number> => {
