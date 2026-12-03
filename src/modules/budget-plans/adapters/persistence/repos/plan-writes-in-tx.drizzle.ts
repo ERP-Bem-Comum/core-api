@@ -13,11 +13,7 @@ import { appendOutboxInTx } from './outbox-repository.drizzle.ts';
 type Db = BudgetPlansMysqlHandle['db'];
 export type PlanTx = Parameters<Parameters<Db['transaction']>[0]>[0];
 
-const replaceBudgetsInTx = async (
-  // eslint-disable-next-line @typescript-eslint/prefer-readonly-parameter-types
-  tx: PlanTx,
-  plan: BudgetPlan,
-): Promise<void> => {
+const replaceBudgetsInTx = async (tx: PlanTx, plan: BudgetPlan): Promise<void> => {
   const planId = plan.id as unknown as string;
   await tx.delete(schema.budgets).where(eq(schema.budgets.budgetPlanId, planId));
   if (plan.budgets.length > 0) {
@@ -26,7 +22,6 @@ const replaceBudgetsInTx = async (
 };
 
 export const upsertPlanInTx = async (
-  // eslint-disable-next-line @typescript-eslint/prefer-readonly-parameter-types
   tx: PlanTx,
   plan: BudgetPlan,
   events: readonly BudgetPlansModuleEvent[],
@@ -48,7 +43,6 @@ export const upsertPlanInTx = async (
 };
 
 export const insertNewPlanInTx = async (
-  // eslint-disable-next-line @typescript-eslint/prefer-readonly-parameter-types
   tx: PlanTx,
   plan: BudgetPlan,
   events: readonly BudgetPlansModuleEvent[],
@@ -60,11 +54,7 @@ export const insertNewPlanInTx = async (
   await appendOutboxInTx(tx, schema, events);
 };
 
-export const writeTreeInTx = async (
-  // eslint-disable-next-line @typescript-eslint/prefer-readonly-parameter-types
-  tx: PlanTx,
-  structure: CostStructure,
-): Promise<void> => {
+export const writeTreeInTx = async (tx: PlanTx, structure: CostStructure): Promise<void> => {
   const rows = costStructureToRows(structure);
   const planId = structure.budgetPlanId as unknown as string;
 
@@ -79,7 +69,6 @@ export const writeTreeInTx = async (
 const RESULTS_PER_INSERT = 500;
 
 export const insertResultsInTx = async (
-  // eslint-disable-next-line @typescript-eslint/prefer-readonly-parameter-types
   tx: PlanTx,
   results: readonly BudgetResult[],
 ): Promise<void> => {

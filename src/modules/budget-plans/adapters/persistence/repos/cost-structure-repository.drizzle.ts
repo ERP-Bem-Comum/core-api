@@ -31,7 +31,6 @@ const safe = async <T>(
 type Db = BudgetPlansMysqlHandle['db'];
 type ReadExec = Db | PlanTx;
 
-// eslint-disable-next-line @typescript-eslint/prefer-readonly-parameter-types
 const selectTree = async (exec: ReadExec, id: BudgetPlanId): Promise<CostStructure> => {
   const planId = id as unknown as string;
 
@@ -73,7 +72,7 @@ const selectTree = async (exec: ReadExec, id: BudgetPlanId): Promise<CostStructu
 };
 
 export const createDrizzleCostStructureRepository = (
-  handle: BudgetPlansMysqlHandle, // eslint-disable-line @typescript-eslint/prefer-readonly-parameter-types
+  handle: BudgetPlansMysqlHandle,
 ): CostStructureRepository => {
   const db = handle.db;
 

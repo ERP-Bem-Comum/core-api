@@ -11,7 +11,7 @@ import * as schema from '../schemas/mysql.ts';
 import { composePlanLabel } from './plan-label.ts';
 
 export const createDrizzlePlanLabelsReader = (
-  handle: BudgetPlansMysqlHandle, // eslint-disable-line @typescript-eslint/prefer-readonly-parameter-types
+  handle: BudgetPlansMysqlHandle,
   programCatalog: ProgramCatalogPort,
 ): PlanLabelsReadPort => {
   const { db } = handle;

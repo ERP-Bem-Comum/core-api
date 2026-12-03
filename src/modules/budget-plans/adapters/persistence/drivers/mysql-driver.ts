@@ -51,7 +51,6 @@ const validateConnectionString = (s: string): Result<true, BudgetPlansMysqlDrive
     ? ok(true)
     : err('budget-plans-mysql-driver-connection-string-invalid');
 
-// eslint-disable-next-line @typescript-eslint/prefer-readonly-parameter-types
 const smokeCheck = async (pool: Pool): Promise<Result<true, BudgetPlansMysqlDriverError>> => {
   try {
     await pool.query('SELECT 1');
@@ -63,7 +62,7 @@ const smokeCheck = async (pool: Pool): Promise<Result<true, BudgetPlansMysqlDriv
 };
 
 const applyMigrationsTo = async (
-  db: MySql2Database<typeof schema>, // eslint-disable-line @typescript-eslint/prefer-readonly-parameter-types
+  db: MySql2Database<typeof schema>,
 ): Promise<Result<true, BudgetPlansMysqlDriverError>> => {
   try {
     await migrate(db, {

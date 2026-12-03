@@ -37,7 +37,7 @@ const safe = async <T>(
  * @see tests/modules/budget-plans/adapters/persistence/repos/budget-result-repository.drizzle.test.ts
  */
 export const createDrizzleBudgetResultRepository = (
-  handle: BudgetPlansMysqlHandle, // eslint-disable-line @typescript-eslint/prefer-readonly-parameter-types
+  handle: BudgetPlansMysqlHandle,
 ): BudgetResultRepository => {
   const db = handle.db;
 

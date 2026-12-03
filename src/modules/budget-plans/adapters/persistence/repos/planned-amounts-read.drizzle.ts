@@ -20,7 +20,7 @@ const MONTHS_CALENDAR: SQL = sql`(
 const CALENDAR_MONTH: SQL<string | number> = sql<string | number>`cal.m`;
 
 export const createDrizzlePlannedAmountsReader = (
-  handle: BudgetPlansMysqlHandle, // eslint-disable-line @typescript-eslint/prefer-readonly-parameter-types
+  handle: BudgetPlansMysqlHandle,
 ): PlannedAmountsReadPort => {
   const { db } = handle;
 

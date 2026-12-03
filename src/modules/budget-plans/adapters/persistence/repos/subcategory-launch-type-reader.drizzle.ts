@@ -10,7 +10,7 @@ import * as schema from '../schemas/mysql.ts';
 import { describeDbError } from './plan-writes-in-tx.drizzle.ts';
 
 export const createDrizzleSubcategoryLaunchTypeReader = (
-  handle: BudgetPlansMysqlHandle, // eslint-disable-line @typescript-eslint/prefer-readonly-parameter-types
+  handle: BudgetPlansMysqlHandle,
 ): SubcategoryLaunchTypeReader => {
   const db = handle.db;
 

@@ -78,7 +78,7 @@ const hydrate = (
 };
 
 export const createDrizzleBudgetPlanRepository = (
-  handle: BudgetPlansMysqlHandle, // eslint-disable-line @typescript-eslint/prefer-readonly-parameter-types
+  handle: BudgetPlansMysqlHandle,
 ): BudgetPlanRepository => {
   const db = handle.db;
 

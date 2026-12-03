@@ -11,7 +11,7 @@ import type { BudgetPlansMysqlHandle } from '../drivers/mysql-driver.ts';
 import * as schema from '../schemas/mysql.ts';
 
 export const createDrizzleTaxonomyPathReader = (
-  handle: BudgetPlansMysqlHandle, // eslint-disable-line @typescript-eslint/prefer-readonly-parameter-types
+  handle: BudgetPlansMysqlHandle,
 ): TaxonomyPathReadPort => {
   const { db } = handle;
 

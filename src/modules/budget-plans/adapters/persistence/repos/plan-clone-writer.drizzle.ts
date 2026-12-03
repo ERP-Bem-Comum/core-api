@@ -11,9 +11,7 @@ import {
   describeDbError,
 } from './plan-writes-in-tx.drizzle.ts';
 
-export const createDrizzlePlanCloneWriter = (
-  handle: BudgetPlansMysqlHandle, // eslint-disable-line @typescript-eslint/prefer-readonly-parameter-types
-): PlanCloneWriter => ({
+export const createDrizzlePlanCloneWriter = (handle: BudgetPlansMysqlHandle): PlanCloneWriter => ({
   write: async ({ plan, events, structure, results }) => {
     try {
       await retryOnceOnDeadlock(async () =>

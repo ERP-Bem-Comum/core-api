@@ -7,7 +7,7 @@ import type { BudgetPlansMysqlHandle } from '../drivers/mysql-driver.ts';
 import * as schema from '../schemas/mysql.ts';
 
 export const createDrizzleBudgetExistsReader = (
-  handle: BudgetPlansMysqlHandle, // eslint-disable-line @typescript-eslint/prefer-readonly-parameter-types
+  handle: BudgetPlansMysqlHandle,
 ): BudgetExistsReader => {
   const db = handle.db;
 
