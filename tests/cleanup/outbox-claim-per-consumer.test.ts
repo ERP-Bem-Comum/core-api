@@ -11,10 +11,8 @@ const codeLines = (rel: string): readonly string[] =>
     .filter((l) => !isCommentLine(l));
 
 /**
- * Consumidores de outbox, identificados por USO e não por caminho: quem declara
- * `withPendingBatch` consome. `budget-plans` e `programs` têm outbox mas são só produtores
- * (`append`), e um gate que os incluísse por morarem em `adapters/outbox/` cobraria deles uma
- * propriedade que não lhes diz respeito.
+ * Consumidores de outbox, identificados por USO e não por caminho: quem declara `withPendingBatch`
+ * consome.
  */
 const outboxConsumers = (): readonly string[] =>
   walkFiles(join(PROJECT_ROOT, 'src/modules'), { ext: '.ts' }).filter((rel) =>

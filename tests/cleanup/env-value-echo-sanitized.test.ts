@@ -6,36 +6,20 @@ import { PROJECT_ROOT, readSource, walkFiles, isCommentLine } from '../support/s
 
 const SRC = join(PROJECT_ROOT, 'src');
 
-/** Os dois sanitizadores aceitos. Ver o docblock: cada um responde a um risco distinto. */
+/** Os dois sanitizadores aceitos. */
 const SANITIZERS = /\b(?:echoEnvValue|echoableDriverValue)\s*\(/;
 
 /** Uma interpolação de template literal, do `${` ao `}` mais próximo. */
 const INTERPOLATION = /\$\{([^}]*)\}/g;
 
-/**
- * Acesso ao CAMPO `raw` de um erro — `error.raw`, `cfg.error.raw`. O ponto não é decoração: a
- * primeira versão deste gate usava `\braw\b` e acusou dois inocentes, ambos com uma variável LOCAL
- * chamada `raw` que nada tem de ambiente:
- *
- *   - `refresh-token-minter.fake.ts:18` — `hash: (raw) => \`${raw}-hash\``, o token do fake;
- *   - `van-s3-config.ts:116` — `\`${raw}/\``, montando o PREFIXO, que é valor e não mensagem.
- *
- * O campo de um erro de configuração chega sempre por acesso a propriedade; a variável solta, nunca.
- * Distinguir os dois é a diferença entre um gate que vigia e um que o time aprende a ignorar.
- *
- * `sql.raw(` (Drizzle) fica de fora explicitamente — aparece 4× em `adapters/persistence/` e é
- * chamada de função, sem relação alguma com ambiente.
- */
+/** Acesso ao CAMPO `raw` de um erro — `error.raw`, `cfg.error.raw`. */
 const RAW_FIELD = /\.\s*raw\b/;
 const SQL_RAW = /\bsql\s*\.\s*raw\b/;
 
 /** Onde um erro é CONSTRUÍDO — a fronteira da regra B. */
 const ERROR_CONSTRUCTION = /\berr\s*\(|errors\s*\.\s*push\s*\(|new\s+Error\s*\(/;
 
-/**
- * Nomes de variáveis derivadas do ambiente, no arquivo. Cobre as três formas do repositório:
- * `const x = env['A']`, `const x = process.env['A']` e `const x = readVar(env, 'A')`.
- */
+/** Nomes de variáveis derivadas do ambiente, no arquivo. */
 const ENV_BINDING =
   /(?:const|let)\s+([A-Za-z_$][\w$]*)\s*=\s*(?:(?:process\s*\.\s*)?env\s*\[|readVar\s*\()/g;
 

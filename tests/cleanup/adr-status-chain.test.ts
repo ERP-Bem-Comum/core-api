@@ -10,10 +10,10 @@ const ADR_DIR = 'handbook/architecture/adr';
 /** `- **Status:** Accepted` / `Proposed` / `Superseded by …` — o literal do cabeçalho. */
 const STATUS = /^- \*\*Status:\*\*\s*(\w+)/m;
 
-/** Campos que declaram DEPENDÊNCIA. `Relacionado:` e `Supersedes:` ficam de fora, por desenho. */
+/** Campos que declaram DEPENDÊNCIA. */
 const DEPENDENCY_FIELD = /^- \*\*(?:Complementa|Conformidade com)[^:]*:\*\*(.*)$/gm;
 
-/** `(./0048-legacy-…md)` → `0048`. Só link relativo de ADR, nunca texto solto. */
+/** `(./0048-legacy-…md)` → `0048`. */
 const ADR_LINK = /\(\.\/(\d{4})-[^)]*\.md\)/g;
 
 const adrFiles = (): readonly string[] =>

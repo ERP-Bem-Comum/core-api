@@ -2,7 +2,7 @@ import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 import { readSource } from '../support/source-scan.ts';
 
-/** As quatro settings e o valor exato exigido pelo ADR-0029. */
+/** As quatro settings e o valor exato exigido de cada uma. */
 const REQUIRED_SETTINGS: readonly (readonly [string, string])[] = [
   ['minimumReleaseAge', '1440'],
   ['minimumReleaseAgeStrict', 'true'],

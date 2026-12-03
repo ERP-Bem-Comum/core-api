@@ -52,13 +52,7 @@ interface ComposeConfig {
   readonly secrets?: Readonly<Record<string, unknown>>;
 }
 
-/**
- * Resolve o compose.yaml com o profile `app` ativo para que o serviço `http`
- * apareça na config. Retorna null se o comando falhar (Docker CLI ausente).
- *
- * Nota: o serviço foi renomeado de `app` → `http` na Fase 4 da reorganização
- * da raiz (compose.yaml). O profile permanece `app` para ativar o serviço.
- */
+/** Resolve o compose.yaml com o profile `app` ativo para que o serviço `http` apareça na config. */
 const configWithApp = (): ComposeConfig | null => {
   const r = sh(`docker compose -f "${COMPOSE_YAML}" --profile app config --format json`);
   if (r.code !== 0) return null;

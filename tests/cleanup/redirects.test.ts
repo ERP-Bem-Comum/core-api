@@ -21,11 +21,7 @@ const entries = (): readonly (readonly [string, Entry])[] => {
     .map(([k, v]) => [k, v as Entry] as const);
 };
 
-/**
- * Existência pelo git, não pelo disco (`.claude/rules/testing.md`). Um destino gitignored — como o
- * `handbook/guidelines/` — existiria para quem tem os arquivos e não para o CI; o mapa passaria
- * aqui e falharia lá, que é o defeito que custou dois vermelhos na spec 041.
- */
+/** Existência pelo git, não pelo disco (`.claude/rules/testing.md`). */
 const repo = (): ReturnType<typeof repoPaths> =>
   repoPaths(
     PROJECT_ROOT,

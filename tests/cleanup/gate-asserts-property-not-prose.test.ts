@@ -13,11 +13,7 @@ const trackedTestFiles = (): readonly string[] =>
 /** Cada `it(...)`/`test(...)` vira um bloco isolado, para não cruzar sinais de casos vizinhos. */
 const blocks = (source: string): readonly string[] => source.split(/\b(?:it|test)\s*\(/);
 
-/**
- * Ler um ADR não conta: o ADR **é** o registro da decisão, e o `Supersedes:` do cabeçalho dele é
- * a declaração formal, não uma menção de passagem. Vestígio é um documento QUALQUER citar o ADR.
- * Esta distinção foi encontrada pela própria prova abaixo, que acusou um caso legítimo primeiro.
- */
+/** Diz se o caminho é de um arquivo de `architecture/adr/`, que é o registro da decisão. */
 const isAdr = (path: string): boolean => /architecture\/adr\/\d{4}-/.test(path);
 
 const readsMarkdown = (block: string): boolean =>
@@ -25,7 +21,7 @@ const readsMarkdown = (block: string): boolean =>
     ([, path]) => path !== undefined && !isAdr(path),
   );
 
-/** `assert.match(...)` cujo padrão procura o identificador de um ADR — o vestígio. */
+/** `assert.match(...)` cujo padrão procura o identificador de uma decisão registrada — o vestígio. */
 const demandsAdrMention = (block: string): boolean =>
   block
     .split('assert.match')

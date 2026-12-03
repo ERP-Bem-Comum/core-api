@@ -4,7 +4,7 @@ import { join, relative } from 'node:path';
 
 import { PROJECT_ROOT, filesUsing, importSpecifiers, walkFiles } from '../support/source-scan.ts';
 
-/** A primitiva de barramento do Node. Import é a forma de uso que importa aqui. */
+/** A primitiva de barramento do Node. */
 const EVENTS_MODULE = /^node:events$/;
 
 /** Instanciação direta, em linha de código — `filesUsing` já descarta comentário. */

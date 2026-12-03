@@ -6,26 +6,16 @@ import { join } from 'node:path';
 
 import { PROJECT_ROOT } from '../support/source-scan.ts';
 
-/**
- * Comprimento mínimo para ser suspeito. 20 fica acima de toda senha de exemplo curta (`hunter2`,
- * `changeme`) e abaixo de qualquer token real — JWT, opaco base64 e chave de provedor partem de ~32.
- */
+/** Comprimento mínimo para ser suspeito. */
 const MIN_SECRET_LENGTH = 20;
 
-/**
- * Caracteres DISTINTOS mínimos — entropia de pobre. Segredo real embaralha o alfabeto; placeholder
- * repete (`aaaaaaaa…`, `XXXXXXXX…`). Sem esta barra, uma régua de `====` num markdown vira achado.
- */
+/** Caracteres DISTINTOS mínimos — entropia de pobre. */
 const MIN_DISTINCT_CHARS = 12;
 
 /** Charset em que credencial é escrita: base64url, hex, e os separadores de JWT. */
 const TOKEN_CHARSET = /^[A-Za-z0-9+/=._-]+$/;
 
-/**
- * Palavras que denunciam exemplo. Inclui os próprios nomes de conceito (`token`, `secret`,
- * `password`, `key`): um valor que **se descreve** — `YOUR_SECRET_TOKEN` — é documentação, porque
- * nenhum emissor gera credencial que soletra o que ela é.
- */
+/** Palavras que denunciam exemplo. */
 const PLACEHOLDER_WORDS =
   /your|example|placeholder|redacted|changeme|change_me|dummy|fake|sample|xxx|todo|foo|bar|secret|password|passwd|token|apikey|api_key|here|value|insert|replace|abcdef|123456/i;
 
@@ -35,30 +25,13 @@ const INTERPOLATION = /[<>{}$%]/;
 /** Nome de variável de ambiente gritado, não o valor dela: `AWS_SECRET_ACCESS_KEY`. */
 const ENV_VAR_NAME = /^[A-Z][A-Z0-9_]*$/;
 
-/**
- * Palavra legível delimitada por `-`, `_`, `.` ou borda.
- *
- * ⚠️ Esta é a recusa que a calibração exigiu, e sem ela o gate reprova onze arquivos de teste
- * legítimos. Fixture de infra nomeia o próprio propósito no valor — `migrate_database_url`,
- * `apppw-migration-test-only`, `isto-nao-e-um-pem-pkcs8` — e todos passavam nas outras barreiras:
- * têm mais de 20 caracteres, charset de token e variedade suficiente. O que os denuncia como
- * identificador é serem PRONUNCIÁVEIS: duas ou mais palavras separadas. Credencial gerada não tem
- * três letras minúsculas seguidas entre delimitadores, porque não foi escrita por gente.
- *
- * O preço: um segredo em forma de passphrase (`correct-horse-battery-staple`) escapa. É a troca
- * deliberada — gate que grita em fixture de teste é desligado, e gate desligado protege zero.
- */
+/** Palavra legível delimitada por `-`, `_`, `.` ou borda. */
 const READABLE_WORD = /(?:^|[-_.])[a-z]{3,}(?=[-_.]|$)/g;
 
 const looksLikeIdentifier = (value: string): boolean =>
   [...value.matchAll(READABLE_WORD)].length >= 2;
 
-/**
- * O coração do gate: este valor tem a FORMA de um segredo real?
- *
- * As recusas estão na ordem do mais barato ao mais caro. Errar para o lado de deixar passar é
- * deliberado — ver a nota de `READABLE_WORD`.
- */
+/** O coração do gate: este valor tem a FORMA de um segredo real? */
 const looksLikeSecret = (value: string): boolean => {
   if (value.length < MIN_SECRET_LENGTH) return false;
   if (INTERPOLATION.test(value)) return false;
@@ -76,10 +49,7 @@ type Detector = Readonly<{
   pattern: RegExp;
 }>;
 
-/**
- * Detectores de LINHA: a credencial e o campo que a carrega cabem na mesma linha. Todos capturam o
- * valor no grupo 1, porque em todos o veredito depende da forma dele.
- */
+/** Detectores de LINHA: a credencial e o campo que a carrega cabem na mesma linha. */
 const LINE_DETECTORS: readonly Detector[] = [
   {
     name: 'header Authorization com credencial literal',
@@ -99,14 +69,7 @@ const LINE_DETECTORS: readonly Detector[] = [
 /** Cabeçalho de chave privada PEM, em qualquer das variantes (RSA, EC, OPENSSH, PKCS#8). */
 const PEM_HEADER = /-----BEGIN (?:[A-Z]+ )*PRIVATE KEY-----/;
 
-/**
- * Linha que é SÓ base64 longo — o corpo de uma chave real.
- *
- * ⚠️ A segunda recusa que a calibração exigiu. O header PEM sozinho não é segredo: `handbook/` o
- * exibe quatro vezes ensinando a configurar OAuth2 e `.npmrc`, sempre com o corpo elidido
- * (`\nXXXX\n`, `MIIEvgIBADANBg...`). Uma chave de verdade traz dezenas de linhas de base64 puro —
- * é a presença do CORPO, não do cabeçalho, que separa a chave do exemplo.
- */
+/** Linha que é SÓ base64 longo — o corpo de uma chave real. */
 const PEM_BODY_LINE = /^[A-Za-z0-9+/=]{40,}$/;
 
 /** Extensões varridas: credencial vaza em configuração e em prosa, nunca em binário. */
@@ -133,12 +96,7 @@ const TEXT_EXTENSIONS = [
   '.properties',
 ] as const;
 
-/**
- * Os arquivos que o git RASTREIA — a definição operacional de "vai para o repositório público".
- *
- * `-z` porque nome de arquivo pode conter espaço, e a saída padrão do git o escaparia com aspas,
- * produzindo um caminho que `readFileSync` não abre.
- */
+/** Os arquivos que o git RASTREIA — a definição operacional de "vai para o repositório público". */
 const trackedFiles = (): readonly string[] =>
   execFileSync('git', ['ls-files', '-z'], { cwd: PROJECT_ROOT, encoding: 'utf-8' })
     .split('\0')

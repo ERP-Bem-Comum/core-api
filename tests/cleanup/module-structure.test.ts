@@ -5,14 +5,10 @@ import { join } from 'node:path';
 
 import { PROJECT_ROOT } from '../support/source-scan.ts';
 
-/** kebab-case ASCII minúsculo: `auth`, `budget-plans`. Rejeita camelCase, `_`, acento, maiúscula. */
+/** kebab-case ASCII minúsculo: `auth`, `budget-plans`. */
 const KEBAB_EN = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/;
 
-/**
- * A projeção inicial do ADR, que nunca existiu — e que um monorepo mal-copiado reintroduziria.
- * `packages/` e `apps/` aparecem em TRÊS alegações do acervo (ADR-0006-C2, ADR-0010-C6, ADR-0056),
- * o que mostra que a projeção foi copiada entre documentos sem ninguém conferir a árvore.
- */
+/** Diretórios de uma projeção que nunca existiu e que um monorepo mal-copiado reintroduziria. */
 const FOSSIL_DIRS = ['apps', 'packages', join('src', 'contexts')];
 
 const moduleNames = (): readonly string[] =>

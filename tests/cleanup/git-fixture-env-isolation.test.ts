@@ -16,13 +16,7 @@ type Invocation = Readonly<{
   cwd: string | null;
 }>;
 
-/**
- * O texto da chamada, do `(` de abertura até o `)` que o fecha.
- *
- * Conta parênteses ignorando o que está dentro de string, porque um `)` literal num argumento
- * (numa mensagem de erro, por exemplo) fecharia o bloco cedo e o gate leria metade da chamada —
- * classificando como "sem env" algo que tem env três linhas abaixo.
- */
+/** O texto da chamada, do `(` de abertura até o `)` que o fecha. */
 const callBlock = (source: string, openIndex: number): string => {
   let depth = 0;
   let quote: string | null = null;
@@ -49,13 +43,6 @@ const CWD_VALUE = /\bcwd:\s*([^,\n}]+)/;
 /**
  * A propriedade `env` no objeto de opções — nas DUAS formas que JavaScript permite: `env: x` e o
  * shorthand `{ cwd, env }`.
- *
- * Exigir só `env:` foi o primeiro erro deste gate, e ele reprovou justamente o arquivo já
- * corrigido: `gate-blocker.test.ts` passa `{ cwd: dir, env }`. Um gate que acusa quem acertou é
- * desligado antes de pegar quem errou.
- *
- * O `[{,]` inicial exige que `env` comece uma propriedade, e é o que impede `process.env` (que
- * vem precedido de ponto) de ser lido como declaração de ambiente sanitizado.
  */
 const ENV_PROPERTY = /[{,]\s*env\s*[:,}]/;
 

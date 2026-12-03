@@ -14,15 +14,7 @@ const BOOT_TIMEOUT_MS = 20_000;
 
 /**
  * Os 7 módulos configurados e as 3 base URLs de e-mail presentes, para que o boot ULTRAPASSE os
- * dois guards anteriores e alcance o de chave. Sem isso o processo sairia 78 pelo motivo errado e o
- * teste seria um falso-verde.
- *
- * ⚠️ Este fixture declarava `driver: 'memory'` até o **ADR-0068**, que retirou `memory` do domínio
- * de `X_DRIVER` — o boot passou a sair 78 na guarda de persistência, antes de olhar a chave, e o
- * caso virou falso-VERMELHO. Agora declara `mysql` com endereço sintético, e isso é suficiente:
- * `readModuleDriverConfigs` valida PRESENÇA, e o primeiro `connect` só acontece em
- * `buildAuthHttpDeps` (`server.ts:178`), depois do guard que este arquivo mede. O banco não precisa
- * existir; se um dia o boot passar a conectar mais cedo, é este comentário que explica o vermelho.
+ * dois guards anteriores e alcance o de chave.
  */
 const DB_SINTETICO = mysqlTestConnectionString({ database: 'core_boot_guard' });
 

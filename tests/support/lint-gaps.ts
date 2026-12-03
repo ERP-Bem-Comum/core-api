@@ -9,10 +9,7 @@ export type GapFinding = Readonly<{
   detail: string;
 }>;
 
-/**
- * Visão estrutural mínima de um nó: só as propriedades que as regras leem. A AST `unstable/` tipa
- * cada nó separadamente; esta visão evita uma cascata de casts por tipo de nó.
- */
+/** Visão estrutural mínima de um nó: só as propriedades que as regras leem. */
 type NodeView = Node &
   Readonly<{
     name?: Node;
@@ -129,9 +126,8 @@ type NamingConfig = Readonly<{
 const DEFAULT: NamingConfig = { formats: ['camelCase'], leading: 'allow', trailing: 'forbid' };
 
 /**
- * Entradas aplicáveis por seletor, já na ordem de precedência do `createValidator`
- * (`validator.js` `sort`): seletor individual antes do grupo (`typeLike`), grupo antes do
- * `default`. Seletor sem entrada própria cai direto no `default`.
+ * Entradas aplicáveis por seletor, já na ordem de precedência do `createValidator` (`validator.js`
+ * `sort`): seletor individual antes do grupo (`typeLike`), grupo antes do `default`.
  */
 const NAMING: Readonly<Record<string, readonly NamingConfig[]>> = {
   variable: [{ formats: ['camelCase', 'UPPER_CASE', 'PascalCase'], leading: 'allow' }, DEFAULT],
@@ -232,9 +228,7 @@ const boundIdentifiers = (name: Node | undefined): readonly Node[] => {
 
 /**
  * Funções cujos PARÂMETROS o plugin valida (`FunctionDeclaration, TSDeclareFunction,
- * TSEmptyBodyFunctionExpression, FunctionExpression, ArrowFunctionExpression`). Método de objeto,
- * getter e setter viram `FunctionExpression` no ESTree. Assinatura de TIPO (`(x: T) => void`,
- * `m(x): void` em interface) não está na lista — parâmetro de tipo função não é validado.
+ * TSEmptyBodyFunctionExpression, FunctionExpression, ArrowFunctionExpression`).
  */
 const PARAM_OWNERS: ReadonlySet<SyntaxKind> = new Set([
   SyntaxKind.FunctionDeclaration,
@@ -259,8 +253,7 @@ type NamingTarget = readonly [selector: keyof typeof NAMING, id: Node];
 /**
  * Os nomes que um nó DECLARA, cada um com o seletor do plugin que o valida.
  * @param n - Nó qualquer da árvore.
- * @returns Zero ou mais pares seletor/identificador. Parâmetros ficam de fora: são tratados à
- * parte, porque um mesmo nó (uma função nomeada) declara nome E parâmetros.
+ * @returns Zero ou mais pares seletor/identificador.
  */
 const namingTargets = (n: Node): readonly NamingTarget[] => {
   const v = view(n);

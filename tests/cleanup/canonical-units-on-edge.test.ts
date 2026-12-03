@@ -5,13 +5,10 @@ import { join, relative } from 'node:path';
 
 import { PROJECT_ROOT, filesUsing } from '../support/source-scan.ts';
 
-/** Mecanismos de formatação de apresentação. Exigem a forma de USO, não o nome solto. */
+/** Mecanismos de formatação de apresentação. */
 const PRESENTATION = /toLocaleString\(|Intl\.NumberFormat|Intl\.DateTimeFormat/;
 
-/**
- * 🔒 Allowlist PINADA — formatação na borda com razão declarada no código.
- * Cada entrada exige a razão escrita no ponto de uso; o pin impede crescimento silencioso.
- */
+/** 🔒 Allowlist PINADA — formatação na borda com razão declarada no código. */
 const DECLARED_EXCEPTIONS: readonly string[] = [
   'src/modules/budget-plans/adapters/http/budget-plan-csv.ts',
 ];

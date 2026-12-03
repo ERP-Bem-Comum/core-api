@@ -8,10 +8,7 @@ import { PROJECT_ROOT, walkFiles, readSource } from '../support/source-scan.ts';
 const mentionsCnpj = /cnpj/i;
 const claimsDigits = /d[ií]gito|somente n[uú]mero|apenas n[uú]mero/i;
 
-/**
- * 🔒 Allowlist PINADA — pontos onde o defeito é de CÓDIGO e a correção muda comportamento.
- * Registrados, não anistiados; cada um precisa de decisão própria.
- */
+/** 🔒 Allowlist PINADA — pontos onde o defeito é de CÓDIGO e a correção muda comportamento. */
 const KNOWN_CODE_DEFECTS: readonly string[] = [];
 
 const offendingFiles = (): readonly string[] =>

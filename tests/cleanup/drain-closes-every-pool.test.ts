@@ -7,7 +7,7 @@ import { PROJECT_ROOT, walkFiles, readSource } from '../support/source-scan.ts';
 /** O corpo do `drain`, da declaração até o fecho do bloco. */
 const DRAIN_BODY = /const drain = async \(\): Promise<void> => \{([\s\S]*?)\n {2}\};/;
 
-/** `await x.close()` — a forma sequencial. `Promise.allSettled([...])` não casa. */
+/** `await x.close()` — a forma sequencial. */
 const SEQUENTIAL_CLOSE = /await\s+[\w.]*\w+\.close\(\)/g;
 
 const entrypoints = (): readonly string[] =>

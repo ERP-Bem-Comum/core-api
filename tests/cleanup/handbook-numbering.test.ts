@@ -8,10 +8,7 @@ const PROJECT_ROOT = resolve(HERE, '..', '..');
 const ADR_DIR = join(PROJECT_ROOT, 'handbook/architecture/adr');
 const INQUIRIES_DIR = join(PROJECT_ROOT, 'handbook/inquiries');
 
-/**
- * 🔒 Allowlist PINADA — colisões conhecidas e ainda não resolvidas. Cada entrada tem justificativa,
- * e o pin por deepEqual impede que a lista cresça em silêncio.
- */
+/** 🔒 Allowlist PINADA — colisões conhecidas e ainda não resolvidas. */
 const KNOWN_COLLISIONS: readonly string[] = [];
 
 const numericPrefixes = (dir: string): readonly string[] =>

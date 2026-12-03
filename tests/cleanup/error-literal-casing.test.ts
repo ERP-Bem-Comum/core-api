@@ -13,32 +13,12 @@ const git = (...args: readonly string[]): readonly string[] =>
 
 const SOURCES = git('ls-files', 'src/*.ts', 'src/**/*.ts');
 
-/** Onde cada `type XError =` começa. O corpo é extraído por varredura, não por regex. */
+/** Onde cada `type XError =` começa. */
 const ERROR_UNION_START = /\btype\s+(\w*Error)\s*=\s*/gu;
-/**
- * Membro que é UM LITERAL INTEIRO, não um literal em algum lugar do membro.
- *
- * A primeira versão pegava qualquer coisa entre aspas no corpo, e acusou dois erros CORRETOS:
- * `DocumentMapperError` e `InviteTokenMapperError` são discriminated unions de OBJETO, onde o
- * literal mora no discriminante (`Readonly<{ tag: 'DocumentMapperInvalidRow'; … }>`). Ali o
- * PascalCase é a convenção certa — é da família de `ContractCreated`, não de `'contract-not-active'`.
- *
- * Um gate que manda consertar código correto é pior que gate nenhum: gera trabalho errado com
- * autoridade. Por isso a checagem parte do membro inteiro, não de uma varredura de aspas.
- */
+/** Membro que é UM LITERAL INTEIRO, não um literal em algum lugar do membro. */
 const WHOLE_LITERAL = /^'([^']+)'$/u;
 
-/**
- * Comentário à direita não muda o que o membro É.
- *
- * ⚠️ `WHOLE_LITERAL` exige que o membro INTEIRO seja o literal, então `'x' // motivo` não casava e o
- * literal saía da checagem em silêncio. Trinta e oito literais de `src/` estavam fora do gate por
- * isso — `budget-not-found`, `collaborator-cpf-duplicate`, `remittance-without-payables` entre eles.
- * Um `'ContractNotActive' // motivo` passaria verde.
- *
- * É a MESMA classe de buraco que a correção anterior fechou na delimitação do CORPO (o `;` seguido
- * de `//`): comentário quebrando um delimitador. Fechei num lugar e deixei no outro.
- */
+/** Comentário à direita não muda o que o membro É. */
 const stripComment = (member: string): string =>
   member
     .replace(/\/\*[\s\S]*?\*\//gu, '')
@@ -53,21 +33,7 @@ interface Offender {
   readonly literal: string;
 }
 
-/**
- * Membros da union em PROFUNDIDADE ZERO, varrendo o texto a partir do `=`.
- *
- * ⚠️ Duas versões anteriores tentaram delimitar o corpo por regex e as duas erraram:
- *
- *   • `[^;]+` parava no primeiro `;`, inclusive num `;` interno a `Readonly<{ tag: 'x'; … }>`.
- *   • `[\s\S]*?;\s*(?:\n|$)` não casava quando o `;` vinha seguido de comentário `//`, e então
- *     capturava por cima das declarações seguintes — cinco literais de `src/` PERDERAM cobertura
- *     (`geography-repo-unavailable`, `collaborator-email-duplicate` e outros três). Um deles em
- *     PascalCase teria passado verde.
- *
- * Delimitar sintaxe aninhada com regex não funciona porque regex não conta. Este contador conta:
- * `{`, `<`, `(`, `[` sobem, os fechamentos descem, e só o que está em profundidade 0 é membro da
- * union. O corpo acaba no `;` de profundidade 0.
- */
+/** Membros da union em PROFUNDIDADE ZERO, varrendo o texto a partir do `=`. */
 const membersOf = (content: string, from: number): readonly string[] => {
   const members: string[] = [];
   let depth = 0;

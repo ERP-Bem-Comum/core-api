@@ -13,20 +13,7 @@ const REDUNDANT: Readonly<Record<string, string>> = {
     'engoliria DeprecationWarning, que é como o Node anuncia o que quebra na próxima major',
 };
 
-/**
- * Onde a flag morava, além do manifesto. São os pontos que INVOCAM `node`; documentação fica de
- * fora porque `handbook/specs/` e `handbook/interviews/` são acervo datado, onde a citação da
- * flag é registro histórico e não instrução.
- *
- * O critério de entrada é EXECUTAR o runtime, não citá-lo: `block-npm.pl` e
- * `block-inline-interpreter.pl` falam de `node` e `pnpm` dezenas de vezes no texto de ajuda que
- * imprimem, e nenhuma dessas linhas invoca coisa alguma. Lista por menção acusaria justamente os
- * arquivos que explicam a norma — a mesma armadilha que o `codeLines` abaixo registra.
- *
- * ⚠️ A lista é mantida à mão, e o caso `todo ponto de invocação listado existe` só guarda contra
- * entrada MORTA — nada guarda contra entrada AUSENTE. Os três hooks de `.claude/hooks/` entraram
- * em 06/10 por terem sido encontrados numa revisão, não pelo gate.
- */
+/** Onde a flag morava, além do manifesto. */
 const INVOCATION_POINTS: readonly string[] = [
   'package.json',
   'Dockerfile',
@@ -46,18 +33,7 @@ const INVOCATION_POINTS: readonly string[] = [
 const scripts = (): Readonly<Record<string, string>> =>
   (JSON.parse(readSource('package.json')) as { scripts: Record<string, string> }).scripts;
 
-/**
- * Linhas de CÓDIGO do arquivo — comentário fora.
- *
- * A distinção não é preciosismo: na primeira execução deste gate ampliado, `Dockerfile` e
- * `scripts/ci/test-integration.ts` foram acusados porque **documentam** a remoção das flags em
- * comentário. Um gate que varre por nome reprova justamente o arquivo que explica a norma — a
- * armadilha que `tests/support/source-scan.ts` registra no próprio docstring, e que este gate
- * repetiu por usar `includes` sobre o texto cru.
- *
- * Cobre as duas sintaxes dos pontos de invocação: `#` (Dockerfile, shell, Procfile, YAML) e `//`
- * (TypeScript). O `package.json` não tem comentário e passa inteiro, como deve.
- */
+/** Linhas de CÓDIGO do arquivo — comentário fora. */
 const codeLines = (path: string): readonly string[] =>
   readSource(path)
     .split('\n')

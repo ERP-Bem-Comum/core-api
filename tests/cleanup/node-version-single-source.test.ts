@@ -4,11 +4,7 @@ import { execFileSync } from 'node:child_process';
 
 import { PROJECT_ROOT, readSource } from '../support/source-scan.ts';
 
-/**
- * Workflows VERSIONADOS. `git ls-files` e não `readdirSync`: gate estrutural pergunta ao git, que
- * responde a mesma coisa aqui e no runner (rule `testing.md`). O efeito colateral desejado é que
- * workflow novo só entra na varredura quando staged — e aí a cobertura cresce sozinha.
- */
+/** Workflows VERSIONADOS. */
 const workflowFiles = (): readonly string[] =>
   execFileSync(
     'git',
@@ -33,7 +29,7 @@ const PARSED = /^(\d+)\.(\d+)\.(\d+)$/.exec(NVMRC);
 const MAJOR = PARSED?.[1];
 const MINOR = PARSED?.[2];
 
-/** `FROM node:24.21-bookworm-slim@sha256:…` → `24.21`, exigindo o digest pin do ADR-0011. */
+/** `FROM node:24.21-bookworm-slim@sha256:…` → `24.21`, exigindo o digest pin. */
 const FROM_BASE = /^FROM node:(\d+\.\d+)-bookworm-slim@sha256:[0-9a-f]{64} AS base$/m;
 
 describe('NODE-VERSION-SINGLE-SOURCE — a fonte é legível', () => {

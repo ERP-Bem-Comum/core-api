@@ -14,24 +14,13 @@ import {
 const HERE = import.meta.dirname;
 const DIR = resolve(HERE, '..', '..', 'handbook/inquiries');
 
-/** Conjunto FECHADO. Um estado novo exige editar este teste — que é o ponto. */
+/** Conjunto FECHADO. */
 const STATES = ['open', 'blocked', 'decided', 'deferred', 'superseded'] as const;
 
 /** Os dois estados que ainda esperam resposta de alguém — os que o checklist executivo cobre. */
 const AWAITING = ['open', 'blocked'] as const;
 
-/**
- * Janela de frescor, em dias, para inquiry que ainda espera resposta (Fase 6 da spec 041).
- *
- * 90 dias não é arbitrário: as inquiries 0011 e 0012 esperam a MESMA banca interna desde maio de
- * 2026, e ninguém percebeu porque `last_reviewed` era um campo que as 29 inquiries preenchiam e
- * nada lia. A janela é generosa de propósito — inquiry bloqueada em terceiro não anda por vontade
- * própria, e um alarme mensal viraria ruído que se aprende a silenciar.
- *
- * Revisar NÃO é carimbar a data. É reler e responder: ainda está bloqueada pelo mesmo motivo? o
- * terceiro ainda é o mesmo? a pergunta ainda faz sentido? Se a resposta a alguma for "não", o
- * trabalho é editar a inquiry — a data é consequência, não o objetivo.
- */
+/** Janela de frescor, em dias, para inquiry que ainda espera resposta (Fase 6 da spec 041). */
 const REVIEW_WINDOW_DAYS = 90;
 
 const CHECKLIST = 'PERGUNTAS-EM-ABERTO.md';

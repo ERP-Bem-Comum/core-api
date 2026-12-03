@@ -11,10 +11,7 @@ const git = (...args: readonly string[]): readonly string[] =>
     .split('\n')
     .filter((l) => l.length > 0);
 
-/**
- * Os inventários que a doc canônica costuma citar, contados no repositório VERSIONADO.
- * `git ls-files` responde a mesma coisa aqui e no runner — `globSync` não.
- */
+/** Os inventários que a doc canônica costuma citar, contados no repositório VERSIONADO. */
 const INVENTORIES: Readonly<Record<string, () => number>> = {
   rules: () => git('ls-files', '.claude/rules/*.md').length,
   skills: () => git('ls-files', '.claude/skills/*/SKILL.md').length,
@@ -32,8 +29,7 @@ const INVENTORIES: Readonly<Record<string, () => number>> = {
 
 /**
  * A doc que carrega sozinha, instrui a edição ou é a primeira coisa que se lê no repositório — onde
- * um número errado custa mais caro. O `README.md` entrou porque foi lá que "48 ADRs IMUTÁVEIS"
- * sobreviveu até 03/09/2026, num repositório de 68.
+ * um número errado custa mais caro.
  */
 const CANONICAL = [
   'CLAUDE.md',
@@ -68,25 +64,7 @@ const claimsIn = (file: string): readonly Claim[] =>
       })),
     );
 
-/**
- * Nem toda contagem é afirmação sobre o AGORA. A `.claude/rules/testing.md` registra, de propósito,
- * que a suíte "era 169 em 19/08, 175 em 21/08 e 204 em 24/08" — e o faz para ensinar que a contagem
- * NÃO é o invariante. Acusar esse registro faria o autor apagar a lição para calar o gate.
- *
- * O sinal é a DATA EXPLÍCITA JUNTO da contagem — `19/08`, `18/08/2026` ou `2026-08-19` dentro de
- * ~40 caracteres. Quem escreve "eram 169 em 19/08" data a observação; quem escreve "as 17 rules"
- * afirma o presente.
- *
- * ⚠️ A proximidade não é detalhe de implementação, é a regra. A primeira versão perguntava pela
- * linha inteira e produziu falso-negativo na estreia: o parágrafo do `CLAUDE.md` que afirma "as 16
- * rules" também contém "Medido em 18/08/2026" bem adiante, e a data de uma frase isentou a
- * contagem de outra.
- *
- * ⚠️ A isenção continua fácil de escrever — datar a frase cala o gate. Foi escolhida assim porque o
- * repositório JÁ usa data como marcador de registro (`testing.md`, `domain.md`, os hooks), e uma
- * convenção nova exigiria retroalimentar o acervo inteiro. Se o abuso aparecer, o conserto é exigir
- * também verbo no passado — não remover a data.
- */
+/** Nem toda contagem é afirmação sobre o AGORA. */
 const DATED = /\b(\d{1,2}\/\d{1,2}(\/\d{2,4})?|\d{4}-\d{2}-\d{2})\b/u;
 const isHistoricalRecord = (line: string): boolean => DATED.test(line);
 

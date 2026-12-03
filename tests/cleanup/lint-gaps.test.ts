@@ -9,10 +9,7 @@ import type { GapFinding } from '../support/lint-gaps.ts';
 import { PROJECT_ROOT } from '../support/source-scan.ts';
 import { withProject } from '../support/ts-ast.ts';
 
-/**
- * Nomes fora do padrão por DECISÃO, cada um com o motivo. Chave por arquivo + nome, não por
- * linha: a exceção sobrevive a edição acima dela e morre se o nome mudar.
- */
+/** Nomes fora do padrão por DECISÃO, cada um com o motivo. */
 const NAMING_EXCEPTIONS: readonly Readonly<{ file: string; name: string; reason: string }>[] = [
   {
     file: 'src/shared/kernel/non-zero-money.ts',
@@ -48,12 +45,6 @@ const trackedTs = (): ReadonlySet<string> =>
 /**
  * `unscanned` é o que separa este gate de um verde por vacuidade: são os `.ts` **versionados** que
  * o programa do TypeScript não entrega, por caírem fora dos globs de `include` do `tsconfig.json`.
- * Arquivo assim é rastreado e nunca varrido — escapa do banimento de `class` e da convenção de
- * nomes sem que nada acuse.
- *
- * A guarda anterior era `scanned > 1500`, um limiar: com 2041 arquivos hoje, dezenas poderiam
- * escapar sem derrubar o número. Contagem não é a propriedade — a propriedade é **nenhum arquivo
- * versionado de fora**, e é ela que se afirma aqui (rule `testing.md`).
  */
 const scan = (): Readonly<{
   scanned: number;

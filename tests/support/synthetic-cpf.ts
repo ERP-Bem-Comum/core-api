@@ -14,14 +14,6 @@ const allDigitsEqual = (digits: string): boolean => /^(\d)\1*$/.test(digits);
 /**
  * CPF valido e estavel para um `seed` inteiro: o mesmo seed devolve sempre o mesmo cpf, e seeds
  * diferentes devolvem cpfs diferentes (os 9 digitos base sao o proprio seed, zero-padded).
- *
- * Determinismo e deliberado: fixture com valor aleatorio torna a falha irreproduzivel, e um teste
- * que falha so as vezes e indistinguivel de flake.
- *
- * ⚠️ Base com os 9 digitos IGUAIS e descartada, e nao por estetica: para `d` repetido nove vezes
- * os dois DVs tambem saem `d` (a soma ponderada da sempre resto 11 - d), produzindo exatamente as
- * sequencias que o VO rejeita como `cpf-invalid-checksum` — `11111111111` e irmas. O seed e
- * entao deslocado em 1. Sem este guard, 9 seeds da faixa gerariam cpf invalido.
  */
 export const syntheticCpf = (seed: number): string => {
   let normalized = (Math.trunc(Math.abs(seed)) % 999_999_999) + 1;

@@ -6,16 +6,7 @@ import { describe, it } from 'node:test';
 /** Este arquivo cita os três padrões para detectá-los — é a única exceção legítima. */
 const SELF = 'tests/cleanup/skills-describe-live-harness.test.ts';
 
-/**
- * Pergunta ao git, não ao disco: só entra o que está versionado.
- *
- * O escopo é por NATUREZA do artefato, não por lista de arquivos. Entram `skills/`, `agents/` e
- * `rules/` — os três são INSTRUÇÃO carregada no contexto, e é instrução que dirige o agente.
- * Ficam de fora `agent-memory/` (registro do que um agente aprendeu, da mesma natureza de um
- * changelog: fala do passado) e o `README.md` do harness (que DECLARA o que existe, e por isso
- * precisa nomear o que foi removido). A fronteira é o que o artefato faz, e por isso não envelhece
- * quando um arquivo novo entra em qualquer um dos lados.
- */
+/** Pergunta ao git, não ao disco: só entra o que está versionado. */
 const INSTRUCTION_DIRS = ['.claude/skills', '.claude/agents', '.claude/rules'];
 
 const trackedInstructionDocs = (): readonly string[] =>
@@ -23,10 +14,7 @@ const trackedInstructionDocs = (): readonly string[] =>
     .split('\n')
     .filter((path) => path.endsWith('.md') && path !== SELF);
 
-/**
- * Os três removidos em 2026-08-06. `instead` existe porque uma mensagem que só diz o proibido
- * deixa quem tropeça sem saída — o gate tem de apontar o substituto.
- */
+/** Um artefato de harness removido e o padrão que denuncia a menção a ele. */
 interface RemovedArtefact {
   readonly what: string;
   readonly pattern: RegExp;
@@ -65,25 +53,12 @@ const HEADING = /^#{1,6}\s/;
 
 /**
  * Seções onde nomear o artefato removido é o comportamento CORRETO: o changelog registra que ele
- * saiu, e a seção de anti-padrões ensina a recusá-lo. Nas duas, a ocorrência é o objeto do texto,
- * nunca o processo a seguir.
+ * saiu, e a seção de anti-padrões ensina a recusá-lo.
  */
 const LEGITIMATE_HEADING =
   /^#{1,6}\s+.*\b(?:changelog|hist[óo]ric[oa]|anti-padr(?:ão|ões|ao|oes))/i;
 
-/**
- * Decide se a ocorrência na linha `index` vive numa SEÇÃO onde nomear o removido é legítimo.
- *
- * O critério é a seção, não a redação da linha: sobe até o heading markdown mais próximo e
- * pergunta o que ele é. Isso mede uma propriedade estrutural do documento, que sobrevive a
- * qualquer reescrita da frase. As duas alternativas descartadas erravam por medir outra coisa:
- * procurar palavras como "removido" na linha adivinha intenção pela prosa, e uma sentinela
- * `<!-- -->` por ocorrência é allowlist com outro nome — vira dívida silenciosa no dia em que a
- * sexta entrar.
- *
- * Ocorrência antes de qualquer heading (frontmatter, `description:`) é instrução vigente: é o
- * texto que o harness lê para decidir quando carregar a skill.
- */
+/** Decide se a ocorrência na linha `index` vive numa SEÇÃO onde nomear o removido é legítimo. */
 const livesInLegitimateSection = (lines: readonly string[], index: number): boolean => {
   for (let cursor = index; cursor >= 0; cursor -= 1) {
     const line = lines[cursor];
@@ -92,13 +67,7 @@ const livesInLegitimateSection = (lines: readonly string[], index: number): bool
   return false;
 };
 
-/**
- * O parágrafo a que a linha pertence — bloco contíguo até a linha em branco de cada lado.
- *
- * O contraste se mede aqui, e não na linha, porque markdown quebra um mesmo parágrafo em várias
- * linhas: `ts-quality-checker/SKILL.md` diz "**Sempre `pnpm`**" numa linha e nomeia o `npm`
- * proibido duas linhas abaixo. Ler linha isolada acusaria a segunda metade de uma frase correta.
- */
+/** O parágrafo a que a linha pertence — bloco contíguo até a linha em branco de cada lado. */
 const paragraphAt = (lines: readonly string[], index: number): string => {
   let start = index;
   let end = index;
@@ -107,12 +76,7 @@ const paragraphAt = (lines: readonly string[], index: number): string => {
   return lines.slice(start, end + 1).join(' ');
 };
 
-/**
- * Toda ocorrência de artefato removido que instrui, em vez de falar sobre.
- *
- * Dois sinais absolvem, e os dois são estruturais: a seção onde a linha vive, e o contraste com
- * o substituto vigente no mesmo parágrafo. Fora deles, a ocorrência dirige o agente.
- */
+/** Toda ocorrência de artefato removido que instrui, em vez de falar sobre. */
 const scanDocument = (file: string): readonly Offence[] => {
   const lines = readFileSync(file, 'utf8').split('\n');
 

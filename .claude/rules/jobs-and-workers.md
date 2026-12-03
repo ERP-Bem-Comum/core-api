@@ -15,7 +15,6 @@ verify:
       - 'src/deploy/env-catalog.ts'
       - 'src/deploy/workloads.ts'
       - 'src/workers/runner/run.ts'
-      - 'src/workers/runner/specs.ts'
   - claim: 'a spec de worker é declarada num lugar só, e é o mesmo que agrupa'
     root: 'src'
     pattern: 'SpecBuilder'

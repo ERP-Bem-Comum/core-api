@@ -9,16 +9,10 @@ import { PROJECT_ROOT } from '../support/source-scan.ts';
 
 const MIGRATIONS_DIR = 'src/modules/financial/adapters/persistence/migrations/mysql';
 
-/** Constraints cobertas: a da tabela e a da DLQ. Ambas devem aceitar tudo que o código emite. */
+/** Constraints cobertas: a da tabela e a da DLQ. */
 const CONSTRAINTS = ['fin_outbox_aggregate_type_chk', 'fin_outbox_dl_aggregate_type_chk'] as const;
 
-/**
- * `.sql` de migration do financial, em ordem — a última definição de cada CHECK é a vigente.
- *
- * Pergunta ao GIT, não ao disco (`.claude/rules/testing.md`): migration é conteúdo versionado, e um
- * `.sql` não commitado não roda em ambiente nenhum. Ler do disco daria verde na máquina de quem
- * escreveu e vermelho no runner — ou pior, o contrário.
- */
+/** `.sql` de migration do financial, em ordem — a última definição de cada CHECK é a vigente. */
 const migrationFiles = (): readonly string[] =>
   execFileSync('git', ['ls-files', MIGRATIONS_DIR], { encoding: 'utf8', cwd: PROJECT_ROOT })
     .split('\n')

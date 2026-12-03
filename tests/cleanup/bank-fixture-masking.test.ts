@@ -4,18 +4,7 @@ import { join } from 'node:path';
 
 import { PROJECT_ROOT, walkFiles, readSource } from '../support/source-scan.ts';
 
-/**
- * Os convênios RESERVADOS para fixture. A propriedade cobrada não é "usa a máscara X", é **o valor
- * ser obviamente sintético** — um humano lendo o arquivo precisa ver de imediato que aquilo não
- * veio de um contrato.
- *
- * - `000000` — o nosso, alinhado com o `van-agent`: os dois lados do contrato mascaram o mesmo
- *   campo do mesmo jeito. Divergir recria a assimetria que denunciou o problema.
- * - `999999` — o **de outro convênio**, e ele é necessário: a caixa é compartilhada por convênio
- *   (ADR-0061), então existe teste cuja premissa é "este arquivo não é nosso"
- *   (`confirm-remittance.test.ts:164`). Sem um segundo valor reservado, esse caso legítimo só
- *   poderia ser escrito com um número inventado — que é exatamente como um número real entra.
- */
+/** Os convênios RESERVADOS para fixture. */
 const MASKS: readonly string[] = ['000000', '999999'];
 
 /** Só para mensagem: a máscara a sugerir quando alguém erra. */
@@ -26,7 +15,7 @@ const CONVENIO_IN_FILE_NAME = /PAG_(\d{4,})/g;
 
 type Hit = Readonly<{ file: string; line: number }>;
 
-/** Ocorrências com dígitos fora dos reservados. Devolve posição, nunca o valor. */
+/** Ocorrências com dígitos fora dos reservados. */
 const unmaskedHits = (relPath: string): readonly Hit[] => {
   const out: Hit[] = [];
   readSource(relPath)
@@ -43,8 +32,7 @@ const SCANNED = ['src', 'tests'] as const;
 
 /**
  * O próprio gate fica de fora: ele precisa escrever um convênio fora da máscara para PROVAR que o
- * detector morde, e se auto-varresse reprovaria a si mesmo. É a armadilha nº 6 catalogada em
- * `source-scan.ts:9-14` — o arquivo que documenta a norma sendo acusado por ela.
+ * detector morde, e se auto-varresse reprovaria a si mesmo.
  */
 const SELF = 'tests/cleanup/bank-fixture-masking.test.ts';
 

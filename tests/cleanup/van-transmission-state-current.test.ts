@@ -4,11 +4,7 @@ import { execFileSync } from 'node:child_process';
 
 import { PROJECT_ROOT, readSource } from '../support/source-scan.ts';
 
-/**
- * Os artefatos que um agente lê para DECIDIR o que pode fazer com transmissão. A rule carrega
- * sozinha por path; o agente é invocado proativamente; os dois `.ts` são o que se abre ao mexer no
- * emissor — e abrir um deles com `Read` é o que carrega a rule.
- */
+/** Os artefatos que um agente lê para DECIDIR o que pode fazer com transmissão. */
 const TARGETS: readonly string[] = [
   '.claude/rules/cnab.md',
   '.claude/agents/cnab240-bradesco.md',
@@ -16,14 +12,7 @@ const TARGETS: readonly string[] = [
   'src/modules/financial/adapters/cnab/bradesco-multipag-translator.ts',
 ];
 
-/**
- * As afirmações que caducaram em 2026-09-06.
- *
- * `pattern` é case-insensitive porque a reversão provável é a cópia, e a frase aparece capitalizada
- * no início de período em todo lugar onde ela vive ou viveu. `specimen` é o texto literal de onde
- * ela estava, com a capitalização real — é o que o terceiro caso confronta, para que um padrão que
- * não casa nada seja distinguível de um repositório correto.
- */
+/** As afirmações que caducaram. */
 const RETIRED_CLAIMS: readonly {
   readonly id: string;
   readonly pattern: RegExp;
@@ -53,7 +42,7 @@ const RETIRED_CLAIMS: readonly {
   },
 ];
 
-/** Os alvos que o git conhece. Gate estrutural pergunta ao git, nunca ao disco. */
+/** Os alvos que o git conhece. */
 const trackedTargets = (): readonly string[] => {
   const out = execFileSync('git', ['ls-files', '-z', '--', ...TARGETS], {
     cwd: PROJECT_ROOT,

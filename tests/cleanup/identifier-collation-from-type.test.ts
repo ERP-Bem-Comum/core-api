@@ -16,15 +16,7 @@ const TYPE_FNS = [
   'fiscalIdentityKey',
 ];
 
-/**
- * Estado de cada coluna char/varchar depois de aplicar as migrations EM ORDEM.
- *
- * As três formas precisam ser lidas, e a primeira versão deste gate lia só uma. Ela casava
- * `^\s*\`col\` tipo` — a linha de coluna dentro de `CREATE TABLE` — e por isso ficava cega a tudo
- * que nasceu de `ALTER TABLE ... ADD \`col\` …`, porque essa linha começa com `ALTER`. O caso que
- * expôs o buraco foi `bgp_budget_plans.parent_id`: ele TEM `utf8mb4_bin` desde a migration 0003 e
- * o gate o classificava como se não tivesse. Onze colunas ficaram fora do #636 por causa disso.
- */
+/** Estado de cada coluna char/varchar depois de aplicar as migrations EM ORDEM. */
 const ddlStateOf = (mod: string): Map<string, { type: string; bin: boolean }> => {
   const dir = join(PROJECT_ROOT, `src/modules/${mod}/adapters/persistence/migrations/mysql`);
   const cols = new Map<string, { type: string; bin: boolean }>();
@@ -77,14 +69,8 @@ const binColumnsOf = (mod: string): Map<string, string> => {
 };
 
 /**
- * Largura canônica do UUID textual — 36 é o comprimento do UUID com hífens, e não é largura
- * natural de nome nem de descrição. Nenhuma coluna de texto humano deste repositório a usa; ver a
- * medição por largura no docblock do topo.
- *
- * É essa exclusividade que permite cobrar a direção INVERSA à do gate acima sem colidir com o
- * #637: aqui não se pergunta "esta coluna tem bin?", e sim "esta coluna é UUID?". A resposta vem
- * da largura, não do DDL aplicado — então a asserção alcança a coluna que **nunca** teve `bin`,
- * que é exatamente o ponto cego que deixou `ctr_documents.deleted_by` passar pela migration 0019.
+ * Largura canônica do UUID textual — 36 é o comprimento do UUID com hífens, e não é largura natural
+ * de nome nem de descrição.
  */
 const UUID_WIDTH = 36;
 

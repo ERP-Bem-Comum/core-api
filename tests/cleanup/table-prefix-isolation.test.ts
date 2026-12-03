@@ -15,22 +15,12 @@ const MODULE_PREFIX: Readonly<Record<string, string>> = {
   programs: 'prg_',
 };
 
-/**
- * 🔒 Allowlist PINADA — tabelas sem o prefixo do módulo que as declara. Cada uma exige exceção
- * registrada em ADR; o pin por deepEqual impede a lista de crescer em silêncio.
- */
+/** 🔒 Allowlist PINADA — tabelas sem o prefixo do módulo que as declara. */
 const CROSS_MODULE_TABLES: readonly string[] = ['eventos_processados'];
 
 const TABLE_DECL = /mysqlTable\(\s*'([a-z_0-9]+)'/g;
 
-/**
- * Tabelas declaradas em `src/shared/persistence/schemas/` — fora de qualquer módulo.
- *
- * Varre o disco, e não o git, de propósito: aqui não se decide "este caminho existe" (o caso que
- * a rule de gate estrutural endereça, de alvo deliberadamente gitignored), e sim se enumera fonte
- * para ler o conteúdo. Um gate que consultasse `git ls-files` reprovaria schema recém-escrito e
- * ainda não commitado — exatamente o momento em que ele precisa avisar.
- */
+/** Tabelas declaradas em `src/shared/persistence/schemas/` — fora de qualquer módulo. */
 const sharedDeclaredTables = (): readonly string[] => {
   const dir = join(PROJECT_ROOT, 'src/shared/persistence/schemas');
   if (!existsSync(dir)) return [];

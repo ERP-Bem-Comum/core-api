@@ -7,24 +7,15 @@ const HERE = import.meta.dirname;
 export const PROJECT_ROOT = resolve(HERE, '..', '..');
 
 export type WalkOptions = Readonly<{
-  /** Extensão a filtrar, com ponto (ex.: `.ts`). Omitida, devolve todo arquivo. */
+  /** Extensão a filtrar, com ponto (ex.: `.ts`). */
   ext?: string;
   /** Nomes de diretório a pular em QUALQUER nível, além de `node_modules` e dot-dirs. */
   excludeDirs?: readonly string[];
-  /**
-   * Nomes a pular apenas no PRIMEIRO nível de `absDir`.
-   *
-   * Distinção necessária, não preciosismo: `tests/reports/` são artefatos forenses a ignorar,
-   * mas `tests/modules/reports/` é a suíte de um módulo e precisa ser varrida. Excluir por nome
-   * em qualquer nível tiraria a segunda junto — regressão de cobertura silenciosa.
-   */
+  /** Nomes a pular apenas no PRIMEIRO nível de `absDir`. */
   excludeTopLevel?: readonly string[];
 }>;
 
-/**
- * Lista recursiva de arquivos sob `absDir`. Pula `node_modules` e diretórios que começam com `.`
- * sempre — varrer `node_modules` num gate é sempre engano, nunca intenção.
- */
+/** Lista recursiva de arquivos sob `absDir`. */
 export const walkFiles = (absDir: string, options: WalkOptions = {}): readonly string[] => {
   const excluded = new Set(['node_modules', ...(options.excludeDirs ?? [])]);
   const topLevelExcluded = new Set(options.excludeTopLevel ?? []);
@@ -58,25 +49,14 @@ export const isCommentLine = (line: string): boolean => {
 const matches = (line: string, pattern: string | RegExp): boolean =>
   typeof pattern === 'string' ? line.includes(pattern) : pattern.test(line);
 
-/**
- * Arquivos cujo TEXTO CRU casa `pattern` — comentário conta.
- *
- * Use quando a presença do literal é o que importa em si (ex.: proibir uma connection string
- * fixa em qualquer lugar, inclusive numa constante ou num comentário).
- */
+/** Arquivos cujo TEXTO CRU casa `pattern` — comentário conta. */
 export const filesContaining = (
   absDir: string,
   pattern: string | RegExp,
   options: WalkOptions = {},
 ): readonly string[] => walkFiles(absDir, options).filter((f) => matches(readSource(f), pattern));
 
-/**
- * Arquivos que USAM `pattern` em linha de código — comentário é ignorado.
- *
- * Use para norma sobre o que o código FAZ. O `pattern` ainda deve exigir a forma de uso
- * (`new AbortController(`, `Object.freeze(`, `new Date()`), não o nome solto: ignorar comentário
- * elimina o falso positivo do arquivo que documenta a regra, não o de um nome homônimo.
- */
+/** Arquivos que USAM `pattern` em linha de código — comentário é ignorado. */
 export const filesUsing = (
   absDir: string,
   pattern: string | RegExp,
@@ -90,12 +70,7 @@ export const filesUsing = (
 
 const IMPORT_SPECIFIER = /from\s+['"]([^'"]+)['"]/g;
 
-/**
- * Specifiers de import de um arquivo — o que vem depois de `from`, nunca texto solto.
- *
- * É o que permite decidir dependência real: um caminho citado em comentário ou numa string de
- * mensagem não é import.
- */
+/** Specifiers de import de um arquivo — o que vem depois de `from`, nunca texto solto. */
 export const importSpecifiers = (relPath: string): readonly string[] => {
   const out: string[] = [];
   for (const m of readSource(relPath).matchAll(IMPORT_SPECIFIER)) {

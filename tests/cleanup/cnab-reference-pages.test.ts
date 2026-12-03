@@ -8,7 +8,7 @@ import { PROJECT_ROOT } from '../support/source-scan.ts';
 const REFS = join(PROJECT_ROOT, '.claude/skills/cnab240-bradesco/referencias');
 const INDEX_FILE = '00-indice-campos.md';
 
-/** `| \`G029\` | Forma de Lançamento | 100 |` → G029 → 100. Serve para campos E ocorrências G059. */
+/** `| \`G029\` | Forma de Lançamento | 100 |` → G029 → 100. */
 const readIndex = (): ReadonlyMap<string, number> => {
   const map = new Map<string, number>();
   for (const line of readFileSync(join(REFS, INDEX_FILE), 'utf8').split('\n')) {

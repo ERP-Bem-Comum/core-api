@@ -24,21 +24,7 @@ const HARNESS = [
   ...git('ls-files', '.claude/agents/*.md'),
 ];
 
-/**
- * `src/modules/<mod>/` e `modules/<mod>/`, com ou sem o `src/` na frente.
- *
- * ⚠️ O gate confere o NOME DO MÓDULO e para aí — não a camada seguinte. Foi uma escolha, tomada
- * depois que a primeira versão conferiu as duas e produziu dois falsos positivos legítimos:
- *
- *   • `modules/contracts/utils/` aparece numa tabela "❌ Errado | ✅ Certo" da `modular-monolith`.
- *     Citar um path inexistente como exemplo DO QUE NÃO FAZER é uso correto — acusar isso ensinaria
- *     a apagar o anti-exemplo, que é justamente a parte que educa.
- *   • `adapters/http/` é subpasta de camada, não camada; conferir profundidade variável exigiria o
- *     gate conhecer a anatomia interna de cada módulo, e ele passaria a acusar reorganização legítima.
- *
- * Nome de módulo é inequívoco: ou `financial` existe, ou não existe. Era onde estavam as 83
- * ocorrências de `contratos`/`financeiro` que motivaram este arquivo.
- */
+/** `src/modules/<mod>/` e `modules/<mod>/`, com ou sem o `src/` na frente. */
 const CITATION = /\b(?:src\/)?modules\/([A-Za-z][A-Za-z0-9-]*)\//giu;
 const DATED = /\b(\d{1,2}\/\d{1,2}(\/\d{2,4})?|\d{4}-\d{2}-\d{2})\b/u;
 /** `modules/X/`, `modules/Y/`, `modules/NNN/` — placeholder de template, não citação de módulo. */

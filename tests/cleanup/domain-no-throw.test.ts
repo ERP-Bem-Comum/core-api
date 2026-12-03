@@ -5,7 +5,7 @@ import { join } from 'node:path';
 
 import { PROJECT_ROOT, filesUsing, walkFiles } from '../support/source-scan.ts';
 
-/** `throw` como palavra, em linha de código. Não casa `throwing`, `rethrow` nem prosa. */
+/** `throw` como palavra, em linha de código. */
 const THROW_STATEMENT = /\bthrow\b/;
 
 /** Diretórios de domínio puro: os `domain/` de cada módulo, mais o shared kernel. */

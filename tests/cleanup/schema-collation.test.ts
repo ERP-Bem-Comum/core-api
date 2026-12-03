@@ -7,10 +7,10 @@ import { openMysqlFinancial } from '#src/modules/financial/adapters/persistence/
 import type { FinancialMysqlHandle } from '#src/modules/financial/adapters/persistence/drivers/mysql-driver.ts';
 import { mysqlTestConnectionString } from '#tests/support/mysql-conn.ts';
 
-/** O par canônico. Fora dele, é divergência a explicar — não a tolerar. */
+/** O par canônico. */
 const CANONICAL = ['utf8mb4_unicode_ci', 'utf8mb4_bin'];
 
-/** Tabela descartável do contrafactual. Prefixo `zz_` para não colidir com módulo algum. */
+/** Tabela descartável do contrafactual. */
 const PROBE = 'zz_collation_probe';
 
 if (!process.env['MYSQL_INTEGRATION']) {

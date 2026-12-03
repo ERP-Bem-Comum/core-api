@@ -106,6 +106,80 @@ describe('stripPaths — remove o que a regra de comentários proíbe', () => {
     );
   });
 
+  it('encolhe a descrição à primeira frase e, sem tags, deixa o TSDoc numa linha só', () => {
+    assert.equal(
+      stripOne('/**\n * Soma dois números. Antes era outra coisa.\n */\nexport const a = 1;\n'),
+      '/** Soma dois números. */\nexport const a = 1;\n',
+    );
+  });
+
+  it('encolhe cada tag à primeira frase e mantém `@example` e `@see` como estão', () => {
+    const code = [
+      '/**',
+      ' * Soma. Histórico da decisão.',
+      ' * @param a - Parcela. Mais prosa',
+      ' *   em duas linhas.',
+      ' * @returns O total. Outra frase.',
+      ' * @example',
+      ' * ```ts',
+      ' * f(1); // Dois. Três.',
+      ' * ```',
+      ' * @see tests/x.test.ts',
+      ' */',
+      'export const f = (a: number): number => a;',
+      '',
+    ].join('\n');
+    assert.equal(
+      stripOne(code),
+      [
+        '/**',
+        ' * Soma.',
+        ' * @param a - Parcela.',
+        ' * @returns O total.',
+        ' * @example',
+        ' * ```ts',
+        ' * f(1); // Dois. Três.',
+        ' * ```',
+        ' * @see tests/x.test.ts',
+        ' */',
+        'export const f = (a: number): number => a;',
+        '',
+      ].join('\n'),
+    );
+  });
+
+  it('encolhe o TSDoc de membro mantendo a indentação e quebra a frase longa em 100 colunas', () => {
+    const sentence = `Uma frase ${'longa '.repeat(18)}fim.`;
+    const code = [
+      'export interface I {',
+      '  /**',
+      `   * ${sentence} Segunda frase.`,
+      '   */',
+      '  readonly a: number;',
+      '}',
+      '',
+    ].join('\n');
+    const out = stripOne(code) ?? '';
+    const doc = out.split('\n').slice(1, -3);
+    assert.equal(doc[0], '  /**');
+    assert.equal(doc.at(-1), '   */');
+    assert.ok(
+      doc.every((l) => l.length <= 100),
+      doc.join('\n'),
+    );
+    assert.equal(
+      doc
+        .slice(1, -1)
+        .map((l) => l.replace(/^ {3}\* /, ''))
+        .join(' '),
+      sentence,
+    );
+  });
+
+  it('não encolhe o TSDoc cujo conteúdo proibido está na primeira frase: o conserto é à mão', () => {
+    assert.equal(stripOne('/** Segue o ADR-0001. */\nexport const a = 1;\n'), undefined);
+  });
+
   it('não toca em texto com cara de comentário dentro de string, template ou regex', () => {
     const code =
       "export const s = '// x';\nexport const t = `/* y */`;\nexport const r = /\\/\\/ z/;\n";

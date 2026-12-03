@@ -8,12 +8,7 @@ import { PROJECT_ROOT, filesContaining } from '../support/source-scan.ts';
 
 const RULES_DIR = join(PROJECT_ROOT, '.claude', 'rules');
 
-/**
- * Dois modos de descrever um conjunto de arquivos, ambos declarativos:
- *   - `contains` — arquivos sob `root` cujo conteúdo inclui `pattern`
- *   - `glob`     — arquivos que casam `glob` (expressa AUSÊNCIA: `expect: []` num diretório
- *                  que não deve existir, como um mirror de teste ainda não criado)
- */
+/** Dois modos de descrever um conjunto de arquivos, ambos declarativos. */
 type VerifyEntry = Readonly<{ claim: string; expect: readonly string[] }> &
   (
     | Readonly<{ mode: 'contains'; root: string; pattern: string }>

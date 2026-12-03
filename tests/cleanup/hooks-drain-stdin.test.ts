@@ -15,11 +15,8 @@ const PAYLOAD_BYTES = 128 * 1024;
 
 /**
  * Hooks versionados que leem o stdin — perguntando ao git, não ao disco (rule `testing.md`):
- * arquivo não versionado existe só na máquina de quem escreve, e gate cuja resposta depende de
- * onde roda não verifica nada.
- *
- * Os hooks são Perl: lê o stdin quem chama `read_payload()` (de `lib/hook.pl`) ou lê `<STDIN>`
- * direto. `lib/` fica de fora — é biblioteca carregada por `require`, não hook executável.
+ * arquivo não versionado existe só na máquina de quem escreve, e gate cuja resposta depende de onde
+ * roda não verifica nada.
  */
 const hooksThatReadStdin = (): readonly string[] =>
   execFileSync('git', ['ls-files', '.claude/hooks', '.githooks'], {
