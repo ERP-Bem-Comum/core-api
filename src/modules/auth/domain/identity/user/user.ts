@@ -50,10 +50,9 @@ export type RegisterInput = Readonly<{
   email: Email;
   passwordHash: PasswordHash;
   roles: readonly Role[];
-  // Perfil legado opcional (AUTH-ETL-USER-FIELDS #277): factory de reconstituicao (Evans, DDD,
-  // p.82). Ausente/null no self-register/OIDC -> tudo null (retrocompat, CA4). VOs ja validados;
-  // a parse + DEGRADACAO de cpf/telephone invalido acontece no use case provisionLegacyUser, nao
-  // aqui. `collaboratorRef` (string sem FK, ADR-0006) alimenta `collaboratorId` do agregado.
+  // Perfil opcional: factory de reconstituicao (Evans, DDD, p.82). Ausente/null no
+  // self-register/OIDC -> tudo null (retrocompat, CA4). VOs ja validados por quem chama.
+  // `collaboratorRef` (string sem FK, ADR-0006) alimenta `collaboratorId` do agregado.
   name?: string | null;
   cpf?: Cpf | null;
   telephone?: Telephone | null;
@@ -88,7 +87,7 @@ export const register = (
     email: input.email,
     passwordHash: input.passwordHash,
     roles: dedupeRoles(input.roles),
-    // Perfil do legado quando presente (ETL #277); default null preserva self-register/OIDC (CA4).
+    // Perfil quando presente; default null preserva self-register/OIDC (CA4).
     // create-user-by-admin continua usando `create` (perfil obrigatorio), nao este caminho.
     name: input.name ?? null,
     cpf: input.cpf ?? null,

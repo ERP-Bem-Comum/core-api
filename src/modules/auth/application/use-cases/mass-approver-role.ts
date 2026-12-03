@@ -1,9 +1,8 @@
 /**
  * Role compartilhado de aprovacao em massa (modulo auth) - SSoT da capacidade etl:mass-approver.
  *
- * Extraido de provision-legacy-user.ts (AUTH-MASS-APPROVE-SETTABLE) para reuso DRY entre:
- *   - provisionLegacyUser (bootstrap ETL)
- *   - createUserByAdmin / updateUserProfile (flag massApprovalPermission setavel)
+ * Usado por createUserByAdmin / updateUserProfile (flag massApprovalPermission setavel).
+ * O prefixo `etl:` do nome e historico: o role e gravado no banco e nao se renomeia (ADR-0078).
  *
  * `resolveMassApproverRole` faz busca-ou-cria por name (reuso idempotente, sem role explosion):
  * o Role nasce com a unica permission contract:mass-approve (D15). Capacidade, nao identidade.

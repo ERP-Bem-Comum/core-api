@@ -116,17 +116,15 @@ export const authRole = mysqlTable(
  *
  * Não é cosmético: estes nomes são **contrato de runtime**. O errno 1062 do MySQL não diz qual
  * unicidade quebrou — quem distingue é o nome do índice dentro da `sqlMessage`, e é por ele que
- * os adapters decidem entre erro nomeado (`email-already-registered`, `cpf-already-registered`),
- * idempotência (`legacy_id` → skip) e falha de infra. Com o nome escrito à mão em cada adapter,
- * um `drizzle-kit generate` que renomeie o índice passaria no gate e quebraria a tradução em
- * silêncio: o 409 viraria 503/500 e a ETL leria dado duplicado como banco indisponível.
+ * os adapters decidem entre erro nomeado (`email-already-registered`, `cpf-already-registered`)
+ * e falha de infra. Com o nome escrito à mão em cada adapter, um `drizzle-kit generate` que
+ * renomeie o índice passaria no gate e quebraria a tradução em silêncio: o 409 viraria 503/500.
  *
- * Quem consome: `user-repository.drizzle.ts` e `provisioned-user-store.drizzle.ts`.
+ * Quem consome: `user-repository.drizzle.ts`.
  * Cobrado por `tests/modules/auth/adapters/persistence/schema-hardening.test.ts` (CA9/CA10).
  */
 export const AUTH_USER_UNIQUE_INDEX = {
   email: 'auth_user_email_idx',
-  legacyId: 'auth_user_legacy_id_idx',
   cpf: 'auth_user_cpf_idx',
 } as const;
 
@@ -148,9 +146,6 @@ export const authUser = mysqlTable(
     disabledAt: datetime('disabled_at', { mode: 'date', fsp: 3 }),
     createdAt: datetime('created_at', { mode: 'date', fsp: 3 }).notNull(),
     updatedAt: datetime('updated_at', { mode: 'date', fsp: 3 }).notNull(),
-    // Proveniência de migração ETL (AUTH-ETL-USER-PROVISIONING): NULL = nativo;
-    // não-NULL = id do usuário no sistema legado. UNIQUE (idempotência do bootstrap one-shot).
-    legacyId: int('legacy_id'),
     // Perfil administrativo (spec 005, AUTH-USER-PROFILE-AGG). Todos NULLABLE: register-user/OIDC
     // criam sem perfil; create-user-by-admin preenche. CPF/telefone normalizados (so digitos).
     name: varchar('name', { length: 128 }),
@@ -177,9 +172,6 @@ export const authUser = mysqlTable(
     // Índice no email já coberto pela UNIQUE constraint (cria índice implícito no InnoDB).
     // Declaramos explicitamente para auditoria e para o teste CA3.
     uniqueIndex(AUTH_USER_UNIQUE_INDEX.email).on(t.email),
-
-    // Idempotência da ETL: UNIQUE em legacy_id (múltiplos NULL permitidos no InnoDB).
-    uniqueIndex(AUTH_USER_UNIQUE_INDEX.legacyId).on(t.legacyId),
 
     // Unicidade de CPF: um CPF por usuário. `cpf` é nullable (register/OIDC criam sem perfil), e o
     // InnoDB permite múltiplos NULL num índice UNIQUE — então quem não tem CPF não colide.

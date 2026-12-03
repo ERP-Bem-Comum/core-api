@@ -153,19 +153,15 @@ describe('AUTH-DB-SCHEMA — CA9: unicidade de CPF (F7)', () => {
 // CA10 — o nome do indice e CONTRATO DE RUNTIME, nao cosmetica.
 //
 // O errno 1062 nao diz qual unicidade quebrou: quem distingue e o nome do indice dentro da
-// `sqlMessage`, e e por ele que os adapters escolhem entre erro nomeado, idempotencia e falha de
-// infra. Enquanto o nome era string escrita a mao em tres arquivos, um `drizzle-kit generate` que
-// o renomeasse passava no gate e quebrava a traducao EM SILENCIO — o 409 do cpf duplicado viraria
-// 500, e a ETL leria dado duplicado como banco indisponivel.
+// `sqlMessage`, e e por ele que os adapters escolhem entre erro nomeado e falha de infra.
+// Enquanto o nome era string escrita a mao em tres arquivos, um `drizzle-kit generate` que o
+// renomeasse passava no gate e quebrava a traducao EM SILENCIO — o 409 do cpf duplicado viraria 500.
 //
 // Este gate assegura a PROPRIEDADE (fonte unica), nao a contagem: cada valor da constante existe
 // em alguma migration, e nenhum adapter repete o literal. A asserção que de fato fecha e a
 // NEGATIVA — `doesNotMatch` do literal nos adapters —, porque e ela que acusa a volta do defeito.
 describe('AUTH-DB-SCHEMA — CA10: nome de indice UNIQUE vem de fonte unica', () => {
-  const REPOS = [
-    'src/modules/auth/adapters/persistence/repos/user-repository.drizzle.ts',
-    'src/modules/auth/adapters/persistence/repos/provisioned-user-store.drizzle.ts',
-  ] as const;
+  const REPOS = ['src/modules/auth/adapters/persistence/repos/user-repository.drizzle.ts'] as const;
 
   const allMigrations = (): string =>
     readdirSync(MIGRATIONS_DIR)

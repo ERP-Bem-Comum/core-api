@@ -85,7 +85,6 @@ const SUITES: Readonly<Record<string, Suite>> = {
     'tests/modules/auth/adapters/persistence/role-repository.drizzle.test.ts',
     'tests/modules/auth/adapters/persistence/approver-authority.drizzle.test.ts',
     'tests/modules/auth/adapters/persistence/schema-hardening.test.ts',
-    'tests/modules/auth/public-api/auth-etl-port.integration.test.ts',
   ]),
   partners: mysqlSuite({ MYSQL_INTEGRATION: '1' }, [
     'tests/modules/partners/adapters/persistence/repos/financier-repository.drizzle.test.ts',
