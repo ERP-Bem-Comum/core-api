@@ -71,7 +71,6 @@ const write = (line: string): void => {
  * então quem tinha o bloco pela metade gravou `''` para satisfazê-lo (ver `payout/types.ts`).
  */
 const tallyTable = async (
-  // eslint-disable-next-line @typescript-eslint/prefer-readonly-parameter-types -- conexão mysql2 não é readonly-representável.
   connection: Awaited<ReturnType<typeof createConnection>>,
   table: string,
 ): Promise<Tally> => {
@@ -119,20 +118,22 @@ const tallyTable = async (
   return tally;
 };
 
-const mergeInto = (
-  // eslint-disable-next-line @typescript-eslint/prefer-readonly-parameter-types -- acumulador: o ponto da função é escrever nele.
-  target: ReturnType<typeof emptyTally>,
-  source: Tally,
-): ReturnType<typeof emptyTally> => {
-  target.withBankBlock += source.withBankBlock;
-  target.decomposable += source.decomposable;
-  for (const [k, v] of source.byBankCode)
-    target.byBankCode.set(k, (target.byBankCode.get(k) ?? 0) + v);
-  for (const [k, v] of source.gaps) target.gaps.set(k, (target.gaps.get(k) ?? 0) + v);
-  for (const [k, v] of source.checkDigit)
-    target.checkDigit.set(k, (target.checkDigit.get(k) ?? 0) + v);
-  return target;
+const mergeCounters = (
+  a: ReadonlyMap<string, number>,
+  b: ReadonlyMap<string, number>,
+): ReadonlyMap<string, number> => {
+  const merged = new Map(a);
+  for (const [k, v] of b) merged.set(k, (merged.get(k) ?? 0) + v);
+  return merged;
 };
+
+const mergeTallies = (a: Tally, b: Tally): Tally => ({
+  withBankBlock: a.withBankBlock + b.withBankBlock,
+  decomposable: a.decomposable + b.decomposable,
+  byBankCode: mergeCounters(a.byBankCode, b.byBankCode),
+  gaps: mergeCounters(a.gaps, b.gaps),
+  checkDigit: mergeCounters(a.checkDigit, b.checkDigit),
+});
 
 /** Ordena por contagem desc, e por chave quando empata — saída estável entre execuções. */
 const ranked = (counter: ReadonlyMap<string, number>): readonly (readonly [string, number])[] =>
@@ -154,7 +155,7 @@ const main = async (): Promise<number> => {
 
   const connection = await createConnection(url);
   try {
-    const total = emptyTally();
+    let total: Tally = emptyTally();
 
     write(`${TAG}universo por tabela:`);
     for (const table of PAYEE_TABLES) {
@@ -163,7 +164,7 @@ const main = async (): Promise<number> => {
         `  ${table.padEnd(20)} com bloco bancário: ${String(tally.withBankBlock).padStart(4)}` +
           `  decomponíveis: ${String(tally.decomposable).padStart(4)}`,
       );
-      mergeInto(total, tally);
+      total = mergeTallies(total, tally);
     }
 
     const refused = total.withBankBlock - total.decomposable;
