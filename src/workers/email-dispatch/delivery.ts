@@ -8,7 +8,7 @@ export const rowToEmailRow: RowToProcessed<OutboxRow> = (row) => ok(row);
 
 /**
  * buildEmailDispatchDelivery — instancia o EventDelivery<OutboxRow> do notifications, ligado ao
- * EmailSender resolvido por deploy (`buildEmailSender(env)` no run.ts). Seam unico do worker.
+ * EmailSender resolvido por deploy (`buildEmailSender(env)` no run.ts).
  */
 export const buildEmailDispatchDelivery = (
   deps: Readonly<{ emailSender: EmailSender; from: EmailAddress }>,

@@ -25,7 +25,7 @@ const message = (n: number) => ({
   payload: `{"n":${n}}`,
 });
 
-/** Delivery que registra o que recebeu. `failing` faz toda entrega falhar. */
+/** Delivery que registra o que recebeu. */
 const recorder = (
   consumerId: string,
   failing = false,

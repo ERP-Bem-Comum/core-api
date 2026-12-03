@@ -55,14 +55,7 @@ export type ResolvedEmailLinkUrls = Readonly<{
 const ACTIVATION_PATH = '/activate';
 const AUTOCADASTRO_PATH = '/autocadastro';
 
-/**
- * #739: resolve os três links a partir das bases lidas do ambiente. Quando a base própria de
- * **ativação** ou **autocadastro** não vem, deriva da ORIGEM do link de **reset** — o e-mail de
- * recuperação de senha é a fonte confiável do domínio do front no ambiente (se ele funciona, a
- * `AUTH_RESET_BASE_URL` está setada certo). Sem isto, ativação/autocadastro caíam nos defaults
- * `localhost` das composições e o link do e-mail não abria a tela. A base própria de cada um segue
- * valendo como override. `resetBaseUrl` já é URL absoluta (validada em `readEmailLinkBaseUrls`).
- */
+/** Resolve os três links a partir das bases lidas do ambiente. */
 export const resolveEmailLinkUrls = (base: EmailLinkBaseUrls): ResolvedEmailLinkUrls => {
   const origin = base.resetBaseUrl !== undefined ? new URL(base.resetBaseUrl).origin : undefined;
   const activation =

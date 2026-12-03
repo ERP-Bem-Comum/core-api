@@ -17,14 +17,7 @@ const OPENERS: readonly (readonly [string, (p: Pool) => OnPoolHandle])[] = [
   ['auth', openAuthMysqlOnPool as (p: Pool) => OnPoolHandle],
 ];
 
-/**
- * Pool lazy com espião em `end`.
- *
- * `createPool` do mysql2 não abre socket até a primeira query, então nenhum recurso fica pendente
- * — não há teardown a fazer. O `end` original é substituído por um contador que NÃO encerra: o que
- * se mede é a intenção do handle de fechar, e chamar o `end` real só abriria a possibilidade de o
- * teste depender de rede.
- */
+/** Pool lazy com espião em `end`. */
 const spyPool = (): Readonly<{ pool: Pool; ended: () => number }> => {
   const pool = createPool({ uri: mysqlTestConnectionString({ user: 'core', password: 'pw' }) });
   let calls = 0;

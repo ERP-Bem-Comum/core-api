@@ -4,8 +4,7 @@ import type { Brand } from '../primitives/brand.ts';
 
 /**
  * Data de calendário (ano, mês, dia), sem hora e sem fuso: o valor tem apenas as chaves `year`,
- * `month` e `day`, somente-leitura no tipo e congeladas em runtime. Carrega a marca nominal
- * `'PlainDate'`, então um objeto literal `{ year, month, day }` sem marca não é atribuível a ele.
+ * `month` e `day`, somente-leitura no tipo e congeladas em runtime.
  */
 export type PlainDate = Brand<
   Readonly<{
@@ -45,15 +44,14 @@ const existsInCalendar = (year: number, month: number, day: number): boolean => 
 
 /**
  * Converte uma string `YYYY-MM-DD` num {@link PlainDate} congelado, com `year`, `month` e `day`
- * numéricos. O ano é checado antes do calendário.
- *
+ * numéricos.
  * @param iso - Data no formato `YYYY-MM-DD`, com ano de quatro dígitos e mês e dia de dois.
  * @returns `ok` com o `PlainDate` quando a data é válida, de `2000-01-01` a `9999-12-31`;
- * `err('plain-date-malformed')` quando a string não é exatamente `YYYY-MM-DD` (outro separador,
- * falta de zero à esquerda, hora, espaço, quebra de linha, sinal, ano de cinco dígitos ou dígitos
- * não-ASCII); `err('plain-date-year-out-of-range')` quando o ano é anterior a 2000;
- * `err('plain-date-out-of-range')` quando mês ou dia não existem no calendário, como `2026-02-30`,
- * `2026-13-01` ou `2026-02-29`.
+ *   `err('plain-date-malformed')` quando a string não é exatamente `YYYY-MM-DD` (outro separador,
+ *   falta de zero à esquerda, hora, espaço, quebra de linha, sinal, ano de cinco dígitos ou dígitos
+ *   não-ASCII); `err('plain-date-year-out-of-range')` quando o ano é anterior a 2000;
+ *   `err('plain-date-out-of-range')` quando mês ou dia não existem no calendário, como
+ *   `2026-02-30`, `2026-13-01` ou `2026-02-29`.
  * @example
  * ```ts
  * assert.deepEqual(PlainDate.from('2026-05-26'), PlainDate.fromDate(new Date('2026-05-26T00:00:00Z')));
@@ -78,12 +76,10 @@ export type PlainDateFromDateError = 'plain-date-invalid-date';
 
 /**
  * Extrai a data de calendário UTC de um instante, ignorando o fuso em que ele foi escrito e
- * convertendo o mês de base zero do `Date` para 1 a 12. Não aplica o limite de ano 2000. É o que
- * `ClockFixed.today` e `ClockReal.today` devolvem.
- *
+ * convertendo o mês de base zero do `Date` para 1 a 12.
  * @param d - Instante de origem.
  * @returns `ok` com o `PlainDate` do dia UTC de `d`, congelado; `err('plain-date-invalid-date')`
- * quando `d` é um `Date` inválido.
+ *   quando `d` é um `Date` inválido.
  */
 export const fromDate = (d: Date): Result<PlainDate, PlainDateFromDateError> => {
   if (Number.isNaN(d.getTime())) return err('plain-date-invalid-date');
@@ -97,9 +93,7 @@ export const fromDate = (d: Date): Result<PlainDate, PlainDateFromDateError> => 
 };
 
 /**
- * Compara duas datas em ordem cronológica: primeiro o ano, depois o mês, depois o dia. Serve de
- * comparador para `Array.prototype.sort`.
- *
+ * Compara duas datas em ordem cronológica: primeiro o ano, depois o mês, depois o dia.
  * @param a - Primeira data.
  * @param b - Segunda data.
  * @returns `-1` quando `a` vem antes de `b`; `0` quando são iguais; `1` quando `a` vem depois.
@@ -142,12 +136,10 @@ export const equals = (a: PlainDate, b: PlainDate): boolean => compare(a, b) ===
 
 /**
  * Junta ano, mês e dia com hífen, completando com zeros à esquerda o texto de cada número: o ano
- * até quatro caracteres, mês e dia até dois, sem nunca truncar. Para todo `PlainDate` devolvido
- * por {@link from}, devolve a string que o originou.
- *
+ * até quatro caracteres, mês e dia até dois, sem nunca truncar.
  * @param d - Data a formatar.
- * @returns A string formatada, como `'2026-01-02'`; `'0999-01-01'` para o ano 999;
- * `'12026-01-01'` para o ano 12026; `'00-1-06-01'` para o ano -1.
+ * @returns A string formatada, como `'2026-01-02'`; `'0999-01-01'` para o ano 999; `'12026-01-01'`
+ *   para o ano 12026; `'00-1-06-01'` para o ano -1.
  */
 export const toISOString = (d: PlainDate): string =>
   `${String(d.year).padStart(4, '0')}-${String(d.month).padStart(2, '0')}-${String(d.day).padStart(2, '0')}`;

@@ -1,4 +1,4 @@
-/** Campos que o mysql2 anexa ao erro. Todos opcionais: o driver nem sempre preenche todos. */
+/** Campos que o mysql2 anexa ao erro. */
 export type DriverErrorInfo = Readonly<{
   errno: number;
   code?: string;
@@ -12,7 +12,7 @@ export const MYSQL_ERRNO_DEADLOCK = 1213;
 /** `ER_LOCK_WAIT_TIMEOUT` — esperou `innodb_lock_wait_timeout` por um lock alheio. */
 export const MYSQL_ERRNO_LOCK_WAIT_TIMEOUT = 1205;
 
-/** `ER_DUP_ENTRY` — violação de UNIQUE ou PK. Defeito de dado, nunca corrida. */
+/** `ER_DUP_ENTRY` — violação de UNIQUE ou PK. */
 export const MYSQL_ERRNO_DUP_ENTRY = 1062;
 
 const MAX_CAUSE_DEPTH = 16;
@@ -23,17 +23,7 @@ const isRecord = (value: unknown): value is Readonly<Record<string, unknown>> =>
 const readString = (value: unknown): string | undefined =>
   typeof value === 'string' ? value : undefined;
 
-/**
- * Percorre a cadeia de `cause` e devolve os campos do driver do primeiro elo que os carregue.
- * `null` quando nenhum elo é um erro de driver — inclusive para entrada que não é `Error`.
- *
- * ⚠️ `errno` NÃO é exclusivo do MySQL: `NodeJS.ErrnoException` também o tem, então um
- * `ECONNRESET` de socket casa aqui com `errno` **negativo** (`-54` no macOS). São dois espaços
- * numéricos distintos convivendo no mesmo campo. Para `isDeadlock`/`isLockWaitTimeout` isso é
- * inócuo — errno de Node é negativo e nunca colide com 1213/1205 —, mas quem classificar por
- * FAIXA de errno precisa desempatar antes, por exemplo exigindo `sqlState`, que só o servidor
- * MySQL preenche.
- */
+/** Percorre a cadeia de `cause` e devolve os campos do driver do primeiro elo que os carregue. */
 export const readDriverError = (cause: unknown): DriverErrorInfo | null => {
   const seen = new WeakSet<object>();
   let current: unknown = cause;
@@ -72,28 +62,11 @@ export const isLockWaitTimeout = (cause: unknown): boolean =>
 
 /**
  * Verdadeiro só para `ER_DUP_ENTRY` (1062) — conflito de chave, a distinguir de indisponibilidade.
- *
- * Compara `errno`, e não `code`, de propósito: `code` é string e some quando o erro atravessa
- * uma fronteira de serialização, enquanto `errno` é o número do protocolo. E a busca percorre a
- * cadeia de `cause` — testar `code` na profundidade 0 sobre um `DrizzleQueryError`, que não tem
- * esse campo, devolve `false` para TODA duplicata.
  */
 export const isDuplicateEntry = (cause: unknown): boolean =>
   readDriverError(cause)?.errno === MYSQL_ERRNO_DUP_ENTRY;
 
-/**
- * Linha de log que SOMA o diagnóstico do driver à mensagem original, em vez de substituí-la.
- * Sem driver na cadeia, degrada para a mensagem — nunca engole o erro.
- *
- * ⚠️ `sqlMessage` fica FORA de propósito, e a assimetria entre os campos é a razão:
- * `errno`, `code` e `sqlState` são literais fixos do protocolo — `1213`, `ER_LOCK_DEADLOCK`,
- * `40001` — e não dependem dos dados. `sqlMessage` carrega **conteúdo da linha**: em
- * `ER_DUP_ENTRY` o servidor devolve `Duplicate entry 'fulano@exemplo.com' for key
- * 'auth_user_email_idx'`. Como este helper é transversal e o próximo adapter a adotá-lo tem
- * índice único sobre e-mail, incluí-lo publicaria PII em log a partir de um módulo cujo
- * propósito é diagnóstico. Quem precisar dele que o leia de `readDriverError`, num ponto onde
- * a decisão de registrar o valor seja consciente e local.
- */
+/** Linha de log que SOMA o diagnóstico do driver à mensagem original, em vez de substituí-la. */
 export const describeDriverError = (cause: unknown): string => {
   const base = String(cause);
   const info = readDriverError(cause);

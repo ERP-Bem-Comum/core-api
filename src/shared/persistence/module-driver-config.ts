@@ -2,10 +2,7 @@ import { combine, err, ok, type Result } from '#src/shared/primitives/result.ts'
 
 type Env = Readonly<Record<string, string | undefined>>;
 
-/**
- * Uma variante so, e e o ponto do ADR-0068: a leitura de ambiente nao tem como produzir
- * configuracao volatil. O estado `mysql` sem `connectionString` continua irrepresentavel.
- */
+/** Configuração de driver de um módulo: uma variante só, sem configuração volátil. */
 export type ModuleDriverConfig = Readonly<{ driver: 'mysql'; connectionString: string }>;
 
 /** O modulo somente-leitura nao tem endereco proprio: consome quatro, resolvidos por cascata. */
@@ -31,11 +28,7 @@ type ModuleSpec = Readonly<{ name: string; driverVar: string; urlVar: string }>;
 
 type ReportsSourceSpec = Readonly<{ overrideVar: string; sourceVar: string }>;
 
-/**
- * O que o operador declarou no campo de driver. `memory` tem variante PROPRIA mesmo tendo virado
- * erro: a mensagem que ele merece nao e "valor invalido" — quem escreveu `memory` nao errou de
- * digitacao, escreveu o que ate ontem funcionava, e precisa saber para onde aquele caminho foi.
- */
+/** O que o operador declarou no campo de driver. */
 type DriverDeclaration =
   | Readonly<{ kind: 'mysql' }>
   | Readonly<{ kind: 'memory' }>
@@ -99,19 +92,7 @@ const readDriver = (env: Env, name: string): DriverDeclaration => {
   return { kind: 'invalid', value: raw };
 };
 
-/**
- * O valor recebido NAO vai cru para o log (W2 — CWE-532 e CWE-117). O erro de operador mais provavel
- * nao e digitar "mysqll": e colar a connection string na variavel de driver do mesmo modulo
- * (`AUTH_DRIVER=mysql://user:senha@rds.../core`) — e ai usuario e senha iriam parar no coletor de
- * log, que tem audiencia maior e retencao mais longa que o secret store. Um `\n` no valor, alem
- * disso, forjaria uma linha inteira de diagnostico no stderr.
- *
- * Regra: eco so quando o valor TEM FORMA DE DRIVER (curto, sem simbolo de URL). Truncar seria
- * insuficiente — "mysql://core_app:SEN..." ainda entrega o inicio da senha. Todo typo plausivel
- * ("mysqll", "MySQL", "mysq1") casa e aparece inteiro, que e o que o operador precisa ver; uma URL
- * colada nao casa e nao aparece de forma nenhuma. O tamanho fica no lugar do valor porque ele
- * distingue "typo" de "variavel trocada" sem revelar nada.
- */
+/** O valor recebido NAO vai cru para o log (W2 — CWE-532 e CWE-117). */
 const DRIVER_VALUE_ECHO_SHAPE = /^[\w.-]{1,20}$/;
 
 const echoableDriverValue = (value: string): string =>
@@ -130,11 +111,7 @@ const invalidDriverError = (
   `${spec.name}: ${spec.driverVar} com valor invalido ${echoableDriverValue(value)} — ` +
   `unico valor aceito: ${ACCEPTED_DRIVERS_TEXT}`;
 
-/**
- * Mensagem propria para quem declarou `memory` — o valor que a politica retirou (ADR-0068). Ela
- * diz para onde o caminho foi, porque a alternativa (recusar como "valor invalido") manda o
- * operador procurar um typo que nao existe.
- */
+/** Mensagem propria para quem declarou `memory` — o valor que a politica retirou. */
 const memoryDriverError = (spec: Readonly<{ name: string; driverVar: string }>): string =>
   `${spec.name}: ${spec.driverVar}=memory nao e mais aceito (ADR-0068) — o adapter em memoria ` +
   `existe so como double de teste. Para rodar sem MySQL, suba o banco pelo orquestrador local.`;

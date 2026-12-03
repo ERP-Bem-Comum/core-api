@@ -9,12 +9,7 @@ export type OutboxRow = Readonly<{
   schemaVersion: number;
   occurredAt: Date;
   enqueuedAt: Date;
-  /**
-   * ⚠️ Coluna GLOBAL da linha do outbox — não diz nada sobre um consumidor específico. Sob fanout
-   * ela é, no máximo, "alguém já processou". A pergunta que importa ("ESTE consumidor já
-   * processou?") se responde em `eventos_processados`, via `isPendingForConsumer`. Foi confundir
-   * as duas que produziu `pendentes = 0` com linha faltando na projeção.
-   */
+  /** Coluna GLOBAL da linha do outbox — não diz nada sobre um consumidor específico. */
   processedAt: Date | null;
   /** Tentativas DESTE consumidor, lidas do progresso — nunca o contador global da linha. */
   attempts: number;
@@ -34,15 +29,7 @@ export const outboxEventNotFound = (eventId: string): OutboxEventNotFound => ({
   eventId,
 });
 
-/**
- * Dados de uma entrega malsucedida, agrupados.
- *
- * Existem como objeto, e não como três parâmetros soltos, porque `markFailed` passou a levar
- * também o `consumerId` (#800, #824) e chegou a cinco posicionais — acima do `max-params` do
- * projeto. A saída fácil seria `eslint-disable`; a regra, porém, estava certa: `(consumerId,
- * eventId, now, errorTag, attempt)` é uma sequência de três valores do mesmo tipo primitivo em
- * que trocar dois de lugar compila e falha em silêncio. Nomeados, não trocam.
- */
+/** Dados de uma entrega malsucedida, agrupados. */
 export type OutboxFailure = Readonly<{
   now: Date;
   errorTag: string;
@@ -59,15 +46,7 @@ export type OutboxBatchOps = Readonly<{
   ) => Promise<Result<void, OutboxQueryError>>;
 }>;
 
-/**
- * Operações de consumo do outbox. **Toda** entrada leva `consumerId` (#800, #824): a pendência de
- * um evento não é global, é por consumidor — dois consumidores sobre a mesma tabela precisam,
- * cada um, de TODOS os eventos, e o desenho anterior os fazia dividir a fila.
- *
- * As ops de dentro de `withPendingBatch` (`OutboxBatchOps`) NÃO repetem o `consumerId`: elas já
- * nascem ligadas ao consumidor daquele batch. Repeti-lo lá abriria a porta para marcar o
- * progresso de um consumidor com o id de outro — um erro que o tipo não pegaria.
- */
+/** Operações de consumo do outbox. */
 export type WorkerOutboxOps = Readonly<{
   withPendingBatch: <R>(
     consumerId: string,
@@ -117,11 +96,7 @@ export const deliveryRejectedByConsumer = (
   reason,
 });
 
-/**
- * EventDelivery — driven port para entrega de um evento processado (`P`) a um consumer.
- * `P` varia por módulo: `contracts` carrega o evento de domínio desserializado;
- * `partners` carrega o payload opaco. `consumerId` identifica o consumer (logs/idempotência).
- */
+/** EventDelivery — driven port para entrega de um evento processado (`P`) a um consumer. */
 export type EventDelivery<P> = Readonly<{
   consumerId: string;
   deliver: (event: P) => Promise<Result<void, DeliveryError>>;
@@ -141,13 +116,10 @@ export type WorkerStats = Readonly<{
   movedToDeadLetter: number;
 }>;
 
-/** Mapeia a row do outbox no envelope `P`. Erro (payload corrupto) → DLQ direto. */
+/** Mapeia a row do outbox no envelope `P`. */
 export type RowToProcessed<P> = (row: OutboxRow) => Result<P, { tag: string }>;
 
-/**
- * Dependências do worker genérico. `rowToProcessed` e `tag` são o ponto de variação
- * entre os módulos; o resto (`outbox`, `delivery`, `clock`, `abortSignal`) é injetado igual.
- */
+/** Dependências do worker genérico. */
 export type SharedWorkerDeps<P> = Readonly<{
   outbox: WorkerOutboxOps;
   delivery: EventDelivery<P>;

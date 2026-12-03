@@ -3,7 +3,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { isDeadlock } from './driver-error.ts';
 
 export type DeadlockRetryPolicy = Readonly<{
-  /** Total de execuções, incluindo a primeira. `1` desliga a repetição. */
+  /** Total de execuções, incluindo a primeira. */
   maxAttempts: number;
   /** Espera antes da repetição de número `attempt` (1 = antes da 2ª execução). */
   delayMsFor: (attempt: number) => number;
@@ -14,14 +14,7 @@ export const DEFAULT_DEADLOCK_RETRY: DeadlockRetryPolicy = {
   delayMsFor: (attempt) => 25 * attempt,
 };
 
-/**
- * Executa `operation`, repetindo-a enquanto ela falhar por deadlock (errno 1213).
- *
- * Só o deadlock é repetido. Lock-wait timeout (1205) NÃO é: ali nenhuma vítima foi eleita e
- * o lock segue com outra transação, então repetir apenas gasta outro `innodb_lock_wait_timeout`
- * antes da mesma falha. Qualquer outro erro sobe na primeira ocorrência, intacto — inclusive
- * violação de constraint, que é defeito de dado e não corrida.
- */
+/** Executa `operation`, repetindo-a enquanto ela falhar por deadlock (errno 1213). */
 export const withDeadlockRetry = async <T>(
   operation: () => Promise<T>,
   policy: DeadlockRetryPolicy = DEFAULT_DEADLOCK_RETRY,

@@ -33,17 +33,7 @@ const write = (tag: string, message: string): void => {
   process.stderr.write(`${taggedLog(tag)}${message}\n`);
 };
 
-/**
- * Uma passagem. Loga o que mudou a situação e devolve os números para o acumulador.
- *
- * Silêncio quando nada aconteceu é deliberado: de 5 em 5 minutos, uma linha por passagem seriam
- * ~288/dia dizendo "nada a fazer" — e o log que ninguém lê é onde o evento raro se esconde.
- *
- * ⚠️ A quarentena NÃO é logada item a item, e essa é a diferença de desenho em relação ao irmão: ela
- * é consultável (`fin_van_return_quarantine`), e o objeto sem envelope é o caso NORMAL de uma caixa
- * que é do convênio. Despejar a fila inteira a cada 5 minutos treinaria o leitor a ignorar o `⚠️` —
- * o log diz QUANTOS estão presos; quem quer saber quais pergunta à tabela.
- */
+/** Uma passagem. */
 export const scanReturnsOnce = async (deps: VanReturnScanDeps): Promise<VanReturnScanStats> => {
   const result = await deps.scan();
 

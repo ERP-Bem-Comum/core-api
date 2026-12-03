@@ -2,11 +2,11 @@
 export type EnvDoc = Readonly<{
   /** O que a variável controla, em uma frase — e a consequência de errá-la, quando é cara. */
   description: string;
-  /** Arquivo que a lê, relativo a `src/`. É o "onde entra", e o que torna a descrição conferível. */
+  /** Arquivo que a lê, relativo a `src/`. */
   readBy: string;
-  /** Valor de DESENVOLVIMENTO para o `.env.example`. Nunca segredo nem dado real. */
+  /** Valor de DESENVOLVIMENTO para o `.env.example`. */
   example: string;
-  /** O default concreto do código, quando existe. Ausente significa "sem substituto". */
+  /** O default concreto do código, quando existe. */
   defaultValue?: string;
   /**
    * Por que nenhuma unidade do manifesto declara esta variável.

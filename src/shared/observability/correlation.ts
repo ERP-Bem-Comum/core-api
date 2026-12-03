@@ -5,7 +5,7 @@ type CorrelationStore = Readonly<{ correlationId: string }>;
 
 const storage = new AsyncLocalStorage<CorrelationStore>();
 
-/** Roda `fn` num escopo de correlação com o id fornecido. Retorna o valor de `fn`. */
+/** Roda `fn` num escopo de correlação com o id fornecido. */
 export const runWithCorrelation = <T>(correlationId: string, fn: () => T): T =>
   storage.run({ correlationId }, fn);
 

@@ -11,14 +11,7 @@ const taggedLog = (baseTag: string): string => {
   return id === undefined ? baseTag : `${baseTag}(${id}) `;
 };
 
-/**
- * runOnce — uma iteração: claim batch (SKIP LOCKED) → para cada row:
- *   1. `rowToProcessed(row)`. err → `moveToDeadLetter` direto (payload corrupto, sem attempt).
- *   2. `delivery.deliver(processed)` (throw é convertido em err — não aborta o batch).
- *      ok  → `markProcessed`.
- *      err → `attempts+1`: `>= maxAttempts` → DLQ; senão `markFailed`.
- * Erros de marcação são best-effort (logados). Erro crítico de I/O na leitura → `err`.
- */
+/** Uma iteração do worker: reivindica um lote (SKIP LOCKED) e entrega cada linha. */
 export const runOnce = async <P>(
   deps: SharedWorkerDeps<P>,
   config: WorkerConfig,
@@ -101,10 +94,7 @@ export const runOnce = async <P>(
   );
 };
 
-/**
- * runLoop — chama `runOnce` até `abortSignal.aborted`. Backoff: idle → `idleSleepMs`;
- * com trabalho → `pollIntervalMs`. Erro crítico → log + sleep + continua. Acumula `WorkerStats`.
- */
+/** runLoop — chama `runOnce` até `abortSignal.aborted`. */
 export const runLoop = async <P>(
   deps: SharedWorkerDeps<P>,
   config: WorkerConfig,

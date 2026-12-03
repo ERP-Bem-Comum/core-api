@@ -25,11 +25,7 @@ import { installErrorHandlers } from '#src/shared/http/errors.ts';
 import { readHttpConfig, type HttpConfig } from '#src/shared/http/config.ts';
 import { isProductionEnv } from '#src/shared/runtime/node-env.ts';
 
-/**
- * Tipo do servidor retornado por buildApp. Preserva o FastifyZodOpenApiTypeProvider
- * (aplicado por withTypeProvider) para que rotas H1+ tenham inferencia automatica
- * de schemas Zod sem reaplicar o provider.
- */
+/** Tipo do servidor retornado por buildApp. */
 export type FastifyAppWithZod = FastifyInstance<
   RawServerDefault,
   RawRequestDefaultExpression,
@@ -39,27 +35,23 @@ export type FastifyAppWithZod = FastifyInstance<
 >;
 
 /**
- * Registro de rota: plugin direto (forma legada → default /api/v2) OU `{ plugin, prefix }`
- * com prefixo explícito (ADR-0033 — `/api/v1` espelha o legado). Uniao retrocompativel:
- * call-sites antigos (auth/contracts) seguem passando o plugin direto.
+ * Registro de rota: plugin direto (forma legada → default /api/v2) OU `{ plugin, prefix }` com
+ * prefixo explícito (`/api/v1` espelha o legado).
  */
 export type RouteRegistration =
   | FastifyPluginAsync
   | Readonly<{ plugin: FastifyPluginAsync; prefix?: string }>;
 
 export type BuildAppOptions = Readonly<{
-  /** Plugins de rotas de negocio. Plugin direto → /api/v2; `{plugin, prefix}` → prefixo dado. Default: []. */
+  /** Plugins de rotas de negocio. */
   routes?: readonly RouteRegistration[];
-  /** Config HTTP (cors origins, rate-limit). Default: readHttpConfig({}) - origin: false, 200/min. */
+  /** Config HTTP (cors origins, rate-limit). */
   config?: HttpConfig;
 }>;
 
 const DEFAULT_API_PREFIX = '/api/v2';
 
-/**
- * Opções do logger Pino com redact de credenciais (BE-050 — web-security-backend).
- * Função pura/testável: nenhum token, cookie ou secret deve aparecer em log.
- */
+/** Opções do logger Pino com redact de credenciais. */
 export const buildLoggerOptions = (
   env: Readonly<Record<string, string | undefined>>,
 ): Readonly<{ level: string; redact: readonly string[] }> => ({

@@ -26,13 +26,7 @@ export type VanStatusScanStats = Readonly<{
   persistFailedKeys: readonly string[];
 }>;
 
-/**
- * Quantas passagens seguidas uma chave precisa falhar para o log mudar de tom (#782 CA4).
- *
- * Falha isolada é ruído normal — deadlock, indisponibilidade momentânea. Falha que se repete é outra
- * coisa: aquele objeto **nunca** vai passar, e alguém precisa olhar. Repetir a mesma linha a cada 5
- * minutos treinaria o time a ignorá-la, que é como o evento raro se esconde no log que ninguém lê.
- */
+/** Quantas passagens seguidas uma chave precisa falhar para o log mudar de tom. */
 const REPEATED_FAILURE_THRESHOLD = 3;
 
 const taggedLog = (baseTag: string): string => {
@@ -44,13 +38,7 @@ const write = (tag: string, message: string): void => {
   process.stderr.write(`${taggedLog(tag)}${message}\n`);
 };
 
-/**
- * Uma passagem. Loga o resultado e devolve os números para o acumulador.
- *
- * Silêncio quando nada aconteceu é deliberado: rodando de 5 em 5 minutos, uma linha por passagem
- * seriam ~288 linhas/dia dizendo "nada a fazer" — e o log que ninguém lê é o log onde o evento raro
- * se esconde.
- */
+/** Uma passagem. */
 export const scanOnce = async (deps: VanStatusScanDeps): Promise<VanStatusScanStats> => {
   const result = await deps.confirm();
 

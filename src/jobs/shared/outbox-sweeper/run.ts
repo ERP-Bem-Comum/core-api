@@ -13,19 +13,12 @@ import { runOutboxSweep } from './sweep.ts';
 
 const EX_CONFIG = 78;
 
-/**
- * Lote pequeno de propósito: é o número de registros travados de uma vez (ADR-0064 §3).
- *
- * ⚠️ `batchSize × maxBatches` é o teto por EXECUÇÃO — 10.000 linhas aqui. Um backlog de 50k
- * precisa de cinco execuções, e `reachedLimit` no resultado é o que avisa que sobrou trabalho.
- * Dimensionar frequência do cron contra a taxa de eventos é decisão consciente, não default.
- */
+/** Lote pequeno de propósito: é o número de registros travados de uma vez. */
 const SWEEP_CONFIG = { batchSize: 500, maxBatches: 20 };
 
 /**
- * As **quatro** URLs que cobrem as **cinco** tabelas de outbox, e que precisam apontar para o
- * mesmo banco. Quatro e não cinco porque `par_email_outbox` vive no módulo `partners`, sob a
- * mesma `PARTNERS_DATABASE_URL` do `par_outbox`.
+ * As **quatro** URLs que cobrem as **cinco** tabelas de outbox, e que precisam apontar para o mesmo
+ * banco.
  */
 const DATABASE_URL_VARS = [
   'CONTRACTS_DATABASE_URL',

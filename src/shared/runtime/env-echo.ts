@@ -2,23 +2,14 @@
 const isControlCodePoint = (cp: number): boolean =>
   cp <= 0x1f || (cp >= 0x7f && cp <= 0x9f) || cp === 0x2028 || cp === 0x2029;
 
-/** Teto de eco. Bucket S3 vai a 63, prefixo costuma ser curto; acima disso e ruido ou ataque. */
+/** Teto de eco. */
 const MAX_ECHO = 80;
 
 /** Marcador visivel: apagar em silencio esconderia a tentativa de quem a fez. */
 const REPLACEMENT = '?';
 
 /**
- * A unidade e o GRAFEMA, nao o code point nem a unidade UTF-16, e as tres escolhas erram diferente:
- *
- *   - `slice` corta por unidade UTF-16 e parte um emoji fora do BMP ao meio, deixando um par
- *     substituto solto;
- *   - o spread (`[...value]`) corta por code point e nao parte pares, mas **decompoe** sequencia com
- *     ZWJ — uma familia vira quatro emojis soltos no meio do diagnostico. E o que o lint
- *     (`no-misused-spread`) recusa, e ele esta certo;
- *   - `Intl.Segmenter` corta onde a pessoa que le enxerga uma letra.
- *
- * Um grafema de CONTROLE e sempre um code point unico, entao inspecionar o primeiro basta.
+ * A unidade e o GRAFEMA, nao o code point nem a unidade UTF-16, e as tres escolhas erram diferente.
  */
 const GRAPHEMES = new Intl.Segmenter('pt-BR', { granularity: 'grapheme' });
 

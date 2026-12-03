@@ -33,12 +33,7 @@ export type RenumberSummary = Readonly<{
   reconciledYears: readonly number[];
 }>;
 
-/**
- * Reatribui via `nextSequentialNumber(year)`, saltando candidatos já ocupados. O contador
- * pode estar ATRÁS do maior `seq` preservado do ano (o preserve não sobe o contador), então
- * o primeiro `next` poderia colidir com um preservado — o laço avança até um número livre.
- * Termina: `next` é estritamente crescente e `taken` é finito.
- */
+/** Reatribui via `nextSequentialNumber(year)`, saltando candidatos já ocupados. */
 const reassign = async (
   repo: ReturnType<typeof createDrizzleContractRepository>,
   year: number,

@@ -4,15 +4,11 @@ import { toErrorEnvelope } from '#src/shared/http/errors.ts';
 import { currentCorrelationId } from '#src/shared/observability/correlation.ts';
 
 export type SendResultOptions<E extends string> = Readonly<{
-  /** Status HTTP para o caso ok. Default: 200. */
+  /** Status HTTP para o caso ok. */
   ok?: number;
   /** Mapa de error-code → status HTTP para os casos err. */
   errors?: Readonly<Partial<Record<E, number>>>;
-  /**
-   * Mensagem pública do erro para o status da resposta. Ausente, o 4xx leva o próprio código como
-   * mensagem e o 5xx leva `'An internal error occurred'`; presente, ela dá a mensagem dos dois. O
-   * campo `code` do envelope não depende dela.
-   */
+  /** Mensagem pública do erro para o status da resposta. */
   publicMessage?: (code: E, status: number) => string;
 }>;
 

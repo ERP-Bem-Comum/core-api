@@ -7,7 +7,7 @@ export type HttpConfig = Readonly<{
   corsOrigins: readonly string[];
   rateLimitMax: number;
   rateLimitWindow: string;
-  /** Confiança em X-Forwarded-*. Default true (core atrás do BFF); prod deve usar o CIDR do BFF. */
+  /** Confiança em X-Forwarded-*. */
   trustProxy: TrustProxy;
   /** ms até abortar request lenta (anti-slowloris). */
   requestTimeout: number;

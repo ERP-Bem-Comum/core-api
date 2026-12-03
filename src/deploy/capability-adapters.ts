@@ -14,12 +14,9 @@ export type CapabilityAdapter = Readonly<{
   name: string;
   /** A capacidade que ele atende. */
   capability: Capability['kind'];
-  /**
-   * Como ele é selecionado. Ausente = adapter fixo da capacidade, e aí o ambiente dele pertence à
-   * unidade, não a este registro.
-   */
+  /** Como ele é selecionado. */
   selectedBy?: AdapterSelector;
-  /** Exigidas por ele, não-vazias. Ausência derruba o processo QUANDO ele é o escolhido. */
+  /** Exigidas por ele, não-vazias. */
   env: readonly string[];
   /** Lidas por ele com substituto no código. */
   envWithDefault: readonly string[];

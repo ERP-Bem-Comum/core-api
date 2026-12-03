@@ -13,14 +13,7 @@ const URL_FINANCIAL = 'mysql://app@db:3306/core_financial';
 const URL_BUDGET_PLANS = 'mysql://app@db:3306/core_budget_plans';
 const URL_REPORTS_OVERRIDE = 'mysql://app@replica:3306/core_reports_override';
 
-/**
- * Os 7 módulos corretamente configurados. **Sem `NODE_ENV`, de propósito:** sob o ADR-0068 o
- * ambiente não participa da decisão, e um fixture que carregasse `production` esconderia isso.
- *
- * Note o que também NÃO está aqui:
- *   - `CONTRACTS_READER_URL` / `PARTNERS_READER_URL` — réplica é opcional (ADR-0026, caso 13);
- *   - os 4 overrides `REPORTS_*_DATABASE_URL` — resolvem por cascata (FR-012, caso 11).
- */
+/** Os 7 módulos corretamente configurados. */
 const ALL_MYSQL: Env = {
   AUTH_DRIVER: 'mysql',
   AUTH_DATABASE_URL: URL_AUTH,

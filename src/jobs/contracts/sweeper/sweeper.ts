@@ -12,7 +12,7 @@ export type SweepDeps = Readonly<{
 }>;
 
 export type SweepConfig = Readonly<{
-  /** Teto do lote por execução (pré-fetch). O adapter usa `LIMIT` + `FOR UPDATE SKIP LOCKED`. */
+  /** Teto do lote por execução (pré-fetch). */
   batchSize: number;
 }>;
 
@@ -25,18 +25,7 @@ export type SweepResult = Readonly<{
   skipped: number;
 }>;
 
-/**
- * Aplica o auto-expire (`Active → Expired`) nos contratos elegíveis.
- *
- * Sequência (ports-and-adapters): buscar (`findExpirable` na timezone do negócio) → operar
- * (`Contract.expire`, guarda D+1) → persistir estado + evento `ContractEnded{kind:Expired}` no
- * **OUTBOX** via `repo.save` (mesma transação — ADR-0015).
- *
- * **Transporte trocável:** o evento NUNCA é publicado direto. A entrega real (log/HTTP/Redis/NATS/
- * RabbitMQ) é responsabilidade do `EventDelivery` port do outbox-worker — trocar o adapter de
- * delivery não toca este job. O disparo (cron one-shot hoje; fila de jobs no futuro — ADR-0041)
- * também é externo: `runSweep` é agnóstico a quem o chama.
- */
+/** Aplica o auto-expire (`Active → Expired`) nos contratos elegíveis. */
 export const runSweep = async (
   deps: SweepDeps,
   config: SweepConfig,
@@ -68,11 +57,7 @@ export const EX_DATAERR = 65;
 /** Código de saída e mensagens do processo para o resultado de um sweep. */
 export type SweepExit = Readonly<{ code: number; stdout: string | null; stderr: string | null }>;
 
-/**
- * Traduz o resultado do sweep em código de saída. Linha pulada NÃO interrompe a expiração (os
- * legíveis já foram processados), mas sai com `EX_DATAERR` para o cron alertar — distinto do `1` de
- * erro de infraestrutura, para o alerta dizer qual dos dois aconteceu.
- */
+/** Traduz o resultado do sweep em código de saída. */
 export const sweepExit = (result: Result<SweepResult, ContractRepositoryError>): SweepExit => {
   if (!result.ok) {
     const detail = typeof result.error === 'string' ? result.error : JSON.stringify(result.error);

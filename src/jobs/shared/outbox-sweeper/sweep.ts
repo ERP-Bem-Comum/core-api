@@ -5,10 +5,7 @@ import type { Clock } from '#src/shared/ports/clock.ts';
 export type OutboxSweepPort = Readonly<{
   /**
    * Marca `processed_at = now` nas linhas em que **todos** os `consumerIds` já concluíram ou
-   * desistiram, limitado a `limit` linhas. Devolve quantas marcou.
-   *
-   * O adapter MUST resolver os candidatos por JOIN, nunca por subquery correlacionada: medido,
-   * um `UPDATE` correlacionado sobre 50k travou 117.571 linhas por 17 minutos.
+   * desistiram, limitado a `limit` linhas.
    */
   markFullyResolved: (
     input: Readonly<{ consumerIds: readonly string[]; now: Date; limit: number }>,
@@ -21,12 +18,7 @@ export type OutboxSweepDeps = Readonly<{
 }>;
 
 export type OutboxSweepConfig = Readonly<{
-  /**
-   * Linhas por lote. **Pequeno de propósito:** o lote é o número de registros travados de uma vez.
-   * Medido — 500 → 253ms travando 500; 5.000 → 341ms travando 5.000. O ganho de throughput não
-   * compensa travar dez vezes mais, e lote grande ainda suja o buffer pool o bastante para
-   * distorcer a latência das consultas seguintes.
-   */
+  /** Linhas por lote. */
   batchSize: number;
   /** Teto de lotes por execução — impede o job one-shot de rodar indefinidamente. */
   maxBatches: number;
@@ -41,13 +33,7 @@ export type OutboxSweepResult = Readonly<{
   reachedLimit: boolean;
 }>;
 
-/**
- * Roda o sweep em lotes até esgotar o trabalho ou atingir `maxBatches`.
- *
- * Para no primeiro lote que marca zero: sob a semântica do port, zero significa "não há mais
- * linha totalmente resolvida", e não "tente de novo". Diferente do claim do worker, aqui não há
- * `SKIP LOCKED` — nenhum outro processo está disputando estas linhas com o sweeper.
- */
+/** Roda o sweep em lotes até esgotar o trabalho ou atingir `maxBatches`. */
 export const runOutboxSweep = async (
   deps: OutboxSweepDeps,
   config: OutboxSweepConfig,

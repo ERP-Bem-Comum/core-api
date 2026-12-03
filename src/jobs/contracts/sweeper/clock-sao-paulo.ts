@@ -12,12 +12,10 @@ const utcMidnightOf = (year: number, month: number, day: number): Date => {
 
 /**
  * Extrai a data de calendário que o instante tem no fuso `America/Sao_Paulo`, não em UTC, com o
- * mesmo resultado qualquer que seja o fuso do processo. O ano sai sem reinterpretação: o ano 50
- * continua 50, não vira 1950.
- *
+ * mesmo resultado qualquer que seja o fuso do processo.
  * @param instant - Instante de origem.
  * @returns O `PlainDate` do dia em São Paulo: `2026-06-15T02:59:59Z` dá `2026-06-14` e
- * `2026-06-15T03:00:00Z` dá `2026-06-15`.
+ *   `2026-06-15T03:00:00Z` dá `2026-06-15`.
  * @throws {RangeError} Quando `instant` é um `Date` inválido.
  */
 export const todayInSaoPauloAt = (instant: Date): PlainDateType => {

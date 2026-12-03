@@ -62,7 +62,7 @@ import { buildEmailDispatchDelivery, rowToEmailRow } from '../email-dispatch/del
 
 /**
  * SpecBuilder — monta um `WorkerSpec` sobre o pool compartilhado do `registry`, lendo a config do
- * `env`. Falha de config/pool → `err(mensagem-humana)`; sucesso → `ok(spec)`.
+ * `env`.
  */
 export type SpecBuilder = (
   registry: PoolRegistry,
@@ -314,12 +314,6 @@ const VAN_SCAN_LOOP = { pollIntervalMs: 5 * 60 * 1000 };
 /**
  * Diferente dos demais specs, este NÃO consome outbox: a fila é um prefixo de bucket escrito por um
  * agente fora deste repositório.
- *
- * Mora em grupo PRÓPRIO, e não em `projections`, por causa do contrato do `run.ts`: spec que devolve
- * `err` derruba o processo do grupo inteiro. Registrado junto das projeções, um ambiente sem
- * `VAN_S3_*` — dev, QA, e a produção enquanto a VAN não sobe — derrubaria supplier-view,
- * payable-view e contract-count junto. Em grupo separado o fail-fast fica honesto: quem subiu
- * `WORKER_GROUP=van` quer a VAN, e config faltando DEVE parar o processo.
  */
 export const buildVanStatusScanSpec: SpecBuilder = (registry, env) => {
   const financialUrl = env['FINANCIAL_DATABASE_URL'];
@@ -357,19 +351,7 @@ export const buildVanStatusScanSpec: SpecBuilder = (registry, env) => {
   });
 };
 
-/**
- * Segunda varredura do grupo `van` (#753). Mesma cadência do agente, prefixo e pergunta diferentes:
- * `status/` resolve o desfecho de uma remessa NOSSA; `retorno/` decide o que da caixa do CONVÊNIO
- * tem direito de entrar.
- *
- * Spec PRÓPRIA, e não um segundo passo dentro do `van-status-scan`: são responsabilidades distintas
- * (a rule `jobs-and-workers` pede spec nova, nunca processo novo), e fundi-las faria a falha de uma
- * calar a outra. Convivem no mesmo grupo porque compartilham a condição de existência — sem
- * `VAN_S3_*` nenhuma das duas faz sentido, e o fail-fast do grupo já é o desejado.
- *
- * ⚠️ Reusa o MESMO pool do `financial` pela chave da connection-string: o `PoolRegistry` deduplica,
- * então a segunda spec do grupo não abre pool novo contra o RDS (Incident-0001).
- */
+/** Segunda varredura do grupo `van`. */
 export const buildVanReturnScanSpec: SpecBuilder = (registry, env) => {
   const financialUrl = env['FINANCIAL_DATABASE_URL'];
   if (financialUrl === undefined || financialUrl === '') {

@@ -5,7 +5,7 @@ import { type Result, ok, err } from '#src/shared/primitives/result.ts';
 export type JobConfig = Readonly<{
   /** Connection string MySQL (writer) — lê/escreve `ctr_contracts` + `ctr_outbox`. */
   connectionString: string;
-  /** Teto do lote por disparo (pré-fetch). O adapter usa `SELECT … LIMIT` simples (sem `FOR UPDATE` — ADR-0041). */
+  /** Teto do lote por disparo (pré-fetch). */
   batchSize: number;
 }>;
 
@@ -53,15 +53,7 @@ const resolveConnectionString = (
   return err('sweeper-missing-connection-string');
 };
 
-/**
- * Lê a configuração do job do ambiente.
- *
- * Connection string (mutuamente exclusivo — ADR-0026 / decisão CA5 #50):
- *   `CONTRACTS_DATABASE_URL`      — string de conexão direta; OU
- *   `CONTRACTS_DATABASE_URL_FILE` — path de Docker secret com a string completa.
- *   Ambos setados → `sweeper-ambiguous-connection-config`; nenhum → `sweeper-missing-connection-string`.
- * `SWEEP_BATCH_SIZE` — opcional; inteiro positivo; default 500.
- */
+/** Lê a configuração do job do ambiente. */
 export const readJobConfig = (
   env: Readonly<Record<string, string | undefined>>,
   readFile: ConnectionFileReader = defaultConnectionFileReader,

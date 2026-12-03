@@ -1,7 +1,7 @@
 import { isPendingForConsumer, type ConsumerProgress } from './consumer-progress.ts';
 
 export type InMemoryProgressStore = Readonly<{
-  /** O evento ainda deve ser entregue a este consumidor? Delega ao predicado canônico. */
+  /** O evento ainda deve ser entregue a este consumidor? */
   isPending: (consumerId: string, eventId: string) => boolean;
   /** Tentativas DESTE consumidor sobre este evento (0 se nunca tocou). */
   attempts: (consumerId: string, eventId: string) => number;

@@ -105,10 +105,7 @@ const tokenize = (content: string): TokenizeResult => {
 export const tokenizeCsv = (content: string): readonly (readonly string[])[] =>
   tokenize(content).records;
 
-/**
- * Parseia CSV em `Table` (1ª linha = cabeçalho). Linhas de dados totalmente em branco são
- * descartadas. Conteúdo vazio/só-espaços → `csv-empty`; aspas não fechadas → `csv-malformed`.
- */
+/** Parseia CSV em `Table` (1ª linha = cabeçalho). */
 export const parseCsv = (content: string): Result<Table, CsvParseError> => {
   if (content.trim() === '') return err('csv-empty');
 

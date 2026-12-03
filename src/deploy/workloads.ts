@@ -30,11 +30,11 @@ export type Provisioning = 'provisioned' | 'declared-only';
 type Common = Readonly<{
   /** Nome da unidade; casa com `/ecs/erp-bem-comum-<name>-<env>`. */
   name: string;
-  /** Argumentos do processo. O primeiro elemento é sempre `node`. */
+  /** Argumentos do processo. */
   command: readonly string[];
   /** O que o ambiente precisa fornecer. */
   requires: readonly Capability[];
-  /** Obrigatórias — ausência derruba o boot (ADR-0068). */
+  /** Obrigatórias — ausência derruba o boot. */
   env: readonly string[];
   /** Têm substituto no código; ausência não derruba. */
   envWithDefault: readonly string[];
@@ -73,11 +73,11 @@ export type Workload =
         kind: 'scheduled';
         /** Expressão cron, no dialeto de 6 campos do EventBridge Scheduler. */
         cron: string;
-        /** Fuso em que o cron é avaliado. Explícito sempre — o cutoff de negócio depende dele. */
+        /** Fuso em que o cron é avaliado. */
         timezone: string;
       }>);
 
-/** MySQL 8.4 — o único dialeto do projeto (ADR-0020). */
+/** MySQL 8.4 — o único dialeto do projeto. */
 const MYSQL: Capability = { kind: 'mysql', version: '8.4' };
 
 /** Ajuste fino da borda HTTP; todos com default em `shared/http/config.ts`. */
