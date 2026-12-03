@@ -1,32 +1,3 @@
-/**
- * Costura pura do "Realizado × Planejado" (S6 do épico #502) — o coração do ticket.
- *
- * `stitchRealizedReport(planned, financial)` recebe DUAS fontes planas (já lidas via public-api,
- * ADR-0006) e devolve a árvore de 3 níveis (centro → categoria → subcategoria):
- *   - `planned`   : orçado, grão SUBCATEGORIA × mês (1..12), com a TRILHA completa do plano.
- *   - `financial` : realizado/provisionado, grão SUBCATEGORIA × mês ('YYYY-MM') — S5.
- *
- * Regras travadas no W0:
- *   1. A ÁRVORE VEM DO PLANO (o `planned` é o esqueleto: trilha + `expected` por mês, grade de 12).
- *   2. Realizado/provisionado casam por `(budgetPlanId==budgetPlanRef, subcategoryId==subcategoryRef,
- *      mês)` — na FOLHA. >> A categoria/trilha vêm SEMPRE do PLANO; o `categoryRef` da linha
- *      financeira é IGNORADO (CA6). Duas linhas na mesma folha (doc + manual) SOMAM.
- *   3. Somas de baixo pra cima (CA5): folha (12 meses) → categoria → centro → raiz, nas 3 medidas.
- *      Realizado/provisionado vivem só na folha e sobem por soma — nunca somados direto na categoria
- *      (evita duplicar).
- *   4. CA7b — realizado/provisionado cujo `(budgetPlanRef, subcategoryRef)` não casa NENHUM plano →
- *      centro/categoria/subcategoria sintéticos "Sem orcamento previsto" (expected=0), nunca
- *      descartado. Inclui `subcategoryRef=null`.
- *
- * Função pura, determinística: a ordem de primeira ocorrência (preservada pela iteração de `Map`)
- * mantém a árvore estável — nós reais primeiro, sintéticos por último.
- *
- * NOTA sobre `prefer-readonly-parameter-types`: as funções `finalize*` recebem os acumuladores
- * MUTÁVEIS (que carregam `Map` interno usado só na fase de construção) apenas para LEITURA. Um
- * deep-readonly desses structs não é expressável sem DeepReadonly; o disable pontual segue o idioma
- * do repo para acumuladores (ex.: `shared/outbox/outbox-worker.ts`). ASCII no código; PT-BR nos
- * comentários.
- */
 import type { PlannedAmountRow } from '#src/modules/budget-plans/public-api/read.ts';
 import type { RealizedProvisionedRow } from '#src/modules/financial/public-api/realized-provisioned-projection.ts';
 import type {
@@ -40,11 +11,8 @@ import type {
 const GHOST_NAME = 'Sem orcamento previsto';
 const MONTHS_IN_YEAR = 12;
 
-// Sentinela para chaves compostas quando o ref é null (folha sintética do CA7b). O caractere de
-// espaço não aparece em UUID nem em 'YYYY-MM', então a decomposição fica inequívoca.
 const NULL_REF = ' ';
 
-// ── Acumuladores mutáveis (congelados na finalização). ─────────────────────────────────────────
 interface MonthAcc {
   expected: number;
   realized: number;
@@ -53,7 +21,7 @@ interface MonthAcc {
 interface SubAcc {
   id: string;
   name: string;
-  months: MonthAcc[]; // índice 0..11 = mês 1..12
+  months: MonthAcc[];
 }
 interface CatAcc {
   id: string;
@@ -76,7 +44,6 @@ const zeroMonths = (): MonthAcc[] =>
 const leafKey = (budgetPlanRef: string, subcategoryRef: string | null): string =>
   `${budgetPlanRef}|${subcategoryRef ?? NULL_REF}`;
 
-// Soma as medidas informadas no bucket do mês (1..12). Índice fora de faixa é ignorado (defensivo).
 const addTo = (
   months: MonthAcc[], // eslint-disable-line @typescript-eslint/prefer-readonly-parameter-types -- acumulador mutável
   month: number,
@@ -108,7 +75,6 @@ const finalizeSub = (
   };
 };
 
-// Célula do mês `i` (0..11) de uma folha já finalizada; ausência vira zero (grade sempre de 12).
 const ZERO_MONTH: RealizedMonth = { month: 0, expected: 0, realized: 0, provisioned: 0 };
 const monthCell = (sub: RealizedSubCategory, i: number): RealizedMonth =>
   sub.months[i] ?? ZERO_MONTH;
@@ -117,8 +83,6 @@ const finalizeCategory = (
   cat: CatAcc, // eslint-disable-line @typescript-eslint/prefer-readonly-parameter-types -- acumulador mutável, só leitura
 ): RealizedCategory => {
   const subCategories = [...cat.subs.values()].map(finalizeSub);
-  // months[m] da categoria = soma das subcategorias no mês m, nas 3 medidas (nunca conta a folha
-  // duas vezes: o realizado/provisionado nasce só na folha e a categoria apenas soma).
   const months: RealizedMonth[] = Array.from({ length: MONTHS_IN_YEAR }, (_unused, i) => ({
     month: i + 1,
     expected: sumBy(subCategories, (s) => monthCell(s, i).expected),
@@ -166,7 +130,6 @@ export const stitchRealizedReport = (
   financial: readonly RealizedProvisionedRow[],
 ): RealizedReport => {
   const centers = new Map<string, CcAcc>();
-  // Índice (budgetPlanId, subcategoryId) -> folha do PLANO, para casar o financial em O(1).
   const leafIndex = new Map<string, SubAcc>();
 
   const getCenter = (key: string, id: string, name: string, budgetPlanId: string): CcAcc =>
@@ -182,7 +145,6 @@ export const stitchRealizedReport = (
     name: string,
   ): SubAcc => cat.subs.getOrInsertComputed(id, () => ({ id, name, months: zeroMonths() }));
 
-  // ── 1. Esqueleto: a árvore + o `expected` vêm do PLANO. ────────────────────────────────────────
   for (const row of planned) {
     const cc = getCenter(row.costCenterId, row.costCenterId, row.costCenterName, row.budgetPlanId);
     const cat = getCategory(cc, row.categoryId, row.categoryName);
@@ -191,8 +153,6 @@ export const stitchRealizedReport = (
     leafIndex.set(leafKey(row.budgetPlanId, row.subcategoryId), sub);
   }
 
-  // Resolve (ou cria) a folha sintética do CA7b: um centro/categoria/subcategoria "Sem orcamento
-  // previsto" POR budgetPlanRef; a subcategoria órfã é chaveada pelo subcategoryRef (null incluso).
   const ghostLeaf = (row: RealizedProvisionedRow): SubAcc => {
     const scope = `${NULL_REF}ghost|${row.budgetPlanRef}`;
     const cc = getCenter(scope, `${scope}|cc`, GHOST_NAME, row.budgetPlanRef);
@@ -200,8 +160,6 @@ export const stitchRealizedReport = (
     return getSub(cat, row.subcategoryRef ?? `${scope}|sub`, GHOST_NAME);
   };
 
-  // ── 2. Financial: casa na folha do plano por (budgetPlanRef, subcategoryRef, mês). ─────────────
-  //   categoryRef IGNORADO (CA6). Sem casamento -> folha sintética "Sem orcamento previsto" (CA7b).
   for (const row of financial) {
     const month = Number(row.month.slice(5, 7));
     const sub = leafIndex.get(leafKey(row.budgetPlanRef, row.subcategoryRef)) ?? ghostLeaf(row);

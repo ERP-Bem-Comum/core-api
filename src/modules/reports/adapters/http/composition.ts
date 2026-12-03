@@ -1,15 +1,3 @@
-/**
- * Composition root do módulo reports para a borda HTTP (ADR-0006/0025/0027, épico Relatórios #114).
- * Read-only, sem persistência/schema próprios — lê projeções de outros módulos via public-api (ACL):
- *  - REP-1 "Equipe ABC" (#238) ← `partners` (collaborators);
- *  - REP-2 "Fornecedores sem Contrato" (#240/#437) ← `financial` (payables `contract_ref IS NULL`,
- *    por LANÇAMENTO e valor BRUTO — sem anti-join de contrato ativo, decisão de auditoria da P.O.);
- *  - REP-4 "Posição de Pagamentos" (#243) ← `financial` (fornecedor×CC×categoria, 3 baldes);
- *  - REP-3 "Análise de Planejamento" (#114) ← `financial` (categoria×CC×mês num período).
- *
- * Pools abertos UMA vez no boot (não por requisição — F1 do W2 #238 / incidente RDS 0001),
- * fechados no `shutdown()`. Molde: `buildPartnersReadPort`.
- */
 import { ClockReal } from '#src/shared/adapters/clock-real.ts';
 import { ok } from '#src/shared/primitives/result.ts';
 import {
@@ -125,8 +113,6 @@ export const buildReportsHttpDeps = async (
       listCashflowChart: cashflow.listChart,
       listGeneralReport: general.list,
       listAnalysis: analysis.list,
-      // Driver memory: sem budget-plans real → Map vazio (nomes viram null). Testes injetam o
-      // próprio `resolvePlanLabels` para exercitar o rótulo costurado (espelha `listAnalysis`).
       resolvePlanLabels: () => Promise.resolve(ok(new Map())),
       listRealized: realized.list,
       listDashboardRealized: dashboardRealized.list,
@@ -135,18 +121,10 @@ export const buildReportsHttpDeps = async (
   }
   const { partnersUrl, financialUrl, contractsUrl, budgetPlansUrl } = config;
 
-  // Defesa em profundidade (W2/C4): o tipo garante PRESENCA, nao conteudo — `partnersUrl: ''`
-  // type-checka. O unico chamador de producao (`server.ts`) recebe da guarda de boot, que ja trata
-  // `''` como ausente e acusa a variavel pelo nome; esta linha existe para o chamador FUTURO (worker,
-  // harness, job) que leia env por conta propria e chegaria ao mysql2 com `uri: ''` e um erro
-  // ininteligivel. Nao e' a validacao de ambiente que a T028 tirou daqui — aquela nomeava env e
-  // derrubava o boot uma fonte por vez; esta e' uma assertiva de invariante do contrato do adapter,
-  // inalcancavel pelo boot, e mantem o reports simetrico aos outros quatro composition roots.
   if ([partnersUrl, financialUrl, contractsUrl, budgetPlansUrl].some((url) => url.length === 0)) {
     throw new Error('reports-composition: driver mysql exige as 4 connection strings nao-vazias');
   }
 
-  // `today` da idade sai do ClockReal, injetado aqui — nunca de `new Date()` dentro do mapper.
   const teamReaderR = await openCollaboratorProjectionReader({
     connectionString: partnersUrl,
     clock: ClockReal(),
@@ -156,8 +134,6 @@ export const buildReportsHttpDeps = async (
   }
   const teamReader = teamReaderR.value;
 
-  // Pool próprio do reader demográfico, também aberto UMA vez no boot (incidente RDS 0001).
-  // `referenceDate` da faixa etária sai do ClockReal, injetado aqui — nunca de `new Date()` lá.
   const demographicsReaderR = await openCollaboratorDemographicsReader({
     connectionString: partnersUrl,
     clock: ClockReal(),
@@ -208,8 +184,6 @@ export const buildReportsHttpDeps = async (
   }
   const analysisReader = analysisReaderR.value;
 
-  // S6 (#502): duas fontes do Realizado × Planejado — orçado (budget-plans) + realizado/provisionado
-  // (financial). Pools próprios abertos UMA vez no boot (incidente RDS 0001), fechados no shutdown.
   const budgetPlansReadR = await buildBudgetPlansReadPort({ connectionString: budgetPlansUrl });
   if (!budgetPlansReadR.ok) {
     await teamReader.close();
@@ -237,9 +211,6 @@ export const buildReportsHttpDeps = async (
   }
   const realizedReader = realizedReaderR.value;
 
-  // REP-6 (#442 Slice B): read port do `partners` — resolve os NOMES de Financiador/Colaborador na
-  // costura do Relatório Geral. Pool próprio aberto UMA vez no boot (incidente RDS 0001), reaproveita
-  // a `partnersUrl` já em mãos. Fail-closed encadeado: fecha os anteriores em erro.
   const partnersReadR = await buildPartnersReadPort({ connectionString: partnersUrl });
   if (!partnersReadR.ok) {
     await teamReader.close();
@@ -255,8 +226,6 @@ export const buildReportsHttpDeps = async (
   }
   const partnersRead = partnersReadR.value;
 
-  // REP-6 (#442 Slice A): reader do Relatório Geral (financial). Pool próprio aberto UMA vez no boot
-  // (incidente RDS 0001). Aberto por último → só seu próprio caminho de erro fecha os anteriores.
   const generalReaderR = await openGeneralReportReader({ connectionString: financialUrl });
   if (!generalReaderR.ok) {
     await teamReader.close();
@@ -273,10 +242,6 @@ export const buildReportsHttpDeps = async (
   }
   const generalReader = generalReaderR.value;
 
-  // REP-6 (#442 · Slice D): read port do `contracts` — resolve o NÚMERO do contrato
-  // (`sequential_number`) a partir do `contractRef` na costura do Relatório Geral. Pool próprio
-  // aberto UMA vez no boot (incidente RDS 0001), reaproveita a `contractsUrl` já em mãos. Aberto por
-  // último → só seu próprio caminho de erro fecha TODOS os anteriores. Fail-closed encadeado.
   const contractNumberReaderR = await buildContractsContractNumberReadPort({
     connectionString: contractsUrl,
   });
@@ -296,9 +261,6 @@ export const buildReportsHttpDeps = async (
   }
   const contractNumberReader = contractNumberReaderR.value;
 
-  // REP (#590 · Slice A): reader do Fluxo de Caixa (financial). Pool próprio aberto UMA vez no boot
-  // (incidente RDS 0001), reaproveita a `financialUrl` já em mãos. Aberto por ÚLTIMO → só seu próprio
-  // caminho de erro fecha TODOS os anteriores. Fail-closed encadeado.
   const cashflowReaderR = await openCashflowReader({ connectionString: financialUrl });
   if (!cashflowReaderR.ok) {
     await teamReader.close();
@@ -321,10 +283,6 @@ export const buildReportsHttpDeps = async (
   const demographicsPort = TeamDemographicsReadFromPartners(demographicsReader.list);
   const suppliersPort = SuppliersWithoutContractReadFromFinancial(suppliersReader.list);
   const positionPort = PaymentPositionReadFromFinancial(positionReader.list);
-  // Slice B/C: costura nomes (financier/collaborator) e PIX/banco (supplier) cross-módulo com os
-  // três getters do partners read port. `getSupplierView` só é chamado quando o gate concede.
-  // Slice D: 3º dep — o `resolveContractNumbers` do read port de contracts costura o NÚMERO do
-  // contrato por `contractRef`, em lote (1 chamada por página), com degradação graciosa.
   const generalPort = GeneralReportReadFromFinancial(
     generalReader.list,
     {
@@ -340,8 +298,6 @@ export const buildReportsHttpDeps = async (
     budgetPlansRead.listPlannedAmounts,
     realizedReader.list,
   );
-  // DASH-F4 (#112): rollup mensal do mesmo par de fontes. REUSA os readers JÁ ABERTOS (budget-plans +
-  // financial) — nenhum pool novo, nenhum close extra (incidente RDS 0001).
   const dashboardRealizedPort = DashboardRealizedReadFromSources(
     budgetPlansRead.listPlannedAmounts,
     realizedReader.list,
@@ -356,8 +312,6 @@ export const buildReportsHttpDeps = async (
     listCashflowChart: cashflowPort.listChart,
     listGeneralReport: generalPort.list,
     listAnalysis: analysisPort.list,
-    // REP-3 (#446 Slice C): rótulo do plano costurado na borda — reaproveita o MESMO read port do
-    // budget-plans já aberto para o Realizado × Planejado (S6), sem novo pool (incidente RDS 0001).
     resolvePlanLabels: budgetPlansRead.resolvePlanLabels,
     listRealized: realizedPort.list,
     listDashboardRealized: dashboardRealizedPort.list,

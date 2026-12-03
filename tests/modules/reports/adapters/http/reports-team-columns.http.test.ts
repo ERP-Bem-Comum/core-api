@@ -1,23 +1,3 @@
-/**
- * W0 RED — REPORTS-TEAM-DEMOGRAPHIC-COLUMNS. Borda GET /api/v2/reports/team ganha as 3 colunas
- * demograficas que a tabela "Equipe ABC" exibe e hoje mostram "-" em todas as linhas:
- * `genderIdentity`, `race` e `age`.
- *
- * RED esperado: o `teamMemberSchema` (reports/adapters/http/schemas.ts) declara 10 campos; o
- * serializer da resposta descarta o que nao esta no schema. Logo os 3 campos novos somem do
- * payload mesmo com o port devolvendo-os.
- *
- * CA1: payload traz genderIdentity, race e age por colaborador.
- * CA3: `dateOfBirth` NAO aparece (so `age`) e nenhuma data de nascimento vaza no corpo cru.
- * CA4: nulos preservados (nunca string vazia, nunca valor inventado).
- * CA5: RBAC inalterado - segue sob `collaborator:read`.
- * CA6: regressao zero - os 10 campos atuais seguem identicos.
- *
- * Nao cobre o CALCULO da idade (isso e do mapper puro, ver
- * tests/modules/partners/public-api/collaborator-team-projection.test.ts): aqui a idade ja chega
- * calculada pelo port.
- */
-
 import { describe, it, before, after } from 'node:test';
 import { strict as assert } from 'node:assert';
 import type { preHandlerAsyncHookHandler, LightMyRequestResponse } from 'fastify';
@@ -94,9 +74,7 @@ const member = (over: Partial<TeamMemberWithDemographics> = {}): TeamMemberWithD
   genderIdentity: 'MULHER_CIS',
   race: 'PARDO',
   age: 41,
-  // #1055: geração no contrato de `TeamMember` (idade 41 → Millennial).
   generation: 'MILLENNIAL',
-  // Spec 131: PcD como códigos.
   pwdAnswer: 'SIM',
   pwdTypes: ['VISUAL'],
   ...over,
@@ -113,9 +91,7 @@ const memberWithoutDemographics = (): TeamMemberWithDemographics =>
     genderIdentity: null,
     race: null,
     age: null,
-    // Sem data de nascimento → geração 'NA' (NUNCA null — #1055).
     generation: 'NA',
-    // Spec 131: sem resposta → null, sem tipos.
     pwdAnswer: null,
     pwdTypes: [],
   });
@@ -159,13 +135,10 @@ const rows = async (): Promise<Record<string, unknown>[]> => {
 
 describe('reports/http — GET /reports/team: colunas demográficas (REPORTS-TEAM-DEMOGRAPHIC-COLUMNS)', () => {
   it('CA1: cada colaborador traz genderIdentity, race e age', async () => {
-    // Arrange
     const team = await rows();
 
-    // Act
     const first = team[0]!;
 
-    // Assert
     assert.equal(Object.hasOwn(first, 'genderIdentity'), true, 'falta a chave genderIdentity');
     assert.equal(Object.hasOwn(first, 'race'), true, 'falta a chave race');
     assert.equal(Object.hasOwn(first, 'age'), true, 'falta a chave age');
@@ -175,80 +148,61 @@ describe('reports/http — GET /reports/team: colunas demográficas (REPORTS-TEA
   });
 
   it('CA1: age atravessa a borda como number (não string)', async () => {
-    // Arrange
     const team = await rows();
 
-    // Act
     const age = team[0]!['age'];
 
-    // Assert
     assert.equal(typeof age, 'number', 'a coluna Idade espera número, não string');
   });
 
   it('CA3: dateOfBirth NÃO aparece no payload — só age', async () => {
-    // Arrange
     const team = await rows();
 
-    // Act
     const keys = Object.keys(team[0]!);
 
-    // Assert
     assert.equal(keys.includes('dateOfBirth'), false, 'dateOfBirth não pode cruzar a borda');
     assert.equal(keys.includes('birthDate'), false, 'nenhum alias de data de nascimento');
     assert.equal(keys.includes('age'), true, 'a idade é o substituto da data de nascimento');
   });
 
   it('CA3: nenhuma data de nascimento vaza no corpo cru da resposta', async () => {
-    // Arrange
     const res = await get(READER);
     const raw = res.body;
 
-    // Act
     const birthYear = BIRTH_DATE_ISO.slice(0, 4);
 
-    // Assert
     assert.equal(raw.includes(BIRTH_DATE_ISO), false, `vazou data de nascimento: ${raw}`);
     assert.equal(raw.includes(birthYear), false, `vazou ano de nascimento: ${raw}`);
     assert.equal(raw.toLowerCase().includes('birth'), false, 'nenhum campo com "birth" no payload');
   });
 
   it('CA4: sem race/genderIdentity/age → null (nunca string vazia nem valor inventado)', async () => {
-    // Arrange
     const team = await rows();
 
-    // Act
     const second = team[1]!;
 
-    // Assert
     assert.equal(second['genderIdentity'], null, 'genderIdentity ausente deve ser null');
     assert.equal(second['race'], null, 'race ausente deve ser null');
     assert.equal(second['age'], null, 'age sem data de nascimento deve ser null');
   });
 
   it('CA5: RBAC inalterado — sem collaborator:read → 403', async () => {
-    // Arrange + Act
     const res = await get(NO_PERM);
 
-    // Assert
     assert.equal(res.statusCode, 403, res.body);
   });
 
   it('CA5: RBAC inalterado — com collaborator:read → 200 (nenhuma permissão nova)', async () => {
-    // Arrange + Act
     const res = await get(READER);
 
-    // Assert
     assert.equal(res.statusCode, 200, res.body);
   });
 
   it('CA6: regressão zero — os 10 campos atuais seguem idênticos', async () => {
-    // Arrange
     const team = await rows();
 
-    // Act
     const first = team[0]!;
 
-    // Assert
     for (const key of CURRENT_TEN_KEYS) {
       assert.equal(Object.hasOwn(first, key), true, `campo do contrato #238 sumiu: ${key}`);
     }
@@ -265,13 +219,10 @@ describe('reports/http — GET /reports/team: colunas demográficas (REPORTS-TEA
   });
 
   it('CA6: o payload tem EXATAMENTE 14 campos (10 atuais + 4 novos)', async () => {
-    // Arrange
     const team = await rows();
 
-    // Act
     const keys = [...Object.keys(team[0]!)].sort();
 
-    // Assert
     assert.deepEqual(
       keys,
       [

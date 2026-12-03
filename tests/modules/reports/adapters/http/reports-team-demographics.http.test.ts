@@ -1,17 +1,3 @@
-/**
- * W0 RED - REPORTS-TEAM-DEMOGRAPHICS (REP-1 . Equipe ABC . graficos demograficos).
- *
- * Borda GET /api/v2/reports/team/demographics - as 3 distribuicoes (genero, faixa etaria,
- * raca/cor) como CONTAGEM agregada. RED por inexistencia do port/rota/permissao.
- *
- * CA1 200 com as 3 distribuicoes em `CategoryCount[]`.
- * CA2 nenhum campo por pessoa no payload.
- * CA7 RBAC: gate = `collaborator:read`, o MESMO da tabela (REPORTS-DEMOGRAPHICS-GATE-ALIGN,
- *     P.O. 2026-07-20). Sem permissao -> 403. Permissoes sao planas: `read-sensitive` sozinho
- *     tambem da 403. (Modo `bypass` libera tudo - ADR-0053 rejeitado, sem carve-out.)
- * CA9 regressao zero: GET /api/v2/reports/team (#238) inalterado.
- */
-
 import { describe, it, before, after } from 'node:test';
 import { strict as assert } from 'node:assert';
 import type { preHandlerAsyncHookHandler, LightMyRequestResponse } from 'fastify';
@@ -53,7 +39,6 @@ const authorize =
 
 const bucket = (id: string, label: string, count: number): CategoryCount => ({ id, label, count });
 
-// Fixture do read port: ja agregada (o backend agrega - Opcao A). 21 ativos nas 3 dimensoes.
 const DEMOGRAPHICS: TeamDemographics = {
   totalActive: 21,
   gender: [
@@ -97,14 +82,10 @@ const member = (over: Partial<TeamMember> = {}): TeamMember => ({
   active: true,
   education: 'Superior completo',
   experienceInPublicSector: true,
-  // 3 colunas demográficas (REPORTS-TEAM-DEMOGRAPHIC-COLUMNS) — entraram no contrato de
-  // `TeamMember` depois deste ticket; a fixture as declara para seguir espelhando o port.
   genderIdentity: 'MULHER_CIS',
   race: 'PARDO',
   age: 41,
-  // #1055: geração no contrato de `TeamMember` (idade 41 → Millennial).
   generation: 'MILLENNIAL',
-  // Spec 131: PcD como códigos.
   pwdAnswer: 'NAO',
   pwdTypes: [],
   ...over,
@@ -201,19 +182,11 @@ describe('reports/http - GET /reports/team/demographics (REP-1 . demograficos)',
     assert.equal(res.statusCode, 403, res.body);
   });
 
-  // REPORTS-DEMOGRAPHICS-GATE-ALIGN (P.O. 2026-07-20): o gate desceu para `collaborator:read`, o
-  // MESMO da tabela. Motivo: `GET /reports/team` mostra raca/genero POR PESSOA, com nome, sob
-  // `read`; trancar o agregado (que nao identifica ninguem) atras de uma permissao mais restritiva
-  // nao protegia nada e deixava os graficos vazios em todo ambiente. A segregacao volta no
-  // redesenho do RBAC, para os DOIS endpoints juntos.
   it('CA7: collaborator:read abre o relatorio demografico -> 200 (mesmo gate da tabela)', async () => {
     const res = await getDemographics(READER);
     assert.equal(res.statusCode, 200, res.body);
   });
 
-  // Permissoes sao PLANAS, nao hierarquicas: `read-sensitive` NAO implica `read`. Quem so tem a
-  // sensivel nao entra — e na pratica ninguem esta nesse estado (quem ve o relatorio tem `read`,
-  // que a tabela exige). Documentado para ninguem assumir hierarquia que nao existe.
   it('CA7: read-sensitive SOZINHO nao abre — o gate e read, e permissao nao e hierarquica', async () => {
     const res = await getDemographics(SENSITIVE);
     assert.equal(res.statusCode, 403, res.body);
@@ -229,11 +202,6 @@ describe('reports/http - GET /reports/team/demographics (REP-1 . demograficos)',
 });
 
 describe('reports/http - CA9 regressao zero em GET /reports/team (#238)', () => {
-  // O contrato desta rota passou de 10 para 13 campos no REPORTS-TEAM-DEMOGRAPHIC-COLUMNS
-  // (decisao da P.O. 2026-07-20: a tabela "Equipe ABC" exibe Idade/Identidade de genero/Raca-cor
-  // e mostrava "-" por falta de contrato) e para 14 no REPORTS-TEAM-GENERATION (#1055, campo
-  // `generation`). A lista abaixo acompanha essa mudanca; o que o CA9 guarda segue sendo o mesmo:
-  // os 10 campos do #238 continuam la, sob a MESMA permissao.
   it('CA9: a projecao do #238 segue inalterada sob collaborator:read (agora com as 4 colunas novas)', async () => {
     const res = await get('/api/v2/reports/team', READER);
     assert.equal(res.statusCode, 200, res.body);

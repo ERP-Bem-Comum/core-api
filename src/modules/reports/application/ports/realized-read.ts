@@ -1,17 +1,3 @@
-/**
- * REALIZED-READ — Port de LEITURA (read-only) do "Realizado × Planejado" (S6 do épico #502 ·
- * fatia final de REPORTS-REALIZED-VS-PLANNED · #416).
- *
- * A árvore de 3 níveis (centro → categoria → subcategoria) que a borda HTTP serializa direto.
- * Montada pela costura (`adapters/persistence/realized-read.stitch.ts`) sobre DUAS fontes lidas via
- * public-api (ADR-0006): o ORÇADO (`budget-plans`) e o REALIZADO/PROVISIONADO (`financial`, S5).
- *
- * Contrato da árvore (espelha o legado `openapi.yaml:3070`):
- *  - `months[12]` só em categoria e subcategoria (NUNCA em centro/raiz — o legado não os expõe lá);
- *  - 3 medidas por nó (`totalExpected`/`totalRealized`/`totalProvisioned`), em cents;
- *  - grão de SUBCATEGORIA na folha: realizado/provisionado PREENCHEM a folha (S5 inverteu a premissa
- *    antiga "subcategoria = só previsto"). As somas conservam de baixo pra cima (CA5).
- */
 import type { Result } from '#src/shared/primitives/result.ts';
 
 /** Uma célula mensal (mês 1..12) com as 3 medidas em cents. */
