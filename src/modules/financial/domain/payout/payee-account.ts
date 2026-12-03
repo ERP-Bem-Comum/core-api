@@ -30,8 +30,8 @@ const BANK_CODE_RE = /^\d{1,3}$/;
 
 // O código de compensação vem PREFIXANDO o nome no cadastro real: `237 - Banco Bradesco S.A.`.
 // Medido no dump de produção do legado (14/08/2026): as 9 grafias distintas dos 85 fornecedores com
-// bloco bancário seguem esse formato, e a ETL copia o campo literal
-// (`scripts/etl/mappers/supplier.mapper.ts:94`), então o core-api guarda a mesma string.
+// bloco bancário seguem esse formato, e o ETL do legado (removido no ADR-0078) copiava o campo
+// literal, então o core-api guarda a mesma string.
 //
 // Isto desmonta a premissa que originou a #708 — "nome em texto livre, precisa de tabela de-para".
 // Não precisa: o código já está no dado.

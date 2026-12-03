@@ -6,9 +6,9 @@
 // Decisões de implementação:
 //
 // Upsert via SELECT-then-UPDATE-or-INSERT, sem INSERT...ON DUPLICATE KEY UPDATE (ODKU):
-//   `fin_documents` tem dois índices únicos (PK e `fin_documents_legacy_id_uq`), caso em que o
-//   ODKU atualiza a linha de QUALQUER UNIQUE violada e o Refman 8.4 §15.2.7.2 recomenda evitá-lo. O padrão SELECT-then-UPDATE-or-INSERT
-//   com `.for('update')` serializa escritas concorrentes via lock de linha (Refman 8.4 §17.7).
+//   o optimistic lock abaixo exige o UPDATE condicional por versão, que o ODKU não expressa. O
+//   padrão SELECT-then-UPDATE-or-INSERT com `.for('update')` serializa escritas concorrentes via
+//   lock de linha (Refman 8.4 §17.7).
 //
 // Optimistic lock (FR-009 / feature 010):
 //   save(agg, entries, expectedVersion) com expectedVersion definido:

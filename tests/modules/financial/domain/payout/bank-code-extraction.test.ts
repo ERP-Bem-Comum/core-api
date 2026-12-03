@@ -17,8 +17,8 @@ import type { PayeePaymentTarget } from '#src/modules/financial/domain/payout/ty
  * `237 - Banco Bradesco S.A.`. Todas as 9 grafias distintas dos 85 fornecedores com bloco bancário
  * seguem esse formato.
  *
- * A ETL não transforma o campo (`scripts/etl/mappers/supplier.mapper.ts:94` passa
- * `row.bancaryInfoBank` literal), então o core-api guarda a mesma string.
+ * O ETL do legado (removido no ADR-0078) não transformava o campo: passava `row.bancaryInfoBank`
+ * literal, então o core-api guarda a mesma string.
  *
  * ⚠️ O que a extração NÃO faz: procurar dígitos em posição arbitrária. `Banco 237` não vira `237`.
  * Um código só é código quando PREFIXA o nome, separado — em qualquer outro lugar, "achar" três

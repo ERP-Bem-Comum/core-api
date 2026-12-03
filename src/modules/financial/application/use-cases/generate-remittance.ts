@@ -47,7 +47,7 @@ export type GenerateRemittanceInput = Readonly<{
 // Vinha de `account.bankName`, que é o nome do BANCO: `export-reconciliation-nibo.ts` compõe
 // `${bankCode} ${bankName}` com o mesmo campo. O emissor mandava ao Bradesco o mesmo valor nas
 // posições 073-102 (nome da empresa) e 103-132 (nome do banco) — e 30 brancos nas duas quando a
-// conta veio do ETL, que nunca preenche `bankName` (`scripts/etl/financial/mapper.ts`).
+// conta veio do ETL do legado (removido no ADR-0078), que nunca preencheu `bankName`.
 //
 // CONSTANTE, e não coluna, porque o dado é da ORGANIZAÇÃO emissora: um só, igual para todas as
 // contas-cedente. Uma coluna criaria uma cópia por conta, livre para divergir — foi exatamente

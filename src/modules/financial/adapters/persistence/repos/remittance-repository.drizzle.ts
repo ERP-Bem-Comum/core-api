@@ -59,9 +59,9 @@ const PAYABLE_NOT_APPROVED = new Error('remittance-payable-not-approved');
 
 // mysql2 devolve `[ResultSetHeader, FieldPacket[]]`; o Drizzle expõe o raw do driver via cast.
 //
-// ⚠️ SEXTA ocorrência deste cast no repositório, em duas formas divergentes — `document-repository`
-// (×2), `financial-etl-store`, `payable-repository` (sem o `as unknown as`), `reconciliation-
-// repository` e esta. Fica local porque extraí-lo tocaria cinco arquivos fora do escopo do #792;
+// ⚠️ QUINTA ocorrência deste cast no repositório, em duas formas divergentes — `document-repository`
+// (×2), `payable-repository` (sem o `as unknown as`), `reconciliation-repository` e esta. Fica
+// local porque extraí-lo tocaria quatro arquivos fora do escopo do #792;
 // a concentração num helper de `shared/persistence` está registrada na **#844**, com o gate que
 // impede a sétima. Anotar a repetição é o que a impede de parecer inevitável.
 const affectedRowsOf = (result: unknown): number =>
