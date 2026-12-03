@@ -150,13 +150,10 @@ describe('attachSignedDocument — document existence (CTR-AMENDMENT-DOCUMENT-LI
   it('CA-L3: documentRepo.findById falha propaga document-repository-unavailable', async () => {
     const w = await setupWithAmendment();
     const failingDocRepo: DocumentRepository = {
-      // eslint-disable-next-line @typescript-eslint/require-await
-      findById: async () => err('document-repository-unavailable'),
-      // eslint-disable-next-line @typescript-eslint/require-await
-      findByParent: async () => ok([]),
-      // eslint-disable-next-line @typescript-eslint/require-await
-      save: async (_doc: ContractDocument, _events: readonly ContractsModuleEvent[]) =>
-        ok(undefined),
+      findById: () => Promise.resolve(err('document-repository-unavailable')),
+      findByParent: () => Promise.resolve(ok([])),
+      save: (_doc: ContractDocument, _events: readonly ContractsModuleEvent[]) =>
+        Promise.resolve(ok(undefined)),
     };
     const r = await attachSignedDocument({
       amendmentRepo: w.amendmentRepo.repo,

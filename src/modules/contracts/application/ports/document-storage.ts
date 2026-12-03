@@ -28,7 +28,6 @@ export type UploadInput = Readonly<{
 }>;
 
 export type DocumentStorage = Readonly<{
-  // eslint-disable-next-line @typescript-eslint/prefer-readonly-parameter-types
   upload: (input: UploadInput) => Promise<Result<StorageRef, DocumentStorageError>>;
   download: (ref: StorageRef) => Promise<Result<Uint8Array, DocumentStorageError>>;
   getContent: (id: StorageObjectId) => Promise<Result<StorageContent, DocumentStorageError>>;

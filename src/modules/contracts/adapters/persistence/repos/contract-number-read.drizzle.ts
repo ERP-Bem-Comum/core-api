@@ -13,7 +13,7 @@ const logRead = (scope: string, cause: unknown): void => {
 };
 
 export const createDrizzleContractNumberReadStore = (
-  handle: MysqlHandle, // eslint-disable-line @typescript-eslint/prefer-readonly-parameter-types
+  handle: MysqlHandle,
 ): ContractNumberReadPort => ({
   resolveContractNumbers: async (
     ids: readonly string[],

@@ -35,13 +35,11 @@ const TTL_MAX_INCLUSIVE = 604_800;
 const composeKey = (bucket: BucketName, key: StorageKey): string =>
   `${String(bucket)}/${String(key)}`;
 
-// eslint-disable-next-line @typescript-eslint/prefer-readonly-parameter-types
 const sha256hex = (bytes: Uint8Array): string => createHash('sha256').update(bytes).digest('hex');
 
 export const createInMemoryDocumentStorage = (): InMemoryDocumentStorage => {
   const store = new Map<string, StoredBlob>();
 
-  // eslint-disable-next-line @typescript-eslint/prefer-readonly-parameter-types
   const upload = async (input: UploadInput): Promise<Result<StorageRef, DocumentStorageError>> => {
     await Promise.resolve();
     const copy = input.bytes.slice();

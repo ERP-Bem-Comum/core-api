@@ -25,7 +25,6 @@ const safe = async <T>(
   }
 };
 
-// eslint-disable-next-line @typescript-eslint/prefer-readonly-parameter-types
 export const DocumentRepositoryDrizzle = (db: MysqlHandle['db']): DocumentRepository => {
   const findById: DocumentRepository['findById'] = async (id) =>
     safe('findById', async () => {

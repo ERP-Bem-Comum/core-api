@@ -15,6 +15,8 @@ import {
 } from 'drizzle-orm/mysql-core';
 import { sql } from 'drizzle-orm';
 
+import { eventosProcessados as sharedEventosProcessados } from '#src/shared/persistence/schemas/eventos-processados.ts';
+
 import {
   documentStorageKey,
   opaqueKey,
@@ -289,7 +291,7 @@ export const ctrDocuments = mysqlTable(
   ],
 );
 
-export { eventosProcessados } from '#src/shared/persistence/schemas/eventos-processados.ts';
+export const eventosProcessados = sharedEventosProcessados;
 
 export const ctrJobRuns = mysqlTable(
   'ctr_job_runs',

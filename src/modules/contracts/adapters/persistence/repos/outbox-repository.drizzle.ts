@@ -55,9 +55,7 @@ export const isDupEntry = (e: unknown): boolean => {
 };
 
 export const appendOutboxInTx = async (
-  // eslint-disable-next-line @typescript-eslint/prefer-readonly-parameter-types
-  tx: { insert: MysqlHandle['db']['insert'] },
-  // eslint-disable-next-line @typescript-eslint/prefer-readonly-parameter-types
+  tx: Readonly<{ insert: MysqlHandle['db']['insert'] }>,
   schemaArg: typeof schema,
   events: readonly ContractsModuleEvent[],
   contractor?: ContractorRef,
@@ -109,7 +107,7 @@ export type DrizzleOutboxRepositoryOptions = Readonly<{
  * operações externas (DELETE, UPDATE por outro processo). Nunca usar em prod.
  */
 export const createDrizzleOutboxRepository = (
-  handle: MysqlHandle, // eslint-disable-line @typescript-eslint/prefer-readonly-parameter-types
+  handle: MysqlHandle,
   opts?: DrizzleOutboxRepositoryOptions,
 ): OutboxPort &
   WorkerOutboxOps & {

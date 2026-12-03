@@ -14,7 +14,7 @@ const logRead = (scope: string, cause: unknown): void => {
 };
 
 export const createDrizzleContractCategorizationReadStore = (
-  handle: MysqlHandle, // eslint-disable-line @typescript-eslint/prefer-readonly-parameter-types
+  handle: MysqlHandle,
 ): ContractCategorizationReadPort => ({
   getCategorization: async (
     contractId: string,

@@ -35,15 +35,10 @@ const rowToProcessed: RowToProcessed<ProcessedEvent> = (row) => {
 };
 
 export const runOnce = async (
-  // eslint-disable-next-line @typescript-eslint/prefer-readonly-parameter-types
   deps: WorkerDeps,
   config: WorkerConfig,
 ): Promise<Result<WorkerStats, OutboxQueryError>> =>
   genericRunOnce<ProcessedEvent>({ ...deps, rowToProcessed, tag: TAG }, config);
 
-export const runLoop = async (
-  // eslint-disable-next-line @typescript-eslint/prefer-readonly-parameter-types
-  deps: WorkerDeps,
-  config: WorkerConfig,
-): Promise<WorkerStats> =>
+export const runLoop = async (deps: WorkerDeps, config: WorkerConfig): Promise<WorkerStats> =>
   genericRunLoop<ProcessedEvent>({ ...deps, rowToProcessed, tag: TAG }, config);

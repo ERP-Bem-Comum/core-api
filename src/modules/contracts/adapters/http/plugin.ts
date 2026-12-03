@@ -10,6 +10,7 @@ import { sendResult, type SendResultOptions } from '#src/shared/http/reply.ts';
 import { toErrorEnvelope } from '#src/shared/http/errors.ts';
 import { publicMessageResolver } from '#src/shared/http/public-message.ts';
 import { currentCorrelationId } from '#src/shared/observability/correlation.ts';
+import { replaceAsciiControl } from '#src/shared/utils/string.ts';
 
 import type { ContractsHttpDeps } from './composition.ts';
 import {
@@ -119,10 +120,9 @@ const magicBytesMatch = (mimeType: string, bytes: Buffer): boolean => {
   return true;
 };
 
-// eslint-disable-next-line no-control-regex
-const FILENAME_UNSAFE = /["\\\r\n\x00-\x1F\x7F]/g;
+const QUOTE_OR_BACKSLASH = /["\\]/g;
 const sanitizeFilename = (name: string): string => {
-  const cleaned = name.replace(FILENAME_UNSAFE, '_').trim();
+  const cleaned = replaceAsciiControl(name.replace(QUOTE_OR_BACKSLASH, '_'), '_').trim();
   return cleaned.length > 0 ? cleaned : 'document.pdf';
 };
 

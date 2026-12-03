@@ -23,7 +23,6 @@ import { mapS3Error } from './s3-error-mapper.ts';
 
 const TTL_MAX_INCLUSIVE = 604_800;
 
-// eslint-disable-next-line @typescript-eslint/prefer-readonly-parameter-types
 const sha256hex = (bytes: Uint8Array): string => createHash('sha256').update(bytes).digest('hex');
 
 const hexToBase64 = (hex: string): string => Buffer.from(hex, 'hex').toString('base64');
@@ -44,7 +43,6 @@ export const createS3DocumentStorage = (config: S3StorageConfig): DocumentStorag
     forcePathStyle: config.forcePathStyle,
   });
 
-  // eslint-disable-next-line @typescript-eslint/prefer-readonly-parameter-types
   const upload = async (input: UploadInput): Promise<Result<StorageRef, DocumentStorageError>> => {
     const copy = input.bytes.slice();
     const hash = sha256hex(copy);

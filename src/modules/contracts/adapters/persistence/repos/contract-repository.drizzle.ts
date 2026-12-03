@@ -72,13 +72,10 @@ const buildContract = (
   return ok(r.value);
 };
 
-export const createDrizzleContractRepository = (
-  handle: MysqlHandle, // eslint-disable-line @typescript-eslint/prefer-readonly-parameter-types
-): ContractRepository => {
+export const createDrizzleContractRepository = (handle: MysqlHandle): ContractRepository => {
   const { db, schema } = handle;
 
   const persistContractInTx = async (
-    // eslint-disable-next-line @typescript-eslint/prefer-readonly-parameter-types
     tx: Parameters<Parameters<typeof db.transaction>[0]>[0],
     c: Contract,
   ): Promise<void> => {

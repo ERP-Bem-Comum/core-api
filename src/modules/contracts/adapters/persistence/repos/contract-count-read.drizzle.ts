@@ -16,7 +16,7 @@ const logRead = (scope: string, cause: unknown): void => {
 };
 
 export const createDrizzleContractCountReadStore = (
-  handle: MysqlHandle, // eslint-disable-line @typescript-eslint/prefer-readonly-parameter-types
+  handle: MysqlHandle,
 ): ContractCountReadPort => ({
   listActiveContractCountsByContractor: async (): Promise<
     Result<readonly ContractCountByContractor[], ContractCountReadError>

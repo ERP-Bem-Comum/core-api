@@ -122,16 +122,13 @@ describe('deleteDocument', () => {
 
   it('CA-DEL5: repo.save falha retorna error propagado', async () => {
     const failingRepo: DocumentRepository = {
-      // eslint-disable-next-line @typescript-eslint/require-await
-      findById: async (id) => {
+      findById: (id) => {
         const active = buildActive();
         const overriddenActive: ActiveContractDocument = { ...active, id: id as typeof active.id };
-        return ok(overriddenActive);
+        return Promise.resolve(ok(overriddenActive));
       },
-      // eslint-disable-next-line @typescript-eslint/require-await
-      findByParent: async () => ok([]),
-      // eslint-disable-next-line @typescript-eslint/require-await
-      save: async () => err('document-repository-unavailable'),
+      findByParent: () => Promise.resolve(ok([])),
+      save: () => Promise.resolve(err('document-repository-unavailable')),
     };
     const { deps, active } = await setupWorld({ documentRepo: failingRepo });
     const r = await deleteDocument(deps)({

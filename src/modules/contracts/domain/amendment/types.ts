@@ -8,14 +8,6 @@ import { immutable } from '../../../../shared/primitives/immutable.ts';
  * Eixo de kind do aditivo — INDEPENDENTE do status (DO C§28: aninhamento, NÃO
  * cross-product de 4 kinds × 3 status = 12 tipos).
  *
- * Origem: handbook/interviews/0001-functional-ddd-domain-refresh.md, Bloco C+D.
- *   - DO C§28: "Modelar 2 eixos discriminantes como aninhamento."
- *   - DON'T C§26: "Cross-product de 2 eixos discriminantes."
- */
-/**
- * Eixo de kind do aditivo — INDEPENDENTE do status (DO C§28: aninhamento, NÃO
- * cross-product de 4 kinds × 3 status = 12 tipos).
- *
  * Addition e Suppression exigem `NonZeroMoney` em `impactValue` (rota α DO D§25):
  * invariante "aditivo financeiro com impacto zero não existe" codificada no tipo,
  * não como runtime check no agregado (DON'T D§24).

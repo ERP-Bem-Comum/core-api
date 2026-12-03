@@ -80,13 +80,11 @@ export type UploadDocumentDeps = Readonly<{
   idGenerator?: () => ReturnType<typeof DocumentId.generate>;
 }>;
 
-// eslint-disable-next-line @typescript-eslint/prefer-readonly-parameter-types
 const sha256hex = (bytes: Uint8Array): string => createHash('sha256').update(bytes).digest('hex');
 
 export const uploadDocument =
   (deps: UploadDocumentDeps) =>
   async (
-    // eslint-disable-next-line @typescript-eslint/prefer-readonly-parameter-types
     cmd: UploadDocumentCommand,
   ): Promise<Result<UploadDocumentOutput, UploadDocumentError>> => {
     const parentIdR =

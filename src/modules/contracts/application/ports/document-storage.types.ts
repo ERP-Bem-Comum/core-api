@@ -1,6 +1,7 @@
 import { type Result, ok, err } from '../../../../shared/primitives/result.ts';
 import { immutable } from '../../../../shared/primitives/immutable.ts';
 import type { Brand } from '../../../../shared/primitives/brand.ts';
+import { hasAsciiControl } from '../../../../shared/utils/string.ts';
 
 export type BucketName = Brand<string, 'BucketName'>;
 
@@ -58,16 +59,13 @@ export type StorageKeyError =
 
 const MAX_BYTES = 1024;
 
-// eslint-disable-next-line no-control-regex
-const CONTROL_CHARS = /[\x00-\x1F\x7F]/;
-
 export const createStorageKey = (raw: string): Result<StorageKey, StorageKeyError> => {
   if (raw.length === 0) return err('storage-key-empty');
   if (Buffer.byteLength(raw, 'utf8') > MAX_BYTES) return err('storage-key-too-long');
   if (raw.startsWith('/')) return err('storage-key-leading-slash');
   if (raw.includes('//')) return err('storage-key-double-slash');
   if (raw.includes('..') || raw.includes('./')) return err('storage-key-path-traversal');
-  if (CONTROL_CHARS.test(raw)) return err('storage-key-control-chars');
+  if (hasAsciiControl(raw)) return err('storage-key-control-chars');
   return ok(raw as StorageKey);
 };
 

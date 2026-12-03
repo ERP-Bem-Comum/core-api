@@ -5,17 +5,6 @@ import type { Period } from '../../../../shared/kernel/period.ts';
 import type { PlainDate } from '../../../../shared/kernel/plain-date.ts';
 import { immutable } from '../../../../shared/primitives/immutable.ts';
 
-/**
- * Campos de **cadastro** — comuns a TODOS os estados, inclusive `Pending`.
- *
- * São os dados que o contrato carrega desde o registro inicial, antes de
- * qualquer efetividade. `signedAt` e a vigência efetiva NÃO entram aqui —
- * pertencem aos estados que já vigoram (ver `EffectiveContractCore`).
- *
- * Origem: handbook/interviews/0001-functional-ddd-domain-refresh.md (DO D§20,
- * DO C§29: estados eliminam null; campos optional-as-state viram propriedade
- * do tipo refinado).
- */
 /** Classificação do contrato (CTR-NUMBER-PROGRAM): Contrato (CT) × Ordem de Serviço (OS). */
 export type ContractClassification = 'CT' | 'OS';
 

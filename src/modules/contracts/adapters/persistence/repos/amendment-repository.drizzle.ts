@@ -26,9 +26,7 @@ const safe = async <T>(
   }
 };
 
-export const createDrizzleAmendmentRepository = (
-  handle: MysqlHandle, // eslint-disable-line @typescript-eslint/prefer-readonly-parameter-types
-): AmendmentRepository => {
+export const createDrizzleAmendmentRepository = (handle: MysqlHandle): AmendmentRepository => {
   const { db, schema } = handle;
 
   return {

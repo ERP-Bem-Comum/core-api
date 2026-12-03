@@ -48,7 +48,6 @@ const validateConnectionString = (s: string): Result<true, MysqlDriverError> => 
   return ok(true);
 };
 
-// eslint-disable-next-line @typescript-eslint/prefer-readonly-parameter-types
 const smokeCheck = async (pool: Pool): Promise<Result<true, MysqlDriverError>> => {
   try {
     await pool.query('SELECT 1');
@@ -60,7 +59,7 @@ const smokeCheck = async (pool: Pool): Promise<Result<true, MysqlDriverError>> =
 };
 
 const applyMigrationsTo = async (
-  db: MySql2Database<typeof schema>, // eslint-disable-line @typescript-eslint/prefer-readonly-parameter-types
+  db: MySql2Database<typeof schema>,
 ): Promise<Result<true, MysqlDriverError>> => {
   try {
     await migrate(db, {
@@ -88,14 +87,10 @@ const createPoolSafe = (opts: MysqlConnectOptions): Result<Pool, MysqlDriverErro
   }
 };
 
-export const openMysqlOnPool = (
-  // eslint-disable-next-line @typescript-eslint/prefer-readonly-parameter-types
-  pool: Pool,
-): MysqlHandle => ({
+export const openMysqlOnPool = (pool: Pool): MysqlHandle => ({
   db: drizzle(pool, { schema, mode: 'default' }),
   schema,
-  // eslint-disable-next-line @typescript-eslint/promise-function-async
-  close: () => Promise.resolve(),
+  close: async () => undefined,
 });
 
 export const openMysql = async (

@@ -11,7 +11,6 @@ export type JobRunClaimError = 'job-run-claim-failed';
  * de execução (ex.: a data do sweep diário) — torna o claim idempotente por execução.
  */
 export const claimJobRun = async (
-  // eslint-disable-next-line @typescript-eslint/prefer-readonly-parameter-types
   handle: MysqlHandle,
   jobName: string,
   runKey: string,
