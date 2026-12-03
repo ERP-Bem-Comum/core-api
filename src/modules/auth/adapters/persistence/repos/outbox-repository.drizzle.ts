@@ -73,9 +73,7 @@ const isDupEntry = (e: unknown): boolean => {
 };
 
 export const appendOutboxInTx = async (
-  // eslint-disable-next-line @typescript-eslint/prefer-readonly-parameter-types
-  tx: { insert: AuthMysqlHandle['db']['insert'] },
-  // eslint-disable-next-line @typescript-eslint/prefer-readonly-parameter-types
+  tx: Readonly<{ insert: AuthMysqlHandle['db']['insert'] }>,
   schemaArg: typeof schema,
   messages: readonly OutboxMessage[],
 ): Promise<void> => {
@@ -103,7 +101,7 @@ const safe = async <T>(ctx: string, op: () => Promise<T>): Promise<Result<T, Out
  * enxerga TODOS os eventos, nunca uma fatia deles.
  */
 export const createDrizzleAuthOutboxRepository = (
-  handle: AuthMysqlHandle, // eslint-disable-line @typescript-eslint/prefer-readonly-parameter-types
+  handle: AuthMysqlHandle,
 ): OutboxPort & WorkerOutboxOps => {
   const { db } = handle;
 

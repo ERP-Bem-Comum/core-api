@@ -42,7 +42,6 @@ export const createS3ProfilePhotoStorage = (config: ProfilePhotoS3Config): Profi
   });
 
   const upload = async (
-    // eslint-disable-next-line @typescript-eslint/prefer-readonly-parameter-types
     input: UploadPhotoInput,
   ): Promise<Result<void, ProfilePhotoStorageError>> => {
     try {

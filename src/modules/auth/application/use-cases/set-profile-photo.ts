@@ -48,7 +48,6 @@ export type SetProfilePhotoOutput = Readonly<{ user: UserType; event: UserProfil
 export const setProfilePhoto =
   (deps: Deps) =>
   async (
-    // eslint-disable-next-line @typescript-eslint/prefer-readonly-parameter-types
     cmd: SetProfilePhotoCommand,
   ): Promise<Result<SetProfilePhotoOutput, SetProfilePhotoError>> => {
     const idR = UserId.rehydrate(cmd.targetId);

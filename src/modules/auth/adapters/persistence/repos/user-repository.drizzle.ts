@@ -75,7 +75,7 @@ const buildUser = (
 };
 
 export const createDrizzleUserStore = (
-  handle: AuthMysqlHandle, // eslint-disable-line @typescript-eslint/prefer-readonly-parameter-types
+  handle: AuthMysqlHandle,
   clock: Clock,
 ): Readonly<{ repository: UserRepository; reader: UserReader }> => {
   const { db, schema } = handle;

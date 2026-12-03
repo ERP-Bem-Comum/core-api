@@ -61,13 +61,13 @@ const buildRole = (
 };
 
 export const createDrizzleRoleStore = (
-  handle: AuthMysqlHandle, // eslint-disable-line @typescript-eslint/prefer-readonly-parameter-types
+  handle: AuthMysqlHandle,
   clock: Clock,
 ): Readonly<{ repository: RoleRepository }> => {
   const { db, schema } = handle;
 
   const resolvePermissionId = async (
-    tx: Parameters<Parameters<typeof db.transaction>[0]>[0], // eslint-disable-line @typescript-eslint/prefer-readonly-parameter-types
+    tx: Parameters<Parameters<typeof db.transaction>[0]>[0],
     name: string,
     now: Date,
   ): Promise<string> => {

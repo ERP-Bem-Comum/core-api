@@ -157,10 +157,6 @@ export type AuthHttpDeps = Readonly<{
   revokeAllSessionsForUser: ReturnType<typeof revokeAllSessionsForUser>;
   /** Verificador de access JWT — consumido pelo preHandler `requireAuth`. */
   verifyAccessToken: TokenIssuer['verifyAccessToken'];
-  /**
-   * Fábrica de preHandler RBAC por NOME de permissão (C1 D1). Recebe `string` (não o VO
-   * `Permission`) para não vazar `auth/domain` a outros módulos (ADR-0006); valida internamente.
-   */
   /** Fábrica de preHandler RBAC. Sob `bypass` vira no-op — em todas as rotas, sem exceção. */
   authorize: (permissionName: string) => preHandlerAsyncHookHandler;
   /**

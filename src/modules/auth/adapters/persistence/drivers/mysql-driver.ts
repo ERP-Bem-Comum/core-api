@@ -51,7 +51,6 @@ const validateConnectionString = (s: string): Result<true, AuthMysqlDriverError>
   return ok(true);
 };
 
-// eslint-disable-next-line @typescript-eslint/prefer-readonly-parameter-types
 const smokeCheck = async (pool: Pool): Promise<Result<true, AuthMysqlDriverError>> => {
   try {
     await pool.query('SELECT 1');
@@ -63,7 +62,7 @@ const smokeCheck = async (pool: Pool): Promise<Result<true, AuthMysqlDriverError
 };
 
 const applyMigrationsTo = async (
-  db: MySql2Database<typeof schema>, // eslint-disable-line @typescript-eslint/prefer-readonly-parameter-types
+  db: MySql2Database<typeof schema>,
 ): Promise<Result<true, AuthMysqlDriverError>> => {
   try {
     await migrate(db, {
@@ -91,14 +90,10 @@ const createPoolSafe = (opts: AuthMysqlConnectOptions): Result<Pool, AuthMysqlDr
   }
 };
 
-export const openAuthMysqlOnPool = (
-  // eslint-disable-next-line @typescript-eslint/prefer-readonly-parameter-types
-  pool: Pool,
-): AuthMysqlHandle => ({
+export const openAuthMysqlOnPool = (pool: Pool): AuthMysqlHandle => ({
   db: drizzle(pool, { schema, mode: 'default' }),
   schema,
-  // eslint-disable-next-line @typescript-eslint/promise-function-async
-  close: () => Promise.resolve(),
+  close: async () => undefined,
 });
 
 export const openAuthMysql = async (

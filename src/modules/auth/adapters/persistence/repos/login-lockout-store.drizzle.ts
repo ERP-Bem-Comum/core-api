@@ -27,7 +27,7 @@ const safe = async <T>(
 };
 
 export const createDrizzleLoginLockoutStore = (
-  handle: AuthMysqlHandle, // eslint-disable-line @typescript-eslint/prefer-readonly-parameter-types
+  handle: AuthMysqlHandle,
 ): Readonly<{ repository: LoginLockoutStore }> => {
   const { db, schema } = handle;
 

@@ -13,7 +13,6 @@ export type UploadPhotoInput = Readonly<{
 export type DownloadedPhoto = Readonly<{ bytes: Uint8Array; contentType: string }>;
 
 export type ProfilePhotoStorage = Readonly<{
-  // eslint-disable-next-line @typescript-eslint/prefer-readonly-parameter-types
   upload: (input: UploadPhotoInput) => Promise<Result<void, ProfilePhotoStorageError>>;
   remove: (key: string) => Promise<Result<void, ProfilePhotoStorageError>>;
   download: (key: string) => Promise<Result<DownloadedPhoto, ProfilePhotoDownloadError>>;

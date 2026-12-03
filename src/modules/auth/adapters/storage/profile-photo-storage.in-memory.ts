@@ -18,7 +18,6 @@ export type InMemoryProfilePhotoStorage = ProfilePhotoStorage &
 export const makeInMemoryProfilePhotoStorage = (): InMemoryProfilePhotoStorage => {
   const blobs = new Map<string, StoredPhoto>();
   const upload = async (
-    // eslint-disable-next-line @typescript-eslint/prefer-readonly-parameter-types
     input: UploadPhotoInput,
   ): Promise<Result<void, ProfilePhotoStorageError>> => {
     await Promise.resolve();

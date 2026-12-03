@@ -40,7 +40,7 @@ const build = (
 };
 
 export const createDrizzlePasswordResetTokenStore = (
-  handle: AuthMysqlHandle, // eslint-disable-line @typescript-eslint/prefer-readonly-parameter-types
+  handle: AuthMysqlHandle,
 ): Readonly<{ repository: PasswordResetTokenRepository }> => {
   const { db, schema } = handle;
 
@@ -86,7 +86,6 @@ export const createDrizzlePasswordResetTokenStore = (
     });
 
   const upsertTokenInTx = async (
-    // eslint-disable-next-line @typescript-eslint/prefer-readonly-parameter-types
     tx: Parameters<Parameters<typeof db.transaction>[0]>[0],
     token: PasswordResetToken,
   ): Promise<void> => {

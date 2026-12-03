@@ -27,7 +27,7 @@ const maxLimit = (limits: readonly (number | null)[]): number | null => {
 };
 
 export const createDrizzleUserReadStore = (
-  handle: AuthMysqlHandle, // eslint-disable-line @typescript-eslint/prefer-readonly-parameter-types
+  handle: AuthMysqlHandle,
 ): AuthUserReadPort & ApproverAuthorityReadPort => {
   const { db, schema } = handle;
 

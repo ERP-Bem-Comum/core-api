@@ -36,7 +36,7 @@ const buildRefreshToken = (
 };
 
 export const createDrizzleRefreshTokenStore = (
-  handle: AuthMysqlHandle, // eslint-disable-line @typescript-eslint/prefer-readonly-parameter-types
+  handle: AuthMysqlHandle,
 ): Readonly<{ repository: RefreshTokenRepository }> => {
   const { db, schema } = handle;
 

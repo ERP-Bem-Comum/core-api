@@ -30,7 +30,7 @@ const mapRowToItem = (row: UserRow): MapResult => {
 
 const buildWhere = (
   query: ListUsersQuery,
-  authUser: AuthMysqlHandle['schema']['authUser'], // eslint-disable-line @typescript-eslint/prefer-readonly-parameter-types
+  authUser: AuthMysqlHandle['schema']['authUser'],
 ): SQL | undefined => {
   const clauses: SQL[] = [];
 
@@ -47,9 +47,7 @@ const buildWhere = (
   return clauses.length === 1 ? clauses[0] : and(...clauses);
 };
 
-export const createDrizzleUserQuery = (
-  handle: AuthMysqlHandle, // eslint-disable-line @typescript-eslint/prefer-readonly-parameter-types
-): UserQuery => {
+export const createDrizzleUserQuery = (handle: AuthMysqlHandle): UserQuery => {
   const { db, schema } = handle;
 
   const list = async (query: ListUsersQuery): Promise<Result<PagedUsers, UserQueryError>> => {
