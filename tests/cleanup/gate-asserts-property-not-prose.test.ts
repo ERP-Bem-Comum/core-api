@@ -1,32 +1,8 @@
-/**
- * Gate assegura PROPRIEDADE, nunca REDAÇÃO.
- *
- * Um teste que exige a PRESENÇA de um identificador (`ADR-NNNN`) dentro de um `.md` mede o
- * vestígio de um fato, não o fato. Isso erra nas duas direções:
- *
- *   - falso positivo: reescrever a documentação sem tocar no sistema deixa o gate vermelho;
- *   - falso negativo: quebrar o sistema sem tocar no texto deixa o gate verde.
- *
- * Aconteceu de verdade: `docs-update.test.ts` exigia que o CLAUDE.md citasse `ADR-0020`, e a
- * poda do CLAUDE.md — que não mudou uma linha de `src/` — derrubou o gate. O mesmo gate teria
- * passado com `better-sqlite3` de volta no `package.json`, porque a palavra continuaria escrita
- * no markdown. A correção não foi apagar: foi mover cada asserção para o artefato que É o fato
- * (o `Status:` do próprio ADR, o `package.json`), onde nenhuma redação a afeta.
- *
- * Este teste impede a reincidência. O critério é estreito de propósito — só barra a combinação
- * "lê `.md`" + "exige presença de `ADR-NNNN`", que é a forma comprovadamente frágil. Verificar
- * AUSÊNCIA num `.md` (`assert.doesNotMatch`) continua livre: é robusto, sobrevive a qualquer
- * reescrita, e é como os casos saudáveis do mesmo arquivo já funcionam.
- *
- * Ver `.claude/rules/testing.md` § "Gate estrutural pergunta ao git, não ao disco".
- */
-
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { describe, it } from 'node:test';
 
-// Este arquivo é a única exceção legítima: ele precisa citar o padrão para detectá-lo.
 const SELF = 'tests/cleanup/gate-asserts-property-not-prose.test.ts';
 
 const trackedTestFiles = (): readonly string[] =>
@@ -104,8 +80,6 @@ describe('gate assegura propriedade, não redação', () => {
     );
   });
 
-  // Regressão: a primeira versão deste gate acusou justamente o caso que ele deveria proteger —
-  // um teste que abre o ADR e confere o `Supersedes:` do cabeçalho. Ler o ADR é ler o fato.
   it('não acusa quem confere o cabeçalho do próprio ADR', () => {
     const legitimate = `
       it('a supersessão está declarada nos dois ADRs', () => {

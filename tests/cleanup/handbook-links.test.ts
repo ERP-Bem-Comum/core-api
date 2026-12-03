@@ -1,22 +1,3 @@
-/**
- * HANDBOOK-LINKS — todo link do handbook está endereçado (Fase 4 da spec 041).
- *
- * Origem: a medição de 2026-08-07 encontrou 137 links autorais apontando para o vazio. O caso mais
- * caro foi `handbook/domain/`, que deixou de existir num commit levando 59 referências junto — três
- * meses sem ninguém perceber, e metade delas impossível de consertar, porque vive em ADR imutável.
- *
- * POR QUE ESTE GATE SÓ NASCE AGORA, e não junto do scanner: ligar com 137 em aberto obrigaria a
- * violar o ADR-0057 §5 para ficar verde. Um gate que só se satisfaz com a quebra de um invariante
- * não é gate — é armadilha. As Fases 3 e 4 endereçaram o estoque primeiro; este teste é o que
- * impede a volta.
- *
- * "Endereçado" tem quatro saídas, e nenhuma delas é "consertar o link":
- *   live        — o alvo existe
- *   redirected  — `handbook/redirects.json` dá um destino vivo
- *   tombstoned  — o mesmo arquivo declara a morte, com motivo e data
- *   historical  — aparato expurgado, protegido pelo ADR-0057 §5
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 import { resolve } from 'node:path';
@@ -50,8 +31,6 @@ describe('HANDBOOK-LINKS — nenhum link autoral aponta para o vazio', () => {
   });
 
   it('a varredura enxerga o handbook (guarda contra verde por vacuidade)', () => {
-    // Sem isto, um glob quebrado zeraria `unaddressed` e o gate passaria sobre nada — que é
-    // precisamente o falso-verde que esta suíte inteira existe para não produzir.
     const live = (scan().get('live') ?? []).length;
     assert.ok(live > 500, `só ${live} links vivos: o glob quebrou e a asserção acima é vazia`);
   });
@@ -59,8 +38,6 @@ describe('HANDBOOK-LINKS — nenhum link autoral aponta para o vazio', () => {
 
 describe('HANDBOOK-LINKS — a allowlist histórica não cresce em silêncio', () => {
   it('a lista está pinada', () => {
-    // Pin por deepEqual, mesmo molde do KNOWN_COLLISIONS em handbook-numbering.test.ts.
-    // Acrescentar prefixo aqui afrouxa o gate: tem de aparecer em diff de PR, com justificativa.
     assert.deepEqual(HISTORICAL_PREFIXES, [
       '.claude/.pipeline/',
       '.claude/.planning/',
@@ -74,12 +51,6 @@ describe('HANDBOOK-LINKS — a allowlist histórica não cresce em silêncio', (
   });
 
   it('todo prefixo protegido está mesmo ausente do repositório', () => {
-    // O ADR-0057 §5 protege referência a coisa que NÃO EXISTE MAIS. Se um destes ressuscitar, a
-    // entrada deixa de ser proteção e vira desculpa: o link passaria a ter destino real e o gate
-    // estaria escondendo isso.
-    //
-    // "Ausente do REPOSITÓRIO", não do disco: um aparato que alguém recriasse localmente sem
-    // commitar continuaria ausente para quem clona, e é a versão clonada que o gate defende.
     const repo = repoPaths(PROJECT_ROOT, [...HISTORICAL_PREFIXES]);
     const alive = HISTORICAL_PREFIXES.filter((p) => repo.isTracked(p)).sort();
     assert.deepEqual(
@@ -91,8 +62,6 @@ describe('HANDBOOK-LINKS — a allowlist histórica não cresce em silêncio', (
   });
 
   it('nenhum prefixo é amplo demais a ponto de cobrir material vivo', () => {
-    // `.claude/skills/` inteiro cobriria as skills em uso; por isso a lista nomeia
-    // `pipeline-maestro/` e `speckit-` especificamente. Esta asserção trava o alargamento.
     const tooBroad = HISTORICAL_PREFIXES.filter(
       (p) => p === '.claude/' || p === '.claude/skills/' || p === 'scripts/' || p === 'handbook/',
     );

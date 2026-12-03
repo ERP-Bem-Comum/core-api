@@ -1,20 +1,3 @@
-/**
- * TSCONFIG-LIB-MATCHES-RUNTIME — o `lib` do tsconfig só tipa o que o Node do `.nvmrc` executa.
- *
- * Molde: tests/cleanup/*.test.ts (varrem o fonte e exigem um estado desejado).
- *
- * O `tsc` aprova qualquer API que o `lib` declare, e o runtime é o type stripping do Node, que não
- * transpila nem faz polyfill. Lib à frente do runtime vira TypeError em produção com typecheck verde;
- * lib atrás do runtime esconde API nativa e empurra o código para reimplementá-la à mão — foi o
- * caso do `ES2024` mantido durante a subida para o Node 26, que deixava fora de alcance os métodos
- * de Set, os iterator helpers, `RegExp.escape`, `Error.isError` e o Temporal.
- *
- * Por isso o `lib` é ES2025 inteiro mais fatias nomeadas de ESNext — nunca `ESNext` em bloco, que
- * tipa o que o Node 26.13 ainda não tem (`Math.sumPrecise`, medido em 2026-11-23). Cada fatia tem
- * aqui uma sonda que roda no MESMO processo do gate, ou seja, no Node do `.nvmrc`. Fatia nova sem
- * sonda reprova: subir o `lib` exige provar que o runtime acompanha.
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 

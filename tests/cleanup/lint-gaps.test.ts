@@ -1,23 +1,3 @@
-/**
- * LINT-GAPS — o que o ESLint cobrava e o `oxlint` não tem: `class`, casing e ordem de membros.
- *
- * Molde: tests/cleanup/*.test.ts (varrem o fonte e exigem um estado desejado).
- *
- * Por que existe: o `oxlint` cobre 154 das 158 regras que o ESLint aplicava neste repositório. Das
- * quatro restantes, `no-octal` é recusado pelo próprio compilador (`TS1121`); as outras três vivem
- * aqui, reimplementadas sobre a AST do TypeScript 7 em `tests/support/lint-gaps.ts`:
- *
- * - **`no-class`** — `no-restricted-syntax` sobre `ClassDeclaration`/`ClassExpression`. Invariante
- *   do CLAUDE.md: tipos são `type Readonly<{}>`, comportamento é função.
- * - **`naming-convention`** — o casing que o CLAUDE.md declara enforced. Fora de `tests/`, como no
- *   `eslint.config.js` (lá a regra é `off` para fixtures usarem `c`, `r`, `a`).
- * - **`member-ordering`** — ordem padrão dos membros de `interface` e type literal.
- *
- * Fidelidade: na migração (05/10/2026), a reimplementação acusou exatamente os mesmos 46 nomes que
- * o ESLint em 2033 arquivos (com a regra forçada também nos testes), e os fixtures do autoteste
- * foram conferidos contra o ESLint linha a linha.
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 import { execFileSync } from 'node:child_process';
@@ -157,9 +137,6 @@ describe('LINT-GAPS — class, casing e ordem de membros', () => {
   });
 
   it('o `typescript` está em versão EXATA (ADR-0072 D4)', () => {
-    // Estes gates leem a AST pela API `typescript/unstable/*`. Uma faixa (`^7.0.2`) deixa a
-    // resolução trocar essa superfície sem decisão — e foi exatamente o que aconteceu: o pin
-    // estava afirmado no ADR e no `ts-ast.ts`, e o manifesto dizia `^7.0.2` até a revisão.
     const manifest = JSON.parse(readFileSync(join(PROJECT_ROOT, 'package.json'), 'utf8')) as {
       devDependencies?: Record<string, string>;
     };

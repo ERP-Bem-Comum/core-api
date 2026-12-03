@@ -1,24 +1,3 @@
-/**
- * Skill descreve o harness VIGENTE, nunca o que foi removido.
- *
- * Skill não é documentação passiva: ela entra no contexto do agente como INSTRUÇÃO, competindo
- * com o CLAUDE.md no mesmo turno e com a autoridade de ter sido invocada de propósito. Quando ela
- * descreve um processo que não existe, o agente não erra por descuido — ele obedece.
- *
- * Três artefatos saíram do projeto em 2026-08-06 (pipeline W0→W3, `.pipeline/<TICKET>/` e o
- * spec-kit). O CLAUDE.md foi atualizado; `.claude/skills/` não. Nada ligava as duas coisas, então
- * a divergência não tinha como aparecer — e o agente que seguisse `code-reviewer` ao pé da letra
- * escrevia num diretório inexistente, enquanto quem seguisse `nodejs-fs-scripter` rodava `npm` e
- * era barrado pelo hook, longe da causa.
- *
- * O gate distingue **instrução vigente** de **menção histórica**. A distinção não é decorativa:
- * `ts-quality-checker/SKILL.md` cita os três no próprio changelog, registrando que foram
- * removidos — é o comportamento correto, e reprová-lo provaria que o gate lê nomes em vez de ler
- * sentido. Ver `.claude/rules/testing.md` § "Gate estrutural pergunta ao git, não ao disco".
- *
- * Refs: #807
- */
-
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
@@ -65,12 +44,6 @@ const REMOVED_ARTEFACTS: readonly RemovedArtefact[] = [
     what: 'gerenciador `npm`/`npx`',
     pattern: /\b(?:npm\s+(?:run|install|ci|test|exec)|npx)\b/,
     instead: 'sempre `pnpm` — anti-padrão nº 1 do CLAUDE.md, barrado por hook',
-    /**
-     * `npm` é o único dos três que tem substituto CITÁVEL, e a proibição sempre o nomeia:
-     * "`npm install` ⇒ substituir por `pnpm install`". Uma linha que traz os dois está
-     * contrastando, não instruindo — é o CA2. Os outros dois não têm par lexical, e para eles
-     * a seção decide sozinha.
-     */
     contrast: /\bpnpm\b/,
   },
   {
@@ -198,8 +171,6 @@ describe('skill descreve o harness vigente', () => {
     );
   });
 
-  // CA2 — a proibição nomeia o proibido, e é o único jeito de ensinar a recusá-lo. O sinal que a
-  // separa da instrução é estrutural: ela traz o substituto na mesma linha.
   it('não acusa a linha que proíbe npm citando o substituto', () => {
     const prohibition = [
       '## Heurísticas rápidas',

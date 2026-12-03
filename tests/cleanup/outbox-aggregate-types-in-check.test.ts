@@ -1,29 +1,3 @@
-/**
- * OUTBOX-AGGREGATE-TYPES-IN-CHECK — o que o código publica, o banco aceita.
- *
- * Molde: tests/cleanup/*.test.ts (varrem o fonte e exigem um estado desejado).
- *
- * Norma: todo valor de `FIN_OUTBOX_AGGREGATE_TYPES` está no CHECK que a MIGRATION criou — nos dois
- * lados, `fin_outbox` e `fin_outbox_dead_letter`.
- *
- * Por que este gate existe: `RemittanceEvent` entrou na union de eventos publicáveis, o TypeScript
- * aprovou, e todo `save` de remessa passou a reverter em runtime contra
- * `fin_outbox_aggregate_type_chk`. O sintoma era um `Result` de erro de persistência que não dizia
- * a causa, e a transação levava junto o estado — a remessa nem mudava de status. Só o job de
- * integração pegou, depois do push.
- *
- * A fonte única + o tipo em `extractAggregateInfo` fecham o caso "esqueci de listar o agregado":
- * não compila. O que eles NÃO alcançam é "listei, mas não rodei `db:generate`" — a constraint vive
- * no banco, e o compilador não sabe disso. É o buraco que este teste tapa, e ele roda no `pnpm test`
- * comum, sem MySQL: o erro aparece na máquina de quem escreveu, não no CI.
- *
- * A asserção é de PROPRIEDADE (todo tipo emitido é aceito), nunca de contagem — acrescentar um
- * agregado com sua migration mantém o teste verde, como deve.
- *
- * Fonte da verdade do lado do banco: os arquivos `.sql` de migration, não o snapshot JSON. O
- * snapshot descreve o que o drizzle-kit PENSA do schema; o `.sql` é o que roda no banco.
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 import { execFileSync } from 'node:child_process';
@@ -60,7 +34,6 @@ const acceptedValues = (constraint: string): readonly string[] => {
 
   for (const file of migrationFiles()) {
     const sql = readFileSync(join(PROJECT_ROOT, file), 'utf8');
-    // `ADD CONSTRAINT <nome> CHECK (... IN ('A', 'B'))` — captura a lista entre os parênteses do IN.
     const pattern = new RegExp(
       `ADD CONSTRAINT \`?${constraint}\`?[\\s\\S]*?IN\\s*\\(([^)]*)\\)`,
       'g',
@@ -75,7 +48,6 @@ const acceptedValues = (constraint: string): readonly string[] => {
 };
 
 describe('OUTBOX-AGGREGATE-TYPES-IN-CHECK — o que o código publica, o banco aceita', () => {
-  // Sem esta guarda, um erro no glob tornaria todo o resto verde por vacuidade.
   it('há migrations a inspecionar', () => {
     assert.ok(
       migrationFiles().length > 0,
@@ -89,8 +61,6 @@ describe('OUTBOX-AGGREGATE-TYPES-IN-CHECK — o que o código publica, o banco a
 
   for (const constraint of CONSTRAINTS) {
     describe(constraint, () => {
-      // Guarda contra regex que casa nada: se o formato do DDL gerado mudar, o teste passaria
-      // comparando contra lista vazia — e diria "tudo certo" justamente quando não sabe nada.
       it('a constraint foi encontrada nas migrations', () => {
         assert.ok(
           acceptedValues(constraint).length > 0,

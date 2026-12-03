@@ -1,23 +1,3 @@
-// Achado 8 — criar um plano enquanto outro é importado: sob o REPEATABLE READ default, o
-// `SELECT ... FOR UPDATE` num id que ainda não existe (o upsert usado na criação e na cópia) era gap
-// lock no PK, e as duas transações travavam uma à outra (deadlock medido em 0,7%).
-//
-// Critério: os contadores OBJETIVOS do risco — (1) nenhuma das duas operações falha e (2) o InnoDB
-// não registra deadlock (`INNODB_METRICS.lock_deadlocks`). O retry de deadlock do `create`/cópia
-// esconderia um deadlock da resposta; o contador do servidor, não.
-//
-// Por que NÃO é critério de tempo: a versão anterior reprovava se B terminasse mais de X ms depois
-// do commit de A. Numa VM de MySQL isso oscilou de 1 a 21 em 1000 com a MESMA folga, sempre num
-// atraso de ~35–50 ms — e um diagnóstico de 500 pares mostrou 0 deadlock nesses casos. A causa do
-// atraso não foi identificada; ela fica registrada como informação (`atrasosDepoisDoCommitMs`), em
-// vez de virar critério instável.
-//
-// Esperar o commit de A é deliberado: é a verificação de duplicata da UNIQUE (ano, programa, versão),
-// a regra "um plano raiz por ano e programa" (medido em `performance_schema.data_lock_waits`).
-//
-// Natural: A importa ~1.020 lançamentos; B cria um plano de outro programa, do mesmo ano, chegando
-// num instante sorteado dentro da duração típica de A. A tabela tem 10 planos de fundo.
-// GATE: MYSQL_INTEGRATION=1.
 import { describe, it, before, after } from 'node:test';
 import { strict as assert } from 'node:assert';
 import { sql } from 'drizzle-orm';
@@ -75,7 +55,6 @@ if (mysqlEnabled()) {
         'fundo',
       );
     }
-    // origem: 5 redes × 17 subcategorias × 12 meses = 1.020 lançamentos
     await seedPlan(uc, {
       year: 2025,
       programRef: PROGRAM_ETI,
@@ -84,7 +63,6 @@ if (mysqlEnabled()) {
       months: 12,
       approve: true,
     });
-    // Duração de referência da importação SEM concorrência (para sortear a chegada de B).
     const t0 = performance.now();
     must(
       await uc.createBudgetPlan({
@@ -149,7 +127,6 @@ if (mysqlEnabled()) {
           const deadlocks = (await counter(h, DEADLOCKS)) - deadlocksBefore;
           deadlocksTotal += deadlocks;
           lockWaitsTotal += (await counter(h, LOCK_WAITS)) - waitsBefore;
-          // Informativo: B terminando mais de 30 ms depois de A (o atraso não explicado).
           if (bEnd - aEnd > 30) lateMs.push(Math.round(bEnd - aEnd));
           const failed = !a.ok || !b.ok;
           const key = `A=${a.ok ? 'ok' : a.error} B=${b.ok ? 'ok' : b.error} deadlock=${String(deadlocks > 0)}`;
@@ -173,7 +150,6 @@ if (mysqlEnabled()) {
       scenario('F8', 'mesmo ano (2026) recriado a cada execução', () => 2026),
     );
 
-    // Cada execução usa um ano novo (ciclo de 70): sem registro marcado como apagado no índice.
     it(
       'idem com chaves novas a cada execução',
       scenario('F8-chaves-novas', 'ano novo a cada execução', (i) => 2030 + (i % 70)),

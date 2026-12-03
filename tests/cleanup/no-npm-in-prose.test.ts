@@ -1,22 +1,3 @@
-/**
- * NO-NPM-IN-PROSE — `npm` não é ensinado por escrito, só barrado na execução.
- *
- * O `block-npm.pl` recusa `npm` como COMANDO, e o `only-allow-pnpm.ts` recusa o `npm install` que
- * chega ao `preinstall`. Nenhum dos dois vê texto: um `npm run build` escrito num `.md`, num
- * comentário ou num corpo de PR atravessa o harness inteiro e chega ao leitor como instrução.
- * O anti-padrão #1 do `CLAUDE.md` já confessava o buraco — "o hook barra a execução, não o texto".
- *
- * ESCOPO — os `.md` versionados, menos `handbook/`. O handbook é ACERVO: um CHANGELOG que narra
- * "trocamos npm por pnpm" e um ADR que registra a decisão PRECISAM escrever a palavra, e reescrevê-los
- * seria editar registro histórico, que o ADR-0057 §5 proíbe. O que este gate protege é a doc que
- * INSTRUI: raiz, `.claude/`, `scripts/`, `tests/`.
- *
- * ⚠️ Uso ≠ menção, e aqui a distinção é fina. `npm` aparece legitimamente em: nome de registry
- * (`registry.npmjs.org`), campo de `package.json` (`npm-run-all`), prosa que fala DA ferramenta
- * ("o npm não é o gerenciador deste repo"). O que se proíbe é a forma IMPERATIVA — `npm install`,
- * `npm run`, `npm test`, `npm ci`, `npx` — que um leitor copia e cola.
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 import { readFileSync } from 'node:fs';

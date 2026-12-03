@@ -1,18 +1,3 @@
-/**
- * CTR-CLEANUP-SQLITE — W0 (RED)
- *
- * Testes estruturais que descrevem o estado desejado pós-cleanup do SQLite.
- * Começam RED (arquivos SQLite ainda existem; renames pendentes; deps presentes).
- *
- * Categorias (18 CAs):
- *   - DELETE (8): arquivos SQLite não devem existir.
- *   - RENAME (5): mappers/repos MySQL renomeados para canônicos (sem sufixo).
- *   - CLI/Config (5): parse-driver-flags sem `sqlite`, package.json sem `better-sqlite3`,
- *     `.npmrc` sem hoist do drizzle-orm, `src/**` sem referências a sqlite/sqlitehandle.
- *
- * Sustentação: ADR-0020, decisões D1-D12 de `000-request.md`.
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 import { existsSync, readFileSync } from 'node:fs';
@@ -23,7 +8,6 @@ import { PROJECT_ROOT, walkFiles } from '../support/source-scan.ts';
 const src = (p: string): string => join(PROJECT_ROOT, 'src', p);
 const tests = (p: string): string => join(PROJECT_ROOT, 'tests', p);
 
-// ─── CA-1..8 — DELETE ─────────────────────────────────────────────────────
 describe('CTR-CLEANUP-SQLITE — CA-1..8: artefatos SQLite removidos', () => {
   const filesThatMustNotExist: readonly (readonly [string, string])[] = [
     [
@@ -41,21 +25,18 @@ describe('CTR-CLEANUP-SQLITE — CA-1..8: artefatos SQLite removidos', () => {
     ['CA-7: helpers/temp-db.ts', tests('cli/helpers/temp-db.ts')],
     [
       'CA-8: drizzle.config.ts legado (SQLite) ausente; o canônico é o renomeado de drizzle.mysql.config.ts',
-      // Este caso é especial: o nome `drizzle.config.ts` deve existir, mas seu conteúdo
-      // não pode referenciar SQLite. Verificamos a SEMÂNTICA, não a existência.
       '',
     ],
   ];
 
   for (const [name, path] of filesThatMustNotExist) {
-    if (name.startsWith('CA-8')) continue; // tratado abaixo
+    if (name.startsWith('CA-8')) continue;
     it(name, () => {
       assert.equal(existsSync(path), false, `${path} ainda existe — DELETE pendente`);
     });
   }
 
   it('CA-8: config drizzle MySQL vive em db/drizzle/ (sem SQLite, sem legado na raiz)', () => {
-    // Repo cleanup (Fase 2): os drizzle.config.*.ts da raiz foram movidos para db/drizzle/.
     const drizzleConfig = join(PROJECT_ROOT, 'db/drizzle/contracts.ts');
     assert.ok(existsSync(drizzleConfig), 'db/drizzle/contracts.ts ausente');
     const content = readFileSync(drizzleConfig, 'utf-8');
@@ -64,7 +45,6 @@ describe('CTR-CLEANUP-SQLITE — CA-1..8: artefatos SQLite removidos', () => {
       /dialect:\s*['"]mysql['"]/,
       'db/drizzle/contracts.ts não tem dialect:mysql',
     );
-    // Não deve sobrar config drizzle legado na raiz.
     for (const legado of ['drizzle.config.ts', 'drizzle.mysql.config.ts']) {
       assert.equal(
         existsSync(join(PROJECT_ROOT, legado)),
@@ -75,7 +55,6 @@ describe('CTR-CLEANUP-SQLITE — CA-1..8: artefatos SQLite removidos', () => {
   });
 });
 
-// ─── CA-9..13 — RENAME (mappers e repos sem sufixo mysql) ─────────────────
 describe('CTR-CLEANUP-SQLITE — CA-9..13: mappers/repos MySQL renomeados para canônicos', () => {
   it('CA-9: mappers/contract.mapper.ts é o canônico (era contract.mapper.mysql.ts)', () => {
     const canonical = src('modules/contracts/adapters/persistence/mappers/contract.mapper.ts');
@@ -83,7 +62,6 @@ describe('CTR-CLEANUP-SQLITE — CA-9..13: mappers/repos MySQL renomeados para c
     assert.ok(existsSync(canonical), 'contract.mapper.ts ausente');
     assert.equal(existsSync(parallel), false, 'contract.mapper.mysql.ts ainda existe');
     const content = readFileSync(canonical, 'utf-8');
-    // Exports canônicos (sem sufixo Mysql)
     assert.match(content, /export\s+const\s+contractFromRow\b/);
     assert.match(content, /export\s+const\s+contractToInsert\b/);
     assert.match(content, /export\s+type\s+ContractRow\b/);
@@ -127,7 +105,6 @@ describe('CTR-CLEANUP-SQLITE — CA-9..13: mappers/repos MySQL renomeados para c
     assert.equal(existsSync(parallel), false, 'contract-repository.drizzle-mysql.ts ainda existe');
     const content = readFileSync(canonical, 'utf-8');
     assert.match(content, /export\s+const\s+createDrizzleContractRepository\b/);
-    // Não deve mais ter o nome com sufixo Mysql:
     assert.doesNotMatch(content, /createDrizzleMysqlContractRepository/);
   });
 
@@ -146,10 +123,8 @@ describe('CTR-CLEANUP-SQLITE — CA-9..13: mappers/repos MySQL renomeados para c
   });
 });
 
-// ─── CA-14..17 — CLI/Config ────────────────────────────────────────────────
 describe('CTR-CLEANUP-SQLITE — CA-14..17: CLI/Config', () => {
   it('CA-14: parse-driver-flags.ts removido com a CLI embutida (CLI-RETIRE-EMBEDDED)', () => {
-    // A CLI (e seus driver-flags) foi removida — sqlite trivialmente ausente lá.
     const file = src('modules/contracts/cli/parse-driver-flags.ts');
     assert.equal(existsSync(file), false);
   });
@@ -166,7 +141,6 @@ describe('CTR-CLEANUP-SQLITE — CA-14..17: CLI/Config', () => {
       undefined,
       '@types/better-sqlite3 ainda em devDeps',
     );
-    // pnpm.onlyBuiltDependencies só servia para better-sqlite3 — pode sair ou ficar []
     const obd = pkg.pnpm?.onlyBuiltDependencies;
     if (obd !== undefined) {
       assert.equal(
@@ -189,7 +163,6 @@ describe('CTR-CLEANUP-SQLITE — CA-14..17: CLI/Config', () => {
     const dbGen = pkg.scripts?.['db:generate'];
     assert.ok(dbGen, 'db:generate ausente');
     assert.match(dbGen, /drizzle-kit\s+generate/);
-    // Não deve passar --config=drizzle.mysql.config.ts (esse arquivo foi renomeado)
     assert.doesNotMatch(dbGen, /drizzle\.mysql\.config\.ts/);
   });
 
@@ -207,7 +180,6 @@ describe('CTR-CLEANUP-SQLITE — CA-14..17: CLI/Config', () => {
   });
 });
 
-// ─── CA-18 — Audit exhaustivo de referências a SQLite em src/ ────────────
 describe('CTR-CLEANUP-SQLITE — CA-18: nenhuma referência a SQLite em src/', () => {
   it('CA-18: nenhum arquivo em src/ menciona better-sqlite3, SqliteHandle, SqliteDriverError, sqlite-driver-*', () => {
     const SRC = join(PROJECT_ROOT, 'src');

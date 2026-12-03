@@ -1,16 +1,3 @@
-/**
- * REDIRECTS — o mapa de redirecionamento do handbook não apodrece (Fase 3 da spec 041).
- *
- * O `redirects.json` existe para endereçar link morto SEM editar documento histórico ou ADR aceito,
- * que o ADR-0057 §5 e o anti-padrão #3 do CLAUDE.md proíbem tocar. Mas ele é um documento como
- * qualquer outro — e o plano previu a objeção: "ninguém consulta o mapa e ele vira mais um
- * documento a apodrecer".
- *
- * A mitigação era por construção — quem consulta é o gate, não o humano. Este teste é a outra
- * metade: um mapa cujas entradas não valem mais é pior que mapa nenhum, porque promete um destino
- * que não entrega.
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 import { readFileSync } from 'node:fs';
@@ -61,8 +48,6 @@ describe('REDIRECTS — toda entrada é verificável', () => {
   });
 
   it('nenhuma origem voltou a existir', () => {
-    // Entrada cuja origem ressuscitou é lixo que confunde: o link resolve sozinho, e o mapa
-    // continua alegando que ele mudou de lugar.
     const r = repo();
     const revived = entries()
       .map(([from]) => from)

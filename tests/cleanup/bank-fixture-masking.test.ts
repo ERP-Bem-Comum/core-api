@@ -1,26 +1,3 @@
-/**
- * BANK-FIXTURE-MASKING — o convênio não entra versionado, nem como fixture, nem em comentário.
- *
- * Por que existe, e a data importa: em 19/08/2026 o número de convênio REAL estava neste
- * repositório como fixture de teste — 16 ocorrências em 5 arquivos, num repo PÚBLICO. O convênio
- * identifica o contrato junto ao banco ([ADR-0061](../../handbook/architecture/adr/0061-van-bucket-contract-supersedes-0060-pendencies.md)),
- * e a higiene do épico #756 já proibia dado real de cadastro em arquivo versionado.
- *
- * A proibição existia; o que faltava era ela estar onde o harness carrega. O `van-agent` — mesmo
- * time, mesmo contrato — nunca teve o problema, e não por cuidado: o CLAUDE.md de lá LISTA "número
- * de convênio" entre o que não entra em código, teste ou commit, e carrega no início de toda
- * sessão. A diferença entre os dois repositórios foi a regra estar escrita, não a atenção de quem
- * escreveu a fixture.
- *
- * ⚠️ VARRE COMENTÁRIO DE PROPÓSITO — `filesContaining`, não `filesUsing`. A ocorrência que originou
- * este gate estava num COMENTÁRIO explicando o formato ("o banco já nos envia arquivos como…"), e
- * um gate que ignorasse comentário passaria verde sobre exatamente o caso que o motivou.
- *
- * ⚠️ A MENSAGEM DE FALHA NÃO REPETE O VALOR. Este repositório é público e o CI dele também: um
- * assert que ecoasse o número transformaria o log de build no vazamento que o gate existe para
- * impedir. Aponta arquivo e linha; quem for corrigir abre o arquivo.
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 import { join } from 'node:path';
@@ -92,8 +69,6 @@ describe('BANK-FIXTURE-MASKING — o convênio não entra versionado', () => {
     );
   });
 
-  // Guarda contra verde por vacuidade: se o padrão parar de casar qualquer coisa — refactor no nome
-  // do arquivo, mudança de prefixo —, o gate passaria a aprovar tudo sem avisar.
   it('o padrão ainda encontra a forma que vigia (guarda contra verde vazio)', () => {
     assert.ok(
       CONVENIO_IN_FILE_NAME.test(`PAG_${DEFAULT_MASK}.11082026142605_000007.REM`),
@@ -102,7 +77,6 @@ describe('BANK-FIXTURE-MASKING — o convênio não entra versionado', () => {
     CONVENIO_IN_FILE_NAME.lastIndex = 0;
   });
 
-  // O detector precisa REPROVAR o que não é reservado — senão o verde acima não significa nada.
   it('o detector acusa um convênio fora dos reservados', () => {
     const sintetico = 'PAG_123456.11082026142605_000007.REM';
     const casou = [...sintetico.matchAll(CONVENIO_IN_FILE_NAME)].some(
@@ -111,7 +85,6 @@ describe('BANK-FIXTURE-MASKING — o convênio não entra versionado', () => {
     assert.ok(casou, 'o detector deixou passar um convênio fora dos reservados');
   });
 
-  // Os DOIS reservados precisam passar — inclusive o de outro convênio, que tem caso de uso real.
   it('o detector aceita os dois valores reservados', () => {
     for (const mask of MASKS) {
       const mascarado = `PAG_${mask}.11082026142605_000007.REM`;

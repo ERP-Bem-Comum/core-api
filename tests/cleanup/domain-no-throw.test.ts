@@ -1,29 +1,3 @@
-/**
- * DOMAIN-NO-THROW — o domínio devolve `Result`, nunca lança.
- *
- * Molde: tests/cleanup/*.test.ts (varrem o fonte e exigem um estado desejado).
- *
- * Norma: erro de domínio é VALOR, não fluxo de controle. `Result<T, E>` põe a falha na assinatura,
- * e o compilador cobra que ela seja tratada — o `E` é uma string literal union que o `switch`
- * exaustivo obriga a cobrir. Um `throw` desfaz as duas coisas de uma vez: some da assinatura e
- * atravessa quantas camadas quiser até alguém lembrar de um `try`.
- *
- * O custo é assimétrico e por isso a regra é absoluta aqui. Esquecer de tratar um `Result` é erro
- * de compilação; esquecer de capturar uma exceção é incidente em produção.
- *
- * Este gate cobre a lacuna real: `class`, `any` e `switch` não-exaustivo JÁ são barrados pelo gate
- * de AST `lint-gaps.test.ts` (`class`), pelo oxlint (`no-explicit-any`,
- * `switch-exhaustiveness-check`) e pelo `tsconfig`
- * (`noFallthroughCasesInSwitch`) — mas NADA barrava `throw`. A norma se sustentava por disciplina,
- * com adesão de 100% em ~180 arquivos de domínio e kernel.
- *
- * Escopo: o `domain/` de cada módulo e `src/shared/kernel/`. Os adapters podem lançar
- * internamente, desde que convertam para `Result` na borda — ver `.claude/rules/adapters.md`.
- *
- * Comentário é ignorado: vários arquivos de domínio escrevem "throw proibido" na prosa para
- * ensinar a regra, e um padrão que os acusasse reprovaria justamente quem a documenta.
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 import { readdirSync, statSync } from 'node:fs';

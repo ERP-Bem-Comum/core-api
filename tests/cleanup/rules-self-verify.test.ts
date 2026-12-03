@@ -1,33 +1,3 @@
-/**
- * RULES-SELF-VERIFY — as rules de `.claude/rules/` se verificam contra o código.
- *
- * Origem: spec 040 (Fase 4). As 12 rules originais foram destiladas de ADRs sem confrontar `src/`,
- * e 11 afirmações eram FALSAS — instrução que um agente obedece. Rule que não se verifica envelhece
- * em silêncio, e o custo é código escrito a partir de premissa errada.
- *
- * Este gate cobre DUAS propriedades distintas:
- *
- *   1. ESTRUTURA  — todo glob de `paths:` casa com pelo menos um arquivo real. Um glob morto faz a
- *                   rule nunca carregar, inclusive no arquivo que ela mesma governa.
- *   2. ATUALIDADE — cada entrada de `verify:` ainda descreve o repositório. Note que este gate falha
- *                   tanto na PIORA quanto na MELHORA: se alguém escrever o teste que hoje falta, a
- *                   afirmação "não há teste" deixa de ser verdade e a linha tem de sair da rule.
- *                   Nos dois casos a ação é a mesma — revisar a rule.
- *
- * NÃO cobre obediência: quando uma norma é mecanizável, ela vira teste próprio (ver
- * `pool-builder-single-source.test.ts`) e SAI do texto da rule. Rule é o estágio anterior ao
- * mecanismo, nunca o acompanhante dele — a mesma verdade em dois lugares é a fábrica de drift
- * diagnosticada no ADR-0040.
- *
- * ESCOPO: apenas as rules que DECLARAM `verify:` — hoje as reconstruídas pela spec 040. As demais
- * seguem fora até a fatia delas, para que dívida conhecida de uma rule não deixe o gate vermelho
- * para todas. Quando a última for reconstruída, este escopo passa a ser o conjunto inteiro.
- *
- * Verificação declarativa, sem shell: o front-matter descreve CONJUNTOS de arquivos, não comandos.
- * Este repositório é público — um gate que executasse comando declarado num `.md` seria execução
- * arbitrária via pull request.
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 import { readFileSync, readdirSync, globSync } from 'node:fs';
@@ -93,7 +63,6 @@ const readRules = (): readonly RuleDoc[] => {
     const fm = frontMatter(readFileSync(join(RULES_DIR, entry), 'utf-8'));
     if (!isRecord(fm)) continue;
     const verify = asVerifyEntries(fm['verify']);
-    // Opt-in: sem `verify:` a rule ainda não foi reconstruída e fica fora deste gate.
     if (verify.length === 0) continue;
     out.push({ file: entry, paths: asStringArray(fm['paths']), verify });
   }
@@ -111,7 +80,6 @@ const RULES = readRules();
 
 describe('RULES-SELF-VERIFY — rules reconstruídas se sustentam contra o código', () => {
   it('há ao menos uma rule no gate (guarda contra escopo que esvaziou)', () => {
-    // Sem esta guarda, um erro de parse tornaria todo o resto verde por vacuidade.
     assert.ok(RULES.length > 0, 'nenhuma rule com `verify:` encontrada em .claude/rules/');
   });
 

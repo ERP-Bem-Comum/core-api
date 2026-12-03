@@ -1,32 +1,3 @@
-/**
- * NO-VERSIONED-CREDENTIALS — credencial não entra em arquivo versionado.
- *
- * Por que existe, e a data importa: um Bearer token vivo esteve em `.mcp.json` — arquivo
- * versionado, repositório **público** — de 08/06/2026 a 27/08/2026 (#883). Dois commits o
- * carregam e seguem legíveis: reescrever histórico não recupera segredo já distribuído, então o
- * preço de deixar entrar é permanente e só a rotação no emissor o encerra.
- *
- * O que faltava não era atenção de quem escreveu — era detector. Antes deste gate, `tests/cleanup/`
- * tinha 41 testes e `.semgrep/rules.yml` nenhuma regra sobre credencial: **nada no repositório
- * olhava para isso**. Regra que não bloqueia não vale, e aqui não havia nem a regra.
- *
- * ⚠️ PERGUNTA AO GIT QUAIS ARQUIVOS EXISTEM. A propriedade cobrada é "versionado" — uma pergunta
- * sobre o índice do git, não sobre o filesystem. Um `.env` real na máquina de quem desenvolve está
- * no disco, está gitignorado e **não é problema deste gate**: não sai daqui. Varrer o disco
- * reprovaria exatamente o arranjo correto.
- *
- * ⚠️ A MENSAGEM DE FALHA NÃO ECOA O VALOR. Este repositório é público e o log de CI dele também:
- * um assert que imprimisse o segredo transformaria o build no vazamento que o gate impede. Aponta
- * arquivo, linha e QUE detector mordeu; quem for corrigir abre o arquivo.
- *
- * ⚠️ DISTINGUE USO DE MENÇÃO — e aqui a distinção não é comentário-versus-código, é **valor
- * concreto versus placeholder**. O `handbook/` tem centenas de páginas de documentação de
- * terceiros mostrando `Authorization: Bearer <token>` e `"apiKey": "YOUR_API_KEY"`; um gate que
- * casasse a palavra reprovaria a doc inteira e seria desligado na primeira semana. O detector
- * procura a FORMA de um segredo real — ver `looksLikeSecret`, e as três recusas que ele acumulou
- * ao ser calibrado contra os 16 achados da primeira rodada.
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 import { execFileSync } from 'node:child_process';
@@ -121,8 +92,6 @@ const LINE_DETECTORS: readonly Detector[] = [
   },
   {
     name: 'AWS access key id',
-    // Formato inconfundível e sem uso legítimo versionado — mas `AKIAIOSFODNN7EXAMPLE` é a chave
-    // que a própria AWS publica na documentação, então o valor ainda passa por `looksLikeSecret`.
     pattern: /\b(AKIA[0-9A-Z]{16})\b/g,
   },
 ];
@@ -186,8 +155,6 @@ const SELF = 'tests/cleanup/no-versioned-credentials.test.ts';
 const hitsIn = (relPath: string, content: string): readonly Hit[] => {
   const out: Hit[] = [];
   const lines = content.split('\n');
-  // O corpo PEM é propriedade do ARQUIVO, não da linha: o cabeçalho e o base64 vivem em linhas
-  // diferentes numa chave de verdade. Decidido uma vez, consultado a cada cabeçalho encontrado.
   const hasPemBody = lines.some((l) => PEM_BODY_LINE.test(l.trim()));
 
   lines.forEach((line, i) => {
@@ -195,8 +162,6 @@ const hitsIn = (relPath: string, content: string): readonly Hit[] => {
       out.push({ file: relPath, line: i + 1, detector: 'chave privada PEM' });
     }
     for (const detector of LINE_DETECTORS) {
-      // `lastIndex` é estado no regex global: sem zerar, a linha seguinte começa a busca de onde a
-      // anterior parou e o gate passa a pular ocorrências em silêncio.
       detector.pattern.lastIndex = 0;
       for (const m of line.matchAll(detector.pattern)) {
         const value = m[1];
@@ -212,8 +177,6 @@ const scan = (): readonly Hit[] =>
   trackedFiles()
     .filter((f) => f !== SELF)
     .flatMap((f) => {
-      // Arquivo rastreado pode não estar no disco durante rebase ou checkout parcial; ausência não
-      // é achado.
       try {
         return hitsIn(f, readFileSync(join(PROJECT_ROOT, f), 'utf-8'));
       } catch {
@@ -236,8 +199,6 @@ describe('NO-VERSIONED-CREDENTIALS — credencial não entra em arquivo versiona
     );
   });
 
-  // Guarda contra verde por vacuidade: se `git ls-files` parar de responder — export sem `.git`,
-  // filtro de extensão errado —, a varredura devolveria vazio e o gate aprovaria tudo calado.
   it('a varredura enxerga arquivos versionados (guarda contra verde vazio)', () => {
     const files = trackedFiles();
     assert.ok(
@@ -250,8 +211,6 @@ describe('NO-VERSIONED-CREDENTIALS — credencial não entra em arquivo versiona
     );
   });
 
-  // O detector precisa MORDER a forma exata que motivou o gate: um Bearer opaco num JSON de
-  // configuração. Sem esta prova, o verde acima não significa nada.
   it('acusa um Bearer opaco em JSON de configuração', () => {
     const sintetico =
       '{ "headers": { "Authorization": "Bearer q7SxK9vLmR2tW4yZ8bN3cF6hJ1dP5gA0eU" } }';
@@ -262,9 +221,7 @@ describe('NO-VERSIONED-CREDENTIALS — credencial não entra em arquivo versiona
     );
   });
 
-  // PEM só conta COM corpo — é a diferença entre a chave e o exemplo do handbook.
   it('acusa PEM com corpo e ignora PEM elidido', () => {
-    // 64 caracteres, a largura em que uma chave real quebra as linhas do corpo.
     const comCorpo = [
       '-----BEGIN RSA PRIVATE KEY-----',
       'MIIEowIBAAKCAQEAx7Kj9vQm2LpZ4NfR8sT1uW3yB6cD0eG5hJ2kL4mN7pQ9rS8t',
@@ -277,8 +234,6 @@ describe('NO-VERSIONED-CREDENTIALS — credencial não entra em arquivo versiona
     );
   });
 
-  // O outro lado, e o que decide se este gate sobrevive: documentação e fixture NÃO podem ser
-  // reprovadas. Cada linha aqui é uma forma real que vive hoje no repositório.
   it('não acusa placeholder, interpolação, env var nem identificador de fixture', () => {
     const legitimas = [
       'Authorization: Bearer <your-token-here>',
@@ -288,7 +243,6 @@ describe('NO-VERSIONED-CREDENTIALS — credencial não entra em arquivo versiona
       '"password": "changeme"',
       'secret: "{{ vault_secret }}"',
       "const token = process.env['AUTH_TOKEN'];",
-      // As quatro que a calibração acrescentou — fixtures reais deste repositório.
       "const SECRET = 'migrate_database_url';",
       "AUTH_JWT_PRIVATE_KEY: 'isto-nao-e-um-pem-pkcs8',",
       "password: 'apppw-migration-test-only',",
@@ -299,8 +253,6 @@ describe('NO-VERSIONED-CREDENTIALS — credencial não entra em arquivo versiona
     }
   });
 
-  // As duas heurísticas que sustentam tudo, provadas isoladamente: elas são fáceis de quebrar num
-  // refactor, e nada mais no gate perceberia.
   it('a heurística separa segredo de repetição e de identificador', () => {
     assert.ok(looksLikeSecret('q7SxK9vLmR2tW4yZ8bN3cF6hJ1dP5gA0eU'), 'reprovou um segredo real');
     assert.ok(!looksLikeSecret('a'.repeat(40)), 'aceitou repetição de um caractere só');

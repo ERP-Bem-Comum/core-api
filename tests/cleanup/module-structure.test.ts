@@ -1,25 +1,3 @@
-/**
- * MODULE-STRUCTURE — onde módulo, transversal e composition root vivem.
- *
- * Molde: tests/cleanup/*.test.ts (varrem o fonte e exigem um estado desejado).
- *
- * Norma (`ADR-0006-C2`, promovida a `accepted` em 2026-08-05): módulo vive em
- * `src/modules/<nome-en>/` com nome em inglês e kebab-case; código transversal em `src/shared/`; o
- * composition root da borda é `src/server.ts`.
- *
- * Este gate existe porque a alegação original do ADR-0006 descrevia uma ÁRVORE DE DIRETÓRIOS —
- * `apps/core-api/src/contexts/{documentos,titulos,banco,ocr}/` — escrita em abril, antes de existir
- * código. Nenhuma parte dela sobreviveu: não há `apps/` nem `packages/`, `contexts/` virou `modules/`,
- * o vocabulário passou de PT para EN e os 4 BCs projetados viraram 8 módulos. A estrutura real é
- * seguida por todos os 8 sem exceção, ou seja, já era norma de fato — só não era cobrada por nada.
- *
- * A lição que o gate embute: descrição de estrutura em prosa apodrece em silêncio. O que impede a
- * reincidência não é reescrever o texto com os nomes certos, é a árvore passar a ser verificada.
- *
- * O gate assere PROPRIEDADE, nunca contagem: um módulo novo legítimo não pode reprová-lo. Por isso
- * não há assert de "8 módulos" nem lista fechada de nomes.
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 import { existsSync, readdirSync, statSync } from 'node:fs';

@@ -1,38 +1,3 @@
-/**
- * CLAUDE-MD-LINKS — todo caminho que a doc canônica de agente cita existe.
- *
- * O `CLAUDE.md` é o único documento que carrega em TODA sessão. Um link para caminho inexistente ali
- * é a forma mais barata de fazer um agente procurar no lugar errado — e o histórico deste repositório
- * mostra que acontece: o `AGENTS.md` que este arquivo substituiu citava
- * `.claude/output-styles/erp-contracts.md` e `handbook/domain/`, nenhum dos dois existente.
- *
- * A própria PROPOSTA de substituição (`context/CLAUDE-md-proposta.md`) nasceu com três caminhos
- * mortos — `.claude/runbooks/claude-code-cheatsheet.md` (o real é `context/runbooks/`),
- * `context/playbooks/` e `handbook/domain/`. Trocar um documento não-verificado por outro
- * não-verificado só reinicia o relógio; este gate é o que impede a reincidência.
- *
- * ESCOPO — o `CLAUDE.md` **e** as `.claude/rules/*.md` (issue #641). As rules ficaram de fora até
- * 2026-08-06 e o custo apareceu no mesmo dia, duas vezes: a `contracts-module.md` citava
- * `handbook/domain/`, morto havia tempo, e um link de ADR escrito com o nome de arquivo errado passou
- * verde no gate. Nos dois casos o erro só foi pego por conferência manual, link a link. Rule é doc
- * canônica pelo mesmo motivo que o `CLAUDE.md` é: carrega sozinha por `paths:` e instrui a edição —
- * o ADR-0057 §3 institui a verificação de caminho como invariante da doc canônica, e a rule é dela.
- *
- * ⚠️ O NOME deste arquivo é normativo e não deve mudar: o ADR-0057 `:47` o cita literalmente, e ADR
- * aceito é imutável. Ampliar o escopo mantendo o nome preserva a referência.
- *
- * Escopo de sintaxe: links markdown relativos — `[texto](./caminho)` e `[texto](../caminho)`,
- * resolvidos a partir do diretório do arquivo QUE CITA (uma rule usa `../../handbook/…`). URLs e
- * âncoras puras (`#secao`) ficam de fora; a âncora é validada pelo leitor, não pelo filesystem.
- *
- * ⚠️ A pergunta é "existe no REPOSITÓRIO", não "existe neste disco". A primeira versão usava
- * `existsSync` e passava na minha máquina enquanto falhava no CI: o `CLAUDE.md` cita
- * `handbook/guidelines/`, que está no `.gitignore` (PDFs Bradesco, restrição de redistribuição) e
- * portanto NÃO chega num clone limpo. Material local-only citado de propósito não é link morto — o
- * próprio `CLAUDE.md` explica que ele não é versionado. Link morto é caminho que não está no
- * repositório NEM foi deliberadamente excluído dele.
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 import { readFileSync, globSync } from 'node:fs';
@@ -48,8 +13,6 @@ const posix = (p: string): string => p.split(sep).join('/');
 const SOURCES = (): readonly string[] =>
   ['CLAUDE.md', ...globSync('.claude/rules/*.md', { cwd: PROJECT_ROOT }).map(posix)].sort();
 
-// `[texto](./x)` ou `[texto](../x)`. O `[^)\s#]+` para no `#`, então `arquivo.md#secao` é verificado
-// como `arquivo.md` — o arquivo tem de existir, a âncora dentro dele não é problema do filesystem.
 const RELATIVE_LINK = /\]\((\.{1,2}\/[^)\s#]+)/g;
 
 /** Função pura: os alvos relativos citados num conteúdo markdown. */
@@ -85,15 +48,15 @@ const trackedPaths = (): ReadonlySet<string> =>
  */
 const isDeliberatelyIgnored = (rel: string): boolean => {
   const clean = rel.replace(/^\.\//, '').replace(/\/$/, '');
-  for (const candidate of [clean, `${clean}/`]) {
+  const isIgnored = (candidate: string): boolean => {
     try {
       git(['check-ignore', '--quiet', '--', candidate]);
       return true;
     } catch {
-      // este candidato não está ignorado — tenta a próxima forma
+      return false;
     }
-  }
-  return false; // nenhuma forma casou → não está ignorado
+  };
+  return [clean, `${clean}/`].some(isIgnored);
 };
 
 describe('CLAUDE-MD-LINKS — a doc canônica não aponta para o vazio', () => {
@@ -101,8 +64,8 @@ describe('CLAUDE-MD-LINKS — a doc canônica não aponta para o vazio', () => {
     const tracked = trackedPaths();
     const inRepo = (rel: string): boolean => {
       const clean = rel.replace(/^\.\//, '').replace(/\/$/, '');
-      if (tracked.has(clean)) return true; // arquivo rastreado
-      for (const p of tracked) if (p.startsWith(`${clean}/`)) return true; // diretório com conteúdo
+      if (tracked.has(clean)) return true;
+      for (const p of tracked) if (p.startsWith(`${clean}/`)) return true;
       return false;
     };
 
@@ -123,8 +86,6 @@ describe('CLAUDE-MD-LINKS — a doc canônica não aponta para o vazio', () => {
   });
 
   it('as rules estão no escopo (guarda contra glob que esvaziou)', () => {
-    // Sem esta guarda, um glob quebrado faria o gate voltar a cobrir só o CLAUDE.md — verde e cego,
-    // que é exatamente o estado que a #641 corrigiu.
     const rules = SOURCES().filter((s) => s.startsWith('.claude/rules/'));
     assert.ok(rules.length > 0, 'nenhuma rule no escopo: o glob `.claude/rules/*.md` casa nada');
     assert.ok(
@@ -145,16 +106,12 @@ describe('CLAUDE-MD-LINKS — a doc canônica não aponta para o vazio', () => {
   });
 
   it('extrai `./` e `../`, e a âncora não vira parte do caminho', () => {
-    // `../` é a forma que as rules usam; a versão anterior só casava `./` e por isso não as via.
     assert.deepEqual(extractLinks('[a](./x.md) [b](../../y.md)'), ['../../y.md', './x.md']);
-    // Âncora: verifica-se o ARQUIVO, nunca o fragmento.
     assert.deepEqual(extractLinks('[c](./z.md#uma-secao)'), ['./z.md']);
-    // Âncora pura e URL não são caminho de filesystem.
     assert.deepEqual(extractLinks('[d](#secao) [e](https://exemplo.dev/x)'), []);
   });
 
   it('resolve o caminho a partir de quem cita, não da raiz', () => {
-    // O erro que este gate precisa evitar: tratar `../../handbook/x` como se fosse relativo ao root.
     assert.equal(
       resolveFromSource('.claude/rules/auth-module.md', '../../handbook/architecture/adr/0024.md'),
       'handbook/architecture/adr/0024.md',
@@ -165,9 +122,6 @@ describe('CLAUDE-MD-LINKS — a doc canônica não aponta para o vazio', () => {
     );
   });
 
-  // O escape do `.gitignore` é o ponto onde este gate pode ficar cego: se `check-ignore` passasse a
-  // responder `true` para tudo, link morto nenhum seria acusado e a suíte seguiria verde. Estes dois
-  // casos provam que os dois lados do predicado discriminam.
   it('o escape de local-only não cega o gate', () => {
     assert.equal(
       isDeliberatelyIgnored('./caminho/que/nunca/existiu'),

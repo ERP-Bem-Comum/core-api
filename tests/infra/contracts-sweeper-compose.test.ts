@@ -1,16 +1,3 @@
-/**
- * CTR-SWEEPER-CRON — Wave W0 (RED)
- *
- * Valida a CONFIG do serviço one-shot `contracts-sweeper` no compose (#50 / ADR-0041),
- * sem subir container — só `docker compose config` (resolve profiles/secrets/depends_on).
- *
- * Skip-guard (FIN-TEST-INFRA-SKIP-GUARD): pulado sem o plugin `docker compose` no PATH —
- * NUNCA falha por ambiente. Os critérios de exit-code (rodar o container) ficam na suíte
- * de bootstrap gated por `COMPOSE_INTEGRATION` (fora deste W0 de sintaxe).
- *
- * RED esperado: o serviço `contracts-sweeper` ainda NÃO existe no compose.yaml.
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 import { spawnSync } from 'node:child_process';
@@ -40,7 +27,6 @@ const sh = (cmd: string, timeoutMs = 30_000): ExecOk => {
 const dockerCliAvailable = (): boolean => sh('docker compose version').code === 0;
 const skip = dockerCliAvailable() ? false : 'Docker CLI (plugin compose) ausente no PATH';
 
-// Config resolvida COM o profile jobs ativo (onde o serviço one-shot vive).
 interface ComposeService {
   readonly restart?: string;
   readonly profiles?: readonly string[];

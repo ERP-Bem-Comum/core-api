@@ -1,29 +1,3 @@
-/**
- * Regression guard estrutural — CTR-DOMAIN-EXHAUSTIVE-SWITCH-FIX.
- *
- * Origem: handbook/interviews/0001-functional-ddd-domain-refresh.md §Bloco C
- *   - DO §32: "Exhaustive switch: omitir default (preferível) OU
- *              default: { const _: never = x; return _; }. NUNCA throw."
- *   - DON'T §29: "default: throw new Error(...) no exhaustive switch viola
- *                 'zero throw' do CLAUDE.md raiz."
- *
- * Este teste escaneia os arquivos do módulo `contracts` que historicamente
- * combinavam `const _exhaustive: never` com `throw new Error` e falha se o
- * padrão proibido voltar (regression guard, não TDD canônico).
- *
- * Forma proibida:
- *     default: {
- *       const _exhaustive: never = x;
- *       throw new Error(`unreachable: ${JSON.stringify(_exhaustive)}`);
- *     }
- *
- * Forma canônica (DO C§32):
- *     default: {
- *       const _exhaustive: never = x;
- *       return _exhaustive;
- *     }
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 import { readFile } from 'node:fs/promises';
@@ -33,7 +7,6 @@ const __dirname = import.meta.dirname;
 const repoRoot = resolve(__dirname, '..', '..');
 
 const WATCHED_FILES: readonly string[] = [
-  // (cli/formatters/period.ts removido com a CLI embutida — CLI-RETIRE-EMBEDDED.)
   'src/modules/contracts/application/use-cases/homologate-amendment.ts',
 ];
 
@@ -43,14 +16,11 @@ const FORBIDDEN_PATTERN =
 describe('regression: no throw new Error in exhaustive default', () => {
   for (const rel of WATCHED_FILES) {
     it(`${rel} não contém o padrão proibido`, async () => {
-      // Arrange
       const abs = resolve(repoRoot, rel);
 
-      // Act
       const content = await readFile(abs, 'utf8');
       const match = FORBIDDEN_PATTERN.exec(content);
 
-      // Assert
       assert.equal(
         match,
         null,

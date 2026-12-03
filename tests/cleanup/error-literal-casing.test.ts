@@ -1,24 +1,3 @@
-/**
- * ERROR-LITERAL-CASING — erro interno é EN kebab-case, e nada verificava isso.
- *
- * A tabela de idioma do `CLAUDE.md` fixa a forma: erro interno é string literal union em
- * **EN kebab-case** — `'contract-not-active'`. É o que faz o `E` do `Result` ser exaustivo no
- * `switch` do chamador, e o que separa o erro INTERNO (que o código casa) da mensagem AO HUMANO
- * (PT-BR, formatada na borda).
- *
- * O `naming-convention` (gate de AST em `lint-gaps.test.ts`) cobre o casing de IDENTIFICADOR — `const`, `type`,
- * `function`. Ele não vê o VALOR de uma string literal, que é exatamente onde o erro vive. Um
- * `'ContractNotActive'` ou `'contrato_nao_ativo'` atravessava o repositório inteiro sem um vermelho.
- *
- * ESCOPO — os membros de string literal de um `type …Error = …`, em `src/`. É onde a convenção tem
- * consequência: esse literal vira chave de `switch`, chave de mapa de tradução na borda e, por tabela
- * do ADR-0027, parte do contrato HTTP.
- *
- * ⚠️ Union de OBJETOS não entra: `type OutboxQueryError = OutboxQueryUnavailable | …` compõe tipos
- * nomeados, e ali o PascalCase é o certo — é identificador, não literal. O gate só olha o que está
- * entre aspas.
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 import { readFileSync } from 'node:fs';
@@ -96,11 +75,6 @@ const membersOf = (content: string, from: number): readonly string[] => {
   for (let i = from; i < content.length; i += 1) {
     const c = content[i] ?? '';
     if (c === ';' && depth === 0) break;
-    // `>` tem dois papéis em TS: fecha genérico e forma a seta `=>`. Contar a seta como fechamento
-    // levaria `depth` a negativo permanentemente — o `;` terminador nunca seria visto e a varredura
-    // engoliria o resto do arquivo, derrubando todas as unions seguintes. Hoje nenhuma union de
-    // `src/` tem seta, então é hazard e não defeito ativo; mas o piso de cobertura acusaria isso com
-    // a mensagem errada, e o custo de prevenir é uma comparação.
     if (c === '>' && content[i - 1] === '=') {
       current += c;
       continue;
@@ -146,9 +120,6 @@ describe('ERROR-LITERAL-CASING — erro interno é EN kebab-case', () => {
   });
 
   it('a cobertura não encolhe em silêncio (guarda contra o gate que estreita sozinho)', () => {
-    // A guarda que faltava. Duas versões da delimitação passaram verdes enquanto PERDIAM literais:
-    // um gate que estreita não fica vermelho, ele fica mudo. O piso é a contagem medida em
-    // 03/09/2026 com o parser por profundidade; se cair, alguém apertou o delimitador sem notar.
     const covered = SOURCES.flatMap((f) => {
       const content = readFileSync(resolve(PROJECT_ROOT, f), 'utf-8');
       return [...content.matchAll(ERROR_UNION_START)].flatMap((u) =>
@@ -159,10 +130,6 @@ describe('ERROR-LITERAL-CASING — erro interno é EN kebab-case', () => {
     }).length;
 
     assert.ok(
-      // Piso com folga deliberada. A versão anterior fixou 879 contra um real de 880: apagar um
-      // único erro obsoleto deixaria o gate vermelho com a mensagem "o delimitador estreitou" — um
-      // diagnóstico FALSO, que mandaria o próximo dev caçar um parser que está certo. O piso existe
-      // para pegar encolhimento de PARSER (dezenas de literais de uma vez), não flutuação de código.
       covered >= 850,
       `só ${covered} literais de erro sob verificação — eram 918 em 03/09/2026. Uma queda dessa ` +
         'ordem é o delimitador do corpo ou do membro tendo estreitado, e os literais que saíram ' +
@@ -177,7 +144,6 @@ describe('ERROR-LITERAL-CASING — erro interno é EN kebab-case', () => {
     assert.ok(found >= 50, `só ${found} unions de erro encontradas — o padrão parou de casar`);
     assert.ok(KEBAB.test('contract-not-active'), 'o padrão rejeita a forma canônica');
     assert.ok(!KEBAB.test('ContractNotActive'), 'o padrão aceita PascalCase');
-    // O parser tem de enxergar dentro de objeto sem confundir o `;` interno com o fim da union.
     assert.deepEqual(
       membersOf("Readonly<{ tag: 'A'; x: 1 }> | 'BadCasing';", 0).map((m) => m.trim()),
       ["Readonly<{ tag: 'A'; x: 1 }>", "'BadCasing'"],

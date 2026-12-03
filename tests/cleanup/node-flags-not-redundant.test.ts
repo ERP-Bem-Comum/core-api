@@ -1,50 +1,3 @@
-/**
- * NODE-FLAGS-NOT-REDUNDANTE — nenhum script do `package.json` passa flag que o Node 24 já dá.
- *
- * Molde: tests/cleanup/*.test.ts (varrem o fonte e exigem um estado desejado).
- *
- * DUAS flags que 45 dos 64 scripts carregavam foram medidas no runtime do `devEngines` (24.21.0)
- * em 06/10/2026 e não faziam diferença:
- *
- *   `--experimental-strip-types`  O stripping é DEFAULT desde o Node 23.6 (backport em 22.18) — a
- *                                 prova no `--help` é existir `--no-strip-types` como negação. O
- *                                 repositório tem **zero** `enum` e **zero** `namespace`, então
- *                                 nada aqui precisaria de `--experimental-transform-types`.
- *   `--no-warnings`               Existia para silenciar o `ExperimentalWarning` do stripping. Sem
- *                                 a flag, a execução de script real e de `node --test` emite
- *                                 **zero** linha em stderr. Mantê-la passou a significar engolir
- *                                 `DeprecationWarning` futuro em 45 comandos — o canal pelo qual
- *                                 o Node anuncia o que quebra na próxima major.
- *
- * ## `--enable-source-maps` NÃO entra nesta lista, e a correção é o registro mais útil deste
- * ## arquivo
- *
- * A primeira versão deste gate também a proibia, com a justificativa de que "nenhuma das 10
- * dependências de produção publica `.js.map`". **Era falso, e por erro de medição:** o `find`
- * rodou sem `-L`, e `node_modules/<dep>` é SYMLINK sob pnpm — a varredura nunca desceu no alvo.
- * Medido de novo com `find -L`: `drizzle-orm` publica **444** arquivos `.js.map` e
- * `fast-xml-parser` mais 4.
- *
- * O efeito é real e reproduzível num erro lançado dentro da lib:
- *
- *   sem a flag:  at getTableColumns (…/drizzle-orm/utils.js:109:15)
- *   com a flag:  at getTableColumns (…/drizzle-orm/src/utils.ts:208:9)
- *
- * O raciocínio original — "o stripping preserva a posição no `.ts`" — está certo para o código
- * DESTE repositório, e é justamente por isso que enganou: a flag nunca serviu a ele. Serve às
- * dependências que publicam mapa, e `drizzle-orm` é a mais usada do projeto (183 imports). Por
- * isso ela FICA em todo comando, e um gate que a proibisse travaria a volta de algo necessário.
- *
- * Este gate existe porque flag redundante não dá sintoma: não falha, não avisa e é copiada por
- * imitação do script vizinho — foi assim que chegou a 45. Ver
- * [ADR-0073](../../handbook/architecture/adr/0073-nvmrc-single-source-supersedes-0058-partial.md)
- * para a disciplina de subida de runtime que torna o aviso de depreciação acionável.
- *
- * A varredura cobre o `package.json` **e** os demais pontos que invocam `node`, porque a flag
- * morava neles também — `Procfile` e `.githooks/` entre eles. Cobrir só o manifesto deixaria a
- * `rules/testing.md` prometendo por escrito uma garantia que o gate não dava.
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 
@@ -129,11 +82,6 @@ describe('NODE-FLAGS — nenhum ponto de invocação passa flag que o Node 24 j�
     });
   }
 
-  /**
-   * Entrada morta na lista é tão ruim quanto ponto não coberto: o arquivo some, o `readSource`
-   * estoura, e quem for mexer culpa o gate em vez da lista. A `rules/testing.md` afirma que a
-   * remoção vale para TODO comando do repositório — esta lista é o que sustenta a frase.
-   */
   it('todo ponto de invocação listado existe', () => {
     const missing = INVOCATION_POINTS.filter((path) => {
       try {
@@ -151,11 +99,6 @@ describe('NODE-FLAGS — nenhum ponto de invocação passa flag que o Node 24 j�
     );
   });
 
-  /**
-   * Guarda contra verde por vacuidade. Sem ela, renomear `scripts` no manifesto (ou um erro de
-   * leitura que devolvesse `{}`) deixaria os casos acima passando por não encontrar nada — o modo
-   * de falha que `node-version-single-source.test.ts` já pagou uma vez.
-   */
   it('há scripts invocando `node` para varrer', () => {
     const nodeScripts = Object.entries(scripts()).filter(([, b]) => b.startsWith('node '));
     assert.ok(

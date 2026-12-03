@@ -1,26 +1,3 @@
-/**
- * SOURCE-SCAN — varredura de fonte para testes estruturais (`tests/cleanup/*.test.ts`).
- *
- * Existe por duas razões, ambas medidas neste repositório:
- *
- * 1. **Oito cópias do mesmo `walk()`** espalhadas por `tests/cleanup/`, seis delas criadas num
- *    único dia. Cada gate novo nascia copiando o anterior — inclusive os defeitos do anterior.
- *
- * 2. **A distinção uso × menção, errada seis vezes.** Varrer por NOME de símbolo acusa
- *    comentários, e neste repo o comentário costuma ser justamente quem DOCUMENTA a norma: o
- *    `sweeper/run.ts:4` escreve "SEM AbortController / SIGTERM listener" para ensinar a regra, e
- *    quatro arquivos de domínio escrevem `new Date()` na prosa pelo mesmo motivo. Um padrão
- *    ingênuo reprova o melhor arquivo do conjunto. O inventário de decisões catalogou o caso como
- *    "armadilha nº 6 e nº 7 de grep ingênuo" — duas inversões de veredito de ADR.
- *
- * A API separa `filesContaining` (texto cru — comentário CONTA) de `filesUsing` (só linhas de
- * código) de propósito: os dois nomes forçam quem escreve o gate a decidir conscientemente qual
- * dos dois quer, em vez de herdar a escolha por cópia.
- *
- * Todos os caminhos retornados são **relativos ao PROJECT_ROOT, em formato posix** — é o que
- * produz mensagem de falha legível e asserção estável entre máquinas.
- */
-
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join, resolve, relative, sep } from 'node:path';
 

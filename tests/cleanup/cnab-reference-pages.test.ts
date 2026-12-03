@@ -1,20 +1,3 @@
-/*
- * As referências do CNAB citam a página do manual, e a página tem de ser a DESTA edição.
- *
- * O defeito que este gate fecha (#924) viveu meses sem ninguém notar, porque nada nele é
- * sintaticamente errado: 28 citações apontavam para páginas de uma edição anterior do Multipag, e o
- * conteúdo das tabelas estava CERTO. Só o ponteiro para a fonte primária mentia — que é justamente a
- * única função que a referência tem. A issue #891 herdou "pág. 26" para o Segmento J-52, que na
- * Versão 08 é a 33; quem foi conferir abriu o Segmento C e não achou o registro.
- *
- * ⚠️ O deslocamento entre edições NÃO é constante — medido: +5 no header de arquivo, +6 no Segmento
- * C, +7 no J-52, +15 no J-52 para Pix. Corrigir por soma reintroduz o defeito noutra seção, e é por
- * isso que o gate compara contra o índice em vez de contra um offset.
- *
- * A régua é `00-indice-campos.md`, que é DERIVADO do PDF por `pnpm run cnab:index` e diz de si mesmo:
- * "Se uma citação não bater com a página daqui, ela veio de outra edição — reancorar, não ajustar".
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 import { readFileSync, readdirSync } from 'node:fs';
@@ -35,25 +18,12 @@ const readIndex = (): ReadonlyMap<string, number> => {
   return map;
 };
 
-/*
- * 🔒 EXCEÇÕES JUSTIFICADAS — citações que apontam DE PROPÓSITO para outra página que não a da
- * descrição do campo. Cada uma nomeia o que a página contém, e é isso que as distingue de erro.
- *
- * ⚠️ Acrescentar entrada aqui exige abrir o PDF e confirmar. Uma exceção não conferida é
- * exatamente o defeito que este gate existe para pegar, com a assinatura de quem o aprovou.
- */
 const JUSTIFIED = new Map<string, string>([
-  // O `G021` é DEFINIDO na descrição de campos (p. 97), mas a regra que importa — "Pix em arquivo
-  // separado dos demais serviços e modalidades" — está na tabela-delta do header, na p. 15.
   ['G021@15', 'tabela-delta do header de arquivo, onde vive a regra do arquivo separado'],
-  // O `G029` é definido na p. 100 e a NOTA (2) — a que tabula forma → câmara — continua na p. 101.
   ['G029@101', 'nota (2) do G029, que continua na página seguinte à definição'],
-  // A tabela `G059` COMEÇA na p. 106 e se estende por várias páginas; cada ocorrência tem a sua.
   ['G059@107', 'ocorrências AG/AM/AK/AQ, na segunda página da tabela G059'],
   ['G059@111', 'ocorrências HB/HC/HD, adiante na mesma tabela'],
-  // O `P001` é definido na p. 132; a linha que o cita junto do G029 fala da nota deste último.
   ['P001@101', 'citado na linha da nota (2) do G029, cuja página é a 101'],
-  // O `G009` é definido na p. 95; a linha o cita junto do G059, que tem página própria.
   ['G059@95', 'linha que cita G009 (p. 95) e menciona G059 de passagem'],
 ]);
 
@@ -94,8 +64,6 @@ const offenders = (): readonly Offender[] => {
 
 describe('CNAB-REFS — a página citada é a desta edição do manual (#924)', () => {
   it('o índice derivado do PDF foi lido, e não está vazio', () => {
-    // Sem esta guarda, um `00-indice-campos.md` renomeado ou com formato alterado faria o gate
-    // aprovar TUDO em silêncio — que é o modo de falha de todo teste que varre por comparação.
     const index = readIndex();
     assert.ok(index.size > 100, `índice com ${String(index.size)} entradas — esperado > 100`);
     assert.equal(index.get('G029'), 100, 'âncora conhecida: G029 na p. 100 da Versão 08');
@@ -112,8 +80,6 @@ describe('CNAB-REFS — a página citada é a desta edição do manual (#924)', 
   });
 
   it('toda exceção justificada ainda é usada — allowlist morta anistia o arquivo inteiro', () => {
-    // Uma entrada que não casa mais com nada deixou de proteger e passou a esconder: ela silencia a
-    // combinação código+página para sempre, inclusive quando ela voltar a ser erro.
     const index = readIndex();
     const unused = [...JUSTIFIED.keys()].filter((key) => {
       const [code, page] = key.split('@');

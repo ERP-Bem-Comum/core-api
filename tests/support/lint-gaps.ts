@@ -1,17 +1,3 @@
-/**
- * LINT-GAPS — as três regras do ESLint que o `oxlint` não tem, reimplementadas sobre a AST do
- * TypeScript 7: proibição de `class`, `naming-convention` e `member-ordering`.
- *
- * Cada função é PURA sobre uma `SourceFile` e devolve achados com linha. Quem decide o escopo
- * (quais arquivos, quais exceções) é o gate em `tests/cleanup/lint-gaps.test.ts`; quem prova que a
- * regra acusa o que deve é `tests/support/lint-gaps.test.ts`.
- *
- * A semântica é PORTADA, não reinventada: cada decisão abaixo cita o trecho do
- * `@typescript-eslint/eslint-plugin@8.59.3` que ela traduz (`naming-convention.js`,
- * `naming-convention-utils/validator.js`, `format.js`, `member-ordering.js`). Portar de memória foi
- * o que fez a migração de setembro perder uma regra sem ninguém notar.
- */
-
 import { SyntaxKind, lineOf } from './ts-ast.ts';
 import type { Node, SourceFile } from './ts-ast.ts';
 
@@ -54,17 +40,10 @@ const walk = (node: Node, visit: (n: Node) => void): void => {
   });
 };
 
-// ---------------------------------------------------------------------------------------------
-// no-class — `no-restricted-syntax` com seletores `ClassDeclaration` e `ClassExpression`
-// ---------------------------------------------------------------------------------------------
-
 /**
  * Toda declaração ou expressão de classe, nomeada ou não.
  * @param sf - Arquivo a varrer.
  * @returns Um achado por classe.
- * @remarks
- * Por AST, não por regex: `foo(class {})`, `return class {}` e `export default class {}` não têm
- * a forma `class Nome` que um padrão textual procura.
  */
 export const findClasses = (sf: SourceFile): readonly GapFinding[] => {
   const out: GapFinding[] = [];
@@ -82,16 +61,8 @@ export const findClasses = (sf: SourceFile): readonly GapFinding[] => {
   return out;
 };
 
-// ---------------------------------------------------------------------------------------------
-// member-ordering — config padrão, aplicada a `interface` e type literal
-// ---------------------------------------------------------------------------------------------
-
 /**
  * Posição relativa de cada tipo de membro na `defaultOrder` do typescript-eslint.
- * @remarks
- * `member-ordering.js` `getNodeType` + `getRank` com `supportsModifiers = false` (interface e type
- * literal): índice e índice readonly → `signature`; propriedade (readonly ou não) → `field`; o
- * resto pelo próprio tipo. Só a ORDEM relativa importa, então os números são compactos.
  */
 const MEMBER_RANK: ReadonlyMap<SyntaxKind, number> = new Map([
   [SyntaxKind.IndexSignature, 0],
@@ -117,9 +88,6 @@ const MEMBER_LABEL: ReadonlyMap<number, string> = new Map([
  * Membros de `interface`/type literal fora da ordem padrão.
  * @param sf - Arquivo a varrer.
  * @returns Um achado por membro que aparece depois de um grupo de posição maior.
- * @remarks
- * `checkGroupSort`: compara com o MAIOR grupo já aceito; o membro fora de ordem é reportado e não
- * altera o grupo corrente.
  */
 export const findMemberOrder = (sf: SourceFile): readonly GapFinding[] => {
   const out: GapFinding[] = [];
@@ -145,10 +113,6 @@ export const findMemberOrder = (sf: SourceFile): readonly GapFinding[] => {
   });
   return out;
 };
-
-// ---------------------------------------------------------------------------------------------
-// naming-convention — a configuração do `eslint.config.js`, traduzida
-// ---------------------------------------------------------------------------------------------
 
 type Format = 'camelCase' | 'PascalCase' | 'UPPER_CASE';
 
@@ -207,10 +171,6 @@ const IDENTIFIER_TEXT = new RegExp(`^[\\p{ID_Start}$_][\\p{ID_Continue}$${JOINER
 /**
  * Valida um nome contra a lista de entradas do seletor.
  * @returns `null` se passa; a razão da falha, caso contrário.
- * @remarks
- * `validator.js`: a PRIMEIRA entrada que se aplica decide — passou ou falhou, as seguintes não são
- * consultadas. Só o `filter` faz pular para a próxima. Underscore sem opção não é aparado, e cai
- * na checagem de formato (onde `_` reprova camelCase e PascalCase).
  */
 const validateName = (
   name: string,
@@ -301,9 +261,6 @@ type NamingTarget = readonly [selector: keyof typeof NAMING, id: Node];
  * @param n - Nó qualquer da árvore.
  * @returns Zero ou mais pares seletor/identificador. Parâmetros ficam de fora: são tratados à
  * parte, porque um mesmo nó (uma função nomeada) declara nome E parâmetros.
- * @remarks
- * Cadeia de `if` em vez de `switch`: `SyntaxKind` tem centenas de membros, e a exaustividade que o
- * lint cobra num `switch` sobre ele não teria sentido aqui.
  */
 const namingTargets = (n: Node): readonly NamingTarget[] => {
   const v = view(n);
@@ -317,7 +274,6 @@ const namingTargets = (n: Node): readonly NamingTarget[] => {
     return named('function');
   }
   if (n.kind === SyntaxKind.VariableDeclaration) {
-    // `catch (e)` é VariableDeclaration aqui e Identifier solto no ESTree — o plugin não valida.
     if (parentKind === SyntaxKind.CatchClause) return [];
     return boundIdentifiers(v.name).map((id): NamingTarget => ['variable', id]);
   }
@@ -325,7 +281,6 @@ const namingTargets = (n: Node): readonly NamingTarget[] => {
     return named('import');
   }
   if (n.kind === SyntaxKind.ImportSpecifier) {
-    // `import { default as X }` é o único especificador nomeado que o plugin valida.
     const isDefault = v.propertyName !== undefined && nameText(v.propertyName) === 'default';
     return isDefault ? named('import') : [];
   }
@@ -345,7 +300,6 @@ const namingTargets = (n: Node): readonly NamingTarget[] => {
     return keyed(unwrap(v.type)?.kind === SyntaxKind.FunctionType ? 'member' : 'typeProperty');
   }
   if (n.kind === SyntaxKind.TypeParameter) {
-    // `TSTypeParameterDeclaration > TSTypeParameter`: o de mapped type e o de `infer` ficam fora.
     const outside = parentKind === SyntaxKind.MappedType || parentKind === SyntaxKind.InferType;
     return outside ? [] : named('typeLike');
   }

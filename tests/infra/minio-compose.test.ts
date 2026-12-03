@@ -1,35 +1,12 @@
-/**
- * issue #51 — hardening Docker MinIO (W0 sintaxe, sem subir container)
- *
- * Valida os critérios de aceite da issue #51 contra a config canônica do
- * compose.yaml usando `docker compose config --format json` — NÃO sobe
- * containers. Modelo: contracts-sweeper-compose.test.ts.
- *
- * CA1: serviço minio usa MINIO_ROOT_PASSWORD_FILE e NÃO expõe MINIO_ROOT_PASSWORD
- *      em texto claro nas env vars.
- * CA2: secrets `minio_root_user` / `minio_root_password` declarados no bloco
- *      top-level e referenciados nos serviços minio e minio-bootstrap.
- * CA3: imagem do cliente `mc` do bootstrap referenciada com @sha256: (digest pin — ADR-0011).
- *      Hoje é `pgsty/mc` (ADR-0071 — `minio/mc` sumiu do Docker Hub); o teste cobra o PAPEL.
- * CA4: entrypoint do minio-bootstrap não contém a string literal da senha;
- *      lê credenciais via $(cat /run/secrets/...) em runtime.
- * CA5: serviço `app` (profile `app`) declara healthcheck explícito.
- *
- * Skip-guard (padrão FIN-TEST-INFRA-SKIP-GUARD): pulado sem o plugin
- * `docker compose` no PATH — NUNCA falha por ambiente.
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 import { spawnSync } from 'node:child_process';
 import { resolve, join } from 'node:path';
 
-// ─── Paths ────────────────────────────────────────────────────────────────
 const HERE = import.meta.dirname;
 const PROJECT_ROOT = resolve(HERE, '..', '..');
 const COMPOSE_YAML = join(PROJECT_ROOT, 'compose.yaml');
 
-// ─── Helpers ──────────────────────────────────────────────────────────────
 interface ExecOk {
   readonly code: number;
   readonly stdout: string;
@@ -48,7 +25,6 @@ const sh = (cmd: string, timeoutMs = 30_000): ExecOk => {
 const dockerCliAvailable = (): boolean => sh('docker compose version').code === 0;
 const skip = dockerCliAvailable() ? false : 'Docker CLI (plugin compose) ausente no PATH';
 
-// ─── Tipos da config Compose resolvida ────────────────────────────────────
 interface ComposeSecret {
   readonly source?: string;
 }
@@ -76,8 +52,6 @@ interface ComposeConfig {
   readonly secrets?: Readonly<Record<string, unknown>>;
 }
 
-// ─── Config helpers ───────────────────────────────────────────────────────
-
 /**
  * Resolve o compose.yaml com o profile `app` ativo para que o serviço `http`
  * apareça na config. Retorna null se o comando falhar (Docker CLI ausente).
@@ -102,14 +76,12 @@ const configWithApp = (): ComposeConfig | null => {
 const secretNames = (secrets: readonly (string | ComposeSecret)[] | undefined): readonly string[] =>
   (secrets ?? []).map((s) => (typeof s === 'string' ? s : (s.source ?? '')));
 
-// Parseia o entrypoint para string plana (junta array ou usa string direta)
 const entrypointStr = (ep: readonly string[] | string | undefined): string => {
   if (ep === undefined) return '';
   if (typeof ep === 'string') return ep;
   return ep.join(' ');
 };
 
-// ─── CA-1: MINIO_ROOT_PASSWORD_FILE, sem MINIO_ROOT_PASSWORD em texto ────
 describe('issue #51 — CA-1: serviço minio usa _FILE vars, sem senha em texto', { skip }, () => {
   it('CA-1a: MINIO_ROOT_USER_FILE está presente no environment do serviço minio', () => {
     const cfg = configWithApp();
@@ -148,7 +120,6 @@ describe('issue #51 — CA-1: serviço minio usa _FILE vars, sem senha em texto'
   });
 });
 
-// ─── CA-2: secrets top-level + referenciados nos serviços ─────────────────
 describe(
   'issue #51 — CA-2: secrets minio_root_user/password no top-level e nos serviços',
   { skip },
@@ -197,7 +168,6 @@ describe(
   },
 );
 
-// ─── CA-3: cliente mc do bootstrap pinado por digest ──────────────────────
 describe(
   'issue #51 — CA-3: cliente mc do bootstrap pinado por digest sha256 (ADR-0011)',
   { skip },
@@ -214,7 +184,6 @@ describe(
   },
 );
 
-// ─── CA-4: entrypoint do bootstrap não interpola senha em texto ───────────
 describe(
   'issue #51 — CA-4: entrypoint do minio-bootstrap não expõe senha literal',
   { skip },
@@ -251,10 +220,6 @@ describe(
   },
 );
 
-// ─── CA-5: serviço `http` (ex-`app`) tem healthcheck ────────────────────
-// Serviço renomeado de `app` → `http` na Fase 4 (compose.yaml). Profile `app`
-// continua ativando o serviço (`profiles: [app]` no compose). O CA-5 verifica
-// o serviço pelo novo nome `http`.
 describe('issue #51 — CA-5: serviço http tem healthcheck declarado', { skip }, () => {
   it('CA-5a: serviço http existe com o profile app ativo', () => {
     const cfg = configWithApp();

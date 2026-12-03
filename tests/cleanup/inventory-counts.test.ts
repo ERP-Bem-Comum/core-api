@@ -1,22 +1,3 @@
-/**
- * INVENTORY-COUNTS — contagem do próprio repositório escrita na doc canônica tem de bater.
- *
- * A auditoria de 03/09/2026 encontrou a mesma frase — "as 16 rules de `.claude/rules/`" — em SEIS
- * lugares (`CLAUDE.md`, `.claude/settings.json`, dois hooks, um teste), enquanto o disco tinha 17.
- * Nenhum deles estava errado quando foi escrito; envelheceram juntos, em silêncio, porque contagem
- * copiada à mão não tem quem a cobre. O mesmo padrão aparecia em `docs/01-architecture.md`, cujo
- * índice de ADR parava em 0028 num repositório que já ia ao 0068 — no mesmo arquivo em que o
- * `docs/README.md` avisava que "contagem copiada envelhece no dia seguinte".
- *
- * A tentação era proibir o número. Este gate faz o contrário: ele **verifica**. Proibir empurra o
- * autor para a vaguidão ("várias rules"), que informa menos e continua sem gate. Verificar deixa o
- * número onde ele ajuda — e o transforma numa afirmação que o repositório sabe conferir.
- *
- * ⚠️ Existência pelo git, nunca pelo disco (`.claude/rules/testing.md`). Um `.claude/skills/` a mais
- * na máquina de quem escreve — worktree, rascunho não commitado — mudaria a contagem aqui e não no
- * CI, e um gate cuja resposta depende de onde roda não verifica nada.
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 import { readFileSync } from 'node:fs';
@@ -40,11 +21,6 @@ const INVENTORIES: Readonly<Record<string, () => number>> = {
   agents: () => git('ls-files', '.claude/agents/*.md').length,
   hooks: () =>
     git('ls-files', '.claude/hooks/*.pl').filter((p) => !p.startsWith('.claude/hooks/lib/')).length,
-  // ⚠️ Chave em minúsculas, sempre. `claimsIn` normaliza o substantivo capturado com
-  // `.toLowerCase()`; uma chave `ADRs` nunca casaria com `'adrs'`, e o `flatMap` do gate descarta
-  // substantivo desconhecido em SILÊNCIO — o gate ficava verde sem nunca verificar nada.
-  // Custo real: `README.md` afirmou "48 ADRs" durante todo o PR que criou este arquivo, num
-  // repositório de 68, e a suíte passou. Era o caso citado no próprio docstring como motivação.
   adrs: () => git('ls-files', 'handbook/architecture/adr/*.md').length,
   módulos: () =>
     new Set(
@@ -86,10 +62,6 @@ const claimsIn = (file: string): readonly Claim[] =>
       [...text.matchAll(CLAIM)].map((m) => ({
         file,
         line: i + 1,
-        // Janela ao redor da ocorrência, não a linha toda: em markdown uma "linha" é um parágrafo
-        // inteiro, e uma data em qualquer ponto dele isentaria contagens a 300 caracteres dali.
-        // Foi o que aconteceu na primeira execução — o parágrafo do `CLAUDE.md` que diz "as 16
-        // rules" também diz "Medido em 18/08/2026", trinta palavras adiante, e o gate calou.
         near: text.slice(Math.max(0, (m.index ?? 0) - 40), (m.index ?? 0) + 40),
         stated: Number(m[1]),
         noun: (m[2] ?? '').toLowerCase(),
@@ -142,9 +114,6 @@ describe('INVENTORY-COUNTS — número escrito na doc canônica bate com o repos
   });
 
   it('todo substantivo do padrão tem inventário que responde (guarda contra gate mudo)', () => {
-    // A guarda que faltava: um substantivo em `NOUNS` sem entrada correspondente em `INVENTORIES`
-    // faz o gate descartar aquelas ocorrências sem dizer nada. Foi assim que `ADRs`/`adrs` deixou o
-    // gate mudo sobre a contagem que ele mais precisava verificar.
     const orphans = NOUNS.split('|').filter((n) => INVENTORIES[n.toLowerCase()] === undefined);
     assert.deepEqual(
       orphans,

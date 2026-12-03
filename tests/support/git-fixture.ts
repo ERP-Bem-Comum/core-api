@@ -1,29 +1,5 @@
-// Ambiente para rodar `git` contra um repositório de FIXTURE.
-//
-// POR QUE EXISTE: o git exporta `GIT_DIR`, `GIT_INDEX_FILE` e companhia no ambiente dos hooks. O
-// `.githooks/pre-commit` roda a suíte inteira, então todo teste que invoca `git` durante um
-// `git commit` herda essas variáveis — e elas VENCEM o `cwd`. O fixture recém-criado no `tmpdir`
-// vira decorativo: o git obedece `GIT_DIR` e opera no repositório de verdade.
-//
-// O estrago medido em 19/08/2026, numa única tentativa de commit:
-//
-//   · `git init` com `GIT_DIR` apontando para fora da work tree marca o repositório real como
-//     **bare** — `git status` para de funcionar no checkout principal e TODA worktree linkada
-//     quebra com "this operation must be run in a work tree";
-//   · os `git config user.name/user.email` seguintes gravam a identidade do fixture no
-//     `.git/config` real, e os commits de quem trabalha ali passam a sair assinados por ela.
-//
-// Nada disso aparece rodando `pnpm test` avulso, porque aí não há `GIT_DIR` no ambiente: o defeito
-// só se manifesta dentro do `git commit`, que é justamente onde ninguém está olhando a suíte.
-//
-// A limpeza é por PREFIXO, e não por lista de variáveis conhecidas: `GIT_DIR`, `GIT_INDEX_FILE`,
-// `GIT_WORK_TREE`, `GIT_OBJECT_DIRECTORY`, `GIT_PREFIX`, `GIT_AUTHOR_*`, `GIT_COMMITTER_*` e as
-// internas mudam de versão para versão do git. Uma lista fica desatualizada em silêncio, e o modo
-// de falha é o de cima.
 import process from 'node:process';
 
-// Mutável de propósito: é o que `spawnSync`/`execFileSync` aceitam em `env`, e cada chamada devolve
-// um objeto novo — não há estado compartilhado a proteger.
 export type GitFixtureEnv = Record<string, string | undefined>;
 
 export const gitFixtureEnv = (): GitFixtureEnv =>
@@ -46,9 +22,6 @@ export const withoutGitEnv = <T>(fn: () => T): T => {
   for (const key of Object.keys(process.env)) {
     if (key.startsWith('GIT_')) {
       saved[key] = process.env[key];
-      // `Reflect.deleteProperty` e não `delete`: a chave é computada, e o `delete` de chave
-      // computada é barrado por `@typescript-eslint/no-dynamic-delete`. Atribuir `undefined` NÃO
-      // serve — `process.env` converte tudo em string, e a variável passaria a valer "undefined".
       Reflect.deleteProperty(process.env, key);
     }
   }

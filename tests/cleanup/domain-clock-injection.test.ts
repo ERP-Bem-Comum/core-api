@@ -1,28 +1,3 @@
-/**
- * DOMAIN-CLOCK-INJECTION — o domínio nunca lê o relógio; o instante é injetado.
- *
- * Molde: tests/cleanup/*.test.ts (varrem o fonte e exigem um estado desejado).
- *
- * Norma: `new Date()` SEM argumento lê o relógio do sistema e torna a função impura — o mesmo
- * input passa a produzir output diferente conforme a hora. No domínio isso custa duas coisas:
- * o teste vira flaky-por-construção (ou precisa congelar o relógio global) e a operação deixa de
- * ser reproduzível a partir dos seus argumentos.
- *
- * A resposta do projeto é o port `Clock` (`src/shared/ports/clock.ts`, consumido por ~100
- * arquivos) com dois adapters: `ClockReal` em produção e `ClockFixed` em teste — este último
- * usado por 78 arquivos de `tests/`, o que mostra que a disciplina é praticada, não aspiracional.
- * O use case recebe o `Clock` e passa o instante já resolvido (`at`) para o domínio.
- *
- * O que NÃO é violação, e por isso o padrão exige o parêntese vazio:
- *   - `new Date(at.getTime() + minutes * 60_000)` — deriva de um instante já injetado;
- *   - `new Date(Date.UTC(year, month, 1))` — constrói data a partir de valores, não do relógio.
- *
- * Comentários são ignorados de propósito: QUATRO arquivos de domínio documentam a regra escrevendo
- * `new Date()` na prosa ("`at` é injetado pelo caller, sem `new Date()` no domínio"). Um padrão que
- * não filtrasse comentário acusaria exatamente os arquivos que melhor ensinam a norma — a mesma
- * armadilha que o inventário de decisões registrou duas vezes.
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 import { readdirSync, statSync } from 'node:fs';

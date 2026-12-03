@@ -1,27 +1,3 @@
-/**
- * APPLICATION-DEPENDS-INWARD — application conhece ports, nunca adapters.
- *
- * Molde: tests/cleanup/*.test.ts (varrem o fonte e exigem um estado desejado).
- *
- * Norma: a camada de aplicação depende para DENTRO — domínio e tipos de port. Nunca para fora,
- * onde vivem Drizzle, mysql2, S3 e o resto da infra. É a regra de dependência que torna o use case
- * testável sem banco: quem injeta o adapter é o composition root, não o próprio use case.
- *
- * Um único import de `adapters/` aqui inverte a seta e o efeito não é local — o use case passa a
- * exigir infra para rodar, o teste passa a exigir Docker, e a substituição do adapter deixa de ser
- * troca de argumento para virar edição de código.
- *
- * Por que este gate existe: o `ADR-0006` NOMEIA uma regra ESLint `no-cross-context-import` como o
- * mecanismo desta invariante, e ela NUNCA EXISTIU — `grep no-cross-context-import eslint.config.js`
- * devolve vazio. Duas rules (`application.md`, `contracts-module.md`) se apoiavam nela. A adesão
- * medida é de 247 arquivos e zero violações, sustentada só por disciplina.
- *
- * A segunda asserção cobre `interface` em port. `class` já é barrado globalmente pelo gate de AST
- * (`tests/cleanup/lint-gaps.test.ts`), mas `interface` não é barrado por nada — e um port declarado como
- * `interface` aceita `implements`, o que reabre a porta para hierarquia de classes que o projeto
- * fechou ao escolher `type` + funções.
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 import { readdirSync, statSync } from 'node:fs';

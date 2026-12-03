@@ -1,27 +1,3 @@
-/**
- * SUPPLY-CHAIN-SETTINGS — as quatro settings de quarentena e a versão única do pnpm.
- *
- * Molde: tests/cleanup/*.test.ts (varrem o fonte e exigem um estado desejado).
- *
- * Origem: o comprometimento do `axios` em março/2026 (ADR-0011), e os defaults endurecidos do
- * pnpm 11 (ADR-0029). As quatro settings de `pnpm-workspace.yaml` são a resposta a esse incidente
- * — e `trustPolicy: no-downgrade` é literalmente o vetor que foi usado.
- *
- * Por que este gate existe: o inventário de decisões registrou que as quatro existem no arquivo e
- * que **nenhum teste ou workflow as cobra**. São quatro linhas de YAML cuja remoção não quebra
- * build, não quebra teste e não aparece em lugar nenhum — reabrindo o vetor em silêncio. É o pior
- * perfil possível: alto impacto, custo zero de remover, detecção nenhuma.
- *
- * A segunda parte cobre a concordância de versão. O pnpm é declarado em TRÊS lugares —
- * `packageManager` (o pnpm troca para ela), `engines.pnpm` (recusa versão fora da faixa) e
- * `ENV PNPM_VERSION` no Dockerfile (o que roda no build da imagem). Se divergirem, a imagem instala
- * com um resolvedor diferente do que o desenvolvedor testou, e o lockfile deixa de ser garantia.
- *
- * NÃO cobra o pin de dependência crítica: 7 das 19 deps de produção usam `^` hoje — entre elas
- * `jose`, `mysql2` e `@aws-sdk/client-s3`. Isso é dívida registrada em `.claude/rules/supply-chain.md`,
- * não invariante vigente; um gate aqui nasceria vermelho.
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 import { readSource } from '../support/source-scan.ts';

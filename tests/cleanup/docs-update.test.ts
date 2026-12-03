@@ -1,21 +1,3 @@
-/**
- * CTR-DOCS-UPDATE-FOR-ADR-0020 — W0 (RED)
- *
- * Tests estruturais que descrevem o estado desejado da documentação após o
- * cleanup pós-ADR-0020. Começam RED (CLAUDE.md/handbook/SKILLs ainda têm
- * strings SQLite operacionais).
- *
- * Categorias (11 CAs):
- *   - CLAUDE.md (CA-1..4): stack, ADRs vigentes, exemplos de CLI, topologia.
- *   - handbook (CA-5..6): persistence-strategy banner + índice atualizado.
- *   - SKILLs (CA-7..10): refs operacionais atualizadas em 8 SKILLs.
- *   - Sanidade (CA-11): test suite não regrede.
- *
- * Princípio: distinguir refs OPERACIONAIS (atualizar) de HISTÓRICAS (preservar).
- * Assertions são específicas a strings target — minimizam falsos positivos em
- * refs históricas legítimas (ex.: "ADR-0018 baniu X em 2026-05-14...").
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 import { readFileSync } from 'node:fs';
@@ -26,11 +8,6 @@ const PROJECT_ROOT = resolve(HERE, '..', '..');
 
 const read = (relPath: string): string => readFileSync(join(PROJECT_ROOT, relPath), 'utf-8');
 
-// ─── CA-1..4 — doc canônica (CLAUDE.md) ─────────────────────────────────────
-// O alvo destas CAs é "a doc canônica", e ele já mudou duas vezes: era o CLAUDE.md, virou
-// `AGENTS.md` quando o CLAUDE.md passou a ser um stub `@AGENTS.md` (commit da2d25d), e voltou
-// ao CLAUDE.md quando o AGENTS.md foi aposentado — o repo suporta um agente só, então o padrão
-// aberto multi-ferramenta deixou de pagar seu custo.
 describe('CTR-DOCS-UPDATE — CA-1..4: CLAUDE.md (doc canônica)', () => {
   const canonicalDoc = (): string => read('CLAUDE.md');
 
@@ -38,27 +15,17 @@ describe('CTR-DOCS-UPDATE — CA-1..4: CLAUDE.md (doc canônica)', () => {
     const content = canonicalDoc();
     const offenders: string[] = [];
 
-    // Flags da CLI removidas
     if (content.includes('--driver sqlite')) offenders.push('--driver sqlite');
     if (content.includes('--in-memory')) offenders.push('--in-memory');
-    // Script pnpm renomeado
     if (content.includes('db:generate:sqlite')) offenders.push('db:generate:sqlite');
     if (content.includes('db:generate:mysql'))
       offenders.push('db:generate:mysql (sufixo desnecessário agora)');
-    // Paths legados
     if (content.includes('schemas/sqlite.ts')) offenders.push('schemas/sqlite.ts');
     if (content.includes('drivers/sqlite.ts')) offenders.push('drivers/sqlite.ts');
     if (content.includes('drivers/sqlite-driver.ts')) offenders.push('drivers/sqlite-driver.ts');
 
     assert.equal(offenders.length, 0, `CLAUDE.md ainda menciona: ${offenders.join(', ')}`);
   });
-
-  // CA-2 e CA-3 asseguravam PRESENÇA DE TEXTO no CLAUDE.md ("cita ADR-0020", "diz mysql2").
-  // Presença de texto quebra em toda reescrita legítima da doc — e quebrou, na poda que tirou
-  // do CLAUDE.md o que a documentação do Claude Code manda derivar do código (stack, listas de
-  // dependência). A propriedade que as duas queriam garantir é "MySQL é o dialeto único, SQLite
-  // saiu", e ela é verificável onde não depende de redação: o manifesto e o ADR. CA-18 já cobre
-  // o lado do `src/`. Ver `.claude/rules/testing.md` § gate assegura propriedade.
 
   it('CA-2: a decisão MySQL-único está registrada e vigente (ADR-0020 Accepted)', () => {
     const adr = read('handbook/architecture/adr/0020-mysql-only-supersedes-dual-dialect.md');
@@ -73,9 +40,6 @@ describe('CTR-DOCS-UPDATE — CA-1..4: CLAUDE.md (doc canônica)', () => {
 
   it('CA-4: CLAUDE.md topologia por driver lista só memory e mysql', () => {
     const content = canonicalDoc();
-    // Procura a tabela "Topologia de execução por driver" (ou similar) e
-    // verifica que não há linha "sqlite" como driver vigente.
-    // Heurística: a linha de tabela `| \`sqlite\`` (driver) não deve existir.
     assert.doesNotMatch(
       content,
       /\|\s*`sqlite`\s*\|/,
@@ -84,11 +48,7 @@ describe('CTR-DOCS-UPDATE — CA-1..4: CLAUDE.md (doc canônica)', () => {
   });
 });
 
-// ─── CA-5..6 — handbook ────────────────────────────────────────────────────
 describe('CTR-DOCS-UPDATE — CA-5..6: handbook', () => {
-  // A supersessão ADR-0018 → ADR-0020 era cobrada exigindo que o documento de estratégia
-  // CITASSE o ADR — vestígio, não propriedade. O fato mora no cabeçalho dos próprios ADRs,
-  // que é onde a decisão é registrada; verificar lá não depende da redação de terceiros.
   it('CA-5a: a supersessão ADR-0018 → ADR-0020 está declarada nos dois ADRs', () => {
     const superseded = read('handbook/architecture/adr/0018-persistence-dual-dialect-drizzle.md');
     assert.match(
@@ -122,7 +82,6 @@ describe('CTR-DOCS-UPDATE — CA-5..6: handbook', () => {
 
   it('CA-6: handbook/architecture/README.md descrição da seção 06 atualizada (sem Dual-dialect)', () => {
     const content = read('handbook/architecture/README.md');
-    // Linha de índice da seção 06 não deve dizer "Dual-dialect"
     assert.doesNotMatch(
       content,
       /Dual-dialect.*MySQL.*SQLite/,
@@ -131,30 +90,21 @@ describe('CTR-DOCS-UPDATE — CA-5..6: handbook', () => {
   });
 });
 
-// ─── CA-7..10 — SKILLs ────────────────────────────────────────────────────
 describe('CTR-DOCS-UPDATE — CA-7..10: SKILLs', () => {
   it('CA-7: database-engineer SKILL — refs operacionais atualizadas', () => {
     const content = read('.claude/skills/database-engineer/SKILL.md');
-    // Sem menção a "db:generate:sqlite" como comando vivo
     assert.doesNotMatch(content, /db:generate:sqlite/, 'menciona db:generate:sqlite');
-    // Sem refs a schemas/sqlite.ts como caminho ativo (regex tolera SE for refs históricas demarcadas)
     assert.doesNotMatch(
       content,
       /schemas\/sqlite\.ts.*Comando/,
       'cita schemas/sqlite.ts em contexto operacional ("Comando:")',
     );
-    // Sem "Dual-dialect" como decisão vigente (manter histórica é OK se demarcada)
     assert.doesNotMatch(
       content,
       /\| \*\*Dual-dialect/,
       'tabela "Decisões adotadas" ainda lista Dual-dialect como vigente',
     );
   });
-
-  // CA-8 removido junto com `.claude/skills/application-cli-builder/`: a skill ensinava a construir
-  // `src/modules/*/cli/`, diretório que o ADR-0037 retirou e que não existe em `src/`. Um gate que
-  // guarda o conteúdo de um arquivo apagado não verifica nada — a ausência é assegurada pelo
-  // `skills-describe-live-harness.test.ts`, que varre as skills vivas.
 
   it('CA-9: tdd-strategist + tdd-tutor — sem refs a tests SQLite deletados', () => {
     const strategist = read('.claude/skills/tdd-strategist/SKILL.md');
@@ -182,24 +132,18 @@ describe('CTR-DOCS-UPDATE — CA-7..10: SKILLs', () => {
     const ports = read('.claude/skills/ports-and-adapters/SKILL.md');
     const theorist = read('.claude/skills/clean-code-theorist/SKILL.md');
 
-    // database-tutor não deve dizer "schemas espelhados" como verdade vigente
     assert.doesNotMatch(
       tutor,
       /SQLite \(dev\/CI\) \+ MySQL \(prod\) com schemas espelhados/,
       'database-tutor ainda descreve dual-dialect como vigente',
     );
 
-    // ports-and-adapters não deve apresentar "Persistência dual-dialect" como adotado
     assert.doesNotMatch(
       ports,
       /\*\*Persistência dual-dialect\*\*/,
       'ports-and-adapters ainda lista Persistência dual-dialect como adotado',
     );
 
-    // clean-code-theorist — o exemplo "DRY radical vs WET pragmático" precisa
-    // de exemplo vigente (ou nota de que era histórico).
-    // Refs históricas demarcadas são OK; refs como "Mappers SQLite e MySQL
-    // propositalmente duplicados" no presente NÃO.
     assert.doesNotMatch(
       theorist,
       /Mappers SQLite e MySQL \*\*propositalmente duplicados\*\*/,
@@ -208,14 +152,8 @@ describe('CTR-DOCS-UPDATE — CA-7..10: SKILLs', () => {
   });
 });
 
-// ─── CA-11 — Sanidade ────────────────────────────────────────────────────
-// Não-trivial pois exige rodar a suite — fica como check manual no W3.
-// Aqui um placeholder que sempre passa: a sanidade real é validada por
-// `pnpm test` rodando após as edições e mostrando 0 fail.
 describe('CTR-DOCS-UPDATE — CA-11: sanidade', () => {
   it('CA-11: docs-update.test.ts compila e existe (sanidade pro W3)', () => {
-    // Trivial — se este test rodou, o arquivo compila.
-    // Sanidade real (pnpm test sem regressão) é check do W3.
     assert.ok(true);
   });
 });
