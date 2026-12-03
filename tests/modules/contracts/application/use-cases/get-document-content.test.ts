@@ -65,11 +65,7 @@ const buildDoc = (
     'document',
   ).document;
 
-/**
- * Mundo de teste: storage com bytes carregados + repos com metadados. Documento de
- * contrato (DOC_CONTRACT no contrato A) e de aditivo (DOC_AMENDMENT no aditivo A do
- * contrato A) já com bytes no storage.
- */
+/** Mundo de teste: storage com bytes carregados + repos com metadados. */
 const setupWorld = async () => {
   const storage = createInMemoryDocumentStorage();
   const { repo: documentRepo } = InMemoryDocumentRepository();

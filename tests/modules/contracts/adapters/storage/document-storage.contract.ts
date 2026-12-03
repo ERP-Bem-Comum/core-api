@@ -20,7 +20,7 @@ const SHA256_LOWER_HEX = /^[0-9a-f]{64}$/;
 
 export type ContractContext = Readonly<{
   bucket: BucketName;
-  /** Gera StorageKey unico por test usando o suffix. Implementacoes garantem prefixo de isolamento. */
+  /** Gera StorageKey unico por test usando o suffix. */
   makeKey: (suffix: string) => StorageKey;
 }>;
 

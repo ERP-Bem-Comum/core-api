@@ -71,7 +71,7 @@ export type ContractsDriver = 'memory' | 'mysql';
 const DEFAULT_DOCUMENT_BUCKET = 'contracts-documents';
 const DEFAULT_DOCUMENT_KEY_PREFIX = 'contracts';
 
-/** Seed dev/test (driver memory — C2 D2/D3). Aplicado nos repos do writer. Ignorado em mysql. */
+/** Seed dev/test (driver memory — C2 D2/D3). */
 export type ContractsSeed = Readonly<{
   contracts?: readonly Contract[];
   amendments?: readonly Amendment[];
@@ -82,26 +82,17 @@ export type ContractsCompositionConfig = Readonly<{
   driver: ContractsDriver;
   /** Pool writer (obrigatório p/ driver mysql). */
   writerUrl?: string;
-  /** Pool reader (réplica). Ausente/igual ao writer → reusa o writer (single-node). */
+  /** Pool reader (réplica). */
   readerUrl?: string;
-  /** Seed dev/test (memory). Ignorado em mysql. */
+  /** Seed dev/test (memory). */
   seed?: ContractsSeed;
-  /** Bucket de documentos (memory; em mysql vem da env S3_BUCKET). Default `contracts-documents`. */
+  /** Bucket de documentos (memory; em mysql vem da env S3_BUCKET). */
   documentBucket?: string;
-  /** Prefixo de storage key. Default `contracts`. */
+  /** Prefixo de storage key. */
   documentKeyPrefix?: string;
-  /**
-   * Read port do contratado (public-api de Parceiros, ADR-0032). Injetável em testes
-   * (memory). Em mysql, se ausente, é construído via `buildPartnersReadPort(writerUrl)`.
-   * Ausente em memory → composição degrada (`snapshot: null`).
-   */
+  /** Read port do contratado. */
   contractorReadPort?: ContractorReadPort;
-  /**
-   * Read port do programa (public-api de programs, CTR-NUMBER-PROGRAM / ADR-0006/0014).
-   * Injetável (testes memory + server.ts via `PROGRAMS_DATABASE_URL`). Diferente do
-   * contratado, NÃO é construído aqui — a connection de programs é do server. Ausente →
-   * composição degrada (`program.snapshot: null`).
-   */
+  /** Read port do programa. */
   programReadPort?: ProgramReadPort;
 }>;
 
@@ -117,13 +108,13 @@ export type GetDocument = (
 
 export type ContractsHttpDeps = Readonly<{
   listContracts: ReturnType<typeof listContracts>;
-  /** Listagem completa não-paginada — usada pelo export CSV (C4). Reusa `contractRepo.list()`. */
+  /** Listagem completa não-paginada — usada pelo export CSV (C4). */
   listAllContracts: ContractRepository['list'];
   getContract: ReturnType<typeof getContract>;
   getContractDetail: ReturnType<typeof getContractDetail>;
-  /** Composição transitória do contratado na borda (ADR-0032). Degrada p/ snapshot null. */
+  /** Composição transitória do contratado na borda. */
   getContractorBlock: (ref: ContractorRef) => Promise<ContractorBlock>;
-  /** Bloco `program` de UM contrato (detalhe + escrita). Degrada p/ snapshot null. */
+  /** Bloco `program` de UM contrato (detalhe + escrita). */
   getProgramBlock: (programId: string | null) => Promise<ProgramBlock>;
   /** Snapshots de VÁRIOS programas (listagem) numa única chamada — batch, sem N+1. */
   getProgramSnapshots: (

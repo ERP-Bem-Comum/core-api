@@ -5,11 +5,7 @@ import { toTimelineEntry } from '../../domain/timeline/projection.ts';
 import type { EventDelivery } from '../../application/ports/event-delivery.ts';
 import { deliveryUnavailable } from '../../application/ports/event-delivery.ts';
 
-/**
- * Projetor da Timeline como `EventDelivery` (consumer 'timeline') — ADR-0022.
- * O worker já entrega cada evento; este consumer resolve o `contractId` e projeta
- * a entrada (idempotente por `eventId`). Evento não-atribuível → skip (CA-7).
- */
+/** Projetor da Timeline como `EventDelivery` (consumer 'timeline'). */
 export const TimelineProjectionDelivery = (repo: TimelineRepository): EventDelivery => ({
   consumerId: 'timeline',
   deliver: async (processed) => {

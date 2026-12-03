@@ -294,14 +294,7 @@ const serializeEvent = (event: ContractsModuleEvent): unknown => {
   }
 };
 
-/**
- * Converte um evento de domínio em um registro para INSERT no `ctr_outbox`.
- *
- * Gera o `eventId` via `node:crypto.randomUUID()` por padrão.
- * Aceita `idGenerator` opcional para determinismo em testes.
- *
- * Money → cents (number); Period → 3 campos ISO; Dates → ISO 8601; UUIDs → string raw.
- */
+/** Converte um evento de domínio em um registro para INSERT no `ctr_outbox`. */
 export const eventToOutboxInsert = (
   event: ContractsModuleEvent,
   now: Date,
@@ -794,15 +787,7 @@ const deserializeEvent = (
   }
 };
 
-/**
- * Converte um registro do `ctr_outbox` de volta para um evento de domínio.
- *
- * Falha com tagged error se:
- * - `schemaVersion` não é o esperado (`OutboxMapperSchemaVersionMismatch`)
- * - `payload` não é JSON válido (`OutboxMapperInvalidPayload`)
- * - `eventType` não é reconhecido (`OutboxMapperUnknownEventType`)
- * - Qualquer campo do payload falha na validação via smart constructor (`OutboxMapperInvalidPayload`)
- */
+/** Converte um registro do `ctr_outbox` de volta para um evento de domínio. */
 export const outboxRowToEvent = (
   row: Readonly<OutboxRow>,
 ): Result<ContractsModuleEvent, OutboxMapperError> => {

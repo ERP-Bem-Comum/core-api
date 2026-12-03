@@ -38,13 +38,7 @@ type ContractDocumentCore = Readonly<{
  */
 export type ActiveContractDocument = ContractDocumentCore & Readonly<{ status: 'Active' }>;
 
-/**
- * Refined type: documento excluído logicamente (RN-11).
- *
- * Entregue em `CTR-DOCUMENT-LIFECYCLE-DELETE`. `deletedAt`, `deletedBy` e
- * `deletedReason` são obrigatórios neste subtipo (DO C§29 — optional-as-state
- * vira propriedade do refined type).
- */
+/** Refined type: documento excluído logicamente. */
 export type LogicallyDeletedContractDocument = ContractDocumentCore &
   Readonly<{
     status: 'LogicallyDeleted';
@@ -53,12 +47,7 @@ export type LogicallyDeletedContractDocument = ContractDocumentCore &
     deletedReason: string;
   }>;
 
-/**
- * Refined type: documento substituido por nova versao (RN-AS-02).
- *
- * Entregue em `CTR-DOCUMENT-LIFECYCLE-SUBSTITUTE`. `supersededByDocumentId`
- * aponta para o documento substituto (nova versao).
- */
+/** Refined type: documento substituido por nova versao. */
 export type SupersededContractDocument = ContractDocumentCore &
   Readonly<{
     status: 'Superseded';

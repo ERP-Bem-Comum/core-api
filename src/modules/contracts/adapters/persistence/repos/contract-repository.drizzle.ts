@@ -27,11 +27,9 @@ const SEQUENTIAL_NUMBER_UNIQUE = contractsTable.sequentialNumber.uniqueName;
 const DUP_KEY_RE = / for key '([^']+)'$/;
 
 /**
- * #1024/#1071: a violação é do `UNIQUE(sequential_number)` — e não da PK do contrato, da outbox ou de
- * outra chave da transação — quando o erro do mysql2 é `errno` 1062 e a CHAVE da `sqlMessage` é esse
- * índice. O Drizzle encadeia o erro do mysql2 em `cause`; a camada de cima é um `DrizzleQueryError`
- * cuja mensagem é o SQL do INSERT, que cita `sequential_number` em toda criação — por isso a mensagem
- * de topo não decide nada.
+ * A violação é do `UNIQUE(sequential_number)` — e não da PK do contrato, da outbox ou
+ * de outra chave da transação — quando o erro do mysql2 é `errno` 1062 e a CHAVE da `sqlMessage` é
+ * esse índice.
  */
 export const isSequentialNumberDup = (cause: unknown): boolean => {
   if (SEQUENTIAL_NUMBER_UNIQUE === undefined) return false;

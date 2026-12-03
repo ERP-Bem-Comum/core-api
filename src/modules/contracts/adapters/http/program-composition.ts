@@ -4,7 +4,7 @@ const DEFAULT_TIMEOUT_MS = 2_000;
 
 export type ProgramSnapshot = Readonly<{ name: string; sigla: string; programNumber: number }>;
 
-/** Bloco `program` do contrato. `null` quando o contrato não referencia programa. */
+/** Bloco `program` do contrato. */
 export type ProgramBlock = Readonly<{ id: string; snapshot: ProgramSnapshot | null }> | null;
 
 export type ComposeOptions = Readonly<{ timeoutMs?: number }>;
@@ -29,10 +29,7 @@ const withTimeout = async <T>(p: Promise<T>, ms: number, onTimeout: T): Promise<
 
 const TIMEOUT_SENTINEL = { ok: false as const, error: 'program-read-unavailable' as const };
 
-/**
- * Compõe o bloco `program` de UM contrato (detalhe). `programId` null → bloco `null`. Qualquer falha
- * (port ausente, not-found, IO, timeout) → `{ id, snapshot: null }` (degradação graciosa).
- */
+/** Compõe o bloco `program` de UM contrato (detalhe). */
 export const composeProgramBlock = async (
   port: ProgramReadPort | null,
   programId: string | null,
@@ -48,10 +45,7 @@ export const composeProgramBlock = async (
   return { id: programId, snapshot: view === undefined ? null : toSnapshot(view) };
 };
 
-/**
- * Compõe os snapshots de VÁRIOS programas (listagem) numa única chamada (`getProgramViews`).
- * Devolve `Map<programId, snapshot|null>`. ids `null` são ignorados; port ausente/erro → tudo `null`.
- */
+/** Compõe os snapshots de VÁRIOS programas (listagem) numa única chamada (`getProgramViews`). */
 export const composeProgramBlocks = async (
   port: ProgramReadPort | null,
   programIds: readonly (string | null)[],
@@ -75,9 +69,7 @@ export const composeProgramBlocks = async (
 };
 
 /**
- * Projeta o `Map` de snapshots (saída de `composeProgramBlocks`) no bloco `program` de UM
- * contrato. `programId` null → bloco null; programa não resolvido no map → `snapshot: null`.
- * Usado pela listagem para montar cada item a partir do batch (sem nova chamada ao port).
+ * Projeta o `Map` de snapshots (saída de `composeProgramBlocks`) no bloco `program` de UM contrato.
  */
 export const programBlockFromSnapshots = (
   programId: string | null,

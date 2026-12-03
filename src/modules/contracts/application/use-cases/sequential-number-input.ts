@@ -17,11 +17,7 @@ export type SequentialNumberError =
   | 'contract-sequential-number-generation-exhausted'
   | ContractRepositoryError;
 
-/**
- * Tentativas de gravar com número gerado antes de desistir. Cada colisão exige uma criação
- * concorrente com o número DIGITADO, commitando na janela entre a geração e o save — três seguidas é
- * contenção, não azar, e a resposta certa é parar (503) em vez de queimar o contador.
- */
+/** Tentativas de gravar com número gerado antes de desistir. */
 export const MAX_GENERATED_NUMBER_ATTEMPTS = 3;
 
 type Deps = Readonly<{
@@ -88,11 +84,7 @@ const createWithGeneratedNumber = async <O extends Creation, E>(
   return createWithGeneratedNumber(deps, year, build, attempt + 1);
 };
 
-/**
- * Resolve o número do contrato novo, constrói com `build` e grava. `build` é a construção PURA do
- * agregado (validação + `Contract.create*`) — é chamada de novo a cada número gerado, porque o número
- * faz parte do agregado e do evento.
- */
+/** Resolve o número do contrato novo, constrói com `build` e grava. */
 export const createWithSequentialNumber = async <O extends Creation, E>(
   deps: Deps,
   requested: string | undefined,

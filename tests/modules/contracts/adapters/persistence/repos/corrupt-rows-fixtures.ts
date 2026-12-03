@@ -5,7 +5,7 @@ import * as schema from '#src/modules/contracts/adapters/persistence/schemas/mys
 import type { MysqlHandle } from '#src/modules/contracts/adapters/persistence/drivers/mysql-driver.ts';
 import type { ContractRow } from '#src/modules/contracts/adapters/persistence/mappers/contract.mapper.ts';
 
-/** Contrato `Active` + `Fixed` vencido em 2026-12-31, com o `id` e o fim de vigência dados. */
+/** Contrato `Active` + `Fixed` vencido em `2026-12-31`, com o `id` e o fim de vigência dados. */
 export const activeRow = (id: string, currentPeriodEnd: Date): ContractRow => ({
   id,
   sequentialNumber: `${id.slice(0, 4)}/2026`,
@@ -50,11 +50,7 @@ export type SeenSelect = Readonly<{ sql: string; params: readonly unknown[] }>;
 
 const dialect = new MySqlDialect();
 
-/**
- * `MysqlHandle` com `db` falso. Cada `select()` sem campos (linhas de `ctr_contracts`) devolve a
- * próxima página de `pages`, e depois nenhuma; `select({ total })` devolve `total`; os demais
- * `select` (junção de aditivos) devolvem nada.
- */
+/** `MysqlHandle` com `db` falso. */
 export const stubHandle = (
   pages: readonly (readonly ContractRow[])[],
   total = 0,

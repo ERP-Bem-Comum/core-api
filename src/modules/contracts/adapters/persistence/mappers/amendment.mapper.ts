@@ -192,12 +192,7 @@ type CoreBase = Readonly<{
   createdAt: Date;
 }>;
 
-/**
- * Lê a parte variant do row (eixo kind — independente do status, DON'T C§26).
- * Extrai como função helper para evitar `let variantPart` não-inicializado.
- * Recebe `kind: AmendmentKind` (já validado pelo caller via `isKind`) para que
- * o switch exhaustive funcione — `AmendmentRow.kind` é `string`, não `AmendmentKind`.
- */
+/** Lê a parte variant do row (eixo kind — independente do status, DON'T C§26). */
 const variantFromRow = (
   kind: AmendmentKind,
   impactValueCents: number | null,

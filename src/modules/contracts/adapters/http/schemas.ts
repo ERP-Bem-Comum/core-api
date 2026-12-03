@@ -82,11 +82,7 @@ export const contractListQuerySchema = z.object({
 
 export type ContractListQuery = z.infer<typeof contractListQuerySchema>;
 
-/**
- * Meta de paginação devolvida no envelope `{ items, meta }`.
- * Shape canônico harmonizado (HTTP-PAGINATION-HARMONIZE) — espelha partners:
- * `currentPage`, `itemsPerPage`, `itemCount`, `totalItems`, `totalPages`.
- */
+/** Meta de paginação devolvida no envelope `{ items, meta }`. */
 const contractListMetaSchema = z.object({
   currentPage: z.number().int().meta({ description: 'Página atual (1-based)' }),
   itemsPerPage: z.number().int().meta({ description: 'Tamanho da página (limit)' }),
@@ -99,7 +95,7 @@ const contractListMetaSchema = z.object({
   totalPages: z.number().int().nonnegative().meta({ description: 'ceil(totalItems/itemsPerPage)' }),
 });
 
-/** Response paginado do GET /contracts (CTR-HTTP-CONTRACT-LIST-FILTERS). */
+/** Response paginado do GET /contracts. */
 export const contractListPagedSchema = z.object({
   items: z.array(contractListItemSchema),
   meta: contractListMetaSchema,
@@ -107,25 +103,17 @@ export const contractListPagedSchema = z.object({
 
 export type ContractListPagedDto = z.infer<typeof contractListPagedSchema>;
 
-/**
- * Detalhe "enxuto" de um contrato — mesmo shape do item de lista. Resposta das rotas
- * de ESCRITA (POST /contracts, activate, end, homologate) que serializam o agregado
- * via `contractToListItem` pós-save. NÃO inclui filhos.
- */
+/** Detalhe "enxuto" de um contrato — mesmo shape do item de lista. */
 export const contractDetailSchema = contractListItemSchema;
 
 export type ContractListItemDto = z.infer<typeof contractListItemSchema>;
 
-/** Param de rota `:id` — UUID do contrato. Falha de formato → 400 (Zod, antes do domínio). */
+/** Param de rota `:id` — UUID do contrato. */
 export const contractIdParamSchema = z.object({
   id: uuidV4().meta({ description: 'UUID do contrato' }),
 });
 
-/**
- * Entrada da timeline (read-model, ADR-0022). `kind` é o discriminador EN do evento
- * de origem; o rótulo PT-BR é responsabilidade do formatter, fora da borda HTTP.
- * `actor`/`subjectAmendmentId` são best-effort (nem todo marco os carrega).
- */
+/** Entrada da timeline. */
 export const timelineEntrySchema = z.object({
   eventId: z.string(),
   contractId: z.string(),
@@ -168,11 +156,7 @@ export const createContractBodySchema = z.discriminatedUnion('mode', [
   z.object({ mode: z.literal('Active'), ...contractWriteShape, signedAt: z.string() }),
 ]);
 
-/**
- * Body `PATCH /contracts/:id` — só metadados de cadastro (US-002). `.strict()` rejeita
- * chaves não declaradas (incl. campos imutáveis como `originalValue` → 400 na borda, não
- * 422); `.refine` exige ≥1 campo (corpo vazio → 400). `title`/`objective` `min(1)`.
- */
+/** Body `PATCH /contracts/:id` — só metadados de cadastro. */
 export const patchContractMetadataBodySchema = z
   .object({
     title: z.string().min(1).optional(),
@@ -192,15 +176,7 @@ export const patchContractMetadataBodySchema = z
 /** Body `POST /contracts/:id/activate`. */
 export const activateContractBodySchema = z.object({ signedAt: z.string() });
 
-/**
- * Body `POST /contracts/:id/end` — `Expire` (chegada da data fim) ou `Terminate` (distrato).
- *
- * Distrato (`Terminate`) captura a **data efetiva** (`terminatedAt`, obrigatória) e o
- * **motivo** (`reason`, obrigatório) — CTR-HTTP-DISTRATO-DOCUMENTO. A validação de data
- * não-futura é do use case (comparada ao clock) → 422 `terminate-invalid-date`; a exigência
- * de documento `signed_termination` vinculado também → 422 `terminate-no-signed-document`.
- * `Expire` permanece sem campos extras (encerramento por chegada da data fim).
- */
+/** Body `POST /contracts/:id/end` — `Expire` (chegada da data fim) ou `Terminate` (distrato). */
 export const endContractBodySchema = z.discriminatedUnion('kind', [
   z.object({
     kind: z.literal('Terminate'),
@@ -297,11 +273,7 @@ export const uploadDocumentQuerySchema = z.object({
   signedElectronically: z.enum(['true', 'false']).transform((s) => s === 'true'),
 });
 
-/**
- * Query do upload+attach de documento ASSINADO ao aditivo (G2). Estende a query de upload
- * com `signedAt` (data de assinatura do aditivo), capturado no mesmo passo do attach. A
- * validade da data é do domínio (`Amendment.attachSignedDocument`) → 422; aqui só exige presença.
- */
+/** Query do upload+attach de documento ASSINADO ao aditivo (G2). */
 export const amendmentDocumentUploadQuerySchema = uploadDocumentQuerySchema.extend({
   signedAt: z.string().min(1).meta({ description: 'Data de assinatura do aditivo (ISO 8601)' }),
 });
@@ -311,10 +283,7 @@ export const supersedeDocumentBodySchema = z.object({
   supersededByDocumentId: uuidV4().meta({ description: 'UUID do documento substituto' }),
 });
 
-/**
- * Body de `DELETE …/documents/:documentId` (E4) — exclusão LÓGICA (RN-11, princípio #14).
- * `reason` é obrigatório (auditoria): não-vazio, ≤ 500 chars. Reason inválido → 400 (Zod).
- */
+/** Body de `DELETE …/documents/:documentId` (E4) — exclusão LÓGICA. */
 export const deleteDocumentBodySchema = z.object({
   reason: z
     .string()
@@ -422,10 +391,9 @@ export const contractFullDetailSchema = z.discriminatedUnion('status', [
 export type ContractDetailDto = z.infer<typeof contractFullDetailSchema>;
 
 /**
- * `requestBody` das rotas de upload (E1/E2) — documenta o corpo binário no OpenAPI sem
- * reativar a validação Zod do corpo: o content-type `application/octet-stream` (≠
- * `application/json`) faz o validator pular o body, que segue opaco (`Buffer` via
- * `addContentTypeParser`, D1 do C3). É um `ZodOpenApiRequestBodyObject`, não um schema de validação.
+ * `requestBody` das rotas de upload (E1/E2) — documenta o corpo binário no OpenAPI sem reativar a
+ * validação Zod do corpo: o content-type `application/octet-stream` (≠ `application/json`) faz o
+ * validator pular o body, que segue opaco (`Buffer` via `addContentTypeParser`, D1 do C3).
  */
 export const octetStreamUploadBody = (): {
   content: Record<string, { schema: z.ZodType }>;
@@ -439,10 +407,7 @@ export const octetStreamUploadBody = (): {
   },
 });
 
-/**
- * Response `text/csv` do export (C4) — documenta o OpenAPI sem forçar serialização JSON. Factory
- * (instância nova por uso) pela mesma razão do corpo binário: evita reuso de referência no zod-openapi.
- */
+/** Response `text/csv` do export (C4) — documenta o OpenAPI sem forçar serialização JSON. */
 export const csvResponse = (): { content: Record<string, { schema: z.ZodType }> } => ({
   content: {
     'text/csv': {

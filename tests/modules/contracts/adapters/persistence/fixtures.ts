@@ -37,7 +37,7 @@ const unwrap = <T>(label: string, r: { ok: true; value: T } | { ok: false; error
 
 export const someMoney = (cents: number) => unwrap('Money', Money.fromCents(cents));
 
-/** Produz `NonZeroMoney` para fixtures de Addition/Suppression. Falha se cents = 0. */
+/** Produz `NonZeroMoney` para fixtures de Addition/Suppression. */
 export const someNonZeroMoney = (cents: number) => {
   const m = unwrap('Money', Money.fromCents(cents));
   return unwrap('NonZeroMoney', NonZeroMoney.from(m));

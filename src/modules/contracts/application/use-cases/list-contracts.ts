@@ -9,10 +9,7 @@ import type {
 
 type Deps = Readonly<{ contractRepo: ContractRepository }>;
 
-/**
- * Metadados de paginação devolvidos ao chamador (borda HTTP / CLI).
- * Shape canônico harmonizado (HTTP-PAGINATION-HARMONIZE) — espelha partners.
- */
+/** Metadados de paginação devolvidos ao chamador (borda HTTP / CLI). */
 export type ListContractsMeta = Readonly<{
   currentPage: number;
   itemsPerPage: number;

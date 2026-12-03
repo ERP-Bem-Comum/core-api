@@ -15,7 +15,7 @@ export type S3StorageConfig = Readonly<{
   /** Ausente quando SDK deve resolver via provider chain (IAM Role ECS/IMDS — prod AWS). */
   secretAccessKey?: string;
   forcePathStyle: boolean;
-  /** Opt-in para Magalu Cloud (proximo ticket). Default undefined / false. */
+  /** Opt-in para Magalu Cloud (proximo ticket). */
   disableChunkedEncoding?: boolean;
 }>;
 

@@ -13,35 +13,11 @@ import { createInMemoryProgressStore } from '#src/shared/outbox/in-memory-progre
 
 export type OutboxDeadLetterRow = typeof ctrOutboxDeadLetter.$inferSelect;
 
-/**
- * Adapter InMemory do OutboxPort + auxiliares do worker.
- *
- * Usado em:
- * - Testes unitários e contratuais (InMemoryOutbox é o adapter de referência).
- * - CLI da P.O. com driver `memory`.
- *
- * Expõe helpers de inspeção (`all`, `pending`) e os 4 helpers do worker
- * (`findPendingForUpdate`, `markProcessed`, `markFailed`, `moveToDeadLetter`)
- * com a mesma interface assíncrona/semântica do adapter Drizzle — permitindo
- * que os testes do worker rodem sem MySQL.
- *
- * Helpers adicionais de teste:
- * - `setAttempts(eventId, n)` — força o campo `attempts` de uma row (CA-T4).
- * - `corruptRow(eventId, patch)` — patcha campos internos (CA-T5, ex.: schemaVersion=999).
- * - `deadLetter()` — lista as rows na DLQ in-memory.
- * - `markProcessed(eventId)` — helper síncrono legado (mantido para compatibilidade).
- * - `clear()` — reseta o estado interno.
- *
- * A detecção de eventId duplicado segue a mesma semântica da PK do banco:
- * cada INSERT com mesmo `event_id` seria rejeitado — aqui simulamos com Set.
- */
+/** Adapter InMemory do OutboxPort + auxiliares do worker. */
 export const InMemoryOutbox = (): {
   port: OutboxPort;
   all: () => readonly OutboxRow[];
-  /**
-   * Pendentes DE UM CONSUMIDOR. Substitui o antigo `pending()` sem argumento: perguntar "está
-   * pendente?" sem dizer para quem é a ambiguidade que produziu #800/#824.
-   */
+  /** Pendentes DE UM CONSUMIDOR. */
   pendingFor: (consumerId: string) => readonly OutboxRow[];
   deadLetter: () => readonly OutboxDeadLetterRow[];
   withPendingBatch: <R>(
@@ -69,14 +45,11 @@ export const InMemoryOutbox = (): {
     now: Date,
     errorMessage: string,
   ) => Promise<Result<void, OutboxQueryError>>;
-  /**
-   * Marca um evento como processado de forma síncrona, para um consumidor.
-   * Para o worker, use `markProcessed(consumerId, eventId, now)` (async, semântica do Drizzle).
-   */
+  /** Marca um evento como processado de forma síncrona, para um consumidor. */
   markProcessedSync: (consumerId: string, eventId: string) => void;
-  /** Força as tentativas de um consumidor sobre um evento — útil para CA-T4. */
+  /** Força as tentativas de um consumidor sobre um evento. */
   setAttempts: (consumerId: string, eventId: string, attempts: number) => void;
-  /** Patcha campos internos de uma row — útil para CA-T5 (ex.: schemaVersion=999). */
+  /** Patcha campos internos de uma row (ex.: `schemaVersion: 999`). */
   corruptRow: (eventId: string, patch: Readonly<Partial<OutboxRow>>) => void;
   /** Reseta o estado interno — útil em setupWorld para isolar eventos do teste. */
   clear: () => void;

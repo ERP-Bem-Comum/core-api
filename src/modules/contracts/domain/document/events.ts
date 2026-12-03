@@ -24,9 +24,7 @@ export type ContractDocumentAttachedEvent = Readonly<{
   occurredAt: Date;
 }>;
 
-/**
- * Evento emitido por `Document.logicallyDelete`. RN-11 (CTR-DOCUMENT-LIFECYCLE-DELETE).
- */
+/** Evento emitido por `Document.logicallyDelete`. */
 export type ContractDocumentDeletedEvent = Readonly<{
   type: 'ContractDocumentDeleted';
   documentId: DocumentId;
@@ -37,9 +35,7 @@ export type ContractDocumentDeletedEvent = Readonly<{
   occurredAt: Date;
 }>;
 
-/**
- * Evento emitido por `Document.supersede`. RN-AS-02 (CTR-DOCUMENT-LIFECYCLE-SUBSTITUTE).
- */
+/** Evento emitido por `Document.supersede`. */
 export type ContractDocumentSupersededEvent = Readonly<{
   type: 'ContractDocumentSuperseded';
   documentId: DocumentId;

@@ -83,29 +83,7 @@ export type DrizzleOutboxRepositoryOptions = Readonly<{
   idGenerator?: () => string;
 }>;
 
-/**
- * createDrizzleOutboxRepository
- *
- * Implementação do OutboxPort + auxiliares do worker para MySQL via Drizzle.
- *
- * Funções públicas do port:
- *   - `append(events)` — batch INSERT em `ctr_outbox`. ER_DUP_ENTRY → tagged.
- *
- * Auxiliares do worker (ticket #5):
- *   - `findPendingForUpdate(limit)` — SELECT WHERE processed_at IS NULL ORDER BY occurred_at FOR UPDATE SKIP LOCKED.
- *   - `markProcessed(eventId, now)` — UPDATE processed_at WHERE processed_at IS NULL (idempotente).
- *   - `markFailed(eventId, now, errorTag, attempt)` — UPDATE attempts + last_error.
- *   - `moveToDeadLetter(eventId, now, errorMessage)` — INSERT DLQ + DELETE outbox (transação).
- *
- * Helpers de teste (sincronos para compatibilidade com outbox.contract.ts):
- *   - `testHelpers.all()` — snapshot das rows inseridas via `append` nesta instância.
- *   - `testHelpers.pending()` — filtra rows do snapshot com processedAt null.
- *   - `testHelpers.markProcessed(eventId)` — atualiza processedAt no snapshot local.
- *
- * NOTA sobre testHelpers: o buffer é mantido em memória apenas para satisfazer a
- * interface síncrona da suite contratual. Não reflete o estado real do DB após
- * operações externas (DELETE, UPDATE por outro processo). Nunca usar em prod.
- */
+/** createDrizzleOutboxRepository */
 export const createDrizzleOutboxRepository = (
   handle: MysqlHandle,
   opts?: DrizzleOutboxRepositoryOptions,

@@ -71,11 +71,7 @@ const withTimeout = async <T>(p: Promise<T>, ms: number, onTimeout: T): Promise<
   }
 };
 
-/**
- * Compõe o bloco `contractor` do detalhe. Sempre devolve `{ type, id }`; `snapshot` é
- * `null` em qualquer falha (degradação graciosa, FR-006). `port` ausente (ex.: driver
- * memory sem Parceiros) também produz `snapshot: null`.
- */
+/** Compõe o bloco `contractor` do detalhe. */
 export const composeContractor = async (
   port: ContractorReadPort | null,
   ref: ContractorRefLike,

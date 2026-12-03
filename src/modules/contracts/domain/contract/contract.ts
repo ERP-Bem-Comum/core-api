@@ -40,10 +40,8 @@ const stateUpdatedEvent = (
 const SEQUENTIAL_NUMBER_FORMAT = /^\d{3,4}\/\d{4}$/;
 
 /**
- * Validações de **cadastro** comuns a todo nascimento de contrato (`create` e
- * `createPending`): identificação textual. NÃO inclui `signedAt` (só `create`)
- * nem `originalValue` zero — cada construtor checa o valor na posição original
- * da sua sequência de validação (preserva a precedência de erro histórica).
+ * Validações de **cadastro** comuns a todo nascimento de contrato (`create` e `createPending`):
+ * identificação textual.
  */
 const validateRegistration = (
   input: Readonly<{ sequentialNumber: string; title: string; objective: string }>,
@@ -92,10 +90,8 @@ const resolveMeta = (
 };
 
 /**
- * Cria um contrato no estado `Pending` (ADR-0023) — cadastrado sem documento
- * assinado, sem efetividade. O tipo de retorno `PendingContract` garante
- * estaticamente a ausência de `signedAt`/vigência (DO D§20). A transição
- * `activate` (ticket seguinte) leva a `Active`.
+ * Cria um contrato no estado `Pending` — cadastrado sem documento assinado, sem
+ * efetividade.
  */
 const createPending = (
   input: CreatePendingContractInput,
@@ -130,14 +126,7 @@ const createPending = (
   return ok({ contract, event });
 };
 
-/**
- * Transição `Pending → Active` (ADR-0023) — ativação por assinatura.
- *
- * Recebe `PendingContract` — o compilador rejeita estados efetivos em compile
- * time (espelha `expire`/`terminate`). A vigência efetiva inicia aqui:
- * `current = original`. A exigência de documento assinado (RN-CV-02) é validada
- * pelo use case (application), não pelo agregado.
- */
+/** Transição `Pending → Active` — ativação por assinatura. */
 const activate = (
   contract: PendingContract,
   signedAt: Date,
@@ -162,12 +151,7 @@ const activate = (
   return ok({ contract: next, event });
 };
 
-/**
- * Cria um novo contrato no estado `Active`.
- *
- * Caminho "nasce já assinado" — exige `signedAt`. O tipo de retorno
- * `ActiveContract` garante o estado estaticamente sem checagem extra (DO D§20).
- */
+/** Cria um novo contrato no estado `Active`. */
 const create = (
   input: CreateContractInput,
 ): Result<{ contract: ActiveContract; event: ContractEvent }, ContractError.ContractError> => {
@@ -206,14 +190,7 @@ const create = (
   return ok({ contract, event });
 };
 
-/**
- * Refinement constructor — substitui `assertActive` (DON'T D§19 + DON'T D§23).
- *
- * "Parse, don't validate" (DO D§21): em vez de asserção imperativa que devolve
- * o tipo cru, `parseActive` retorna o subtipo refinado `ActiveContract` dentro
- * de `ok(...)`. Chamadores que precisam operar sobre um contrato ativo passam o
- * resultado de `parseActive` diretamente às transições.
- */
+/** Refinement constructor — substitui `assertActive` (DON'T D§19 + DON'T D§23). */
 const parseActive = (
   contract: ContractEntity,
 ): Result<ActiveContract, ContractError.ContractNotActive> =>
@@ -221,13 +198,7 @@ const parseActive = (
     ? ok(contract)
     : err(ContractError.contractNotActive(contract.status));
 
-/**
- * Transição `Active → Expired` (DO D§20 — transição total sobre tipo refinado).
- *
- * Recebe `ActiveContract` — o compilador rejeita `ExpiredContract` ou
- * `TerminatedContract` em compile time (CA3). Não há `assertActive` interno:
- * a garantia é dada pelo tipo do parâmetro.
- */
+/** Transição `Active → Expired` (DO D§20 — transição total sobre tipo refinado). */
 const expire = (
   contract: ActiveContract,
   at: Date,
@@ -260,11 +231,7 @@ const expire = (
   return ok({ contract: next, event });
 };
 
-/**
- * Transição `Active → Terminated` (DO D§20 — transição total sobre tipo refinado).
- *
- * Mesma garantia estática de `expire`: rejeita não-Active em compile time.
- */
+/** Transição `Active → Terminated` (DO D§20 — transição total sobre tipo refinado). */
 const terminate = (
   contract: ActiveContract,
   at: Date,
@@ -293,13 +260,7 @@ const terminate = (
   return ok({ contract: next, event });
 };
 
-/**
- * Refinement constructor para o estado `Pending` (ADR-0039) — espelha `parseActive`.
- *
- * "Parse, don't validate" (DO D§21): retorna o subtipo refinado `PendingContract` dentro
- * de `ok(...)`; chamadores passam o resultado direto à transição `cancel`. Estados não-Pending
- * recebem `ContractNotPending` carregando o `currentStatus` como evidência (D23).
- */
+/** Refinement constructor para o estado `Pending` — espelha `parseActive`. */
 const parsePending = (
   contract: ContractEntity,
 ): Result<PendingContract, ContractError.ContractNotPending> =>
@@ -307,13 +268,7 @@ const parsePending = (
     ? ok(contract)
     : err(ContractError.contractNotPending(contract.status));
 
-/**
- * Transição `Pending → Cancelled` (ADR-0039 — rascunho descartado antes de vigorar).
- *
- * Recebe `PendingContract` — o compilador rejeita estados efetivos/terminais em compile
- * time (espelha `activate`). `Cancelled` é terminal e carrega só `endedAt` sobre o cadastro;
- * não há vigência efetiva (o contrato nunca foi assinado).
- */
+/** Transição `Pending → Cancelled`. */
 const cancel = (
   contract: PendingContract,
   at: Date,
@@ -336,13 +291,7 @@ const cancel = (
   return ok({ contract: next, event });
 };
 
-/**
- * Aplica um ajuste homologado ao contrato — mantém o contrato `Active`.
- *
- * Aditivos só se aplicam a contratos ativos (DO D§20): o tipo do parâmetro
- * `ActiveContract` garante isso estaticamente. O contrato permanece `Active`
- * após o ajuste, portanto o retorno também é `ActiveContract`.
- */
+/** Aplica um ajuste homologado ao contrato — mantém o contrato `Active`. */
 const applyHomologatedAdjustment = (
   contract: ActiveContract,
   adjustment: ContractAdjustment,

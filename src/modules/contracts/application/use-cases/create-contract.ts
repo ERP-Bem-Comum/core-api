@@ -61,10 +61,8 @@ type Deps = Readonly<{
 }>;
 
 /**
- * Construção pura de um Contrato a partir do command — validação + `Contract.create`,
- * SEM IO (sem repo, sem checagem de duplicidade, sem save). Extraído para que
- * `createContract` e `importContracts` compartilhem exatamente a mesma validação
- * (determinismo dry-run = persistente, NFR-4 do CTR-IMPORT-LEGACY).
+ * Construção pura de um Contrato a partir do command — validação + `Contract.create`, SEM IO (sem
+ * repo, sem checagem de duplicidade, sem save).
  */
 export const buildContract = (
   cmd: BuildContractInput,

@@ -19,11 +19,8 @@ const periodToDto = (p: Period): PeriodDto =>
     : { kind: 'Indefinite', start: PlainDate.toISOString(p.start) };
 
 /**
- * `program` (CTR-NUMBER-PROGRAM) é o bloco composto na borda a partir de `programId`
- * (espelha o `contractor` do detalhe). Default `null` — chamadas sem composição (CSV,
- * respostas de escrita sem programs) serializam `program: null`; a listagem (batch) e o
- * detalhe (single) passam o bloco resolvido. Os 5 campos crus (classification + metadados)
- * vêm direto do agregado e aparecem em todas as variantes.
+ * `program` é o bloco composto na borda a partir de `programId` (espelha o
+ * `contractor` do detalhe).
  */
 export const contractToListItem = (
   c: Contract,
@@ -86,12 +83,7 @@ export const contractToListItem = (
 
 /**
  * Mapper do read-model `ContractDetail` → DTO de detalhe enriquecido
- * (CTR-HTTP-CONTRACT-DETAIL-CHILDREN-FILES, ADR-0032).
- *
- * Reusa `contractToListItem` para o cabeçalho do contrato e aninha
- * `amendments[]` (ordenados por `amendmentNumber` asc) + `documents[]`. A composição
- * é de LEITURA na borda — os mappers de filho (`amendmentToDto`, `documentToDto`) já
- * fazem o switch exaustivo sobre os discriminated unions do domínio.
+ *.
  */
 export const contractToDetailDto = (
   detail: ContractDetail,

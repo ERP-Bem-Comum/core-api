@@ -5,11 +5,7 @@ import type { MysqlHandle } from '../drivers/mysql-driver.ts';
 
 export type JobRunClaimError = 'job-run-claim-failed';
 
-/**
- * Tenta reivindicar a execução de `(jobName, runKey)`. Retorna `ok(true)` se esta instância adquiriu
- * (deve rodar o job), `ok(false)` se outra instância já reivindicou (deve pular). `runKey` é a janela
- * de execução (ex.: a data do sweep diário) — torna o claim idempotente por execução.
- */
+/** Tenta reivindicar a execução de `(jobName, runKey)`. */
 export const claimJobRun = async (
   handle: MysqlHandle,
   jobName: string,

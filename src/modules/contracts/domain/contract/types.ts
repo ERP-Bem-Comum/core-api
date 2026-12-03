@@ -5,7 +5,7 @@ import type { Period } from '../../../../shared/kernel/period.ts';
 import type { PlainDate } from '../../../../shared/kernel/plain-date.ts';
 import { immutable } from '../../../../shared/primitives/immutable.ts';
 
-/** Classificação do contrato (CTR-NUMBER-PROGRAM): Contrato (CT) × Ordem de Serviço (OS). */
+/** Classificação do contrato: Contrato (CT) × Ordem de Serviço (OS). */
 export type ContractClassification = 'CT' | 'OS';
 
 type ContractRegistration = Readonly<{
@@ -29,13 +29,7 @@ type ContractRegistration = Readonly<{
   telephone: string | null;
 }>;
 
-/**
- * Núcleo dos estados COM vigência efetiva (`Active`/`Expired`/`Terminated`).
- *
- * Adiciona, sobre o cadastro, os campos que só existem depois que o contrato
- * passou a vigorar (assinatura + estado vigente derivado). Por isso `Pending`
- * — que não tem efetividade (ADR-0023) — NÃO os possui.
- */
+/** Núcleo dos estados COM vigência efetiva (`Active`/`Expired`/`Terminated`). */
 type EffectiveContractCore = ContractRegistration &
   Readonly<{
     signedAt: Date;
@@ -44,41 +38,17 @@ type EffectiveContractCore = ContractRegistration &
     homologatedAmendmentIds: readonly AmendmentId[];
   }>;
 
-/**
- * Tipo refinado: contrato `Pendente` (estado inicial sem documento assinado).
- *
- * ADR-0023: cadastrado mas SEM efetividade — não inicia vigência, não aceita
- * aditivos, sem vínculo financeiro. Carrega apenas os campos de cadastro
- * (`ContractRegistration`); `signedAt`/`currentValue`/`currentPeriod`/
- * `homologatedAmendmentIds` simplesmente NÃO existem neste subtipo (acessá-los
- * é erro de compilação). A transição `activate` (próximo ticket) leva a `Active`.
- */
+/** Tipo refinado: contrato `Pendente` (estado inicial sem documento assinado). */
 export type PendingContract = ContractRegistration & Readonly<{ status: 'Pending' }>;
 
-/**
- * Tipo refinado: contrato em vigor.
- *
- * `endedAt` está AUSENTE (nem `null`, nem `undefined`) — o campo simplesmente
- * não existe neste subtipo. Um `ActiveContract` retornado de `Contract.create`
- * ou `Contract.parseActive` garante estaticamente que o contrato está ativo,
- * sem checagem extra em runtime (DO D§20, DO D§21).
- */
+/** Tipo refinado: contrato em vigor. */
 export type ActiveContract = EffectiveContractCore & Readonly<{ status: 'Active' }>;
 
-/**
- * Tipo refinado: contrato expirado (estado terminal).
- *
- * `endedAt` é obrigatório e tipado como `Date` — não pode ser `null`
- * (DO C§29: "campos optional-as-state viram propriedade do tipo refinado").
- */
+/** Tipo refinado: contrato expirado (estado terminal). */
 export type ExpiredContract = EffectiveContractCore &
   Readonly<{ status: 'Expired'; endedAt: Date }>;
 
-/**
- * Tipo refinado: contrato terminado por motivo de negócio (estado terminal).
- *
- * Assim como `ExpiredContract`, carrega `endedAt: Date` obrigatório.
- */
+/** Tipo refinado: contrato terminado por motivo de negócio (estado terminal). */
 export type TerminatedContract = EffectiveContractCore &
   Readonly<{
     status: 'Terminated';
@@ -86,25 +56,11 @@ export type TerminatedContract = EffectiveContractCore &
     terminationReason: string | null;
   }>;
 
-/**
- * Tipo refinado: contrato `Cancelado` (estado terminal — ADR-0039).
- *
- * Nasce de um `PendingContract` (rascunho descartado antes de vigorar). Por isso
- * carrega apenas os campos de cadastro (`ContractRegistration`) + `endedAt`
- * (instante do cancelamento) — NÃO tem vigência efetiva (`signedAt`/`currentValue`/
- * `currentPeriod`/`homologatedAmendmentIds`), ao contrário de `Expired`/`Terminated`.
- * É essa a distinção estrutural: terminais-com-vigência estendem `EffectiveContractCore`;
- * `Cancelled` estende só `ContractRegistration`.
- */
+/** Tipo refinado: contrato `Cancelado`. */
 export type CancelledContract = ContractRegistration &
   Readonly<{ status: 'Cancelled'; endedAt: Date }>;
 
-/**
- * Union discriminada do agregado `Contract` (o tipo público).
- *
- * O discriminador `status` permite narrowing automático pelo compilador:
- * dentro de `if (c.status === 'Active')`, TS sabe que `c` é `ActiveContract`.
- */
+/** Union discriminada do agregado `Contract` (o tipo público). */
 export type Contract =
   | PendingContract
   | ActiveContract
@@ -112,38 +68,16 @@ export type Contract =
   | TerminatedContract
   | CancelledContract;
 
-/**
- * Estados COM vigência efetiva — todos exceto `Pending`.
- *
- * Usado por operações que só fazem sentido sobre um contrato já vigente (ex.:
- * persistência via `ContractRepository.save`). A persistência de `PendingContract`
- * depende de migration de schema (colunas `signedAt`/`current*` nuláveis) e entra
- * num ticket próprio (ADR-0023, plano de implementação) — até lá, o tipo impede
- * salvar um contrato Pendente.
- */
+/** Estados COM vigência efetiva — todos exceto `Pending`. */
 export type EffectiveContract = ActiveContract | ExpiredContract | TerminatedContract;
 
 /**
- * Status do agregado — derivado da union para compatibilidade com
- * `errors.ts` (payload de `ContractNotActive`) e formatters CLI.
- *
- * Transições válidas:
- *   - `Pending`    → `Cancelled`  (via `Contract.cancel` — ADR-0039)
- *   - `Active`     → `Expired`    (via `Contract.expire`)
- *   - `Active`     → `Terminated` (via `Contract.terminate`)
- *   - `Expired`    → terminal
- *   - `Terminated` → terminal
- *   - `Cancelled`  → terminal
+ * Status do agregado — derivado da union para compatibilidade com `errors.ts` (payload de
+ * `ContractNotActive`) e formatters CLI.
  */
 export type ContractStatus = Contract['status'];
 
-/**
- * Campos imutáveis após a criação do contrato.
- *
- * Nunca entram em `ContractUpdate` — id, número sequencial, dados
- * de identificação e valores originais são fixados em `Contract.create`
- * e jamais editados por transição.
- */
+/** Campos imutáveis após a criação do contrato. */
 type ContractImmutableField =
   | 'id'
   | 'sequentialNumber'
@@ -152,29 +86,10 @@ type ContractImmutableField =
   | 'originalPeriod'
   | 'contractor';
 
-/**
- * Patch parcial aceito por `updateContract`.
- *
- * Após CTR-DOMAIN-STATE-MACHINE-CONTRACT, **mudanças de `status` (e o
- * `endedAt` associado) NÃO entram aqui** — transições de estado passam
- * exclusivamente pelas operações refinadas (`Contract.expire`, `terminate`,
- * `applyHomologatedAdjustment`). `updateContract` cobre apenas os campos
- * mutáveis dentro da mesma variante do agregado.
- */
+/** Patch parcial aceito por `updateContract`. */
 export type ContractUpdate = Partial<Omit<EffectiveContractCore, ContractImmutableField>>;
 
-/**
- * Helper canônico de transição intra-variante (DO A§4 do master doc).
- *
- * Genérico `<T extends Contract>` preserva o subtipo refinado de `prev` no
- * retorno — `updateContract(activeContract, ...)` continua produzindo um
- * `ActiveContract`. Isto está alinhado com DO D§20 (transições preservam
- * tipo refinado) e CTR-DOMAIN-DEBRAND-AGG (sem `Brand` na casca, spread
- * preserva tipo sem casts).
- *
- * `immutable()` aplica `Object.freeze` shallow (DON'T B§5: não usar
- * `Object.freeze` direto no domínio — usar a facade).
- */
+/** Helper canônico de transição intra-variante (DO A§4 do master doc). */
 export const updateContract = <T extends Contract>(prev: T, patch: ContractUpdate): T =>
   immutable({ ...prev, ...patch });
 
@@ -185,10 +100,7 @@ export type ContractAdjustment = Readonly<
   | { kind: 'Acknowledgment'; amendmentId: AmendmentId }
 >;
 
-/**
- * Metadados de cadastro opcionais (CTR-NUMBER-PROGRAM) — comuns a `create` e `createPending`.
- * Ausentes → `classification` defaulta para `'CT'`; os demais para `null`.
- */
+/** Metadados de cadastro opcionais — comuns a `create` e `createPending`. */
 export type ContractRegistrationMetaInput = Readonly<{
   classification?: ContractClassification;
   programId?: string | null;
@@ -212,12 +124,7 @@ export type CreateContractInput = Readonly<{
 }> &
   ContractRegistrationMetaInput;
 
-/**
- * Input de criação de contrato `Pendente` (ADR-0023) — SEM `signedAt`.
- *
- * `createdAt` é o timestamp do evento `ContractCreated` (injetado pelo use case
- * via clock), já que `signedAt` não existe num contrato que ainda não foi assinado.
- */
+/** Input de criação de contrato `Pendente` — SEM `signedAt`. */
 export type CreatePendingContractInput = Readonly<{
   id: ContractId;
   sequentialNumber: string;

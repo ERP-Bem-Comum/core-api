@@ -46,16 +46,7 @@ export const outboxAppendDuplicateEventId = (eventId: string): OutboxAppendDupli
   eventId,
 });
 
-/**
- * OutboxPort — driven port para persistência de eventos no outbox.
- *
- * Consumido internamente pelo adapter de repositório (dentro da transação),
- * não pelo use case diretamente (decisão D2 do plano Outbox MySQL).
- *
- * A assinatura sem `tx` é intencional: o InMemory funciona sem transação;
- * a versão Drizzle usa `appendInTx(tx, events)` internamente mas expõe este
- * port público simples para os testes contratuais.
- */
+/** OutboxPort — driven port para persistência de eventos no outbox. */
 export type OutboxPort = Readonly<{
   append: (events: readonly ContractsModuleEvent[]) => Promise<Result<void, OutboxAppendError>>;
 }>;

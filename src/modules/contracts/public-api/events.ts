@@ -10,7 +10,7 @@ import {
 
 export type { OutboxRow } from '../adapters/persistence/mappers/outbox.mapper.ts';
 
-/** Schema version corrente do wire format da outbox. Bump em breaking changes. */
+/** Schema version corrente do wire format da outbox. */
 export const CONTRACTS_SCHEMA_VERSION = 1 as const;
 
 /** Union estável de todos os eventos públicos do módulo Contratos. */
@@ -30,12 +30,7 @@ const KNOWN_EVENT_TYPES: ReadonlySet<string> = new Set([
   'ContractDocumentSuperseded',
 ]);
 
-/**
- * Type guard para borda externa (e.g., webhook listener, HTTP handler).
- *
- * Rejeita: null, primitivos, objetos sem campo `type`, `type` não-string
- * e tipos não reconhecidos no contrato v1.
- */
+/** Type guard para borda externa (e.g., webhook listener, HTTP handler). */
 export const isContractsModuleEvent = (u: unknown): u is ContractsModuleEvent => {
   if (typeof u !== 'object' || u === null) return false;
   const candidate = u as { type?: unknown };
@@ -88,15 +83,8 @@ export const decoderInvalidPayload = (mapperError: OutboxMapperError): DecoderIn
 });
 
 /**
- * Decoder versionado v1 — recebe uma `OutboxRow` (lida da tabela `ctr_outbox`)
- * e retorna o `ContractsModuleEvent` reidratado.
- *
- * Consumers que recebem rows via worker delivery passam a row aqui para
- * reidratar o evento com tipos do domínio (Money, Period, branded IDs, etc.).
- *
- * Falha com:
- * - `DecoderSchemaVersionMismatch` se `row.schemaVersion !== CONTRACTS_SCHEMA_VERSION`
- * - `DecoderInvalidPayload` se o mapper interno rejeitar o payload
+ * Decoder versionado v1 — recebe uma `OutboxRow` (lida da tabela `ctr_outbox`) e retorna o
+ * `ContractsModuleEvent` reidratado.
  */
 export const decodeContractsModuleEventV1 = (
   row: Readonly<OutboxRow>,

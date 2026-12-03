@@ -39,11 +39,7 @@ const mkRef = (params: {
   return r.value;
 };
 
-/**
- * Declara todos os cenários do contrato. Cada chamada cria seu próprio storage
- * via `makeStorage()` — isolamento entre testes é responsabilidade do adapter
- * (ex.: InMemory devolve instância nova; S3 testcontainer limpa bucket entre runs).
- */
+/** Declara todos os cenários do contrato. */
 export const documentStorageContract = (makeStorage: () => DocumentStorage): void => {
   describe('DocumentStorage — contract', () => {
     it('upload — returns StorageRef whose hash equals sha256(bytes)', async () => {

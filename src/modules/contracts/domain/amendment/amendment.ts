@@ -14,12 +14,7 @@ import { immutable } from '../../../../shared/primitives/immutable.ts';
 import type { AmendmentEvent } from './events.ts';
 import * as AmendmentError from './errors.ts';
 
-/**
- * Narrowa para qualquer variante Pending (com ou sem documento).
- *
- * DO D§21: `parsePending` em vez de `assertPending` (imperativo).
- * DON'T D§19: não devolve `AmendmentEntity` cru — refina para a sub-union Pending.
- */
+/** Narrowa para qualquer variante Pending (com ou sem documento). */
 const parsePending = (
   a: AmendmentEntity,
 ): Result<
@@ -27,10 +22,7 @@ const parsePending = (
   AmendmentError.AmendmentNotPending
 > => (a.status === 'Pending' ? ok(a) : err(AmendmentError.amendmentNotPending(a.status)));
 
-/**
- * Narrowa para `PendingWithoutDocumentAmendment` — estado correto para
- * `attachSignedDocument`. Retorna erro se Homologated ou se já tem documento.
- */
+/** Narrowa para `PendingWithoutDocumentAmendment` — estado correto para `attachSignedDocument`. */
 const parsePendingWithoutDocument = (
   a: AmendmentEntity,
 ): Result<
@@ -42,10 +34,7 @@ const parsePendingWithoutDocument = (
   return ok(a);
 };
 
-/**
- * Narrowa para `PendingWithDocumentAmendment` — estado correto para `homologate`.
- * Retorna erro se Homologated ou se ainda não tem documento.
- */
+/** Narrowa para `PendingWithDocumentAmendment` — estado correto para `homologate`. */
 const parsePendingWithDocument = (
   a: AmendmentEntity,
 ): Result<
@@ -85,16 +74,7 @@ const validateVariantInput = (
   }
 };
 
-/**
- * Cria um novo aditivo no estado inicial `PendingWithoutDocumentAmendment`.
- *
- * Todo aditivo nasce sem documento assinado — DO D§20 (tipo refinado por estado).
- * O cast estreito `as PendingWithoutDocumentAmendment` é necessário porque
- * o spread sobre a if-chain de 4 branches perde o narrowing da variante. O TS
- * infere o tipo achatado mais largo; o cast reafirma o invariante já garantido
- * em runtime: exatamente um branch é executado, `status`/`signedDocumentRef`/
- * `homologatedAt`/`homologatedBy` são fixados como literais `'Pending'`/`null`.
- */
+/** Cria um novo aditivo no estado inicial `PendingWithoutDocumentAmendment`. */
 const create = (
   input: CreateAmendmentInput,
 ): Result<
@@ -138,13 +118,7 @@ const create = (
   return ok({ amendment, event });
 };
 
-/**
- * Anexa documento assinado a um aditivo `PendingWithoutDocumentAmendment`.
- *
- * Assinatura refinada — sem runtime check de status (garantido pelo tipo).
- * Sem runtime check de `signedDocumentRef` (garantido por `null` no tipo).
- * Retorna `PendingWithDocumentAmendment` — próximo subtipo na state machine.
- */
+/** Anexa documento assinado a um aditivo `PendingWithoutDocumentAmendment`. */
 const attachSignedDocument = (
   amendment: PendingWithoutDocumentAmendment,
   signedDocumentRef: DocumentId,
@@ -172,13 +146,7 @@ const attachSignedDocument = (
   return ok({ amendment: next, event });
 };
 
-/**
- * Homologa um aditivo `PendingWithDocumentAmendment`.
- *
- * Assinatura refinada — sem runtime check de status nem de `signedDocumentRef`
- * (ambos garantidos pelo tipo `PendingWithDocumentAmendment`). Apenas valida
- * a data do evento (`at`). Retorna `HomologatedAmendment` (estado terminal).
- */
+/** Homologa um aditivo `PendingWithDocumentAmendment`. */
 const homologate = (
   amendment: PendingWithDocumentAmendment,
   by: UserRef,
