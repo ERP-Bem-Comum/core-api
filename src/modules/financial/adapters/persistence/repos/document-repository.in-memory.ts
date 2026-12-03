@@ -15,6 +15,7 @@ import type {
 } from '#src/modules/financial/domain/document/repository.ts';
 import type { FinancialTimelineEntry } from '#src/modules/financial/domain/timeline/types.ts';
 import type { DocumentEvent } from '#src/modules/financial/domain/document/events.ts';
+import { findDuplicate } from '#src/modules/financial/domain/document/document-identity.ts';
 import type { SupplierViewStore } from '#src/modules/financial/application/ports/supplier-view-store.ts';
 import type { FinancialOutbox } from '#src/modules/financial/application/ports/outbox.ts';
 import { createInMemoryOutbox } from '#src/modules/financial/adapters/outbox/outbox.in-memory.ts';
@@ -155,6 +156,12 @@ export const createInMemoryDocumentRepository = (
           return err('document-version-conflict');
         }
       }
+
+      const duplicate = findDuplicate(
+        aggregate.document,
+        [...store.values()].map((entry) => entry.aggregate.document),
+      );
+      if (duplicate !== null) return err(duplicate.error);
 
       // #127 — atomicidade: publica os eventos ANTES de persistir; falha no outbox → nada persiste
       // (espelha o rollback da db.transaction do Drizzle).

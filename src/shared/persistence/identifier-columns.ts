@@ -75,6 +75,12 @@ export const opaqueKey = binaryText('varchar(64) COLLATE utf8mb4_bin');
 export const permissionKey = binaryText('varchar(128) COLLATE utf8mb4_bin');
 
 /**
+ * Chave canônica de identidade fiscal de documento — `access-key:<44 dígitos>` ou
+ * `supplier-number:<fornecedor>|<tipo>|<número>|<série>`, montada pelo domínio do `financial`.
+ */
+export const fiscalIdentityKey = binaryText('varchar(512) COLLATE utf8mb4_bin');
+
+/**
  * Chave de objeto em object storage — `prefixo/nome`, atribuída por quem depositou.
  *
  * Binária porque **chave de S3 é case-sensitive**: `unicode_ci` acharia `X.RET` igual a `x.ret` e

@@ -136,8 +136,8 @@ const KNOWN_RETENTION_TYPES: ReadonlySet<string> = new Set<RetentionType>([
   'CSRF',
 ]);
 
-const isStatus = (v: string): v is DocumentStatus => KNOWN_STATUSES.has(v);
-const isDocumentType = (v: string): v is DocumentType => KNOWN_TYPES.has(v);
+export const isStatus = (v: string): v is DocumentStatus => KNOWN_STATUSES.has(v);
+export const isDocumentType = (v: string): v is DocumentType => KNOWN_TYPES.has(v);
 const isPaymentMethod = (v: string): v is PaymentMethod => KNOWN_PAYMENT_METHODS.has(v);
 const isRetentionType = (v: string): v is RetentionType => KNOWN_RETENTION_TYPES.has(v);
 

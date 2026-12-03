@@ -6,6 +6,7 @@
 
 import { describe, it, before, after } from 'node:test';
 import { strict as assert } from 'node:assert';
+import { randomUUID } from 'node:crypto';
 import type { preHandlerAsyncHookHandler } from 'fastify';
 
 import { buildApp } from '#src/shared/http/app.ts';
@@ -39,7 +40,7 @@ const authorize =
 
 const draftBody = () => ({
   type: 'NFS-e',
-  documentNumber: 'NFS-SUBMIT-1',
+  documentNumber: `NFS-SUBMIT-${randomUUID()}`,
   supplierRef: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
   paymentMethod: 'PIX',
   grossValueCents: '100000',

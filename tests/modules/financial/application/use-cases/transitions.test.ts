@@ -16,6 +16,7 @@ import { approveDocument } from '#src/modules/financial/application/use-cases/ap
 import { undoApproval } from '#src/modules/financial/application/use-cases/undo-approval.ts';
 import { cancelDocument } from '#src/modules/financial/application/use-cases/cancel-document.ts';
 import { submitDraft } from '#src/modules/financial/application/use-cases/submit-draft.ts';
+import { noDuplicateDocuments } from '#tests/support/no-duplicate-documents.ts';
 
 const SUP = '11111111-1111-4111-8111-111111111111';
 const USER = '22222222-2222-4222-8222-222222222222';
@@ -192,7 +193,11 @@ describe('financial/application — submitDraft', () => {
     const outbox = createInMemoryOutbox();
     const repo = createInMemoryDocumentRepository(undefined, undefined, outbox.port);
     const id = await seedDraft(repo);
-    const r = await submitDraft({ repo, clock: CLOCK })({ documentId: id });
+    const r = await submitDraft({
+      repo,
+      clock: CLOCK,
+      documentIdentityReader: noDuplicateDocuments,
+    })({ documentId: id });
     assert.equal(isOk(r), true);
     const found = await repo.findById(id as never);
     if (found.ok) {

@@ -7,6 +7,7 @@ import { ClockFixed } from '#src/shared/adapters/clock-fixed.ts';
 import { createInMemoryDocumentRepository } from '#src/modules/financial/adapters/persistence/repos/document-repository.in-memory.ts';
 import { createInMemoryOutbox } from '#src/modules/financial/adapters/outbox/outbox.in-memory.ts';
 import { saveDocument } from '#src/modules/financial/application/use-cases/save-document.ts';
+import { noDuplicateDocuments } from '#tests/support/no-duplicate-documents.ts';
 import { createInMemoryCedenteAccountStore } from '#src/modules/financial/adapters/persistence/repos/cedente-account-store.in-memory.ts';
 import { createInMemoryContractCategorizationReadStore } from '#src/modules/contracts/public-api/index.ts';
 import type { ApproverAuthority } from '#src/modules/financial/domain/document/approval-policy.ts';
@@ -59,6 +60,7 @@ const deps = (
 ) => ({
   repo: createInMemoryDocumentRepository(undefined, undefined, outboxPort),
   clock: CLOCK,
+  documentIdentityReader: noDuplicateDocuments,
   contractCategorizationReader: emptyReader,
   cedenteAccountStore: emptyCedente,
   approverAuthorityReader: reader,
@@ -86,6 +88,7 @@ describe('financial/application — saveDocument cascata de alçada (US3)', () =
     const result = await saveDocument({
       repo,
       clock: CLOCK,
+      documentIdentityReader: noDuplicateDocuments,
       contractCategorizationReader: emptyReader,
       cedenteAccountStore: emptyCedente,
       approverAuthorityReader: reader,
@@ -128,6 +131,7 @@ describe('financial/application — saveDocument cascata de alçada (US3)', () =
     const result = await saveDocument({
       repo,
       clock: CLOCK,
+      documentIdentityReader: noDuplicateDocuments,
       contractCategorizationReader: emptyReader,
       cedenteAccountStore: emptyCedente,
       approverAuthorityReader: reader,

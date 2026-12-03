@@ -87,6 +87,7 @@ const TYPE_FNS = [
   'sha256HexKey',
   'opaqueKey',
   'permissionKey',
+  'fiscalIdentityKey',
 ];
 
 /**

@@ -435,6 +435,20 @@
       "when": 1792757391420,
       "tag": "0061_careless_moon_knight",
       "breakpoints": true
+    },
+    {
+      "idx": 62,
+      "version": "5",
+      "when": 1796244273292,
+      "tag": "0062_unknown_gamma_corps",
+      "breakpoints": true
+    },
+    {
+      "idx": 63,
+      "version": "5",
+      "when": 1796255189500,
+      "tag": "0063_cute_wonder_man",
+      "breakpoints": true
     }
   ]
 }

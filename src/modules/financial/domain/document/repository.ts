@@ -2,6 +2,7 @@ import type { Result } from '../../../../shared/primitives/result.ts';
 import type { DocumentId } from '../shared/document-id.ts';
 import type { Document } from './types.ts';
 import type { DocumentEvent } from './events.ts';
+import type { DuplicateDocumentError } from './document-identity.ts';
 import type { DocumentListFilter, DocumentListItem, Page } from './query.ts';
 import type { Payables } from '../payable/types.ts';
 import type { FinancialTimelineEntry } from '../timeline/types.ts';
@@ -24,10 +25,16 @@ export type StoredDocument = Readonly<{
 // usando `cmd.expectedVersion` (a versão que o CLIENTE enviou), NUNCA a versão recém-lida.
 export type LoadedDocument = StoredDocument & Readonly<{ version: number }>;
 
+/**
+ * Falhas do repositório de documentos. `document-duplicate-access-key` e
+ * `document-duplicate-number`: o `save` recusou porque outro documento já reserva a mesma
+ * identidade fiscal.
+ */
 export type DocumentRepositoryError =
   | 'document-not-found'
   | 'document-repository-failure'
-  | 'document-version-conflict';
+  | 'document-version-conflict'
+  | DuplicateDocumentError;
 
 export type DocumentRepository = Readonly<{
   // `timelineEntries` são gravadas NA MESMA transação do agregado (SC-004/NFR-001 — Vernon:3257).

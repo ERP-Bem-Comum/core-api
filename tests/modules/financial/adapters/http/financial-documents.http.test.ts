@@ -13,6 +13,7 @@
 
 import { describe, it, before, after } from 'node:test';
 import { strict as assert } from 'node:assert';
+import { randomUUID } from 'node:crypto';
 import type { preHandlerAsyncHookHandler } from 'fastify';
 
 import { buildApp } from '#src/shared/http/app.ts';
@@ -53,7 +54,7 @@ const authorize =
 // ─── Helper: body mínimo para NFS-e com ISS ──────────────────────────────────
 const nfseBody = (overrides: Record<string, unknown> = {}) => ({
   type: 'NFS-e',
-  documentNumber: 'NFS-001',
+  documentNumber: `NFS-001-${randomUUID()}`,
   supplierRef: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
   paymentMethod: 'PIX',
   grossValueCents: '100000', // R$ 1.000,00
@@ -350,7 +351,7 @@ describe('FIN-DOCUMENTO-TITULOS — líquido acima do limite monetário seguro',
   };
   const probeBody = (overrides: Record<string, unknown>) =>
     nfseBody({
-      documentNumber: 'NFS-PROBE',
+      documentNumber: `NFS-PROBE-${randomUUID()}`,
       supplierRef: 'f1f1f1f1-f1f1-4f1f-8f1f-f1f1f1f1f1f1',
       retentions: [],
       ...overrides,
@@ -360,6 +361,7 @@ describe('FIN-DOCUMENTO-TITULOS — líquido acima do limite monetário seguro',
     const res = await postDocument(
       WRITER,
       probeBody({
+        documentNumber: 'NFS-PROBE',
         grossValueCents: '100000',
         penaltyCents: '250',
         interestCents: '100',

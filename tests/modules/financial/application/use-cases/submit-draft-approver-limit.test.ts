@@ -18,6 +18,7 @@ import * as Document from '#src/modules/financial/domain/document/document.ts';
 import { createInMemoryDocumentRepository } from '#src/modules/financial/adapters/persistence/repos/document-repository.in-memory.ts';
 import type { DocumentRepository } from '#src/modules/financial/domain/document/repository.ts';
 import { submitDraft } from '#src/modules/financial/application/use-cases/submit-draft.ts';
+import { noDuplicateDocuments } from '#tests/support/no-duplicate-documents.ts';
 import type { ApproverAuthority } from '#src/modules/financial/domain/document/approval-policy.ts';
 import type { ApproverAuthorityReader } from '#src/modules/financial/application/ports/approver-authority-reader.ts';
 
@@ -70,7 +71,12 @@ describe('financial/application — submitDraft valida alçada do aprovador (CA7
     const id = await seedDraftWithApprover(repo);
     const reader = fakeReader({ userId: APPROVER, canApprove: true, limit: cents(50000) });
 
-    const result = await submitDraft({ repo, clock: CLOCK, approverAuthorityReader: reader })({
+    const result = await submitDraft({
+      repo,
+      clock: CLOCK,
+      documentIdentityReader: noDuplicateDocuments,
+      approverAuthorityReader: reader,
+    })({
       documentId: id,
     });
 
@@ -85,7 +91,12 @@ describe('financial/application — submitDraft valida alçada do aprovador (CA7
     const id = await seedDraftWithApprover(repo);
     const reader = fakeReader({ userId: APPROVER, canApprove: true, limit: cents(100000) });
 
-    const result = await submitDraft({ repo, clock: CLOCK, approverAuthorityReader: reader })({
+    const result = await submitDraft({
+      repo,
+      clock: CLOCK,
+      documentIdentityReader: noDuplicateDocuments,
+      approverAuthorityReader: reader,
+    })({
       documentId: id,
     });
 
@@ -98,7 +109,11 @@ describe('financial/application — submitDraft valida alçada do aprovador (CA7
     const repo = createInMemoryDocumentRepository();
     const id = await seedDraftWithApprover(repo);
 
-    const result = await submitDraft({ repo, clock: CLOCK })({ documentId: id });
+    const result = await submitDraft({
+      repo,
+      clock: CLOCK,
+      documentIdentityReader: noDuplicateDocuments,
+    })({ documentId: id });
 
     assert.equal(isOk(result), true);
   });

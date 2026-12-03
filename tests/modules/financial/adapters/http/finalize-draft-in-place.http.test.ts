@@ -8,6 +8,7 @@
 
 import { describe, it, before, after } from 'node:test';
 import { strict as assert } from 'node:assert';
+import { randomUUID } from 'node:crypto';
 import type { preHandlerAsyncHookHandler } from 'fastify';
 
 import { buildApp } from '#src/shared/http/app.ts';
@@ -94,7 +95,7 @@ const getDoc = (id: string) =>
 // Campos que completam um Open válido (revisados na tela).
 const reviewedOpenFields = () => ({
   type: 'NFS-e',
-  documentNumber: 'NFS-777',
+  documentNumber: `NFS-777-${randomUUID()}`,
   supplierRef: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
   paymentMethod: 'PIX',
   grossValueCents: '150000',

@@ -50,6 +50,11 @@ import type {
 import type { DocumentId } from '../../../domain/shared/document-id.ts';
 import type { DocumentListFilter, DocumentListItem, Page } from '../../../domain/document/query.ts';
 import type { DocumentStatus, DocumentType } from '../../../domain/document/types.ts';
+import {
+  duplicateErrorOf,
+  identityReservationsOf,
+  type DocumentIdentityKind,
+} from '../../../domain/document/document-identity.ts';
 import type { FinancialTimelineEntry } from '../../../domain/timeline/types.ts';
 import type { FinancialMysqlHandle } from '../drivers/mysql-driver.ts';
 import {
@@ -62,7 +67,10 @@ import {
 } from '../mappers/document.mapper.ts';
 import { mapEntryToRows } from '../mappers/timeline.mapper.ts';
 import { appendFinOutboxInTx } from './fin-outbox-helpers.ts';
-import { describeDriverError } from '../../../../../shared/persistence/driver-error.ts';
+import {
+  describeDriverError,
+  isDuplicateEntry,
+} from '../../../../../shared/persistence/driver-error.ts';
 import { withDeadlockRetry } from '../../../../../shared/persistence/retry-on-deadlock.ts';
 import { sameIdSet, sameRowSet, taxLikeKey, payableKey } from './child-rows-diff.ts';
 import { makeVersionConflict, isVersionConflict } from './version-conflict.ts';
@@ -89,12 +97,42 @@ const safe = async <T>(
 // M2 (#893) passou a escrever `fin_documents` por outro adapter. Símbolo único compartilhado — dois
 // símbolos distintos fariam cada arquivo reconhecer só a própria sentinela.
 
+const DUPLICATE_IDENTITY_SYMBOL = Symbol('duplicate-identity');
+
+type DuplicateIdentitySentinel = Error &
+  Readonly<{ [DUPLICATE_IDENTITY_SYMBOL]: DocumentIdentityKind }>;
+
+const makeDuplicateIdentity = (kind: DocumentIdentityKind): DuplicateIdentitySentinel => {
+  const e = new Error(`duplicate-identity:${kind}`) as DuplicateIdentitySentinel;
+  (e as unknown as Record<symbol, DocumentIdentityKind>)[DUPLICATE_IDENTITY_SYMBOL] = kind;
+  return e;
+};
+
+const duplicateIdentityKindOf = (cause: unknown): DocumentIdentityKind | null => {
+  if (!(cause instanceof Error)) return null;
+  const kind = (cause as unknown as Record<symbol, unknown>)[DUPLICATE_IDENTITY_SYMBOL];
+  return kind === 'access-key' || kind === 'supplier-number' ? kind : null;
+};
+
+/** Opções do repositório Drizzle de documentos. */
+export type DrizzleDocumentRepositoryOptions = Readonly<{
+  /**
+   * `enforce`: o `save` grava as reservas de identidade fiscal do documento e recusa a que outro
+   * documento já ocupa. `skip`: o `save` não toca as reservas.
+   *
+   * @defaultValue 'enforce'
+   */
+  identityReservation?: 'enforce' | 'skip';
+}>;
+
 // `MySql2Database` expõe interface mutável internamente. Handle é read-only
 // do ponto de vista deste módulo — não mutamos o objeto em si.
 export const createDrizzleDocumentRepository = (
   handle: FinancialMysqlHandle, // eslint-disable-line @typescript-eslint/prefer-readonly-parameter-types
+  options: DrizzleDocumentRepositoryOptions = {},
 ): DocumentRepository => {
   const { db, schema } = handle;
+  const reserveIdentities = options.identityReservation !== 'skip';
 
   // ─── findById ──────────────────────────────────────────────────────────────
   //
@@ -268,6 +306,32 @@ export const createDrizzleDocumentRepository = (
             void currentVersion;
           }
 
+          if (reserveIdentities) {
+            const ids = schema.finDocumentIdentities;
+            const wanted = identityReservationsOf(document);
+            const current = await tx
+              .select({ identityKey: ids.identityKey })
+              .from(ids)
+              .where(eq(ids.documentId, documentId));
+
+            const wantedKeys = new Set(wanted.map((r) => r.key));
+            const stale = current.map((r) => r.identityKey).filter((k) => !wantedKeys.has(k));
+            if (stale.length > 0) await tx.delete(ids).where(inArray(ids.identityKey, stale));
+
+            const currentKeys = new Set(current.map((r) => r.identityKey));
+            for (const reservation of wanted) {
+              if (currentKeys.has(reservation.key)) continue;
+              try {
+                await tx
+                  .insert(ids)
+                  .values({ identityKey: reservation.key, documentId, kind: reservation.kind });
+              } catch (cause) {
+                if (isDuplicateEntry(cause)) throw makeDuplicateIdentity(reservation.kind);
+                throw cause;
+              }
+            }
+          }
+
           // 2+3. Substituição das tabelas filhas SEM gap lock (#803).
           //
           // O contrato do hard replace (R8.1) NÃO muda: o estado final é o mesmo. O que muda é
@@ -426,6 +490,8 @@ export const createDrizzleDocumentRepository = (
       if (isVersionConflict(cause)) {
         return err('document-version-conflict');
       }
+      const duplicateKind = duplicateIdentityKindOf(cause);
+      if (duplicateKind !== null) return err(duplicateErrorOf(duplicateKind));
       process.stderr.write(`[document-repo:save] ${describeDriverError(cause)}\n`);
       return err('document-repository-failure');
     }

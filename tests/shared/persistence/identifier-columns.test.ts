@@ -17,6 +17,7 @@ import { mysqlTable } from 'drizzle-orm/mysql-core';
 import {
   cnpjKey,
   cpfKey,
+  fiscalIdentityKey,
   opaqueKey,
   permissionKey,
   sha256HexKey,
@@ -32,6 +33,7 @@ const EXPECTED = [
   ['sha256HexKey', sha256HexKey, 'char(64) COLLATE utf8mb4_bin'],
   ['opaqueKey', opaqueKey, 'varchar(64) COLLATE utf8mb4_bin'],
   ['permissionKey', permissionKey, 'varchar(128) COLLATE utf8mb4_bin'],
+  ['fiscalIdentityKey', fiscalIdentityKey, 'varchar(512) COLLATE utf8mb4_bin'],
 ] as const;
 
 describe('#636 identifier-columns — a collation vem do tipo', () => {

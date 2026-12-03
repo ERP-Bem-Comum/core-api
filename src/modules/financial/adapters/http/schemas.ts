@@ -1040,6 +1040,61 @@ export const documentTypeMetadataResponseSchema = z.object({
 
 export const documentTypeMetadataListResponseSchema = z.array(documentTypeMetadataResponseSchema);
 
+/** Critério de identidade fiscal que casou: chave de acesso ou fornecedor + tipo + número + série. */
+export const duplicateReasonSchema = z.enum(['access-key', 'number']);
+
+export type DuplicateReason = z.infer<typeof duplicateReasonSchema>;
+
+/**
+ * Envelope de erro 409 das rotas de escrita de documento. Na recusa por documento duplicado, traz
+ * `duplicateReason` e, quando encontrado, `existingDocumentId`; nos demais conflitos (versão,
+ * transição de estado), só os campos comuns.
+ */
+export const writeConflictResponseSchema = z.object({
+  error: z.object({
+    code: z.string(),
+    message: z.string(),
+    requestId: z.string(),
+    duplicateReason: duplicateReasonSchema.optional().meta({
+      description:
+        'Presente só na recusa por documento duplicado: o critério de identidade fiscal que casou',
+    }),
+    existingDocumentId: z
+      .string()
+      .optional()
+      .meta({ description: 'Documento já lançado com a mesma identidade fiscal' }),
+  }),
+});
+
+export const duplicateCheckQuerySchema = z.object({
+  type: documentTypeSchema.meta({ description: 'Tipo do documento fiscal' }),
+  supplierRef: uuidV4().optional(),
+  documentNumber: z.string().min(1).max(60).optional(),
+  series: z.string().max(20).optional(),
+  accessKey: z
+    .string()
+    .max(60)
+    .optional()
+    .meta({ description: 'Chave de acesso da DANFE; espaços e máscara são ignorados' }),
+  documentId: uuidV4()
+    .optional()
+    .meta({ description: 'Documento em edição — não conta como duplicata de si mesmo' }),
+});
+
+export const duplicateCheckResponseSchema = z.object({
+  duplicate: z.boolean(),
+  reason: duplicateReasonSchema.nullable().meta({
+    description: 'Critério que casou: chave de acesso ou fornecedor + tipo + número + série',
+  }),
+  existingDocumentId: z
+    .string()
+    .nullable()
+    .meta({ description: 'Documento já lançado com a mesma identidade fiscal' }),
+  message: z.string().nullable().meta({ description: 'Aviso ao operador, em PT-BR' }),
+});
+
+export type DuplicateCheckResponseDto = z.infer<typeof duplicateCheckResponseSchema>;
+
 export type DocumentTypeMetadataResponseDto = z.infer<typeof documentTypeMetadataResponseSchema>;
 
 // Widget "Últimos pagamentos" (#239, reference:read) — GET /financial/dashboard/recent-payments.
