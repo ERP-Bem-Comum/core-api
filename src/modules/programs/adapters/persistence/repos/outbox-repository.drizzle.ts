@@ -4,9 +4,7 @@ import type * as schema from '../schemas/mysql.ts';
 import { eventToOutboxInsert } from '../mappers/outbox.mapper.ts';
 
 export const appendOutboxInTx = async (
-  // eslint-disable-next-line @typescript-eslint/prefer-readonly-parameter-types
-  tx: { insert: ProgramsMysqlHandle['db']['insert'] },
-  // eslint-disable-next-line @typescript-eslint/prefer-readonly-parameter-types
+  tx: Readonly<{ insert: ProgramsMysqlHandle['db']['insert'] }>,
   schemaArg: typeof schema,
   events: readonly ProgramsModuleEvent[],
 ): Promise<void> => {

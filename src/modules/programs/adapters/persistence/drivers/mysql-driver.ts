@@ -49,7 +49,6 @@ export const buildProgramsPoolOptions = (
 const validateConnectionString = (s: string): Result<true, ProgramsMysqlDriverError> =>
   CONNECTION_STRING_RE.test(s) ? ok(true) : err('programs-mysql-driver-connection-string-invalid');
 
-// eslint-disable-next-line @typescript-eslint/prefer-readonly-parameter-types
 const smokeCheck = async (pool: Pool): Promise<Result<true, ProgramsMysqlDriverError>> => {
   try {
     await pool.query('SELECT 1');
@@ -61,7 +60,7 @@ const smokeCheck = async (pool: Pool): Promise<Result<true, ProgramsMysqlDriverE
 };
 
 const applyMigrationsTo = async (
-  db: MySql2Database<typeof schema>, // eslint-disable-line @typescript-eslint/prefer-readonly-parameter-types
+  db: MySql2Database<typeof schema>,
 ): Promise<Result<true, ProgramsMysqlDriverError>> => {
   try {
     await migrate(db, {

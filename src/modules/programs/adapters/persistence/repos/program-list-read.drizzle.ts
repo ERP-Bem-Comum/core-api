@@ -9,9 +9,7 @@ export type ProgramListReader = Readonly<{
   listAll: () => Promise<Result<readonly ProgramView[], ProgramReadError>>;
 }>;
 
-export const createDrizzleProgramListReader = (
-  handle: ProgramsMysqlHandle, // eslint-disable-line @typescript-eslint/prefer-readonly-parameter-types
-): ProgramListReader => {
+export const createDrizzleProgramListReader = (handle: ProgramsMysqlHandle): ProgramListReader => {
   const { db, schema } = handle;
   return {
     listAll: async (): Promise<Result<readonly ProgramView[], ProgramReadError>> => {

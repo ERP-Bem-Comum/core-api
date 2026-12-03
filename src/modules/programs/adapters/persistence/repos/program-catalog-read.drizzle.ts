@@ -10,7 +10,7 @@ import type {
 } from '../../../application/ports/program-catalog-read.ts';
 
 export const createDrizzleProgramCatalogReader = (
-  handle: ProgramsMysqlHandle, // eslint-disable-line @typescript-eslint/prefer-readonly-parameter-types
+  handle: ProgramsMysqlHandle,
 ): ProgramCatalogReadPort => {
   const { db, schema } = handle;
   return {

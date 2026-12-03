@@ -51,7 +51,6 @@ const mapRows = (
   return items;
 };
 
-// eslint-disable-next-line @typescript-eslint/prefer-readonly-parameter-types
 export const createDrizzleProgramRepository = (handle: ProgramsMysqlHandle): ProgramRepository => {
   const db = handle.db;
 

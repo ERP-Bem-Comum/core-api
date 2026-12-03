@@ -5,9 +5,7 @@ import { ok, err } from '../../../../../shared/primitives/result.ts';
 import type { ProgramsMysqlHandle } from '../drivers/mysql-driver.ts';
 import type { ProgramReadPort, ProgramView } from '../../../application/ports/program-read.ts';
 
-export const createDrizzleProgramReadStore = (
-  handle: ProgramsMysqlHandle, // eslint-disable-line @typescript-eslint/prefer-readonly-parameter-types
-): ProgramReadPort => {
+export const createDrizzleProgramReadStore = (handle: ProgramsMysqlHandle): ProgramReadPort => {
   const { db, schema } = handle;
   return {
     getProgramViews: async (ids) => {

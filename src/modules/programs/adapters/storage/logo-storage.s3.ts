@@ -41,10 +41,7 @@ export const createS3LogoStorage = (config: LogoS3Config): LogoStorage => {
     forcePathStyle: config.forcePathStyle,
   });
 
-  const upload = async (
-    // eslint-disable-next-line @typescript-eslint/prefer-readonly-parameter-types
-    input: UploadLogoInput,
-  ): Promise<Result<void, LogoStorageError>> => {
+  const upload = async (input: UploadLogoInput): Promise<Result<void, LogoStorageError>> => {
     try {
       await client.send(
         new PutObjectCommand({

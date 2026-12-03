@@ -22,7 +22,6 @@ const PNG_SIGNATURE = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a] as const;
 const RIFF_SIGNATURE = [0x52, 0x49, 0x46, 0x46] as const;
 const WEBP_SIGNATURE = [0x57, 0x45, 0x42, 0x50] as const;
 
-// eslint-disable-next-line @typescript-eslint/prefer-readonly-parameter-types
 const startsWith = (bytes: Uint8Array, sig: readonly number[], offset = 0): boolean =>
   sig.every((b, i) => bytes[offset + i] === b);
 
@@ -33,7 +32,6 @@ const startsWith = (bytes: Uint8Array, sig: readonly number[], offset = 0): bool
  * MIME fora de jpeg/png/webp devolve `false` (fail-closed) — e isso é inalcançável hoje, porque
  * `ALLOWED_MIME` barra antes, no começo do use case. A ordem importa: ver a nota abaixo.
  */
-// eslint-disable-next-line @typescript-eslint/prefer-readonly-parameter-types
 const imageMagicBytesMatch = (mimeType: string, bytes: Uint8Array): boolean => {
   switch (mimeType) {
     case 'image/jpeg':
@@ -72,7 +70,6 @@ export type UploadProgramLogoOutput = Readonly<{ program: ProgramAggregate; even
 export const uploadProgramLogo =
   (deps: Deps) =>
   async (
-    // eslint-disable-next-line @typescript-eslint/prefer-readonly-parameter-types
     cmd: UploadProgramLogoCommand,
   ): Promise<Result<UploadProgramLogoOutput, UploadProgramLogoError>> => {
     const id = ProgramId.rehydrate(cmd.programId);
