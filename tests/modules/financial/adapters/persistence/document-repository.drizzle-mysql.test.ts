@@ -1,21 +1,3 @@
-// Teste de integração: DocumentRepository (Drizzle + MySQL real).
-//
-// Consome a CONTRACT SUITE `document-repository.suite.ts` contra MySQL de verdade.
-//
-// GATEAMENTO (test-pyramid-engineer SKILL.md + .claude/rules/testing.md):
-//   Este teste SÓ roda quando `MYSQL_INTEGRATION=1` estiver no ambiente.
-//   `pnpm test` puro NÃO sobe MySQL → gate protege o pipeline offline.
-//   Comando canônico: `pnpm run test:integration:financial`
-//   (a ser adicionado em package.json quando CI for configurado para o módulo).
-//
-// Como espelha o padrão de contracts:
-//   - Mesmo opt-in `MYSQL_INTEGRATION=1` (ver `package.json §test:integration`).
-//   - Abre handle via `openMysqlFinancial({ applyMigrations: true })`.
-//   - Passa `createDrizzleDocumentRepository(handle)` para a suite.
-//   - Fecha o handle no `after()`.
-//
-// Referência: `tests/modules/contracts/adapters/persistence/drizzle-mysql.test.ts`.
-
 import { describe, before, after, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 import { eq, sql } from 'drizzle-orm';
@@ -44,15 +26,11 @@ import * as UserRef from '#src/shared/kernel/user-ref.ts';
 import type { FinancialMysqlHandle } from '#src/modules/financial/adapters/persistence/drivers/mysql-driver.ts';
 import { mysqlTestConnectionString } from '#tests/support/mysql-conn.ts';
 
-// Gate de integração: sem a env var, o describe() não é registrado e o runner
-// Node 24 não reporta nenhum teste — sem falso negativo nem skip explícito.
 if (!process.env['MYSQL_INTEGRATION']) {
   process.stdout.write(
     '[financial:drizzle-mysql] MYSQL_INTEGRATION não definido — pulando testes de integração.\n',
   );
 } else {
-  // Migrations exigem DDL (CREATE TABLE) → conecta como root, como contracts/programs.
-  // O usuário de aplicação do compose é `core_app` (sem grant de DDL); `app` nem existe.
   const connectionString =
     process.env['FINANCIAL_DATABASE_URL'] ??
     process.env['CONTRACTS_DATABASE_URL'] ??
@@ -80,12 +58,8 @@ if (!process.env['MYSQL_INTEGRATION']) {
       await handle?.close();
     });
 
-    // A suite parametrizada cria um repo novo a cada chamada de `makeRepo()`
-    // para garantir isolamento entre testes (cada teste inicia com estado limpo
-    // porque opera no próprio ID gerado — sem shared state entre casos).
     documentRepositoryContract(() => createDrizzleDocumentRepository(handle));
 
-    // Trilha (Time Travel) gravada na MESMA transação do save + lida via timeline repo + cascade no delete.
     describe('FinancialTimelineRepository — Drizzle + MySQL', () => {
       const TL_SUP = '5a000000-0000-4000-8000-0000000000a1';
 
@@ -146,7 +120,6 @@ if (!process.env['MYSQL_INTEGRATION']) {
           );
         }
 
-        // Cascade: hard delete do documento remove a trilha (FK ON DELETE CASCADE — SC-006).
         const del = await repo.delete(created.value.document.id, 0);
         assert.equal(isOk(del), true);
         const afterDelete = await timelineRepo.findByDocument(created.value.document.id);
@@ -182,9 +155,6 @@ if (!process.env['MYSQL_INTEGRATION']) {
         );
         assert.equal(isOk(saved), true);
 
-        // document_id válido (FK satisfeita) + target_kind/colunas válidos → a ÚNICA violação
-        // possível é o ck_fin_tl_event_type. O Drizzle envelopa o erro mysql2 (code/errno em .cause),
-        // então provamos a rejeição via try/catch e inspecionamos a cadeia de causas por garantia.
         const docId = created.value.document.id as unknown as string;
         let rejected = false;
         let mentionsCheck = false;
@@ -217,7 +187,6 @@ if (!process.env['MYSQL_INTEGRATION']) {
       });
     });
 
-    // Optimistic lock (FR-009/ADR-0002) contra MySQL real: UPDATE WHERE version=expectedVersion.
     describe('Optimistic lock — Drizzle + MySQL', () => {
       const OL_SUP = '5a000000-0000-4000-8000-0000000000b1';
       const build = (): Document.CreateDocumentOutput => {
@@ -249,27 +218,20 @@ if (!process.env['MYSQL_INTEGRATION']) {
         const created = build();
         const agg = { document: created.document, payables: created.payables };
 
-        // Criação (sem expectedVersion) → version 0.
         const v0 = await repo.save(agg, []);
         assert.equal(isOk(v0), true);
 
-        // Update com expectedVersion=0 (casa) → version 1.
         const v1 = await repo.save(agg, [], 0);
         assert.equal(isOk(v1), true);
 
-        // Update com expectedVersion=0 de novo (atual é 1) → conflito.
         const stale = await repo.save(agg, [], 0);
         assert.equal(stale.ok, false);
         if (!stale.ok) assert.equal(stale.error, 'document-version-conflict');
 
-        await repo.delete(created.document.id, 1); // versão corrente após o update bem-sucedido
+        await repo.delete(created.document.id, 1);
       });
     });
 
-    // #1057 — a troca de forma num Aprovado grava NO TÍTULO por UPDATE, sem apagá-lo: o id do título
-    // não muda. O vínculo com remessa aqui é o único que um título Aprovado pode ter — remessa
-    // descartada porque o arquivo nunca chegou ao banco (ADR-0065 §4); `fin_remittance_payables`
-    // guarda esse rastro com FK RESTRICT, e o hard replace antigo morria nela.
     describe('#1057 — troca de forma no Aprovado preserva o vínculo com a remessa', () => {
       const PM_SUP = '5a000000-0000-4000-8000-0000000000f2';
       const APPROVER = '5a000000-0000-4000-8000-0000000000f3';
@@ -357,9 +319,6 @@ if (!process.env['MYSQL_INTEGRATION']) {
       });
     });
 
-    // #204 — CONCILIADO derivado no grid (read-time sobre fin_payables, sem escrita em fin_documents).
-    // Promove documentos a 'Paid' (simula CNAB/016) e flipa títulos para 'Reconciled' (conciliação),
-    // depois valida que findPaged reflete/filtra o estado derivado (FR-001/003/004/SC-001/003/004).
     describe('#204 — status Conciliado derivado em findPaged', () => {
       const REC_SUP = '5a000000-0000-4000-8000-0000000000c1';
 
@@ -402,17 +361,12 @@ if (!process.env['MYSQL_INTEGRATION']) {
         const idPart = partial.document.id as unknown as string;
         const idPaid = paidOnly.document.id as unknown as string;
 
-        // Promove os 3 a 'Paid' (simula CNAB/016 — não há rota que o faça no domínio).
         await handle.db.execute(
           sql`UPDATE fin_documents SET status='Paid' WHERE id IN (${idFull}, ${idPart}, ${idPaid})`,
         );
-        // full: TODOS os títulos Reconciled.
         await handle.db.execute(
           sql`UPDATE fin_payables SET status='Reconciled' WHERE document_id = ${idFull}`,
         );
-        // partial: garante ≥2 títulos (Document.create gera 1 pai) inserindo 1 filho; todos Paid,
-        // depois exatamente 1 Reconciled → estado PARCIAL (nem todos reconciliados).
-        // paid_at é obrigatório junto de status='Paid' (CHECK fin_payables_paid_at_chk, #231/#232).
         await handle.db.execute(
           sql`UPDATE fin_payables SET status='Paid', paid_at='2026-07-01' WHERE document_id = ${idPart}`,
         );
@@ -424,12 +378,10 @@ if (!process.env['MYSQL_INTEGRATION']) {
         await handle.db.execute(
           sql`UPDATE fin_payables SET status='Reconciled' WHERE document_id = ${idPart} ORDER BY id LIMIT 1`,
         );
-        // paidOnly: títulos Paid, nenhum reconciliado.
         await handle.db.execute(
           sql`UPDATE fin_payables SET status='Paid', paid_at='2026-07-01' WHERE document_id = ${idPaid}`,
         );
 
-        // Sem filtro de status: full reflete 'Reconciled'; os demais 'Paid'.
         const all = await repo.findPaged({ supplierRef: REC_SUP }, 1, 50);
         assert.equal(isOk(all), true);
         if (all.ok) {
@@ -439,7 +391,6 @@ if (!process.env['MYSQL_INTEGRATION']) {
           assert.equal(byId.get(idPaid), 'Paid', 'sem conciliação → Paid');
         }
 
-        // Filtro Reconciled → só o full.
         const recPage = await repo.findPaged({ supplierRef: REC_SUP, status: 'Reconciled' }, 1, 50);
         assert.equal(isOk(recPage), true);
         if (recPage.ok) {
@@ -447,7 +398,6 @@ if (!process.env['MYSQL_INTEGRATION']) {
           assert.equal(recPage.value.items[0]?.id, idFull);
         }
 
-        // Filtro Paid → os dois NÃO totalmente reconciliados (exclui o full).
         const paidPage = await repo.findPaged({ supplierRef: REC_SUP, status: 'Paid' }, 1, 50);
         assert.equal(isOk(paidPage), true);
         if (paidPage.ok) {
@@ -458,7 +408,6 @@ if (!process.env['MYSQL_INTEGRATION']) {
           assert.equal(ids.has(idPaid), true);
         }
 
-        // cleanup
         for (const id of [idFull, idPart, idPaid]) {
           await handle.db.execute(sql`DELETE FROM fin_payables WHERE document_id = ${id}`);
           await handle.db.execute(sql`DELETE FROM fin_documents WHERE id = ${id}`);
@@ -466,7 +415,6 @@ if (!process.env['MYSQL_INTEGRATION']) {
       });
     });
 
-    // #167 — busca textual `q` (LEFT JOIN fin_supplier_view): nome do fornecedor + CNPJ + documentNumber.
     describe('#167 — busca textual q (nome/CNPJ/documentNumber) em findPaged', () => {
       const Q_SUP = '5a000000-0000-4000-8000-0000000000d1';
 
@@ -500,7 +448,6 @@ if (!process.env['MYSQL_INTEGRATION']) {
         );
         assert.equal(isOk(saved), true);
 
-        // Semeia o read-model de fornecedor (normalmente populado pelo worker) p/ exercitar o LEFT JOIN.
         const now = new Date();
         await handle.db.insert(finSupplierView).values({
           supplierRef: Q_SUP,
@@ -543,7 +490,6 @@ if (!process.env['MYSQL_INTEGRATION']) {
         if (none.ok)
           assert.ok(!none.value.items.some((i) => i.id === docId), 'termo ausente não deve achar');
 
-        // cleanup
         await handle.db.execute(sql`DELETE FROM fin_supplier_view WHERE supplier_ref = ${Q_SUP}`);
         await handle.db.execute(sql`DELETE FROM fin_payables WHERE document_id = ${docId}`);
         await handle.db.execute(sql`DELETE FROM fin_documents WHERE id = ${docId}`);
@@ -555,7 +501,6 @@ if (!process.env['MYSQL_INTEGRATION']) {
         if (!supplierR.ok) throw new Error('test setup: supplier');
         const grossR = Money.fromCents(500000);
         if (!grossR.ok) throw new Error('test setup: money');
-        // documentNumber com `%` literal — só deve casar busca que contenha esse literal, não `q='%'` coringa.
         const documentNumber = `NF-PCT-50%-${newUuid().slice(0, 6)}`;
         const created = Document.create({
           id: DocumentId.generate(),
@@ -580,7 +525,6 @@ if (!process.env['MYSQL_INTEGRATION']) {
         );
         assert.equal(isOk(saved), true);
 
-        // Busca pelo literal "50%" → acha (contains real).
         const literal = await repo.findPaged({ q: '50%' }, 1, 100);
         assert.equal(isOk(literal), true);
         if (literal.ok)
@@ -589,7 +533,6 @@ if (!process.env['MYSQL_INTEGRATION']) {
             'q="50%" deve casar pelo literal',
           );
 
-        // Busca por "%" isolado → NÃO deve virar coringa (senão casaria todo documentNumber).
         const wildcard = await repo.findPaged({ q: '%' }, 1, 100);
         assert.equal(isOk(wildcard), true);
         if (wildcard.ok)
@@ -603,7 +546,6 @@ if (!process.env['MYSQL_INTEGRATION']) {
       });
     });
 
-    // #164 — filtros (valor/contrato/programa) + ordenação por supplierName (LEFT JOIN fin_supplier_view).
     describe('#164 — filtros avançados + ordenação em findPaged', () => {
       const F_SUP_A = '5a000000-0000-4000-8000-0000000000e1';
       const F_SUP_B = '5a000000-0000-4000-8000-0000000000e2';
@@ -639,7 +581,6 @@ if (!process.env['MYSQL_INTEGRATION']) {
       it('CA5: netValue range + sort=supplierName; LEFT JOIN não duplica count/paginação', async () => {
         const repo = createDrizzleDocumentRepository(handle);
         const now = new Date();
-        // Fornecedores no read-model: "Alpha" (SUP_A) e "Zeta" (SUP_B) — testam sort por nome.
         await handle.db.insert(finSupplierView).values([
           {
             supplierRef: F_SUP_A,
@@ -659,7 +600,7 @@ if (!process.env['MYSQL_INTEGRATION']) {
         const docs = [
           buildDoc('F164-A1', F_SUP_A, 300000),
           buildDoc('F164-Z1', F_SUP_B, 700000),
-          buildDoc('F164-A2', F_SUP_A, 1500000), // fora da faixa
+          buildDoc('F164-A2', F_SUP_A, 1500000),
         ];
         for (const d of docs) {
           const s = await repo.save({ document: d.document, payables: d.payables }, []);
@@ -667,7 +608,6 @@ if (!process.env['MYSQL_INTEGRATION']) {
         }
         const ids = docs.map((d) => d.document.id as unknown as string);
 
-        // Faixa 200k–800k → só A1 (300k) e Z1 (700k); A2 (1.5M) fora.
         const ranged = await repo.findPaged(
           { valorMin: 200000, valorMax: 800000, sort: 'supplierName', order: 'asc' },
           1,
@@ -677,12 +617,10 @@ if (!process.env['MYSQL_INTEGRATION']) {
         if (ranged.ok) {
           const mine = ranged.value.items.filter((i) => ids.includes(i.id));
           assert.equal(mine.length, 2, 'faixa 200k–800k traz A1 e Z1 (sem duplicar pelo JOIN)');
-          // sort=supplierName asc → Alpha antes de Zeta.
           assert.equal(mine[0]?.supplierName, 'Alpha Comercio');
           assert.equal(mine[1]?.supplierName, 'Zeta Servicos');
         }
 
-        // inArray (multi-valor) + sort=netValue desc contra MySQL real (SQL não coberto pelo in-memory).
         const multi = await repo.findPaged(
           { supplierRefs: [F_SUP_A, F_SUP_B], types: ['NFS-e'], sort: 'netValue', order: 'desc' },
           1,
@@ -700,7 +638,6 @@ if (!process.env['MYSQL_INTEGRATION']) {
           );
         }
 
-        // cleanup
         for (const id of ids) {
           await handle.db.execute(sql`DELETE FROM fin_payables WHERE document_id = ${id}`);
           await handle.db.execute(sql`DELETE FROM fin_documents WHERE id = ${id}`);
@@ -711,7 +648,6 @@ if (!process.env['MYSQL_INTEGRATION']) {
       });
     });
 
-    // #162 — vencimento em lote (falha parcial por item) contra MySQL real.
     describe('#162 — bulkUpdateDueDate (lote misto ok+conflito)', () => {
       const B_SUP = '5a000000-0000-4000-8000-0000000000f1';
 
@@ -741,8 +677,6 @@ if (!process.env['MYSQL_INTEGRATION']) {
 
       it('CA5: lote misto — item stale → version-conflict; válido → aplicado (real MySQL)', async () => {
         const repo = createDrizzleDocumentRepository(handle);
-        // O lote só percorre o caminho leve (dueDate), que não consulta hold — mas `bulkUpdateDueDate`
-        // delega a `adjustDocument` e por isso carrega a mesma dep. Fake vazio: nada preso.
         const run = bulkUpdateDueDate({
           repo,
           clock: ClockReal(),
@@ -759,7 +693,6 @@ if (!process.env['MYSQL_INTEGRATION']) {
         const idA = a.document.id as unknown as string;
         const idB = b.document.id as unknown as string;
 
-        // Bump de A (0→1) via um lote isolado.
         const first = await run({
           items: [{ documentId: idA, expectedVersion: 0 }],
           dueDate: new Date('2027-02-02'),
@@ -767,7 +700,6 @@ if (!process.env['MYSQL_INTEGRATION']) {
         });
         assert.equal(isOk(first), true);
 
-        // Lote misto: A com v0 (stale) + B com v0 (válido) + id fantasma.
         const ghost = '00000000-0000-4000-8000-0000000000ff';
         const mixed = await run({
           items: [
@@ -786,7 +718,6 @@ if (!process.env['MYSQL_INTEGRATION']) {
           assert.equal(byId.get(ghost), 'not-found', 'fantasma → not-found');
         }
 
-        // B mudou para 2027-05-05; A permaneceu em 2027-02-02 (conflito não aplica).
         const listed = await repo.findPaged({ supplierRef: B_SUP }, 1, 100);
         assert.equal(isOk(listed), true);
         if (listed.ok) {
@@ -797,7 +728,6 @@ if (!process.env['MYSQL_INTEGRATION']) {
           assert.equal(dueById.get(idA), '2027-02-02');
         }
 
-        // cleanup
         for (const id of [idA, idB]) {
           await handle.db.execute(sql`DELETE FROM fin_payables WHERE document_id = ${id}`);
           await handle.db.execute(sql`DELETE FROM fin_documents WHERE id = ${id}`);

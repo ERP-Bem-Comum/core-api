@@ -1,16 +1,3 @@
-/**
- * FIN-DOCUMENTO-TITULOS — testes HTTP da borda /api/v2/financial/documents.
- *
- * Driver: memory (sem Docker). Auth via hooks FAKE (requireAuth/authorize injetados) — sem
- * `auth` real nem login HTTP (evita rate-limit/lockout do /auth/login). O "token" Bearer
- * carrega a lista de permissões do perfil (separadas por vírgula); o authorize fake concede
- * se a permissão exigida estiver na lista. Fastify.inject por cenário (ADR-0037, princípio VII).
- *
- * Cobre CA1..CA15 (criação Open/Draft, ajuste, aprovação, separação de funções, undo, cancel,
- * leituras, validações). RBAC testado via os hooks fake — a integração com o `auth` real é
- * validada em `test:integration` / E2E Bruno.
- */
-
 import { describe, it, before, after } from 'node:test';
 import { strict as assert } from 'node:assert';
 import { randomUUID } from 'node:crypto';
@@ -23,13 +10,10 @@ import {
   buildFinancialHttpDeps,
 } from '#src/modules/financial/public-api/http.ts';
 
-// ─── Perfis como conjuntos de permissões (o "token" Bearer carrega as perms) ──────────
 const WRITER = 'fiscal-document:write,fiscal-document:read,fiscal-document:cancel';
 const APPROVER = `${WRITER},payable:approve`;
-const PLAIN = 'none'; // tem token, mas sem permissões financial → 403 (não 401)
+const PLAIN = 'none';
 
-// ─── Hooks de auth FAKE ───────────────────────────────────────────────────────────────
-// UserRef válido (UUID v4) do "usuário autenticado" — o handler de approve usa req.userId como approvedBy.
 const TEST_USER_ID = '99999999-9999-4999-8999-999999999999';
 
 const requireAuth: preHandlerAsyncHookHandler = async (req, reply) => {
@@ -51,13 +35,12 @@ const authorize =
     return undefined;
   };
 
-// ─── Helper: body mínimo para NFS-e com ISS ──────────────────────────────────
 const nfseBody = (overrides: Record<string, unknown> = {}) => ({
   type: 'NFS-e',
   documentNumber: `NFS-001-${randomUUID()}`,
   supplierRef: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
   paymentMethod: 'PIX',
-  grossValueCents: '100000', // R$ 1.000,00
+  grossValueCents: '100000',
   sourceDiscountsCents: '0',
   discountsCents: '0',
   penaltyCents: '0',
@@ -69,7 +52,6 @@ const nfseBody = (overrides: Record<string, unknown> = {}) => ({
   ...overrides,
 });
 
-// ─── Factory do app ───────────────────────────────────────────────────────────
 interface AppHandle {
   app: Awaited<ReturnType<typeof buildApp>>;
   teardown: () => Promise<void>;
@@ -97,7 +79,6 @@ after(async () => {
   await handle.teardown();
 });
 
-// ─── Helpers ──────────────────────────────────────────────────────────────────
 const bearer = (perms: string) => ({ authorization: `Bearer ${perms}` });
 
 const postDocument = (perms: string, body: Record<string, unknown>) =>
@@ -108,9 +89,7 @@ const postDocument = (perms: string, body: Record<string, unknown>) =>
     payload: body,
   });
 
-// ─── Testes ───────────────────────────────────────────────────────────────────
 describe('FIN-DOCUMENTO-TITULOS — /api/v2/financial/documents', () => {
-  // ── Auth / RBAC ──────────────────────────────────────────────────────────
   it('CA12: POST sem Authorization → 401', async () => {
     const res = await handle.app.inject({
       method: 'POST',
@@ -125,7 +104,6 @@ describe('FIN-DOCUMENTO-TITULOS — /api/v2/financial/documents', () => {
     assert.equal(res.statusCode, 403);
   });
 
-  // ── Criação (Open) ────────────────────────────────────────────────────────
   it('CA1: POST NFS-e com retenção ISS → 201 + status Open + pai e filho', async () => {
     const res = await postDocument(WRITER, nfseBody());
     assert.equal(res.statusCode, 201, res.body);
@@ -136,7 +114,7 @@ describe('FIN-DOCUMENTO-TITULOS — /api/v2/financial/documents', () => {
       payables: { kind: string; retentionType: string | null; status: string }[];
     };
     assert.equal(body.status, 'Open');
-    assert.equal(body.netValueCents, '97000'); // 100000 − 3000
+    assert.equal(body.netValueCents, '97000');
     assert.equal(body.payables.length, 2);
     const parent = body.payables.find((p) => p.kind === 'Parent');
     const child = body.payables.find((p) => p.kind === 'Child');
@@ -147,7 +125,6 @@ describe('FIN-DOCUMENTO-TITULOS — /api/v2/financial/documents', () => {
     assert.equal(child.status, 'Open');
   });
 
-  // ── Criação (Draft) ───────────────────────────────────────────────────────
   it('CA2: POST com asDraft:true → 201 + status Draft', async () => {
     const res = await postDocument(WRITER, nfseBody({ asDraft: true, dueDate: undefined }));
     assert.equal(res.statusCode, 201, res.body);
@@ -156,7 +133,6 @@ describe('FIN-DOCUMENTO-TITULOS — /api/v2/financial/documents', () => {
     assert.equal(body.payables.length, 0);
   });
 
-  // ── Ajuste (PATCH) ────────────────────────────────────────────────────────
   it('CA3: PATCH /documents/:id ajusta Open → 200 com novo netValueCents', async () => {
     const createRes = await postDocument(WRITER, nfseBody({ retentions: [] }));
     assert.equal(createRes.statusCode, 201, createRes.body);
@@ -174,7 +150,6 @@ describe('FIN-DOCUMENTO-TITULOS — /api/v2/financial/documents', () => {
     assert.equal(updated.netValueCents, '200000');
   });
 
-  // ── Aprovação ─────────────────────────────────────────────────────────────
   it('CA4: POST /approve Aprovador → 200 + status Approved + payables Approved', async () => {
     const createRes = await postDocument(APPROVER, nfseBody({ retentions: [] }));
     assert.equal(createRes.statusCode, 201, createRes.body);
@@ -195,7 +170,6 @@ describe('FIN-DOCUMENTO-TITULOS — /api/v2/financial/documents', () => {
     );
   });
 
-  // ── Separação de funções ─────────────────────────────────────────────────
   it('CA5: Operador (sem payable:approve) → 403 no /approve', async () => {
     const createRes = await postDocument(WRITER, nfseBody({ retentions: [] }));
     assert.equal(createRes.statusCode, 201, createRes.body);
@@ -210,7 +184,6 @@ describe('FIN-DOCUMENTO-TITULOS — /api/v2/financial/documents', () => {
     assert.equal(approveRes.statusCode, 403);
   });
 
-  // ── Desfazer aprovação ────────────────────────────────────────────────────
   it('CA6: POST /undo-approval → 200 + status Open', async () => {
     const createRes = await postDocument(APPROVER, nfseBody({ retentions: [] }));
     assert.equal(createRes.statusCode, 201);
@@ -226,8 +199,6 @@ describe('FIN-DOCUMENTO-TITULOS — /api/v2/financial/documents', () => {
     const undoRes = await handle.app.inject({
       method: 'POST',
       url: `/api/v2/financial/documents/${docId}/undo-approval`,
-      // version: 1 — o approve anterior (v0 → v1) incrementou a versão; o undo
-      // deve usar a versão coerente, agora que o optimistic lock é enforçado (FR-009).
       headers: bearer(APPROVER),
       payload: { version: 1 },
     });
@@ -235,7 +206,6 @@ describe('FIN-DOCUMENTO-TITULOS — /api/v2/financial/documents', () => {
     assert.equal((undoRes.json() as { status: string }).status, 'Open');
   });
 
-  // ── Cancelamento ──────────────────────────────────────────────────────────
   it('CA7: DELETE /documents/:id sobre Open → 204', async () => {
     const createRes = await postDocument(WRITER, nfseBody({ retentions: [] }));
     assert.equal(createRes.statusCode, 201);
@@ -245,7 +215,7 @@ describe('FIN-DOCUMENTO-TITULOS — /api/v2/financial/documents', () => {
       method: 'DELETE',
       url: `/api/v2/financial/documents/${docId}`,
       headers: bearer(WRITER),
-      payload: { version: 0 }, // #55: optimistic lock — doc recém-criado é v0
+      payload: { version: 0 },
     });
     assert.equal(deleteRes.statusCode, 204);
   });
@@ -266,12 +236,11 @@ describe('FIN-DOCUMENTO-TITULOS — /api/v2/financial/documents', () => {
       method: 'DELETE',
       url: `/api/v2/financial/documents/${docId}`,
       headers: bearer(APPROVER),
-      payload: { version: 1 }, // #55: version corrente após approve; rejeição vem do estado (Approved)
+      payload: { version: 1 },
     });
     assert.equal(deleteRes.statusCode, 409);
   });
 
-  // ── Leituras ──────────────────────────────────────────────────────────────
   it('CA9: GET /documents/:id → 200 detalhe completo', async () => {
     const createRes = await postDocument(WRITER, nfseBody({ retentions: [] }));
     assert.equal(createRes.statusCode, 201);
@@ -310,7 +279,6 @@ describe('FIN-DOCUMENTO-TITULOS — /api/v2/financial/documents', () => {
     assert.equal(res.statusCode, 404);
   });
 
-  // ── Validações de negócio ─────────────────────────────────────────────────
   it('CA14: POST sem dueDate (não-draft) → 422', async () => {
     const res = await postDocument(WRITER, nfseBody({ dueDate: undefined, asDraft: false }));
     assert.equal(res.statusCode, 422);
@@ -327,10 +295,8 @@ describe('FIN-DOCUMENTO-TITULOS — /api/v2/financial/documents', () => {
     assert.equal(res.statusCode, 422);
   });
 
-  // ── Segurança: guard de overflow numérico na borda (security review F1) ────
   it('CA16: POST com grossValueCents de string longa → 400 (não chega ao domínio)', async () => {
     const res = await postDocument(WRITER, nfseBody({ grossValueCents: '9'.repeat(30) }));
-    // Zod rejeita na borda (max 16 dígitos + safe-integer) → 400, sem corromper o cálculo de Money.
     assert.equal(res.statusCode, 400, res.body);
   });
 });

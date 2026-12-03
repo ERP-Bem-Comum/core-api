@@ -1,8 +1,6 @@
 import { type Result, ok, err } from '../../../../shared/primitives/result.ts';
 import * as Money from '../../../../shared/kernel/money.ts';
 
-// Projeção mínima da autoridade de aprovação lida do `auth` (ACL — `limit` reconstruído de
-// `limitCents` na fronteira). FIN-APPROVER-LIMIT-POLICY (#289).
 export type ApproverAuthority = Readonly<{
   userId: string;
   canApprove: boolean;
@@ -25,8 +23,6 @@ export const checkApprover = (
 ): Result<void, ApprovalError> => {
   if (authority === null) return err('approver-not-found');
   if (!authority.canApprove) return err('approver-missing-permission');
-  // #299: alçada OPT-IN. `limit === null` = sem limite configurado = aprova (regra binária da P.O.);
-  // o teto só é enforçado quando o papel tem `approval_limit_cents` definido.
   if (authority.limit !== null && Money.greaterThan(netValue, authority.limit)) {
     return err('approver-limit-exceeded');
   }
@@ -46,8 +42,6 @@ export const escalate = (
 ): Result<ApproverAuthority, ApprovalError> => {
   const eligible = candidates.filter((c) => c.canApprove);
 
-  // Com teto definido: o de MENOR limite que ainda cobre o líquido — é o que impede escalar ao
-  // diretor quando o gerente basta.
   const bounded = eligible.filter(
     (c): c is ApproverAuthority & Readonly<{ limit: Money.Money }> =>
       c.limit !== null && !Money.greaterThan(netValue, c.limit),
@@ -59,13 +53,6 @@ export const escalate = (
     );
   }
 
-  // `limit === null` é SEM TETO (regra binária da #299, enforçada em `checkApprover` acima), logo
-  // cobre qualquer líquido e é candidato legítimo. Fica por ÚLTIMO justamente por ser irrestrito:
-  // "o menor que basta" o coloca no fim da ordem, nunca fora dela.
-  //
-  // Excluí-lo — o que o filtro `c.limit !== null` fazia — recusava a criação do documento havendo
-  // aprovador apto, e passou a alcançar mais gente quando `maxLimit` deixou de descartar o `null`:
-  // quem acumula um papel irrestrito e um com teto agora se projeta como irrestrito, e sumia daqui.
   const unbounded = eligible.find((c) => c.limit === null);
   if (unbounded !== undefined) return ok(unbounded);
 

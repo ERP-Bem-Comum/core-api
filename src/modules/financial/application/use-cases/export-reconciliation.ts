@@ -21,9 +21,6 @@ export type ExportReconciliationDeps = Readonly<{
   exporter: ReconciliationExporter;
 }>;
 
-// #649: exporta por PERÍODO (`:id`, resolve a tripla via findById) OU por RANGE direto
-// (conta + intervalo), sem depender de período fechado. O período sempre foi só carona da tripla
-// `(debitAccountRef, periodStart, periodEnd)` — nenhum caminho checa `status`.
 export type ExportReconciliationInput =
   | Readonly<{ by: 'period'; periodId: string; format: ReconciliationExportFormat }>
   | Readonly<{
@@ -48,8 +45,6 @@ export type ExportReconciliationError =
 
 type ExportTriple = Readonly<{ debitAccountRef: string; periodStart: Date; periodEnd: Date }>;
 
-// Resolve a tripla `(debitAccountRef, periodStart, periodEnd)`: do range direto, ou do período
-// (`:id`) via findById. O período sempre foi só carona da tripla — nenhum caminho checa `status`.
 const resolveTriple = async (
   input: ExportReconciliationInput,
   periodStore: Pick<ReconciliationPeriodStore, 'findById'>,
@@ -77,8 +72,6 @@ const resolveTriple = async (
   return ok({ debitAccountRef, periodStart, periodEnd });
 };
 
-// Exporta a conciliação de um período (US6) em OFX/CSV. Read-only: carrega o período → lista as
-// transações do range → delega a formatação ao exporter (Node puro).
 export const exportReconciliation =
   (deps: ExportReconciliationDeps) =>
   async (

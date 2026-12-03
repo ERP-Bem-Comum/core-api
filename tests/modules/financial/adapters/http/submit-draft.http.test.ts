@@ -1,9 +1,3 @@
-/**
- * #91 — borda HTTP: finalizar rascunho (Draft → Open) via POST /documents/:id/submit.
- * O use-case submitDraft já existe e está wired; faltava a rota. Driver memory; auth via hooks FAKE.
- * W0 RED: a rota não existe → inject retorna 404, falhando o assert de 200.
- */
-
 import { describe, it, before, after } from 'node:test';
 import { strict as assert } from 'node:assert';
 import { randomUUID } from 'node:crypto';

@@ -1,6 +1,3 @@
-// Adapter Drizzle do SuggestionView: títulos `Paid` + favorecido (fin_supplier_view) + nº doc (fin_documents).
-// Read-only; boundary try/catch → Result. supplierOpenCount é derivado no use-case a partir da lista.
-
 import { eq } from 'drizzle-orm';
 import process from 'node:process';
 

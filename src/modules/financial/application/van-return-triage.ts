@@ -1,31 +1,7 @@
-/**
- * TRIAGEM DO RETORNO — o que tem direito de ser processado (#753).
- *
- * O prefixo de retorno é a **caixa do convênio**: chegam arquivos de lotes que não são nossos. A
- * pergunta aqui é anterior à conciliação — `confirm-remittance` já classifica o que ENTROU, com os
- * baldes `unmatched`/`unreadable`; esta função decide o que **tem direito de entrar**. Tratar as
- * duas como a mesma coisa deixa o sistema tolerante no lugar errado, que é o equivalente a confundir
- * validação de entrada com tratamento de erro.
- *
- * A proveniência vem do lado do transporte: o agente publica, para cada arquivo recebido, um
- * envelope com o hash do conteúdo, a chave onde depositou e o que o log do ciclo disse sobre ele.
- * O critério de origem é o **log do cliente do banco**, nunca palpite sobre o nome do arquivo — que
- * é atribuído pelo banco e, segundo o agente (P3), pode ganhar sufixo desempatador em colisão.
- *
- * É função PURA: recebe o que já foi lido, devolve os baldes. Quem lista o bucket, lê o conteúdo e
- * calcula o hash é o adapter — aqui não há I/O para o teste ter que simular.
- */
-
 import type { VanReceptionProvenance, VanStatus } from './ports/van-status-reader.ts';
 
 /** Erro interno em EN kebab-case, como manda a tabela de idioma do CLAUDE.md. */
-export type ReturnQuarantineReason =
-  /** CA2 — objeto no prefixo sem envelope de recepção que o reivindique. */
-  | 'missing-provenance'
-  /** CA4 — o envelope existe, mas o conteúdo não é o que ele declara. */
-  | 'hash-mismatch'
-  /** CA5 — o log do ciclo FOI lido e não trazia a linha: a origem não está registrada. */
-  | 'origin-not-logged';
+export type ReturnQuarantineReason = 'missing-provenance' | 'hash-mismatch' | 'origin-not-logged';
 
 /** Um objeto do prefixo de retorno, com o hash já calculado pelo adapter. */
 export type ReturnObject = Readonly<{ key: string; sha256: string }>;
@@ -126,8 +102,6 @@ export const triageVanReturns = (
       continue;
     }
 
-    // Integridade VERIFICADA, não presumida (CA4). Comparação exata: o contrato diz hex minúsculo, e
-    // normalizar aqui esconderia um produtor que mudou de formato sem avisar.
     if (p.sha256 !== object.sha256) {
       quarantined.push({ key: object.key, reason: 'hash-mismatch', expectedSha256: p.sha256 });
       continue;
@@ -142,8 +116,6 @@ export const triageVanReturns = (
     processable.push({ key: object.key, provenance: p });
   }
 
-  // CA3 — envelope que reivindica objeto ausente. Não é erro do agente nem nosso: é informação sobre
-  // o bucket, e some da varredura se não for dita aqui.
   const missingObjects = [...provenance.keys()].filter((k) => !seen.has(k)).sort();
 
   return { processable, quarantined, missingObjects, unlogged };

@@ -1,19 +1,3 @@
-/**
- * Reader boot-scoped da "Análise de Pagamentos" (REPORTS-ANALYSIS-PAYABLES · REP-3 · #114/#446) —
- * public-api do financial.
- *
- * Agrega `fin_payable_view` (#235) na grão **Plano Orçamentário × Centro de Custo × mês**
- * (`DATE_FORMAT(due_date,'%Y-%m')`), somando `value_cents`. #446 Slice C: a raiz da árvore passa a
- * ser o Plano Orçamentário (`budget_plan_ref`, carimbado no Slice B) — a CATEGORIA SAI do grão
- * (spec 051: Plano → CC, 2 níveis). Filtra por período half-open `[dueStart, dueEnd)` (como o
- * `dashboard.monthWindow`) e status opcional; exclui `Cancelled`. Nome da folha (CC) via LEFT JOIN
- * `fin_cost_centers` (nullable → grupo "sem CC"). O rótulo do plano é costurado no `reports` via
- * `budget-plans/public-api` (sem JOIN cross-módulo aqui — ADR-0006/0014). O consumidor aninha as
- * rows planas em `AnalysisReport`.
- *
- * **Boot-scoped:** pool aberto uma vez, fechado no `close()` (F1 do #238 / incidente RDS 0001).
- * ADR-0020 §"Features permitidas": GROUP BY/agregação, LEFT JOIN, funções de data.
- */
 import { and, eq, gte, lt, ne, sql } from 'drizzle-orm';
 import process from 'node:process';
 
@@ -22,11 +6,9 @@ import { openMysqlFinancial } from '../adapters/persistence/drivers/mysql-driver
 import { finPayableView, finCostCenters } from '../adapters/persistence/schemas/mysql.ts';
 
 export type PayablesAnalysisFilter = Readonly<{
-  dueStart: string; // 'YYYY-MM-DD' inclusivo
-  dueEnd: string; // 'YYYY-MM-DD' exclusivo (half-open)
+  dueStart: string;
+  dueEnd: string;
   status?: string;
-  // #682: filtros de servidor (paridade com /payment-position, #588) — recortam a mesma projeção SEM
-  // mudar o grão (`groupBy` Plano × CC × mês intocado). Refs opacos da `fin_payable_view` (indexados).
   programRef?: string;
   debitAccountRef?: string;
   categoryRef?: string;
@@ -37,7 +19,7 @@ export type PayablesAnalysisRow = Readonly<{
   budgetPlanRef: string | null;
   costCenterRef: string | null;
   costCenterName: string | null;
-  monthYear: string; // 'YYYY-MM'
+  monthYear: string;
   totalCents: number;
 }>;
 
@@ -67,7 +49,6 @@ export const openPayablesAnalysisReader = async (
             costCenterRef: finPayableView.costCenterRef,
             costCenterName: finCostCenters.name,
             monthYear,
-            // mysql2 devolve SUM (DECIMAL) como string → Number() no mapper.
             totalCents: sql<string>`sum(${finPayableView.valueCents})`,
           })
           .from(finPayableView)
@@ -78,7 +59,6 @@ export const openPayablesAnalysisReader = async (
               lt(finPayableView.dueDate, filter.dueEnd),
               ne(finPayableView.status, 'Cancelled'),
               filter.status !== undefined ? eq(finPayableView.status, filter.status) : undefined,
-              // #682: recortes opcionais (mesma cláusula que o #588; grão preservado no groupBy).
               filter.programRef !== undefined
                 ? eq(finPayableView.programRef, filter.programRef)
                 : undefined,

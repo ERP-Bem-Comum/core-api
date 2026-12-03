@@ -1,12 +1,3 @@
-/**
- * FIN-RECON-DETAIL-TITLE-CATEGORY — W0 (RED) — fatia 2: categoria do TÍTULO no detalhe.
- *
- * Espelha `reconciliation-executor-name.http.test.ts` (#175): cria conciliação de título via POST
- * /reconciliations e bate no detalhe. A categoria do título vem do documento conciliado
- * (`payableDocView.findByPayableIds` → categoryRef), resolvida para nome. RED hoje: a fatia 1 só resolve
- * `manualEntry.categoryRef`; para título, `category` vem null.
- */
-
 import { describe, it, before, after } from 'node:test';
 import { strict as assert } from 'node:assert';
 import type { preHandlerAsyncHookHandler } from 'fastify';
@@ -43,7 +34,7 @@ import { m2DepsStub } from '../../../../support/reconciliation-m2-deps.ts';
 const WRITER = 'reconciliation:write,reconciliation:read';
 const READER = 'reconciliation:read';
 const TEST_USER_ID = '99999999-9999-4999-8999-999999999999';
-const CAT_TARIFAS = 'f1ca7e90-0000-4000-8000-000000000003'; // seed → "Tarifas bancárias"
+const CAT_TARIFAS = 'f1ca7e90-0000-4000-8000-000000000003';
 
 const requireAuth: preHandlerAsyncHookHandler = async (req, reply) => {
   const auth = req.headers.authorization;
@@ -71,7 +62,6 @@ const fitidOf = (raw: string) => {
 const docRow = (payableId: string, categoryRef: string | null) => ({
   payableId,
   documentId: String(DocumentId.generate()),
-  // M2/#268: `kind` + os 5 níveis na row.
   kind: 'Parent',
   supplierRef: null,
   documentNumber: '43545',
@@ -90,7 +80,6 @@ interface AppHandle {
   teardown: () => Promise<void>;
 }
 
-// Cria um handle com uma conciliação de título semeada; `categoryRef` é do documento conciliado.
 const buildHandle = async (
   categoryRef: string | null,
 ): Promise<{ handle: AppHandle; txId: string }> => {
@@ -167,7 +156,6 @@ const buildHandle = async (
   const deps = {
     ...base,
     confirmReconciliation: confirmReconciliation({
-      // M2: inertes — esta suíte não exercita a reclassificação.
       ...m2DepsStub,
       reconciliationRepo: reconRepo,
       payables: payableView,
@@ -177,8 +165,6 @@ const buildHandle = async (
       clock: ClockReal(),
     }),
     getTransactionReconciliation: getTransactionReconciliation({ reconciliationRepo: reconRepo }),
-    // #268: o dep da fatia 2 devolvia SÓ a categoria; agora devolve o caminho inteiro — é dele que a
-    // tela tira os ids para reabrir o "Editar" na classificação vigente.
     resolveTitleTaxonomy: async (pid: string) => {
       const r = await payableDocView.findByPayableIds([pid]);
       const row = r.ok ? r.value[0] : undefined;

@@ -1,14 +1,3 @@
-/**
- * Adapta o `ApproverAuthorityReadPort` do `auth` (public-api — ADR-0006) → `ApproverAuthorityReader`
- * do financial (FIN-APPROVER-LIMIT-POLICY #289). ACL/estado remoto mínimo (Vernon, "Think
- * Minimalistic", p.158): o financial só conhece `{ userId, canApprove, limitCents }`, nunca o
- * `User`/`Role` internos do auth. `limitCents` é reconstruído em `Money` na fronteira.
- *
- * Falha de leitura do auth (`auth-user-read-unavailable`) ou `Money.fromCents` inválido (defensivo
- * — coluna BIGINT não deveria gerar centavos inválidos) → `approver-authority-unavailable`.
- * Espelha `adapters/http/user-name-composition.ts` (mesma família: adapta o auth read port).
- */
-
 import { type Result, ok, err } from '#src/shared/primitives/result.ts';
 import * as Money from '#src/shared/kernel/money.ts';
 import type {

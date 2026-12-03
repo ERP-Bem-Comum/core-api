@@ -1,9 +1,3 @@
-/**
- * #165 — borda HTTP: editar dueDate/description de documento APROVADO (ajuste leve, sem regenerar filhos).
- * Antes: PATCH só aceitava Open → 409 em Approved. Agora: dueDate/description aceitos em Approved;
- * mudança de valor (grossValue/retenções) em Approved continua 409.
- */
-
 import { describe, it, before, after } from 'node:test';
 import { strict as assert } from 'node:assert';
 import { randomUUID } from 'node:crypto';

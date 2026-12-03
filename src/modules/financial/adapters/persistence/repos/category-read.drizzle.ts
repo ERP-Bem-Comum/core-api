@@ -16,8 +16,6 @@ const logStore = (op: string, cause: unknown): void => {
   process.stderr.write(`[fin-category-read] ${op} failed: ${String(cause)}\n`);
 };
 
-// SELECT lean `active=true` ordenado por (group, name). Mapper row→domínio via smart constructor:
-// o `group` (varchar+CHECK) revalida no domínio (adapters.md — domínio rejeita estado inválido).
 export const createDrizzleCategoryReadStore = (
   handle: FinancialMysqlHandle, // eslint-disable-line @typescript-eslint/prefer-readonly-parameter-types
 ): CategoryReadPort => {

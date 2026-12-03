@@ -1,27 +1,3 @@
-// AS CONDIÇÕES QUE O EMISSOR DE PIX IMPÕE À CHAVE — fonte ÚNICA, pela mesma razão e no mesmo molde
-// de `van-routes.ts` (#837).
-//
-// A #837 fechou a divergência "o pré-voo aprova e o emissor recusa" para a EXISTÊNCIA do emissor,
-// criando aqui a lista de rotas que ele sabe montar. Sobrou a outra metade, que a #948 nomeia: as
-// CONDIÇÕES que esse emissor impõe. O Pix reabriu a divergência por duas portas, e as duas custam
-// caro porque a recusa vem DEPOIS do `allocateNsa` — cada tentativa queima um número da série:
-//
-//   · chave que não cabe nas 99 posições do `G101` → `pix-key-unrepresentable`;
-//   · tipo de chave que o `G100` não prevê        → `remittance-pix-key-type-unsupported`.
-//
-// ⚠️ VIVE NO DOMÍNIO pela seta de dependência, não por gosto — exatamente o argumento de
-// `van-routes.ts`. Quem precisa da régua é `checkPayoutReadiness`, que é domínio e é chamada como
-// função pura, sem deps (o que descarta também a saída por port). Adapter alcança domínio; domínio
-// não alcança adapter. Então a fonte fica aqui e o emissor desce até ela — como `batch-profile.ts`
-// já faz com `hasRemittanceIssuer`.
-//
-// ⚠️ E AQUI, AO CONTRÁRIO DE `van-routes.ts`, AS DUAS CONSTANTES SÃO PROPRIEDADE DO LAYOUT, NÃO
-// ESTADO DA IMPLEMENTAÇÃO. A distinção é a que aquele arquivo pede para não se desfazer, e vale
-// registrar de que lado este caiu: a lista de rotas com emissor ENCOLHE E CRESCE conforme o emissor
-// avança, e caduca; estas duas não. As 99 posições do `G101` e os cinco valores do `G100` só mudam
-// se o BANCO mudar o layout — e no dia em que mudarem, mudam para o pré-voo e para o emissor juntos,
-// que é precisamente por isso que uma fonte só é o desenho certo.
-
 /**
  * A largura do campo `G101` (Segmento B, colunas 128-226) na modalidade Pix.
  *
@@ -64,11 +40,6 @@ export const PAYABLE_PIX_KEY_TYPES = ['phone', 'email', 'cpf', 'cnpj', 'random-k
  */
 export type PayablePixKeyType = (typeof PAYABLE_PIX_KEY_TYPES)[number];
 
-// `ReadonlySet<string>`, e não `Set<PayablePixKeyType>`: o `keyType` chega como `string` arbitrária,
-// porque o `financial` mantém o tipo OPACO de propósito (`types.ts`) — quem valida o vocabulário é
-// `partners`, no `createPixKey`. Um `Set` do tipo estreito recusaria o argumento por tipo e
-// transformaria a pergunta que esta função existe para responder em erro de compilação. Mesmo padrão
-// de `withIssuer` em `van-routes.ts`.
 const payableKeyTypes: ReadonlySet<string> = new Set(PAYABLE_PIX_KEY_TYPES);
 
 /**

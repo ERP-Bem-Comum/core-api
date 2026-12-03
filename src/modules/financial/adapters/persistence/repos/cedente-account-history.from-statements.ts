@@ -6,9 +6,6 @@ import type {
 } from '../../../application/ports/cedente-account-history.ts';
 import type { BankStatementRepository } from '../../../application/ports/bank-statement-repository.ts';
 
-// FR-008: "histórico" = a conta já recebeu extrato importado. Derivamos isso do repositório de
-// extratos (não há método dedicado — reusa listTransactionsByPeriod num intervalo amplo). Sinal
-// suficiente para travar dados bancários: não há conciliação sem importação prévia.
 const EPOCH = new Date('1970-01-01T00:00:00.000Z');
 const FAR_FUTURE = new Date('9999-12-31T00:00:00.000Z');
 

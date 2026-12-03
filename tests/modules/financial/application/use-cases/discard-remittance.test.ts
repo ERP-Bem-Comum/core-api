@@ -1,11 +1,3 @@
-/**
- * DISCARD-REMITTANCE (#792, ADR-0065 §4) — o descarte devolve os títulos.
- *
- * A via de saída que a P.O. descreveu: depois de uma transmissão que falhou, o padrão do setor NÃO é
- * retentar pelo mesmo canal (o banco bloqueia duplicidade) — é tirar o título da VAN e pagá-lo à mão.
- * Este use case é o passo 3 dos cinco: falha → operador confere o banco → **devolve o título** →
- * paga no internet banking → baixa manual com a data real (#224).
- */
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 
@@ -100,9 +92,6 @@ describe('discardRemittance — o caminho que devolve o título', () => {
     assert.deepEqual(held.value, [], 'remessa descartada não prende');
   });
 
-  // Os DOIS eventos, e não são duplicata: um anuncia o lote, o outro o item. Quem pergunta "esta
-  // remessa foi descartada?" consome o primeiro; quem pergunta "este título voltou?" consome o
-  // segundo, que é o projetado na trilha da nota (#823).
   it('emite RemittanceDiscarded (lote) e um PayableTransmissionDiscarded por título', async () => {
     const s = await setup();
     assert.ok(isOk(await s.run({ remittanceId: s.remittanceId, reason: REASON })));
@@ -147,13 +136,6 @@ describe('discardRemittance — o caminho que devolve o título', () => {
   });
 });
 
-/**
- * A segunda porta de entrada (§4) e a guarda que a delimita.
- *
- * `Queued` sem arquivo é o resíduo do caminho que o §2 aceita: o `save` registrou e transicionou, o
- * upload falhou depois, e sobrou uma remessa que nunca existiu no bucket prendendo títulos. Sem esta
- * porta eles ficam presos para sempre — é o "produtor 1" da #787.
- */
 describe('discardRemittance — Queued, e o que o arquivo decide (#787)', () => {
   it('Queued SEM arquivo em prefixo nenhum é descartável', async () => {
     const s = await setup({ failed: false, fileInBucket: false });
@@ -169,9 +151,6 @@ describe('discardRemittance — Queued, e o que o arquivo decide (#787)', () => 
     }
   });
 
-  // ⚠️ A guarda que impede pagamento em dobro. Objeto em `saida/` é pagamento que o agente ainda
-  // pode transmitir: devolver o título ali o liberaria para entrar noutra remessa enquanto a
-  // primeira caminha para o banco.
   it('Queued COM arquivo é recusada, e nenhum título é devolvido', async () => {
     const s = await setup({ failed: false, fileInBucket: true });
 
@@ -183,8 +162,6 @@ describe('discardRemittance — Queued, e o que o arquivo decide (#787)', () => 
     }
   });
 
-  // Em `Failed` o transporte já se pronunciou: onde o arquivo parou não muda a decisão do operador,
-  // que conferiu o banco. O teste fixa isso para que ninguém "unifique" as duas regras depois.
   it('em Failed, o arquivo presente NÃO impede o descarte', async () => {
     const s = await setup({ failed: true, fileInBucket: true });
     const r = await s.run({ remittanceId: s.remittanceId, reason: REASON });
@@ -193,8 +170,6 @@ describe('discardRemittance — Queued, e o que o arquivo decide (#787)', () => 
 });
 
 describe('discardRemittance — o que ele não pode alcançar', () => {
-  // A restrição que o ADR-0065 §4 exige por escrito: a devolução alcança só os títulos que ESTA
-  // remessa segura. Sem ela, o conserto abriria pela porta da frente o buraco que o #814 fechou.
   it('não devolve título que outra remessa viva segura', async () => {
     const remittances = createInMemoryRemittanceRepository({
       payableStatuses: approved(['meu', 'alheio']),
@@ -224,23 +199,6 @@ describe('discardRemittance — o que ele não pode alcançar', () => {
     );
   });
 
-  // Título já pago não volta: o CAS é `WHERE status='Transmitted'`. É a resposta à preocupação que a
-  // P.O. levantou — descartar uma remessa cujos títulos o banco pagou devolveria pagamento
-  // consumado à fila, candidato a sair de novo.
-  //
-  // ⚠️ ACHADO FORA DE ESCOPO, registrado e NÃO corrigido aqui (#792): a linha abaixo monta um estado
-  // que **o MySQL recusa**. O CHECK `fin_payables_paid_at_chk` (#383, `schemas/mysql.ts`) exige
-  // `status <> 'Paid' OR paid_at IS NOT NULL`, e o fake `payableStatuses`
-  // (`remittance-repository.in-memory.ts`) guarda só o status — aceita `Paid` sem data, calado.
-  // Contra banco real o mesmo UPDATE sai com 3819 (`ER_CHECK_CONSTRAINT_VIOLATED`), como este PR
-  // mediu no x99.
-  //
-  // Não invalida o caso: o que ele afere é o CAS ignorar quem não está `Transmitted`, e para isso o
-  // `Paid` sem data serve. Mas é a classe de divergência que a `rules/testing.md` existe para caçar —
-  // um fake que aceita o que o banco recusa —, com o agravante de o invariante viver **só no
-  // schema**: nem o agregado, nem o port, nem o fake o mencionam, então nenhuma disciplina de
-  // espelhamento o alcança. O caminho real não passa por aqui (a baixa manual grava `paidAt` junto,
-  // §6), e por isso não é bloqueio. Corrigir o fake é escopo próprio, fora deste PR.
   it('não devolve título que já foi pago', async () => {
     const s = await setup({ payableIds: ['pago', 'pendente'] });
     s.remittances.setPayableStatus('pago', 'Paid');
@@ -252,7 +210,6 @@ describe('discardRemittance — o que ele não pode alcançar', () => {
     assert.equal(s.remittances.payableStatus('pendente'), 'Approved');
   });
 
-  // Remessa que o agente confirmou não é descartável: o desfecho positivo é o mais caro de perder.
   it('não descarta remessa já Transmitida pelo agente', async () => {
     const remittances = createInMemoryRemittanceRepository({ payableStatuses: approved(['p']) });
     const storage = createInMemoryVanStorage();

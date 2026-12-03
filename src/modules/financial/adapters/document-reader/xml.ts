@@ -12,15 +12,6 @@ import type {
   DocumentReaderInput,
 } from '../../application/ports/document-reader.ts';
 
-// Reader XML (fatia 3 — FIN-DOC-READER-XML). Topo da cascata (ADR-0050). Parse PATH-AWARE
-// (não regex — research.md:64) de NFS-e Nacional e NF-e 4.00 para os VOs canônicos do agregado
-// Document.
-//
-// SEGURANÇA (bytes hostis — ADR-0050): documentos fiscais NF-e/NFS-e usam XSD, NUNCA DTD. Por isso
-// rejeitamos QUALQUER `<!DOCTYPE` antes do parse (`read`), o que mata XXE (CWE-611) e billion-laughs
-// (CWE-776) na RAIZ — sem depender dos limites internos implícitos da lib (que divergem do próprio
-// `.d.ts` e podem mudar em patch sem quebrar semver). `processEntities: true` só decodifica as 5
-// entidades XML padrão (`&amp;` etc.); `parseTagValue: false` preserva zeros à esquerda e decimais.
 const parser = new XMLParser({
   ignoreAttributes: true,
   parseTagValue: false,
@@ -35,7 +26,6 @@ const asNode = (v: unknown): Node | undefined =>
 const asStr = (v: unknown): string | undefined =>
   typeof v === 'string' ? v : typeof v === 'number' ? String(v) : undefined;
 
-// '1234.56' → 123456 cents; '1000.00' → 100000; '5.00' → 500 (serve também para pAliq → basis points).
 const decimalToCents = (raw: string | undefined): number | undefined => {
   if (raw === undefined) return undefined;
   const m = /^(\d+)(?:\.(\d{1,2}))?$/.exec(raw.trim());
@@ -67,7 +57,7 @@ const buildSupplier = (emit: Node | undefined): SupplierIdentity | undefined => 
 
 const buildCompetence = (dCompet: string | undefined): Competencia.Competencia | undefined => {
   if (dCompet === undefined) return undefined;
-  const c = Competencia.fromString(dCompet.slice(0, 7)); // 'YYYY-MM-DD' → 'YYYY-MM'
+  const c = Competencia.fromString(dCompet.slice(0, 7));
   return c.ok ? c.value : undefined;
 };
 
@@ -89,13 +79,12 @@ const decodeBytes = (bytes: Uint8Array): string => {
 
 const parseRoot = (xml: string): Node | undefined => {
   try {
-    return asNode(parser.parse(xml)); // throw em entidade externa (XXE) → tratado como malformed
+    return asNode(parser.parse(xml));
   } catch {
     return undefined;
   }
 };
 
-// NFS-e Nacional: número + prestador em `infNFSe`; emissão/competência/valores em `infNFSe/DPS/infDPS`.
 const mapNfse = (infNFSe: Node): Result<DocumentReaderResult, DocumentReaderError> => {
   const infDPS = asNode(asNode(infNFSe['DPS'])?.['infDPS']);
   const emit = asNode(infNFSe['emit']) ?? asNode(infDPS?.['prest']);
@@ -139,7 +128,6 @@ const mapNfse = (infNFSe: Node): Result<DocumentReaderResult, DocumentReaderErro
   });
 };
 
-// NF-e 4.00 → type 'DANFE' (a representação impressa da NF-e no catálogo de DocumentType).
 const mapNfe = (infNFe: Node): Result<DocumentReaderResult, DocumentReaderError> => {
   const ide = asNode(infNFe['ide']);
   const emit = asNode(infNFe['emit']);
@@ -166,14 +154,12 @@ const mapNfe = (infNFe: Node): Result<DocumentReaderResult, DocumentReaderError>
 };
 
 export const createXmlDocumentReader = (): DocumentReaderPort => ({
-  // `bytes: Uint8Array` não tem variant readonly nativo no TS 6 (ver port document-reader.ts).
   // eslint-disable-next-line @typescript-eslint/prefer-readonly-parameter-types
   read: async (input: DocumentReaderInput) => {
     if (input.bytes.length === 0) return err('empty-input');
     if (input.bytes.length > MAX_BYTES) return err('source-too-large');
 
     const xml = decodeBytes(input.bytes);
-    // Sem DTD: documentos fiscais não usam DOCTYPE; rejeitar mata XXE + billion-laughs na raiz.
     if (/<!DOCTYPE/i.test(xml)) return err('malformed-document');
     if (XMLValidator.validate(xml) !== true) return err('malformed-document');
 
@@ -187,6 +173,6 @@ export const createXmlDocumentReader = (): DocumentReaderPort => ({
     const infNFe = asNode(nfe?.['infNFe']);
     if (infNFe !== undefined) return mapNfe(infNFe);
 
-    return err('malformed-document'); // XML válido, sem schema fiscal reconhecível → cascata cai p/ nativo
+    return err('malformed-document');
   },
 });

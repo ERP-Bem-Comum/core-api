@@ -21,7 +21,6 @@ export type SuggestMatchesDeps = Readonly<{
   rejected: Pick<RejectedSuggestionRepository, 'listByTransaction'>;
 }>;
 
-// band `baixa` é filtrada (FR-011) — a sugestão só carrega alta|media.
 export type MatchSuggestion = Readonly<{
   payableId: string;
   score: MatchScore;
@@ -35,8 +34,6 @@ export type SuggestMatchesError =
   | SuggestionViewError
   | RejectedSuggestionRepositoryError;
 
-// Read-model (D-MATCH): computa as sugestões sob demanda para uma transação `Pending`. Exclui as duplas
-// já rejeitadas e as de band `baixa` (<50, FR-011); ordena por score desc. NUNCA concilia (R1).
 export const suggestMatches =
   (deps: SuggestMatchesDeps) =>
   async (
@@ -54,7 +51,6 @@ export const suggestMatches =
     if (!rejectedR.ok) return err(rejectedR.error);
     const rejected = rejectedR.value;
 
-    // `supplierOpenCount` = quantos candidatos compartilham o mesmo fornecedor (sinal de baixo peso).
     const openBySupplier = new Map<string, number>();
     for (const c of candidatesR.value) {
       if (c.supplierRef === null) continue;

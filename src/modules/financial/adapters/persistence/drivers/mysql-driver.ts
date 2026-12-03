@@ -1,19 +1,3 @@
-// Driver runtime MySQL do módulo Financial — espelho de
-// `contracts/adapters/persistence/drivers/mysql-driver.ts` (padrão estabelecido em
-// CTR-DB-DRIVER-MYSQL). Responsabilidades idênticas:
-//   - Abrir pool `mysql2/promise`, instanciar `drizzle-orm/mysql2`.
-//   - Aplicar migrations (idempotente via journal drizzle-kit) se `applyMigrations=true`.
-//   - Converter toda exceção de infra em `Result<FinancialMysqlHandle, FinancialMysqlDriverError>`.
-//
-// Isolamento de journal (ADR-0014): `__drizzle_migrations_financial` — tabela de
-// controle separada de `__drizzle_migrations_contracts`. Garante que o migrator de
-// um módulo não pule migrations do outro por comparação de timestamp.
-//
-// Tuning (espelha contratos §H3/M2/M5):
-//   - `timezone: 'Z'`          → blinda Date↔DATETIME(3) contra drift de TZ.
-//   - `idleTimeout: 270_000`   → alinhamento pool↔servidor (wait_timeout=300s).
-//   - `applyMigrations` default `false` → prod-safe; CI/dev passam `true`.
-
 import { createPool, type Pool, type PoolOptions } from 'mysql2/promise';
 import { drizzle, type MySql2Database } from 'drizzle-orm/mysql2';
 import { migrate } from 'drizzle-orm/mysql2/migrator';
@@ -32,7 +16,6 @@ export type FinancialMysqlConnectOptions = Readonly<{
   applyMigrations?: boolean;
   poolLimit?: number;
   idleTimeoutMs?: number;
-  // Override do teto de conexões ociosas mantidas. Default derivado (< connectionLimit).
   maxIdle?: number;
 }>;
 
@@ -53,8 +36,6 @@ const CONNECTION_STRING_RE = /^mysql:\/\/[^/@\s]+(?::[^/@\s]*)?@[^/\s]+\/[^/?\s]
 const HERE = import.meta.dirname;
 const MIGRATIONS_FOLDER = resolve(HERE, '..', 'migrations', 'mysql');
 
-// Delega ao builder compartilhado (src/shared/persistence/mysql-pool-config.ts), que garante
-// `maxIdle < connectionLimit` por construção — sem isso o `idleTimeout` é inerte (Incident-0001).
 export const buildPoolOptions = (
   opts: FinancialMysqlConnectOptions,
 ): Result<PoolOptions, PoolConfigError> =>
@@ -104,7 +85,6 @@ const applyMigrationsTo = async (
   try {
     await migrate(db, {
       migrationsFolder: MIGRATIONS_FOLDER,
-      // ADR-0014: journal isolado por módulo (evita colisão de timestamp com outros módulos).
       migrationsTable: '__drizzle_migrations_financial',
     });
     return ok(true);
@@ -114,8 +94,6 @@ const applyMigrationsTo = async (
   }
 };
 
-// Handle sobre um pool EXTERNO (PoolRegistry) — NÃO é dono do pool: `close` é no-op (o registry
-// faz o `end`). Usado pelo worker-runner p/ compartilhar 1 pool entre workers do mesmo RDS (#407).
 export const openMysqlFinancialOnPool = (
   // eslint-disable-next-line @typescript-eslint/prefer-readonly-parameter-types
   pool: Pool,

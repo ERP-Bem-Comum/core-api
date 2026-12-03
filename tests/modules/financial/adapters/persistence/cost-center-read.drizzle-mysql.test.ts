@@ -1,7 +1,3 @@
-// Teste de integração: CostCenterReadPort (Drizzle + MySQL real) — dados de referência 020 · US2.
-// Valida list() lendo os centros de custo SEMEADOS pela migration 0013 (ativos, ordenado por code).
-// GATE: só roda com MYSQL_INTEGRATION=1 (package.json §test:integration:financial).
-
 import { describe, it, before, after } from 'node:test';
 import { strict as assert } from 'node:assert';
 import process from 'node:process';

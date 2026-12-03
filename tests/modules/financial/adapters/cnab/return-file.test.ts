@@ -1,11 +1,3 @@
-// Parser do arquivo de RETORNO — CNAB 240 Multipag (#690).
-//
-// Os registros são montados aqui pelas POSIÇÕES do layout (p. 24), não por uma fixture copiada: o
-// que se quer provar é que a leitura acerta o campo certo, e uma fixture com o campo já no lugar
-// esconderia justamente o erro de um caractere, que é o modo de falha desta classe de código.
-//
-// ⚠️ Nenhum dado real de cadastro: convênio `000000` (reservado pelo gate de máscara), contas e
-// referências sintéticas.
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 
@@ -83,15 +75,10 @@ const segmentA = (fields: SegmentAFields = {}): string =>
     [8, '3'],
     [9, fields.sequence ?? '00001'],
     [14, 'A'],
-    // G064 — 074-093, 20 posições
     [74, (fields.yourNumber ?? '00000000000100000001').padEnd(20)],
-    // *G043 — 135-154, 20 posições
     [135, (fields.bankNumber ?? BANK_NUMBER).slice(0, 20).padEnd(20)],
-    // P003 — 155-162, DDMMAAAA
     [155, fields.settledAt ?? '19082026'],
-    // P004 — 163-177, 13 inteiros + 2 decimais
     [163, (fields.settledValue ?? '000000000012345').padStart(15, '0')],
-    // *G059 — 231-240
     [231, (fields.occurrences ?? '00').padEnd(10)],
   ]);
 
@@ -148,7 +135,6 @@ describe('parseReturnFile — o Segmento A é o MESMO registro da remessa', () =
   });
 
   it('registro com MÚLTIPLAS ocorrências não perde motivo', () => {
-    // O caso que o CA3 desta issue depende: "não casou" sozinho não permite diagnosticar.
     const r = parseReturnFile(file(batchHeader(), segmentA({ occurrences: 'AFBB' })));
     assert.ok(isOk(r));
     assert.deepEqual(r.value.payments[0]?.occurrences, ['AF', 'BB']);
@@ -158,8 +144,6 @@ describe('parseReturnFile — o Segmento A é o MESMO registro da remessa', () =
 
 describe('parseReturnFile — a caixa é do convênio, o lote NUNCA falha', () => {
   it('registro SEM `Seu Número` entra mesmo assim — é dado, não defeito', () => {
-    // Retorno de operação feita fora desta integração não tem referência nossa. É o estado NORMAL
-    // da caixa, e recusá-lo aqui derrubaria o processamento no primeiro dia de produção.
     const r = parseReturnFile(file(batchHeader(), segmentA({ yourNumber: ' '.repeat(20) })));
 
     assert.ok(isOk(r));
@@ -169,8 +153,6 @@ describe('parseReturnFile — a caixa é do convênio, o lote NUNCA falha', () =
   });
 
   it('linha truncada vira `unreadable` e a varredura CONTINUA', () => {
-    // Transferência interrompida trunca a última linha. Um arquivo com centenas de pagamentos
-    // legíveis não pode ser perdido por causa dela.
     const r = parseReturnFile(file(batchHeader(), segmentA(), 'LINHA CURTA', segmentA()));
 
     assert.ok(isOk(r));
@@ -189,7 +171,6 @@ describe('parseReturnFile — a caixa é do convênio, o lote NUNCA falha', () =
 
 describe('parseReturnFile — recusa de escopo maior que o pagamento', () => {
   it('ocorrência no trailer de LOTE é atribuída ao lote, não ao pagamento', () => {
-    // `HA` = lote não aceito. Cada detalhe pode trazer `00` e ainda assim nada foi pago.
     const r = parseReturnFile(
       file(batchHeader('0001'), segmentA({ batch: '0001' }), batchTrailer('0001', 'HA')),
     );
@@ -211,7 +192,6 @@ describe('parseReturnFile — recusa de escopo maior que o pagamento', () => {
   });
 
   it('acumula ocorrências dos dois registros de arquivo, sem sobrescrever', () => {
-    // Não dependemos de qual dos dois o banco usou.
     const r = parseReturnFile(file(fileHeader('AA'), segmentA(), fileTrailer('HI')));
 
     assert.ok(isOk(r));
@@ -279,9 +259,6 @@ describe('createReturnFileReader — o parser sob a assinatura do port', () => {
   });
 
   it('o que o port devolve alimenta o casamento SEM adaptação no meio', () => {
-    // É o caminho que a fatia do efeito vai percorrer: ler pelo port, entregar à application. Um
-    // `map` necessário aqui significaria que o port descreve um formato que a application não
-    // consome — e isso só apareceria na fatia seguinte, longe do arquivo que causou.
     const r = createReturnFileReader().parse(
       file(batchHeader(), segmentA({ yourNumber: 'REF-A' }), 'CURTA'),
     );

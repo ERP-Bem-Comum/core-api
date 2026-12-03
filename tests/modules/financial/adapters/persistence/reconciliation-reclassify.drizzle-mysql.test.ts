@@ -1,22 +1,3 @@
-/**
- * M2 — reclassificação da taxonomia na conciliação, contra MySQL real.
- *
- * As três propriedades que só o banco de verdade prova:
- *
- *   RN-M2-06  — ATOMICIDADE: a taxonomia do documento, a trilha, o outbox e o flip de status da
- *               conciliação vivem na MESMA transação. Falha em qualquer ponto e nada fica gravado.
- *   RN-M2-03  — os 5 refs realmente aterrissam nas colunas de `fin_documents` (o `subcategory_ref`
- *               inclusive — o par que o #505 descartava no caminho vizinho).
- *   RN-M2-04/05 — a CASCATA chega ao read-model: o `DocumentSaved` reemitido, aplicado pela projeção,
- *               reescreve a linha do pai E a de cada filho de retenção no `fin_payable_view`.
- *
- * Molde: `reconciliation-repository.drizzle-mysql.test.ts` (mesma montagem e mesmos seeds).
- *
- * ⚠️ Limpeza na ENTRADA e por TABELA (`.claude/rules/testing.md`): estes casos escrevem em
- * `fin_documents`/`fin_payables`/`fin_payable_view`, e o resíduo de um arquivo irmão é visível aqui.
- * `fin_payable_view` NÃO tem seed de migration — pode ser limpa inteira.
- */
-
 import { describe, it, before, after, beforeEach } from 'node:test';
 import { strict as assert } from 'node:assert';
 import process from 'node:process';
@@ -57,8 +38,6 @@ import { create as createCedente } from '#src/modules/financial/domain/cedente/c
 import { newUuid } from '#src/shared/utils/id.ts';
 import { mysqlTestConnectionString } from '#tests/support/mysql-conn.ts';
 
-// #894: instante do evento — o guard de recência do read-model o exige. Valor fixo: estes casos
-// não exercitam ordenação, e um `new Date()` por chamada tornaria o teste dependente do relógio.
 const OCCURRED_AT = new Date('2026-01-01T00:00:00.000Z');
 
 const PROGRAM = '11111111-1111-4111-8111-1111111111a1';
@@ -102,7 +81,6 @@ if (!process.env['MYSQL_INTEGRATION']) {
     });
 
     beforeEach(async () => {
-      // Read-model é derivado e truncável (ADR-0022) — limpa inteiro, sem seed a preservar.
       await handle.db.delete(finPayableView);
     });
 
@@ -110,8 +88,6 @@ if (!process.env['MYSQL_INTEGRATION']) {
       await handle?.close();
     });
 
-    // Documento NFS-e com UMA retenção de ISS → 1 título pai (líquido) + 1 filho. É o arranjo mínimo
-    // em que a cascata pai→filho é observável.
     const seedDocumentWithRetention = async (): Promise<{
       documentId: string;
       parentId: string;
@@ -147,7 +123,6 @@ if (!process.env['MYSQL_INTEGRATION']) {
       const childId = rows.find((r) => r.kind === 'Child')?.id;
       if (parentId === undefined || childId === undefined) throw new Error('setup: payables');
 
-      // Título líquido conciliável: `Paid` + paid_at (CHECK fin_payables_paid_at_chk, #383).
       await handle.db
         .update(finPayables)
         .set({ status: 'Paid', paidAt: new Date('2026-07-01T00:00:00.000Z') })
@@ -250,7 +225,6 @@ if (!process.env['MYSQL_INTEGRATION']) {
       assert.equal(doc?.budgetPlanRef, PLAN);
       assert.equal(doc?.costCenterRef, COST_CENTER);
       assert.equal(doc?.categoryRef, CATEGORY);
-      // O par do #505 — se algum dia voltar a sumir, some AQUI primeiro.
       assert.equal(doc?.subcategoryRef, SUBCATEGORY);
     });
 
@@ -259,15 +233,6 @@ if (!process.env['MYSQL_INTEGRATION']) {
       const { documentId, parentId, childId } = await seedDocumentWithRetention();
       const txId = await seedTransaction(cedenteId, 95_000);
 
-      // ⚠️ O SEED já gravou um `DocumentSaved` (o `saveDocument` emite um), e ele carrega taxonomia
-      // NULA. Limpar o outbox do documento AQUI deixa exatamente UM evento a projetar — o que a
-      // reclassificação vai emitir — e é o que torna este caso determinístico.
-      //
-      // A primeira versão deste teste pegava `.find(e => e.eventType === 'DocumentSaved')` sobre uma
-      // consulta SEM `ORDER BY`, com os dois eventos no banco: escolhia um arbitrário. Passou na
-      // máquina local e falhou no CI, que devolveu o do seed e projetou nulos. Ordenar por
-      // `enqueued_at` não resolveria de verdade — os dois INSERTs distam poucos milissegundos e a
-      // coluna tem `fsp: 3`, então o empate é possível e a escolha voltaria a ser arbitrária.
       await handle.db.delete(finOutbox).where(eq(finOutbox.aggregateId, documentId));
 
       const r = await confirmReconciliation(deps())({
@@ -278,12 +243,6 @@ if (!process.env['MYSQL_INTEGRATION']) {
       });
       assert.equal(r.ok, true, JSON.stringify(r));
 
-      // O worker de projeção roda fora do processo (ADR-0022 — consistência eventual). Aqui aplicamos
-      // o MESMO use case que ele aplica, sobre o evento que a conciliação gravou no outbox.
-      //
-      // `select` explícito, e não `db.query.…().catch(() => [])`: o `catch` que existia aqui
-      // transformava falha de consulta em lista vazia, e uma falha de infraestrutura teria virado
-      // "evento não encontrado" — diagnóstico que aponta para o lugar errado.
       const saved = await handle.db
         .select({ eventType: finOutbox.eventType, payload: finOutbox.payload })
         .from(finOutbox)
@@ -318,9 +277,6 @@ if (!process.env['MYSQL_INTEGRATION']) {
       const child = rows.find((x) => x.payableId === childId);
       assert.ok(parent !== undefined && child !== undefined);
 
-      // A razão de a cascata ser FÍSICA: os relatórios somam POR TÍTULO, cada um sob a SUA categoria.
-      // Sem esta linha do filho carregando a classificação do pai, o imposto não cai sob o projeto do
-      // gasto original — que é a decisão A da P.O.
       for (const row of [parent, child]) {
         assert.equal(row?.programRef, PROGRAM);
         assert.equal(row?.budgetPlanRef, PLAN);
@@ -342,17 +298,8 @@ if (!process.env['MYSQL_INTEGRATION']) {
         taxonomy: TAXONOMY,
         reconciledBy: USER,
       });
-      // Sem esta linha um `err` passaria: a trilha da reclassificação estaria vazia com razão, e o
-      // teste leria isso como "não gravou" em vez de "não conciliou".
       assert.equal(r.ok, true, JSON.stringify(r));
 
-      // ⚠️ NÃO contar entries do documento: o `saveDocument` do seed já grava 3 sozinho (1 do
-      // documento + 1 por título), então `length >= 3` fica verde mesmo com o bloco de trilha do
-      // adapter apagado — o teste não distinguiria código certo de errado.
-      //
-      // O discriminador é o CONTEÚDO: só a reclassificação escreve uma mudança de `programRef` cujo
-      // `after` é o programa novo (o documento do seed nasce com os 5 refs nulos). Casar por ele
-      // isola exatamente as entries desta operação.
       const changed = await handle.db
         .select({
           targetKind: finDocumentTimeline.targetKind,
@@ -374,17 +321,12 @@ if (!process.env['MYSQL_INTEGRATION']) {
           ),
         );
 
-      // 1 do documento + 1 do pai + 1 do filho. O filho é o que importa auditar: a pergunta real é
-      // "por que ESTE imposto está sob ESTE projeto?", e ela se responde na trilha do título de
-      // retenção — que ninguém selecionou, e que mudou por cascata.
       const targets = changed.map((c) => `${c.targetKind}:${c.targetId}`).sort();
       assert.deepEqual(
         targets,
         [`Document:${documentId}`, `Payable:${parentId}`, `Payable:${childId}`].sort(),
       );
 
-      // O de→para tem de carregar o ANTES, senão a trilha responde "está sob este projeto" sem
-      // responder "e antes estava sob qual".
       for (const change of changed) assert.equal(change.beforeValue, null);
     });
 
@@ -404,14 +346,12 @@ if (!process.env['MYSQL_INTEGRATION']) {
       if (r.ok) return;
       assert.equal(r.error, 'taxonomy-path-invalid');
 
-      // Documento intocado.
       const [doc] = await handle.db
         .select({ categoryRef: finDocuments.categoryRef })
         .from(finDocuments)
         .where(eq(finDocuments.id, documentId));
       assert.equal(doc?.categoryRef, null);
 
-      // Título ainda `Paid` (não virou `Reconciled`) — a conciliação também não aconteceu.
       const [pay] = await handle.db
         .select({ status: finPayables.status })
         .from(finPayables)
@@ -419,9 +359,6 @@ if (!process.env['MYSQL_INTEGRATION']) {
       assert.equal(pay?.status, 'Paid');
     });
 
-    // #893 — o optimistic lock. Testado no REPOSITÓRIO, e não pelo use case, porque o use case lê a
-    // versão e escreve na mesma chamada: por fora não há janela onde enfiar o editor concorrente. O
-    // que se prova aqui é o contrato do adapter — versão velha na mão, escrita recusada.
     it('#893: reclassificar com versão VELHA é recusado, e nada é gravado', async () => {
       const cedenteId = await seedActiveAccount();
       const { documentId, parentId } = await seedDocumentWithRetention();
@@ -435,9 +372,6 @@ if (!process.env['MYSQL_INTEGRATION']) {
       assert.equal(typeof current, 'number');
       if (typeof current !== 'number') return;
 
-      // Simula o editor concorrente pelo único ponto onde ele é observável: a versão que o use case
-      // LEU já não é a vigente quando ele vai escrever. Envelopar a leitura é mais honesto que
-      // chamar o repositório na mão — assim o teste exercita o caminho inteiro, do use case ao SQL.
       const base = deps();
       const staleRead = {
         ...base,
@@ -458,12 +392,8 @@ if (!process.env['MYSQL_INTEGRATION']) {
 
       assert.equal(stale.ok, false, 'versão velha tem de ser RECUSADA');
       if (stale.ok) return;
-      // 409, não 500: o pedido não está malformado — está velho, e refazê-lo sobre o estado atual
-      // volta a valer.
       assert.equal(stale.error, 'document-version-conflict');
 
-      // E o resto da unit-of-work reverteu junto: sem isto, a recusa teria deixado a conciliação
-      // gravada e só a taxonomia de fora — exatamente o "pela metade" que a RN-M2-06 proíbe.
       const [doc] = await handle.db
         .select({ categoryRef: finDocuments.categoryRef, version: finDocuments.version })
         .from(finDocuments)
@@ -478,15 +408,11 @@ if (!process.env['MYSQL_INTEGRATION']) {
       assert.equal(pay?.status, 'Paid');
     });
 
-    // #894 — o guard de recência do read-model. É o cenário que o vermelho do CI destapou: existem
-    // DOIS `DocumentSaved` do mesmo documento com taxonomias diferentes, e a entrega é at-least-once.
     it('#894: reentregar o DocumentSaved ANTIGO não apaga a reclassificação no read-model', async () => {
       const cedenteId = await seedActiveAccount();
       const { documentId, parentId, childId } = await seedDocumentWithRetention();
       const txId = await seedTransaction(cedenteId, 95_000);
 
-      // O evento do seed (taxonomia NULA) — guardado ANTES de conciliar, que é o que o outbox teria
-      // devolvido à fila num `markFailed`.
       const [older] = await handle.db
         .select({ payload: finOutbox.payload, occurredAt: finOutbox.occurredAt })
         .from(finOutbox)
@@ -514,7 +440,6 @@ if (!process.env['MYSQL_INTEGRATION']) {
       assert.ok(newer !== undefined);
 
       const store = createDrizzlePayableViewStore(handle, ClockReal());
-      // 1. a projeção aplica o evento da reclassificação (o mundo em ordem).
       const first = await applyPayableEvent({ store })({
         eventType: 'DocumentSaved',
         payload: newer.payload,
@@ -522,8 +447,6 @@ if (!process.env['MYSQL_INTEGRATION']) {
       });
       assert.equal(first.ok, true, JSON.stringify(first));
 
-      // 2. e então o worker reentrega o ANTIGO. Sem o guard, este passo apagaria os 5 refs — sem
-      // erro, sem log, e só o relatório mostraria depois.
       const replay = await applyPayableEvent({ store })({
         eventType: 'DocumentSaved',
         payload: older.payload,

@@ -1,19 +1,3 @@
-/**
- * Integração (BGP-INSIGHTS-REALIZED · #416) — openRealizedByPlanReader (financial public-api).
- *
- * O "Realizado" de um Plano Orçamentário = Σ dos `reconciled_value_cents` das reconciliações
- * **Active** dos títulos cujo documento tem `budget_plan_ref = id do plano`. JOIN 3-hop
- * intra-financial: fin_reconciliation_items → fin_reconciliations (status='Active') →
- * fin_payables (para o document_id) → fin_documents (budget_plan_ref). Valida contra MySQL real.
- *
- * GATE: só roda com MYSQL_INTEGRATION=1 (suíte `financial`).
- * W0 RED: `openRealizedByPlanReader` ainda não existe — import dinâmico dentro do gate (precedente
- * #437) para NÃO quebrar o link ESM do `pnpm test` puro (sem o env, o describe inteiro é pulado).
- *
- * CA1 — soma por plano; CA2 — inclui parciais (R$60 de R$100 → 60) e exclui `Undone`;
- * CA5 — batch de vários refs (anti-N+1); ref sem conciliação → 0/ausente do map.
- */
-
 import { describe, it, before, after, beforeEach } from 'node:test';
 import { strict as assert } from 'node:assert';
 import process from 'node:process';
@@ -29,9 +13,6 @@ import {
 import { newUuid } from '#src/shared/utils/id.ts';
 import { mysqlTestConnectionString } from '#tests/support/mysql-conn.ts';
 
-// Assinatura pinada pelo W0 (o W1 implementa exatamente isto):
-//   openRealizedByPlanReader({ connectionString }): Promise<Result<RealizedByPlanReader, string>>
-//   RealizedByPlanReader = { getByPlans(refs: readonly string[]): Promise<Result<ReadonlyMap<string, number>, string>>; close(): Promise<void> }
 type OpenRealizedByPlanReader = (opts: Readonly<{ connectionString: string }>) => Promise<
   | Readonly<{
       ok: true;
@@ -72,7 +53,6 @@ if (!process.env['MYSQL_INTEGRATION']) {
       const r = await openMysqlFinancial({ connectionString, applyMigrations: true, poolLimit: 3 });
       if (!r.ok) throw new Error(`[financial:realized-by-plan] conexão: ${r.error}`);
       handle = r.value;
-      // Import dinâmico: no W0 o módulo ainda não existe → falha aqui SÓ sob o gate (RED do W3).
       const mod = await import('#src/modules/financial/public-api/realized-by-plan-projection.ts');
       openRealizedByPlanReader = mod.openRealizedByPlanReader as OpenRealizedByPlanReader;
     });
@@ -82,15 +62,12 @@ if (!process.env['MYSQL_INTEGRATION']) {
     });
 
     beforeEach(async () => {
-      // Agregação de estado absoluto → dona das próprias precondições (ordem FK-safe).
       await handle.db.delete(finReconciliationItems);
       await handle.db.delete(finReconciliations);
       await handle.db.delete(finPayables);
       await handle.db.delete(finDocuments);
     });
 
-    // Semeia: 1 documento (com budget_plan_ref) + 1 título Paid + 1 reconciliação (status) com
-    // `reconciled_value_cents`. Devolve o payableId (irrelevante para as asserções, útil p/ debug).
     const seedReconciled = async (over: {
       planRef: string;
       payableValueCents: number;
@@ -135,7 +112,6 @@ if (!process.env['MYSQL_INTEGRATION']) {
     };
 
     it('CA1/CA2: soma por plano inclui parciais e exclui reconciliações Undone', async () => {
-      // Plano P1: título cheio (100→100 Active) + parcial (100→60 Active) + um Undone (100→100).
       await seedReconciled({
         planRef: P1,
         payableValueCents: 10000,
@@ -145,14 +121,14 @@ if (!process.env['MYSQL_INTEGRATION']) {
       await seedReconciled({
         planRef: P1,
         payableValueCents: 10000,
-        reconciledValueCents: 6000, // parcial: R$60 de R$100 → entra com 60
+        reconciledValueCents: 6000,
         reconStatus: 'Active',
       });
       await seedReconciled({
         planRef: P1,
         payableValueCents: 10000,
         reconciledValueCents: 10000,
-        reconStatus: 'Undone', // NÃO conta
+        reconStatus: 'Undone',
       });
 
       const readerR = await openRealizedByPlanReader({ connectionString });
@@ -180,7 +156,6 @@ if (!process.env['MYSQL_INTEGRATION']) {
         reconciledValueCents: 5000,
         reconStatus: 'Active',
       });
-      // P3: nenhum título/conciliação.
 
       const readerR = await openRealizedByPlanReader({ connectionString });
       assert.equal(readerR.ok, true, JSON.stringify(readerR));

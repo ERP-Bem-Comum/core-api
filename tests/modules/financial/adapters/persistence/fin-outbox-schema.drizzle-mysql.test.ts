@@ -1,12 +1,3 @@
-// W0 RED (024-fin-transactional-outbox · #127) — schema da fin_outbox (integração, MySQL real).
-//
-// A atomicidade estado+evento (ADR-0015) exige a tabela fin_outbox (prefixo fin_, ADR-0014),
-// que NÃO existe hoje (financial usa outbox in-memory). Este teste prova que a migration cria a
-// tabela com PK em event_id (idempotência) e a coluna payload.
-//
-// DEVE FALHAR em W0: a tabela fin_outbox ainda não existe (nenhuma migration a cria).
-// GATE: só roda com MYSQL_INTEGRATION=1 (pnpm run test:integration:financial). ASCII puro.
-
 import { describe, before, after, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 import process from 'node:process';

@@ -1,10 +1,3 @@
-/**
- * FIN-DOC-BULK-DUEDATE (#162) — W0 RED da borda PATCH /api/v2/financial/documents/due-date.
- *
- * Alteração de vencimento em LOTE com falha parcial por item (ok/version-conflict/not-found).
- * Auth via hooks FAKE (mesmo padrão de list-documents.http.test.ts — sem rate-limit).
- */
-
 import { describe, it, before, after } from 'node:test';
 import { strict as assert } from 'node:assert';
 import type { preHandlerAsyncHookHandler } from 'fastify';
@@ -133,9 +126,7 @@ describe('FIN-DOC-BULK-DUEDATE — PATCH /api/v2/financial/documents/due-date', 
     const b = await post(
       nfseBody({ documentNumber: 'BULK-V-B', supplierRef: '22222222-2222-4222-8222-222222222222' }),
     );
-    // Bump da versão de `a` (0 → 1) via um bulk isolado.
     await bulk({ items: [{ id: a, version: 0 }], dueDate: '2027-02-01' });
-    // Agora `a` está em v1; enviar v0 (stale) para `a` e v0 (válido) para `b`.
     const res = await bulk({
       items: [
         { id: a, version: 0 },

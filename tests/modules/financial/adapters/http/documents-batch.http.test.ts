@@ -1,15 +1,3 @@
-/**
- * BATCH-FINANCIAL-DOCUMENTS (#358) — borda HTTP: POST /api/v2/financial/documents:batch.
- *
- * Resolve documentId[] → resumo do documento (refs auxiliares do drawer de Detalhe #95, sem N+1).
- * Read-only. Driver memory (sem Docker); auth via hooks FAKE (o "token" Bearer carrega as
- * permissões por vírgula). Fastify.inject por cenário (ADR-0037, princípio VII).
- * W0 RED: a rota ainda não existe → 404.
- *
- * supplierName/supplierDocument = null no driver memory (fin_supplier_view vazio sem worker); a
- * resolução real é coberta em document-summary-by-ids-view.drizzle-mysql.test.ts / Bruno E2E.
- */
-
 import { describe, it, before, after } from 'node:test';
 import { strict as assert } from 'node:assert';
 import type { preHandlerAsyncHookHandler } from 'fastify';
@@ -23,7 +11,7 @@ import {
 
 const READER = 'fiscal-document:read';
 const WRITER = 'fiscal-document:write,fiscal-document:read';
-const PLAIN = 'none'; // token válido, sem permissões financial → 403 (não 401)
+const PLAIN = 'none';
 const TEST_USER_ID = '99999999-9999-4999-8999-999999999999';
 
 const BATCH_URL = '/api/v2/financial/documents:batch';
@@ -107,7 +95,6 @@ after(async () => {
 });
 
 describe('financial/http — POST /documents:batch (#358)', () => {
-  // ── RBAC ──────────────────────────────────────────────────────────────────
   it('CA1: sem Authorization → 401', async () => {
     const res = await handle.app.inject({
       method: 'POST',
@@ -127,7 +114,6 @@ describe('financial/http — POST /documents:batch (#358)', () => {
     assert.equal(res.statusCode, 403, res.body);
   });
 
-  // ── Validação de borda (Zod) ───────────────────────────────────────────────
   it('CA3: refs com UUID mal-formado → 400', async () => {
     const res = await handle.app.inject({
       method: 'POST',
@@ -162,7 +148,6 @@ describe('financial/http — POST /documents:batch (#358)', () => {
     assert.equal(res.statusCode, 400, res.body);
   });
 
-  // ── Feliz + missing ─────────────────────────────────────────────────────────
   it('CA6: refs=[existente, inexistente] → 200 com items + missing', async () => {
     const documentId = await seedDocument();
     const res = await handle.app.inject({
@@ -195,19 +180,16 @@ describe('financial/http — POST /documents:batch (#358)', () => {
     assert.equal(item.status, 'Open');
     assert.equal(item.supplierRef, SUPPLIER_REF);
     assert.equal(item.dueDate, '2026-12-31');
-    // netValueCents: cents-string de dígitos (ou null se Draft) — valor exato é detalhe do cálculo.
     assert.ok(
       item.netValueCents === null || /^\d+$/.test(item.netValueCents),
       `netValueCents inesperado: ${String(item.netValueCents)}`,
     );
-    // Driver memory: read-model de fornecedor vazio → null (resolução real em integração).
     assert.equal(item.supplierName, null);
     assert.equal(item.supplierDocument, null);
 
     assert.deepEqual(body.missing, [MISSING_UUID]);
   });
 
-  // ── Roteamento do custom method não vaza para paths irmãos ──────────────────
   it('CA7: POST /documentsXYZ (fora do custom method :batch) → 404', async () => {
     const res = await handle.app.inject({
       method: 'POST',

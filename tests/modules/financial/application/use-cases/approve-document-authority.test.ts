@@ -1,18 +1,3 @@
-/**
- * FIN-APPROVE-AUTHORITY-ENFORCE (#609) — a alçada tem de ser enforçada no ATO de aprovar.
- *
- * Antes deste ticket, `checkApprover` rodava apenas na indicação/escalação
- * (`submit-draft.ts:63`, `save-document.ts:265`). O `approveDocument` não recebia
- * `ApproverAuthority` e não validava nada: qualquer usuário com `payable:approve` aprovava
- * qualquer valor. A alçada era ROTEAMENTO, não CONTROLE DE ACESSO.
- *
- * Diferença em relação ao `submit-draft`: aqui a validação é contra o USUÁRIO AUTENTICADO
- * (`cmd.approvedBy`), não contra o aprovador indicado no documento.
- *
- * Molde: `tests/modules/financial/application/use-cases/submit-draft-approver-limit.test.ts`
- * (mesmo fake de reader) + `transitions.test.ts` (mesmo seed de documento Open).
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 
@@ -109,8 +94,6 @@ describe('FIN-APPROVE-AUTHORITY-ENFORCE — alçada enforçada no ato de aprovar
   });
 
   it('CA1: a alçada checada e a do CHAMADOR, nao a do aprovador indicado', async () => {
-    // O reader recebe o userId de quem chama. Se a implementacao passasse `approverRef`,
-    // este teste continuaria verde por acidente — entao asseguramos o argumento recebido.
     const repo = createInMemoryDocumentRepository();
     const id = await seedOpen(repo);
     const vistos: string[] = [];

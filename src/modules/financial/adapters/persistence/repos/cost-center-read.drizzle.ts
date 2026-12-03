@@ -15,8 +15,6 @@ const logStore = (op: string, cause: unknown): void => {
   process.stderr.write(`[fin-cost-center-read] ${op} failed: ${String(cause)}\n`);
 };
 
-// SELECT lean `active=true` ordenado por code. Mapper row→domínio via smart constructor
-// (adapters.md — domínio rejeita estado inválido vindo do banco).
 export const createDrizzleCostCenterReadStore = (
   handle: FinancialMysqlHandle, // eslint-disable-line @typescript-eslint/prefer-readonly-parameter-types
 ): CostCenterReadPort => {

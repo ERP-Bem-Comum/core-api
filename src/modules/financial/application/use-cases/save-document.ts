@@ -57,19 +57,13 @@ export type SaveDocumentDeps = Readonly<{
   documentIdentityReader: DocumentIdentityReader;
   repo: DocumentRepository;
   clock: Clock;
-  // #48: leitura cross-módulo (ADR-0006) p/ herdar a categorização do contrato vinculado.
   contractCategorizationReader: ContractCategorizationReadPort;
-  // #197 (R-1b): valida existência da conta-débito (by-identity em fin_cedente_accounts).
   cedenteAccountStore: CedenteAccountStore;
-  // #289: leitura cross-módulo da alçada do aprovador (auth/public-api). Opt-in — a composição
-  // HTTP sempre injeta; ausente ⇒ gate de alçada não roda (testes de persistência sem aprovador).
   approverAuthorityReader?: ApproverAuthorityReader;
 }>;
 
 export type SaveDocumentCommand = Readonly<{
-  // #577: id opcional (para casar a chave do comprovante já enviado ao storage). Ausente → gerado.
   id?: DocumentId.DocumentId;
-  // #577: comprovante-fonte (crus → VO aqui). O create do documento Open passa a carregar o anexo.
   sourceFile?: SourceFileRef.SourceFileRefInput | null;
   documentNumber: string;
   series?: string | null;
@@ -79,7 +73,7 @@ export type SaveDocumentCommand = Readonly<{
   contractRef?: string | null;
   budgetPlanRef?: string | null;
   categoryRef?: string | null;
-  subcategoryRef?: string | null; // #502: folha da árvore do plano (carimbo da subcategoria)
+  subcategoryRef?: string | null;
   costCenterRef?: string | null;
   programRef?: string | null;
   paymentMethod: PaymentMethod;
@@ -91,13 +85,13 @@ export type SaveDocumentCommand = Readonly<{
   retentions?: readonly Retention.RetentionInput[];
   registeredTaxes?: readonly RegisteredTax.RegisteredTaxInput[];
   dueDate: Date;
-  issueDate?: Date | null; // #163
+  issueDate?: Date | null;
   description?: string | null;
-  approverRef?: string | null; // #148: aprovador pretendido
-  accessKey?: string | null; // #115: chave de acesso (DANFE)
-  competencia?: string | null; // #197: competência YYYY-MM
-  contaDebitoRef?: string | null; // #197: conta-débito (ref → fin_cedente_accounts)
-  paymentDetail?: string | null; // #273: complemento da forma de pagamento
+  approverRef?: string | null;
+  accessKey?: string | null;
+  competencia?: string | null;
+  contaDebitoRef?: string | null;
+  paymentDetail?: string | null;
 }>;
 
 export type SaveDocumentOutput = Readonly<{
@@ -124,8 +118,6 @@ export type SaveDocumentError =
   | DuplicateDocumentError
   | DocumentIdentityReadError;
 
-// Imperative Shell: traduz primitivos → VOs (smart constructors), chama o domínio, persiste e publica.
-// Sequência canônica (.claude/rules/application.md): validar → domain → persist → publish.
 export const saveDocument =
   (deps: SaveDocumentDeps) =>
   async (cmd: SaveDocumentCommand): Promise<Result<SaveDocumentOutput, SaveDocumentError>> => {
@@ -139,7 +131,6 @@ export const saveDocument =
     if (budgetPlanRef !== null && !budgetPlanRef.ok) return err(budgetPlanRef.error);
     const categoryRef = cmd.categoryRef == null ? null : CategoryRef.rehydrate(cmd.categoryRef);
     if (categoryRef !== null && !categoryRef.ok) return err(categoryRef.error);
-    // #502: ref opaco por formato (UUID v4) — o pertencimento ao plano é resolvido na leitura (S5).
     const subcategoryRef =
       cmd.subcategoryRef == null ? null : SubcategoryRef.rehydrate(cmd.subcategoryRef);
     if (subcategoryRef !== null && !subcategoryRef.ok) return err(subcategoryRef.error);
@@ -151,7 +142,6 @@ export const saveDocument =
     const approverRef = cmd.approverRef == null ? null : UserRef.rehydrate(cmd.approverRef);
     if (approverRef !== null && !approverRef.ok) return err(approverRef.error);
 
-    // #197: competência (VO) + conta-débito (existência by-identity em fin_cedente_accounts, R-1b).
     let competencia: Competencia.Competencia | null = null;
     if (cmd.competencia != null) {
       const c = Competencia.fromString(cmd.competencia);
@@ -167,9 +157,6 @@ export const saveDocument =
       if (!isActive(found.value)) return err('cedente-account-closed');
     }
 
-    // #48: herda programRef/budgetPlanRef do contrato vinculado quando não informados pelo front
-    // (pré-fill editável). categoria/centro de custo são rótulos livres do contrato, sem campo-ref
-    // no documento → fora desta fatia. Leitura cross-módulo via public-api de contracts (#178).
     let resolvedProgramRef = programRef?.value ?? null;
     let resolvedBudgetPlanRef = budgetPlanRef?.value ?? null;
     if (
@@ -216,8 +203,6 @@ export const saveDocument =
       registeredTaxes.push(built.value);
     }
 
-    // #577: comprovante-fonte opcional — construído aqui (crus → VO). Bytes já validados na borda
-    // (magic/mime/tamanho) e a ref vem de um upload OK, então `create` normalmente sucede.
     let sourceFileRef: SourceFileRef.SourceFileRef | null = null;
     if (cmd.sourceFile != null) {
       const sf = SourceFileRef.create(cmd.sourceFile);
@@ -225,8 +210,6 @@ export const saveDocument =
       sourceFileRef = sf.value;
     }
 
-    // Input do agregado montado uma vez; a cascata (US3) reusa via spread trocando só o aprovador
-    // efetivo — evita duplicar os ~25 campos (drift entre os dois `Document.create`).
     const createInput = {
       id: cmd.id ?? DocumentId.generate(),
       sourceFileRef,
@@ -265,9 +248,6 @@ export const saveDocument =
     const unique = await ensureNotDuplicate(deps.documentIdentityReader, created.value.document);
     if (!unique.ok) return err(unique.error);
 
-    // US1+US3 (#289): valida a alçada do aprovador indicado contra o líquido, antes de persistir.
-    // Gate opt-in: só roda com aprovador informado e reader injetado (composição HTTP sempre injeta).
-    // `outcome`/`cascadeEvents` só mudam quando a cascata (US3) reencaminha o documento.
     let outcome = created.value;
     const cascadeEvents: DocumentEvent[] = [];
 
@@ -276,8 +256,6 @@ export const saveDocument =
       if (!authority.ok) return err(authority.error);
       const check = checkApprover(outcome.document.netValue, authority.value);
       if (!check.ok) {
-        // Só `approver-limit-exceeded` aciona a cascata; demais erros (not-found/missing-permission)
-        // propagam direto — não fazem sentido escalar para outro aprovador.
         if (check.error !== 'approver-limit-exceeded') return err(check.error);
 
         const candidates = await deps.approverAuthorityReader.list();
@@ -288,7 +266,6 @@ export const saveDocument =
         const effectiveApproverRef = UserRef.rehydrate(escalated.value.userId);
         if (!effectiveApproverRef.ok) return err(effectiveApproverRef.error);
 
-        // Recria com o mesmo id (createInput reusado), só o aprovador efetivo difere.
         const reCreated = Document.create({
           ...createInput,
           approverRef: effectiveApproverRef.value,
@@ -305,9 +282,6 @@ export const saveDocument =
       }
     }
 
-    // Trilha (Time Travel): marco de criação. before/payablesBefore=null (documento novo);
-    // actor=null (criação não carrega autoria nesta fatia). events[0] sempre presente — o
-    // domínio emite ≥1 evento em create; guard mantém Result-clean sob noUncheckedIndexedAccess.
     const event = outcome.events[0];
     if (event === undefined) return err('document-repository-failure');
     const entries = buildTimelineEntries(deps.clock, {

@@ -7,7 +7,6 @@ import * as PayableId from '#src/modules/financial/domain/shared/payable-id.ts';
 import * as StatementTransactionId from '#src/modules/financial/domain/statement/statement-transaction-id.ts';
 import type { DocumentStatus } from '#src/modules/financial/domain/document/types.ts';
 import { confirm } from '#src/modules/financial/domain/reconciliation/reconciliation.ts';
-// W0 RED #141/#247: derivação do status do título a partir da soma conciliada (ainda não existe).
 import { deriveReconciledStatus } from '#src/modules/financial/domain/payable/reconciled-status.ts';
 
 const ACTOR = '11111111-1111-4111-8111-111111111111';
@@ -44,7 +43,6 @@ const input = (
   ...(opts?.allocations !== undefined ? { allocations: opts.allocations } : {}),
 });
 
-// ── CA4: pagamento parcial — reconciledValueCents passa a refletir o valor REAL alocado ──────────
 describe('financial/domain/reconciliation — pagamento parcial (#141/#247 CA4)', () => {
   it('CA4: título 8000, alocado 6000 (Partial −2000) → reconciledValueCents = 6000 (não 8000)', () => {
     const p = snap(8000);
@@ -63,8 +61,6 @@ describe('financial/domain/reconciliation — pagamento parcial (#141/#247 CA4)'
 
   it('CA4: R3 — Σ itens (6000) + difference (−2000) === transação (4000? não) → balanceia em 6000', () => {
     const p = snap(8000);
-    // transação = alocado (6000) + difference (−2000) = 4000? Não: a diferença "Partial" é o saldo
-    // aberto, não soma à transação. R3: Σ itens.reconciledValueCents === transação quando treatment=Partial.
     const r = confirm(
       input([p], 6000, {
         difference: { valueCents: -2000, treatment: 'Partial' },
@@ -84,7 +80,6 @@ describe('financial/domain/reconciliation — pagamento parcial (#141/#247 CA4)'
   });
 });
 
-// ── CA5: validação de sinal da diferença classificada ────────────────────────────────────────────
 describe('financial/domain/reconciliation — sinal da diferença (#141/#247 CA5)', () => {
   it('CA5: Discount com valueCents > 0 → difference-sign-invalid', () => {
     const r = confirm(
@@ -129,7 +124,6 @@ describe('financial/domain/reconciliation — sinal da diferença (#141/#247 CA5
   });
 });
 
-// ── CA4/CA6: derivação do status do título a partir da soma conciliada ───────────────────────────
 describe('financial/domain/payable — deriveReconciledStatus (#141/#247 CA4/CA6)', () => {
   it('CA4: soma (6000) < valor (8000) e > 0 → PartiallyReconciled', () => {
     assert.equal(deriveReconciledStatus(8000, 6000), 'PartiallyReconciled');
@@ -144,8 +138,6 @@ describe('financial/domain/payable — deriveReconciledStatus (#141/#247 CA4/CA6
   });
 
   it('soma 0 → PartiallyReconciled não se aplica; trata como não conciliado? regra: >0 e <valor', () => {
-    // Defensivo: soma 0 (nenhuma conciliação ativa) não deveria derivar status de conciliação.
-    // O helper só é chamado com soma > 0 (há ao menos 1 item). Documentado aqui como guard.
     assert.equal(deriveReconciledStatus(8000, 1), 'PartiallyReconciled');
   });
 });

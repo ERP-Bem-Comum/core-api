@@ -6,9 +6,6 @@ import type { ExpectedCounterpartId } from '#src/modules/financial/domain/expect
 import type { ExpectedCounterpart } from '#src/modules/financial/domain/expected-counterpart/types.ts';
 import type { ExpectedCounterpartEvent } from '#src/modules/financial/domain/expected-counterpart/events.ts';
 
-// Port da contrapartida esperada (#269). `save` recebe os eventos de domínio e os publica no outbox na
-// MESMA unit-of-work do INSERT (produtor — ADR-0015): o adapter Drizzle faz na tx; o in-memory espelha
-// a atomicidade contra um outbox interno.
 export type ExpectedCounterpartStoreError = 'expected-counterpart-store-unavailable';
 
 export type ExpectedCounterpartStore = Readonly<{
@@ -25,9 +22,6 @@ export type ExpectedCounterpartStore = Readonly<{
   findByOriginReconciliation: (
     reconciliationRef: ReconciliationId,
   ) => Promise<Result<ExpectedCounterpart | null, ExpectedCounterpartStoreError>>;
-  // #450: localiza a contrapartida PELA PERNA DE DESTINO — a transação real que a casou
-  // (`matched_transaction_ref`). Destrava o undo da perna B: sem isto, desfazer B deixava a
-  // contrapartida presa em `Matched`. Retorna `null` se nenhuma contrapartida referencia a transação.
   findByMatchedTransaction: (
     transactionRef: StatementTransactionId,
   ) => Promise<Result<ExpectedCounterpart | null, ExpectedCounterpartStoreError>>;

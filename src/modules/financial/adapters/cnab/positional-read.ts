@@ -1,19 +1,3 @@
-// LEITURA posicional do CNAB 240 — o espelho de `positional.ts`, que só escreve.
-//
-// Os dois lados precisam existir porque o arquivo trafega nas duas direções: a remessa é montada
-// aqui e o retorno é lido aqui. E a leitura tem uma assimetria que a escrita não tem — quem escreve
-// controla o conteúdo, quem lê recebe o que o banco mandou, inclusive registro truncado, campo em
-// branco onde se esperava número, e segmento que ainda não existia quando este código foi escrito.
-//
-// ⚠️ As posições são **1-indexed e inclusivas**, como o manual as publica. Converter para 0-indexed
-// na cabeça, na hora de escrever cada chamada, é como se erra um campo por um caractere — e um
-// deslocamento de uma posição no CNAB não falha o parse: devolve o valor do campo vizinho, com
-// aparência de dado bom.
-//
-// Este módulo nasceu extraindo o que `remittance-inspector.ts` já fazia em privado. Uma segunda
-// cópia das posições de tipo e segmento é exatamente o tipo de duplicação que diverge em silêncio:
-// o dia em que o layout mudar, uma das cópias acompanha e a outra não.
-
 /** O tamanho de todo registro CNAB 240. Linha diferente disso não é registro. */
 export const RECORD_LENGTH = 240;
 

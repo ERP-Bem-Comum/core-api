@@ -1,11 +1,3 @@
-/**
- * #141/#247 — testes HTTP da conciliação parcial + lançamento classificado da diferença.
- *
- * Driver: memory com stores semeados (transação Pending 6000 + título Paid 8000 + conta Active).
- * Cobre: CA3 (diferença classificada → ManualEntry vinculado), CA4 (parcial → reconciledValueCents
- * real), CA5 (sinal incoerente → 422 difference-sign-invalid).
- */
-
 import { describe, it, before, after } from 'node:test';
 import { strict as assert } from 'node:assert';
 import type { preHandlerAsyncHookHandler } from 'fastify';
@@ -75,8 +67,8 @@ interface AppHandle {
 }
 
 let handle: AppHandle;
-let TX_PARTIAL_ID = ''; // 6000 → parcial contra título 8000 (saldo aberto 2000)
-let TX_DISCOUNT_ID = ''; // 7600 → desconto −400 contra título 8000 (fecha + ManualEntry)
+let TX_PARTIAL_ID = '';
+let TX_DISCOUNT_ID = '';
 let recons: ReconciliationStore;
 const PAYABLE_PARTIAL = PayableId.generate();
 const PAYABLE_DISCOUNT = PayableId.generate();
@@ -174,7 +166,6 @@ before(async () => {
   const deps = {
     ...base,
     confirmReconciliation: confirmReconciliation({
-      // M2: inertes — esta suíte não exercita a reclassificação.
       ...m2DepsStub,
       reconciliationRepo: reconRepo,
       payables: payableView,
@@ -235,7 +226,6 @@ describe('financial/http — conciliação parcial + diferença classificada (#1
     const body = res.json() as { reconciliationId: string; type: string };
     assert.equal(body.type, 'Partial');
 
-    // CA4: reconciledValueCents reflete o valor REAL alocado (6000), não o do título (8000).
     const stored = recons.get(body.reconciliationId);
     assert.ok(stored, 'conciliação deve estar persistida');
     assert.equal(stored?.items[0]?.reconciledValueCents, PARTIAL_VALUE);
@@ -261,7 +251,6 @@ describe('financial/http — conciliação parcial + diferença classificada (#1
     const body = res.json() as { reconciliationId: string; type: string };
     assert.equal(body.type, 'Partial');
 
-    // CA3: a diferença classificada gerou um ManualEntry vinculado com o centro de custo informado.
     const stored = recons.get(body.reconciliationId);
     assert.ok(stored?.manualEntry, 'ManualEntry deve estar vinculado à conciliação');
     assert.equal(stored?.manualEntry?.costCenterRef, 'cc-001');

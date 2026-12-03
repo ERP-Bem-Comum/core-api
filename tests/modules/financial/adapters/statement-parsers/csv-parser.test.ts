@@ -2,14 +2,12 @@ import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 
 import { isErr } from '#src/shared/index.ts';
-// W0 RED: o adapter csv-parser ainda não existe.
 import { parseCsv } from '#src/modules/financial/adapters/statement-parsers/csv-parser.ts';
 
 const CSV = `data;tipo;valor;nome;descricao;saldo
 2024-05-18;DEBITO;-845.00;FORNECEDOR X;NFS 2024-0537;500.00
 2024-05-19;CREDITO;1200.00;CLIENTE Y;recebimento;1700.00`;
 
-// Critérios em .claude/.pipeline/FIN-RECON-PARSERS/000-request.md (CA2, CA3, CA4).
 describe('financial/adapters/statement-parsers/csv-parser', () => {
   it('CA2: CSV válido → 2 transações com fitid null (sem FITID nativo)', () => {
     const r = parseCsv(CSV);

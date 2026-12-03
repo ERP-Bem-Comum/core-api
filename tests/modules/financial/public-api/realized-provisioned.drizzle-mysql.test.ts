@@ -1,27 +1,3 @@
-/**
- * FIN-REALIZED-PROVISIONED-READ (fatia 2/3 de REPORTS-REALIZED-VS-PLANNED) — W0 RED.
- *
- * Novo reader boot-scoped na public-api do financial: `openRealizedProvisionedReader`. Agrega DUAS
- * medidas por `(budgetPlanRef, categoryRef, mês)`:
- *   - Realizado    = Σ `fin_reconciliation_items.reconciled_value_cents` de reconciliações
- *                    `status='Active'` (inclui parciais — soma o valor CONCILIADO; exclui `Undone`).
- *                    Mês vem de `fin_reconciliations.reconciled_at`.
- *   - Provisionado = títulos `fin_payables.status='Approved'` SEM item de conciliação `Active`.
- *                    Mês vem de `fin_payables.due_date`.
- * JOIN até plano/categoria (o mesmo do #416): fin_reconciliation_items → fin_reconciliations →
- * fin_payables → fin_documents (budget_plan_ref, category_ref).
- *
- * DEVE FALHAR em W0: `#src/modules/financial/public-api/realized-provisioned-projection.ts` ainda
- * NÃO existe — o import de topo quebra (ERR_MODULE_NOT_FOUND) e TODO este arquivo fica vermelho.
- * Esse É o RED pelo motivo certo (inexistência do módulo), não asserção frouxa.
- *
- * Estrutura (molde realized-by-plan.drizzle-mysql.test.ts + budget-plans-etl-port):
- *   1. ESTRUTURAL — superfície do reader + conn malformada → Result err kebab (roda no pnpm test puro).
- *   2. INTEGRAÇÃO (opt-in MYSQL_INTEGRATION=1) — CA2/CA3/CA4/CA5/CA6 contra MySQL real.
- *
- * ASCII puro. Código EN, comentários PT-BR.
- */
-
 import { describe, it, before, after, beforeEach } from 'node:test';
 import { strict as assert } from 'node:assert';
 import process from 'node:process';
@@ -42,18 +18,6 @@ import {
 import { newUuid } from '#src/shared/utils/id.ts';
 import { mysqlTestConnectionString } from '#tests/support/mysql-conn.ts';
 
-// ── Assinatura pinada pelo W0 (o W1 implementa EXATAMENTE isto) ──────────────────────────────────
-//   openRealizedProvisionedReader({ connectionString }): Promise<Result<RealizedProvisionedReader, string>>
-//   RealizedProvisionedReader = {
-//     list(filter: { budgetPlanRef?: string; year?: number }):
-//       Promise<Result<readonly RealizedProvisionedRow[], string>>;
-//     close(): Promise<void>;
-//   }
-//   RealizedProvisionedRow = Readonly<{
-//     budgetPlanRef: string; categoryRef: string | null; month: string; // 'YYYY-MM'
-//     realizedCents: number; provisionedCents: number;
-//   }>
-
 const connectionString =
   process.env['FINANCIAL_DATABASE_URL'] ??
   process.env['CONTRACTS_DATABASE_URL'] ??
@@ -67,10 +31,6 @@ const CAT_A = 'aaaa0000-0000-4000-8000-00000000000a';
 const CAT_B = 'bbbb0000-0000-4000-8000-00000000000b';
 const RECONCILED_BY = '99999999-9999-4999-8999-999999999999';
 
-// ─────────────────────────────────────────────────────────────────────────────
-// 1) ESTRUTURAL — roda SEMPRE no `pnpm test` puro (superfície + conn malformada).
-//    Em W0 o import de topo já quebrou o arquivo inteiro → RED por inexistência.
-// ─────────────────────────────────────────────────────────────────────────────
 describe('FIN-REALIZED-PROVISIONED-READ — superfície do reader (estrutural)', () => {
   it('exporta openRealizedProvisionedReader como função', () => {
     assert.equal(typeof openRealizedProvisionedReader, 'function');
@@ -88,9 +48,6 @@ describe('FIN-REALIZED-PROVISIONED-READ — superfície do reader (estrutural)',
   });
 });
 
-// ─────────────────────────────────────────────────────────────────────────────
-// 2) INTEGRAÇÃO (opt-in MYSQL_INTEGRATION=1) — as duas medidas contra MySQL real.
-// ─────────────────────────────────────────────────────────────────────────────
 if (!process.env['MYSQL_INTEGRATION']) {
   process.stdout.write(
     '[financial:realized-provisioned] MYSQL_INTEGRATION não definido — pulando integração.\n',
@@ -110,16 +67,12 @@ if (!process.env['MYSQL_INTEGRATION']) {
     });
 
     beforeEach(async () => {
-      // Agregação de estado absoluto → dona das próprias precondições (ordem FK-safe).
       await handle.db.delete(finReconciliationItems);
       await handle.db.delete(finReconciliations);
       await handle.db.delete(finPayables);
       await handle.db.delete(finDocuments);
     });
 
-    // Semeia um título CONCILIADO (realizado): documento (plano+categoria) + payable +
-    // reconciliação (status/reconciled_at) + item (reconciled_value_cents). `dueDate` do título
-    // é irrelevante para o realizado (mês vem de reconciled_at) mas é NOT NULL no schema.
     const seedReconciled = async (over: {
       planRef: string;
       categoryRef: string | null;
@@ -167,8 +120,6 @@ if (!process.env['MYSQL_INTEGRATION']) {
       });
     };
 
-    // Semeia um título PROVISIONADO: documento (plano+categoria) + payable Approved, SEM
-    // conciliação. Mês vem de `due_date`. `paidAt` null (Approved não é Paid).
     const seedApproved = async (over: {
       planRef: string;
       categoryRef: string | null;
@@ -223,7 +174,6 @@ if (!process.env['MYSQL_INTEGRATION']) {
       );
 
     it('CA2: realizado por (plano, categoria, mês=reconciled_at); parcial soma o valor CONCILIADO; Undone excluído', async () => {
-      // P1/CAT_A, conciliados em 2026-03: cheio (100→100) + parcial (100→60) + um Undone (100→100).
       await seedReconciled({
         planRef: P1,
         categoryRef: CAT_A,
@@ -238,7 +188,7 @@ if (!process.env['MYSQL_INTEGRATION']) {
         planRef: P1,
         categoryRef: CAT_A,
         payableValueCents: 10000,
-        reconciledValueCents: 6000, // parcial: R$60 de R$100 → entra com 60
+        reconciledValueCents: 6000,
         reconStatus: 'Active',
         reconciledAt: new Date('2026-03-20T12:00:00.000Z'),
         dueDate: new Date('2026-03-01T00:00:00.000Z'),
@@ -249,7 +199,7 @@ if (!process.env['MYSQL_INTEGRATION']) {
         categoryRef: CAT_A,
         payableValueCents: 10000,
         reconciledValueCents: 10000,
-        reconStatus: 'Undone', // NÃO conta (CA5)
+        reconStatus: 'Undone',
         reconciledAt: new Date('2026-03-25T12:00:00.000Z'),
         dueDate: new Date('2026-03-01T00:00:00.000Z'),
         payableStatus: 'Paid',
@@ -263,7 +213,6 @@ if (!process.env['MYSQL_INTEGRATION']) {
     });
 
     it('CA3: provisionado por (plano, categoria, mês=due_date) = títulos Approved sem conciliação', async () => {
-      // P1/CAT_A: dois títulos Approved vencendo em 2026-05 (150 + 250).
       await seedApproved({
         planRef: P1,
         categoryRef: CAT_A,
@@ -285,8 +234,6 @@ if (!process.env['MYSQL_INTEGRATION']) {
     });
 
     it('CA4 (⊻): um título parcialmente conciliado entra no realizado e NUNCA no provisionado', async () => {
-      // Título 100→60 Active (status PartiallyReconciled). O resto (40) NÃO vira provisionado:
-      // provisionado exige status='Approved' e o título já não é Approved (ver REPORT.md → P.O.).
       await seedReconciled({
         planRef: P2,
         categoryRef: CAT_B,
@@ -297,7 +244,6 @@ if (!process.env['MYSQL_INTEGRATION']) {
         dueDate: new Date('2026-07-01T00:00:00.000Z'),
         payableStatus: 'PartiallyReconciled',
       });
-      // Um título 100% conciliado (não-ambíguo) e um 0% conciliado / Approved (não-ambíguo).
       await seedReconciled({
         planRef: P2,
         categoryRef: CAT_B,
@@ -318,9 +264,7 @@ if (!process.env['MYSQL_INTEGRATION']) {
       const rows = await listAll({});
       const row = find(rows, P2, CAT_B, '2026-07');
       assert.ok(row, 'esperava row (P2, CAT_B, 2026-07)');
-      // Realizado: 6000 (parcial) + 20000 (cheio) = 26000. O 40 do parcial NÃO entra em lugar nenhum.
       assert.equal(row.realizedCents, 26000, 'parcial 6000 + cheio 20000');
-      // Provisionado: só o título Approved (30000). O remanescente do parcial NÃO conta (⊻).
       assert.equal(row.provisionedCents, 30000, 'só o Approved; remanescente do parcial excluído');
     });
 
@@ -333,12 +277,11 @@ if (!process.env['MYSQL_INTEGRATION']) {
         reconStatus: 'Undone',
         reconciledAt: new Date('2026-09-10T12:00:00.000Z'),
         dueDate: new Date('2026-09-01T00:00:00.000Z'),
-        payableStatus: 'Paid', // status pós-undo NÃO é Approved → também fora do provisionado
+        payableStatus: 'Paid',
       });
 
       const rows = await listAll({});
       const row = find(rows, P1, CAT_A, '2026-09');
-      // Ou não há row, ou há mas zerada nos dois lados.
       assert.equal(row?.realizedCents ?? 0, 0, 'Undone não é realizado');
       assert.equal(
         row?.provisionedCents ?? 0,
@@ -348,7 +291,6 @@ if (!process.env['MYSQL_INTEGRATION']) {
     });
 
     it('CA6: os dois eixos de data são independentes — mesma nota vence em março (prov.) e é conciliada em abril (real.)', async () => {
-      // Realizado: conciliado em 2026-04.
       await seedReconciled({
         planRef: P1,
         categoryRef: CAT_A,
@@ -359,7 +301,6 @@ if (!process.env['MYSQL_INTEGRATION']) {
         dueDate: new Date('2026-03-01T00:00:00.000Z'),
         payableStatus: 'Reconciled',
       });
-      // Provisionado: Approved vencendo em 2026-03.
       await seedApproved({
         planRef: P1,
         categoryRef: CAT_A,
@@ -379,7 +320,6 @@ if (!process.env['MYSQL_INTEGRATION']) {
     });
 
     it('CA6/filtro: year filtra cada medida no seu eixo (realizado por reconciled_at, provisionado por due_date)', async () => {
-      // Realizado conciliado em 2026; provisionado vencendo em 2025.
       await seedReconciled({
         planRef: P1,
         categoryRef: CAT_A,

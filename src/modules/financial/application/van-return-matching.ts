@@ -1,33 +1,3 @@
-/**
- * CASAMENTO do retorno com o que enviamos (#690) — e a segregação do que não casa.
- *
- * A caixa da VAN é do CONVÊNIO (ADR-0061): chegam ali retornos de operações que nunca passaram por
- * este sistema. Não é caso de borda, é o estado normal. O requisito que atravessa esta função é o
- * que a issue chama de defeito prevenido:
- *
- *   **um lote NUNCA falha por causa de uma referência desconhecida.**
- *
- * Um processamento que tratasse "não é nosso" como erro fatal derrubaria o lote inteiro no primeiro
- * dia de produção, por um arquivo legítimo — e o sintoma ("o retorno não processa") não apontaria
- * para lugar nenhum do nosso código.
- *
- * ## Por que TRÊS motivos de segregação, e não um `unmatched`
- *
- * O CA3 da issue é explícito: *"é possível saber por que não casou — 'não casou' sozinho não
- * permite diagnosticar"*. Os três pedem ações OPOSTAS de quem investiga:
- *
- *   `no-reference`      o banco devolveu sem `Seu Número`. Ou é operação de fora da integração — o
- *                       caso normal, e nada há a fazer —, ou o emissor mandou o campo em branco, o
- *                       que é defeito NOSSO e some se for agregado ao balde genérico.
- *   `unknown-reference` veio referência, e não é nossa. Convênio compartilhado, ou remessa de um
- *                       ambiente diferente. Investiga-se de fora para dentro.
- *   `unreadable`        a linha nem virou registro. Defeito de canal ou de formato — investiga-se
- *                       com o transporte, não com o banco.
- *
- * É função PURA: recebe o que já foi lido e o que já foi consultado, devolve os baldes. Não há I/O
- * aqui, e é por isso que os casos de aceite da issue são testáveis sem bucket nem banco.
- */
-
 import { immutable } from '../../../shared/primitives/immutable.ts';
 import type { ReturnPayment } from './ports/van-return-reader.ts';
 import type { RemittanceDocumentRef } from './ports/van-return-match-reader.ts';
@@ -124,9 +94,6 @@ export const matchReturnPayments = (
     matched.push(immutable({ payment, ref }));
   }
 
-  // As linhas que nem viraram registro entram no MESMO balde de segregação, com motivo próprio. Um
-  // relatório que as deixasse de fora contaria menos registros do que o arquivo tem, e a diferença
-  // sumiria sem ninguém notar — que é como perda silenciosa de evidência de pagamento acontece.
   for (const line of unreadableLines) {
     segregated.push(
       immutable({ reason: 'unreadable' as const, line, yourNumber: '', bankNumber: '' }),

@@ -1,13 +1,3 @@
-/**
- * PUBLIC API do módulo Financial — eventos publicados via outbox.
- *
- * ADR-0006 §"Modular monolith — Public API por módulo": outros módulos consumem
- * eventos APENAS deste arquivo. Nunca importar de domain/ ou application/ diretamente.
- *
- * Espelha o padrão de contracts/public-api/events.ts.
- * Schema version: 1
- */
-
 import type { DocumentEvent } from '../domain/document/events.ts';
 import type { BankStatementImported } from '../domain/statement/events.ts';
 import type {

@@ -3,7 +3,6 @@ import { strict as assert } from 'node:assert';
 
 import * as CedenteAccountId from '#src/modules/financial/domain/cedente/cedente-account-id.ts';
 import { create } from '#src/modules/financial/domain/cedente/cedente-account.ts';
-// W0 RED: o adapter in-memory ainda não existe.
 import { createInMemoryCedenteAccountStore } from '#src/modules/financial/adapters/persistence/repos/cedente-account-store.in-memory.ts';
 
 const buildAccount = () => {
@@ -20,7 +19,6 @@ const buildAccount = () => {
   return r.value;
 };
 
-// CA6: contrato do store in-memory (save + findById).
 describe('financial/adapters/persistence/repos/cedente-account-store.in-memory', () => {
   it('CA6: save + findById retorna a conta; id inexistente → null', async () => {
     const store = createInMemoryCedenteAccountStore();

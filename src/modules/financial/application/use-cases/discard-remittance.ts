@@ -75,17 +75,12 @@ const isFileInBucket = async (
       return ok(false);
     case 'van-storage-prefix-drift':
       return ok(true);
-    // O nome do arquivo vem do agregado, não da borda: chegar aqui seria defeito nosso, e o balde de
-    // indisponibilidade é o honesto — não há o que o operador corrija.
     case 'van-storage-invalid-file-name':
     case 'van-storage-unavailable':
       return err('van-storage-unavailable');
   }
 };
 
-// Um evento por TÍTULO, no molde de `PayableTransmitted` e pelo mesmo motivo: é o título que volta à
-// fila, e uma nota pode ter saído pela metade. Quem quiser o fato do LOTE consome
-// `RemittanceDiscarded`, que o domínio emite junto.
 const transmissionDiscardedEvents = (
   remittance: Remittance,
   reason: string,
@@ -105,7 +100,6 @@ export const discardRemittance =
   async (
     input: DiscardRemittanceInput,
   ): Promise<Result<DiscardRemittanceOutput, DiscardRemittanceError>> => {
-    // Reidrata pelo VO como as rotas irmãs: id malformado é 400, nunca consulta ao banco com lixo.
     const rehydrated = RemittanceId.rehydrate(input.remittanceId);
     if (!rehydrated.ok) return err('remittance-id-invalid');
 
@@ -124,12 +118,6 @@ export const discardRemittance =
       fileInBucket: fileInBucket.value,
     });
     if (!decided.ok) {
-      // Tradução do erro do agregado para o vocabulário desta operação — orquestração, não regra.
-      //
-      // Só três desfechos de `RemittanceError` alcançam este caminho; os demais nascem em `create`,
-      // que já rodou muito antes. Colapsá-los em "não dá para descartar deste estado" é honesto (é a
-      // mensagem verdadeira para qualquer estado que não seja `Failed` ou `Queued` sem arquivo) e
-      // evita um `switch` sobre onze literais dos quais oito são inalcançáveis aqui.
       if (decided.error === 'remittance-already-transmitted') {
         return err('remittance-already-transmitted');
       }
@@ -139,10 +127,6 @@ export const discardRemittance =
       return err('remittance-discard-requires-failure');
     }
 
-    // Descarte reincidente devolve o agregado intacto e nenhum evento (o domínio o trata como
-    // idempotente). Persistir mesmo assim é inofensivo e mantém um caminho só — mas os títulos já
-    // voltaram na primeira vez, e o CAS `AND status='Transmitted'` garante que a segunda passagem
-    // não mexa em quem já seguiu para outro estado.
     const events: readonly RemittanceSaveEvent[] =
       decided.value.events.length === 0
         ? []

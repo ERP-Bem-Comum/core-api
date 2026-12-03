@@ -1,11 +1,3 @@
-/**
- * FIN-HTTP-ERROR-PUBLIC-CODE — W0 RED (#52, OWASP API8:2023) end-to-end.
- *
- * 4xx do financial deve expor `code` público (conflict/not-found/bad-request/unprocessable)
- * e `message` PT-BR; o slug interno NUNCA aparece no body. RED enquanto o plugin ecoa o slug.
- * Auth via hooks FAKE (mesmo padrão das demais suites HTTP).
- */
-
 import { describe, it, before, after } from 'node:test';
 import { strict as assert } from 'node:assert';
 import { randomUUID } from 'node:crypto';
@@ -108,8 +100,8 @@ interface ErrorBody {
 describe('FIN-HTTP-ERROR-PUBLIC-CODE — mascaramento 4xx (#52)', () => {
   it('CA1: PATCH version stale → 409 code:"conflict" sem slug, message PT-BR', async () => {
     const id = await create();
-    assert.equal((await patch(id, 0)).statusCode, 200); // v1
-    const stale = await patch(id, 0); // stale
+    assert.equal((await patch(id, 0)).statusCode, 200);
+    const stale = await patch(id, 0);
     assert.equal(stale.statusCode, 409, stale.body);
     const { error } = stale.json() as ErrorBody;
     assert.equal(error.code, 'conflict');
@@ -120,9 +112,9 @@ describe('FIN-HTTP-ERROR-PUBLIC-CODE — mascaramento 4xx (#52)', () => {
 
   it('CA2: approve sobre Approved → 409 conflict, slug invalid-state-transition oculto', async () => {
     const id = await create();
-    assert.equal((await patch(id, 0)).statusCode, 200); // v1
-    assert.equal((await approve(id, 1)).statusCode, 200); // v2 Approved
-    const again = await approve(id, 2); // invalid-state-transition
+    assert.equal((await patch(id, 0)).statusCode, 200);
+    assert.equal((await approve(id, 1)).statusCode, 200);
+    const again = await approve(id, 2);
     assert.equal(again.statusCode, 409, again.body);
     const { error } = again.json() as ErrorBody;
     assert.equal(error.code, 'conflict');

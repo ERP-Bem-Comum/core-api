@@ -1,12 +1,3 @@
-/**
- * W0 RED — FIN-PAYABLE-DUEDATE-ISOLATED (#270). Domínio: `Document.updatePayableDueDate` altera o
- * `dueDate` de UM título (parent OU child) SEM propagar aos irmãos nem ao documento-pai. Contrasta com
- * `editMetadata` (#165), que propaga o dueDate a todos os payables. RED por inexistência da API.
- *
- * CA1: altera só aquele título (documento-pai e demais títulos inalterados).
- * CA3 (domínio): payableId inexistente → 'payable-not-found'.
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 
@@ -36,7 +27,6 @@ const ret = (type: 'ISS' | 'IRRF' | 'INSS', valueCents: number): Retention.Reten
   return r.value;
 };
 
-// NFS-e com 3 retenções → parent + 3 children, todos com dueDate = ORIGINAL_DUE.
 const seed = (): Document.CreateDocumentOutput => {
   const r = Document.create({
     id: DocumentId.generate(),
@@ -78,14 +68,11 @@ describe('financial/domain — updatePayableDueDate (#270)', () => {
     const changed = out.payables.children.find((c) => c.id === target.id)!;
     assert.equal(iso(changed.dueDate), iso(NEW_DUE), 'o título alvo recebe o novo vencimento');
 
-    // Título-pai inalterado.
     assert.equal(iso(out.payables.parent.dueDate), iso(ORIGINAL_DUE), 'título-pai não propaga');
-    // Irmãos (demais children) inalterados.
     for (const c of out.payables.children) {
       if (c.id === target.id) continue;
       assert.equal(iso(c.dueDate), iso(ORIGINAL_DUE), 'irmão não propaga');
     }
-    // Documento-pai inalterado (não propaga para o agregado).
     assert.equal(iso(out.document.dueDate), iso(ORIGINAL_DUE), 'documento não propaga');
   });
 

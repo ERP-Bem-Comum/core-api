@@ -1,33 +1,9 @@
-// Comparação de conjuntos de linhas-filhas do agregado Documento (#803).
-//
-// O `save` faz hard replace: apaga os filhos do documento e reinsere o lote. O `DELETE … WHERE
-// document_id = ?` percorre um índice NÃO-único e, sob REPEATABLE READ, o InnoDB trava a FAIXA
-// varrida — não as linhas. Como UUID v4 intercala documentos arbitrariamente na árvore, o gap
-// travado pelo documento A é exatamente onde o INSERT do documento B quer entrar. Medido no
-// laboratório em 21/08/2026, em `LATEST DETECTED DEADLOCK`:
-//
-//   index fin_retentions_document_id_idx
-//   (1) WAITING: lock_mode X locks gap before rec insert intention waiting
-//   (2) HOLDS:   lock_mode X locks gap before rec     ← sobre registro de OUTRO documento
-//
-// A eliminação tem dois passos. Este módulo é o primeiro: **se o conjunto não mudou, não emitir
-// DELETE nem INSERT.** A transação não toca a tabela, e não há gap a disputar. Num PATCH de
-// vencimento as retenções tipicamente não mudam, então é o caminho comum que deixa de colidir.
-//
-// De quebra, isto para de regenerar ids de filhos a cada save — o mesmo hábito que a
-// `.claude/rules/adapters.md` registra ter custado vínculo órfão e pagamento em dobro no PR #794.
-
 /** Separador que não ocorre nos valores, para a chave não colidir por concatenação ambígua. */
 const SEP = ' ';
 
-// Só o que tem representação textual inequívoca. `unknown` aqui seria armadilha: um objeto
-// cairia em `String()` e viraria `[object Object]`, colapsando linhas DIFERENTES na mesma chave
-// — e `sameRowSet` responderia "não mudou" para uma mudança real, deixando o banco desatualizado
-// em silêncio. Quem impede isso é o tipo, não a disciplina de quem chama.
 type Encodable = string | number | boolean | Date | null | undefined;
 
 const encode = (value: Encodable): string => {
-  // `null` e `undefined` colapsam no mesmo token de propósito — ver a nota de `payableKey`.
   if (value === null || value === undefined) return 'null';
   if (value instanceof Date) return `date:${String(value.getTime())}`;
   return String(value);

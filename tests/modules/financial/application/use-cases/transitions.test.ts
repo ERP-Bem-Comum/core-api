@@ -157,7 +157,7 @@ describe('financial/application — cancelDocument', () => {
     });
     assert.equal(isOk(r), true);
     const found = await repo.findById(id as never);
-    assert.equal(found.ok, false); // removido
+    assert.equal(found.ok, false);
     assert.ok(outbox.all().some((e) => e.type === 'DocumentCancelled'));
   });
 
@@ -176,7 +176,7 @@ describe('financial/application — cancelDocument', () => {
   it('rejeita cancelar com versão defasada — document-version-conflict (#55)', async () => {
     const outbox = createInMemoryOutbox();
     const repo = createInMemoryDocumentRepository(undefined, undefined, outbox.port);
-    const id = await seedOpen(repo); // v0
+    const id = await seedOpen(repo);
     const r = await cancelDocument({ repo })({
       documentId: id,
       expectedVersion: 999,
@@ -184,7 +184,7 @@ describe('financial/application — cancelDocument', () => {
     assert.equal(isErr(r), true);
     if (!r.ok) assert.equal(r.error, 'document-version-conflict');
     const found = await repo.findById(id as never);
-    assert.equal(found.ok, true); // permanece (não apagado)
+    assert.equal(found.ok, true);
   });
 });
 

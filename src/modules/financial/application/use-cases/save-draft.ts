@@ -38,9 +38,7 @@ export type SaveDraftDeps = Readonly<{
   documentIdentityReader: DocumentIdentityReader;
 }>;
 
-// Campos opcionais para o rascunho — qualquer campo pode ser nulo/omitido (US7).
 export type SaveDraftCommand = Readonly<{
-  // #62: id fornecido pelo ingest (para casar a key do storage); ausente → gerado.
   id?: DocumentId.DocumentId;
   documentNumber?: string | null;
   series?: string | null;
@@ -50,7 +48,7 @@ export type SaveDraftCommand = Readonly<{
   contractRef?: string | null;
   budgetPlanRef?: string | null;
   categoryRef?: string | null;
-  subcategoryRef?: string | null; // #502: folha da árvore do plano (opcional no rascunho)
+  subcategoryRef?: string | null;
   costCenterRef?: string | null;
   programRef?: string | null;
   paymentMethod?: PaymentMethod | null;
@@ -62,14 +60,14 @@ export type SaveDraftCommand = Readonly<{
   retentions?: readonly Retention.RetentionInput[];
   registeredTaxes?: readonly RegisteredTax.RegisteredTaxInput[];
   dueDate?: Date | null;
-  issueDate?: Date | null; // #163
+  issueDate?: Date | null;
   description?: string | null;
-  approverRef?: string | null; // #148
-  accessKey?: string | null; // #115
-  competencia?: string | null; // #197
-  contaDebitoRef?: string | null; // #197
-  paymentDetail?: string | null; // #273
-  sourceFile?: SourceFileRef.SourceFileRefInput | null; // #62: comprovante-fonte (crus → VO no use case)
+  approverRef?: string | null;
+  accessKey?: string | null;
+  competencia?: string | null;
+  contaDebitoRef?: string | null;
+  paymentDetail?: string | null;
+  sourceFile?: SourceFileRef.SourceFileRefInput | null;
 }>;
 
 export type SaveDraftOutput = Readonly<{ documentId: DocumentId.DocumentId }>;
@@ -99,7 +97,6 @@ const optionalMoney = (
 export const saveDraft =
   (deps: SaveDraftDeps) =>
   async (cmd: SaveDraftCommand): Promise<Result<SaveDraftOutput, SaveDraftError>> => {
-    // Refs opcionais — validadas se presentes.
     const supplier = cmd.supplierRef == null ? ok(null) : SupplierRef.rehydrate(cmd.supplierRef);
     if (!supplier.ok) return err(supplier.error);
 
@@ -158,9 +155,6 @@ export const saveDraft =
       if (!sf.ok) return err(sf.error);
       sourceFileRef = sf.value;
     }
-    // exactOptionalPropertyTypes: só incluir chave quando o valor é definido (não undefined).
-    // Campos que são `string | null | undefined` no command devem omitir a chave se undefined,
-    // pois SaveDraftInput tipifica cada campo como `?: T | null` (undefined implícito via ?).
     const draft = Document.saveDraft({
       id,
       ...(cmd.documentNumber !== undefined ? { documentNumber: cmd.documentNumber } : {}),
@@ -197,7 +191,6 @@ export const saveDraft =
     const unique = await ensureNotDuplicate(deps.documentIdentityReader, draft.value.document);
     if (!unique.ok) return err(unique.error);
 
-    // Trilha: marco de rascunho. before/payables*=null (documento novo, sem títulos no Draft).
     const event = draft.value.events[0];
     if (event === undefined) return err('document-repository-failure');
     const entries = buildTimelineEntries(deps.clock, {

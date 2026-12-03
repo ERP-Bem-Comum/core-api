@@ -1,17 +1,3 @@
-// A INSCRIÇÃO (CPF/CNPJ) como o arquivo do banco precisa dela — fonte ÚNICA, no molde de
-// `van-routes.ts` (#837) e de `pix-key.ts` (#948).
-//
-// ## Por que a regra vive no DOMÍNIO
-//
-// Mesma seta de dependência de sempre: quem precisa dela é o emissor E o reader, em camadas
-// diferentes, e adapter não alcança adapter. Com a regra no domínio, os dois descem até ela.
-//
-// ## O CNPJ alfanumérico não é hipótese
-//
-// A Receita emite CNPJ com letras desde 07/2026 (ADR-0044): doze posições alfanuméricas mais dois
-// dígitos verificadores numéricos. É por isso que a normalização preserva letras — e a preservação
-// não é cosmética: ela é o que mantém o COMPRIMENTO fiel, e é do comprimento que sai o tipo.
-
 /**
  * A inscrição sem máscara, preservando letras.
  *

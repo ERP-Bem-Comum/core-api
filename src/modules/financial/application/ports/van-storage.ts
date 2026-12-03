@@ -1,30 +1,9 @@
 import type { Result } from '../../../../shared/primitives/result.ts';
 
-// Port do bucket da VAN (ADR-0060/0061). A fronteira do core-api termina aqui: a aplicação nunca
-// toca a instância Windows, só o bucket.
-//
-// ⚠️ `putRemittance` ENFILEIRA PARA O BANCO. Gravar no prefixo de saída, com o agente no ar,
-// equivale a depositar o arquivo na pasta de transmissão — não existe "salvar rascunho" ali. Para
-// exercício sem risco existe `putSandbox`, e o prefixo `sandbox/` só está no bucket de homologação:
-// escrever no lugar errado exige trocar o BUCKET, não o prefixo.
-//
-// O port é de leitura para todo o resto: quem move objeto entre prefixos é o agente, nunca nós.
-
 export type VanStorageError =
   | 'van-storage-unavailable'
   | 'van-storage-object-not-found'
   | 'van-storage-invalid-file-name'
-  /**
-   * O objeto não está em nenhum prefixo configurado **e o bucket tem prefixo que não conhecemos**
-   * (#785).
-   *
-   * É categoria própria porque a ação é OPOSTA à de "não encontrado": ali não há nada a fazer — o
-   * objeto é antigo e saiu —, aqui a fronteira com o agente mudou e alguém precisa olhar agora.
-   * Colapsar as duas faz o dia em que o ciclo mudar parecer expurgo normal.
-   *
-   * ⚠️ Não afirma que o arquivo está no prefixo desconhecido: afirma que **existe** prefixo fora do
-   * combinado. É o quanto a evidência permite dizer, e é suficiente para mandar investigar.
-   */
   | 'van-storage-prefix-drift';
 
 export type VanObjectKey = string;
@@ -32,7 +11,6 @@ export type VanObjectKey = string;
 /** O objeto encontrado, com a chave em que ele ESTAVA — a chave é evidência, não parâmetro. */
 export type VanRemittanceObject = Readonly<{
   key: VanObjectKey;
-  // `Uint8Array` não tem forma readonly no TS — o índice é mutável e nenhum utilitário o congela.
   bytes: Uint8Array;
 }>;
 

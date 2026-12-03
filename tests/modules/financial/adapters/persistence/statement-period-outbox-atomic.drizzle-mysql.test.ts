@@ -1,10 +1,3 @@
-// W0 (024 · #127) — atomicidade estado+evento dos agregados Statement e ReconciliationPeriod
-// (Drizzle + MySQL real). `BankStatementRepository.save(statement, events?)` e
-// `ReconciliationPeriodStore.close(period, events?)` gravam estado E evento no fin_outbox na MESMA
-// db.transaction (ADR-0015). Falha no outbox → tx inteira reverte (estado nao persiste, fin_outbox == 0).
-//
-// GATE: MYSQL_INTEGRATION=1 (na lista do runner financial). ASCII puro.
-
 import { describe, before, after, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 import process from 'node:process';

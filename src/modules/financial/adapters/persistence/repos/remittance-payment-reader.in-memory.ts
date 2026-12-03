@@ -1,10 +1,3 @@
-// Adapter em memória do RemittancePaymentReader — testes e dev sem MySQL.
-//
-// Mantém o contrato tudo-ou-nada do port: id pedido e não semeado faz a chamada inteira falhar com
-// `remittance-payment-incomplete`, como no adapter real. Um fake mais permissivo esconderia
-// justamente o caso que a geração precisa recusar — montar remessa com menos títulos do que o
-// operador selecionou.
-
 import { type Result, ok, err } from '#src/shared/primitives/result.ts';
 import type {
   RemittancePaymentData,
@@ -53,8 +46,6 @@ export const createInMemoryRemittancePaymentReader = (
 
       const found: RemittancePaymentData[] = [];
       for (const id of documentIds) {
-        // Aprovação primeiro, como no adapter real: título não-aprovado recusa a chamada inteira
-        // (tudo-ou-nada) com nome próprio, antes de qualquer conta de completude.
         if (notApproved.has(id)) return Promise.resolve(err('document-not-approved'));
         const payment = payments.get(id);
         if (payment === undefined) return Promise.resolve(err('remittance-payment-incomplete'));

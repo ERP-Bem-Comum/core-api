@@ -1,10 +1,3 @@
-/**
- * FIN-PDF-STATEMENT-PARSER — caminho completo do dispatcher para PDF: base64 → unpdf (extração de
- * texto real, in-process) → parsePdf. Usa o extrato Bradesco FICTÍCIO (documento não oficial) como
- * "extrato real de referência" (spec §"Como cadastrar um novo layout"). Roda no `pnpm test` puro —
- * o unpdf não precisa de rede/DB.
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 import { readFileSync } from 'node:fs';

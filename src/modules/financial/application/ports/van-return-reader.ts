@@ -1,14 +1,6 @@
 import type { Result } from '../../../../shared/primitives/result.ts';
 import type { ReturnOutcome } from '../../domain/bank-return/occurrence.ts';
 
-// ACL do arquivo de RETORNO da VAN (#690). A application pergunta "o que o banco devolveu?"; o
-// adapter é quem sabe que a resposta chega como 240 posições por linha, num layout posicional.
-//
-// Os tipos vivem AQUI, e não junto do parser, pela mesma razão do `VanStatusReader`: a application
-// não pode importar de `adapters/` — cobrado por `tests/cleanup/application-depends-inward.test.ts`
-// —, e declarar o tipo do lado de lá obrigaria exatamente esse import. O gate pegou esta versão
-// fazendo isso, e o registro fica: a regra vale mesmo quando o que atravessa é "só um tipo".
-
 /** Um pagamento como o retorno o descreve. */
 export type ReturnPayment = Readonly<{
   /** 1-indexed, como o operador conta linha ao abrir o arquivo. */

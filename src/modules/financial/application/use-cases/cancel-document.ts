@@ -25,7 +25,6 @@ export const cancelDocument =
 
     const doc = found.value.document;
 
-    // #166: rascunho (Draft) também pode ser descartado — não tem títulos-filho.
     if (doc.status === 'Draft') {
       const draft = Document.parseDraft(doc);
       if (!draft.ok) return err(draft.error);
@@ -36,7 +35,6 @@ export const cancelDocument =
       return ok(undefined);
     }
 
-    // Open: hard delete junto dos títulos-filho. Approved não é cancelável (invalid-state-transition).
     const open = Document.parseOpen(doc);
     if (!open.ok) return err(open.error);
     if (found.value.payables === null) return err('document-repository-failure');

@@ -1,22 +1,3 @@
-// Comparação de conjuntos de linhas-filhas do agregado Documento (#803).
-//
-// POR QUE ISTO EXISTE
-//   O `save` faz hard replace dos filhos: apaga tudo do documento e reinsere. O `DELETE` por
-//   `document_id` percorre um índice NÃO-único e, sob REPEATABLE READ, trava a FAIXA varrida —
-//   gap que documentos vizinhos na árvore disputam. Medido no lab em 21/08/2026:
-//
-//     index fin_retentions_document_id_idx
-//     (1) WAITING: lock_mode X locks gap before rec insert intention waiting
-//     (2) HOLDS:   lock_mode X locks gap before rec
-//
-//   com a transação (2) segurando gap sobre um registro de OUTRO documento. A eliminação tem
-//   dois passos, e este módulo é o primeiro: se o conjunto não mudou, não emitir DELETE nem
-//   INSERT — a transação simplesmente não toca a tabela, e não há gap a disputar.
-//
-//   Comparar por CONTEÚDO, e não por id, é obrigatório: `mapRetentionsToRows` gera `id:
-//   newUuid()` a cada chamada (`document.mapper.ts:776`), então dois saves do mesmo estado
-//   produzem ids diferentes e conteúdo idêntico.
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 
@@ -51,7 +32,6 @@ describe('taxLikeKey — identidade por conteúdo de retenção/imposto', () => 
   });
 
   it('não confunde campos por concatenação ambígua', () => {
-    // Sem separador, ('ISS', 1, 23) e ('ISS', 12, 3) colidiriam. A chave precisa delimitar.
     assert.notEqual(taxLikeKey(tax('ISS', 1, 23, 0)), taxLikeKey(tax('ISS', 12, 3, 0)));
   });
 });
@@ -64,9 +44,6 @@ describe('sameRowSet — o conjunto mudou?', () => {
   });
 
   it('conjuntos idênticos em ORDEM DIFERENTE ainda são iguais', () => {
-    // O SELECT do banco não garante ordem sem ORDER BY, e o domínio não promete ordem estável.
-    // Tratar reordenação como mudança emitiria DELETE+INSERT à toa — que é justamente o que
-    // este módulo existe para evitar.
     const a = [tax('ISS', 1, 2, 3), tax('IRRF', 4, 5, 6)];
     const b = [tax('IRRF', 4, 5, 6), tax('ISS', 1, 2, 3)];
 
@@ -100,8 +77,6 @@ describe('sameRowSet — o conjunto mudou?', () => {
   });
 
   it('DUPLICATAS contam: multiconjunto, não conjunto', () => {
-    // Duas retenções idênticas são dois títulos filhos. Tratar como conjunto faria
-    // [ISS, ISS] parecer igual a [ISS] e o segundo título sumiria em silêncio.
     const dois = [tax('ISS', 1, 2, 3), tax('ISS', 1, 2, 3)];
     const um = [tax('ISS', 1, 2, 3)];
 
@@ -130,8 +105,6 @@ describe('payableKey — identidade de título', () => {
   });
 
   it('IGNORA createdAt, que o mapper regenera a cada save', () => {
-    // `mapPayablesToRows` usa `createdAt: now` (`document.mapper.ts:750,763`). Incluí-lo na
-    // chave faria todo save parecer mudança, anulando a otimização inteira.
     const a = payable({ createdAt: new Date('2026-01-01') });
     const b = payable({ createdAt: new Date('2026-08-21') });
 
@@ -154,8 +127,6 @@ describe('payableKey — identidade de título', () => {
   });
 
   it('distingue null de string vazia nos campos opcionais', () => {
-    // `paymentDetail` null (não informado) e '' (informado vazio) são estados diferentes;
-    // colapsá-los esconderia uma edição real.
     assert.notEqual(
       payableKey(payable({ paymentDetail: null })),
       payableKey(payable({ paymentDetail: '' })),
@@ -163,9 +134,6 @@ describe('payableKey — identidade de título', () => {
   });
 
   it('trata undefined e null como o MESMO estado — ausente', () => {
-    // O tipo de INSERT do Drizzle marca os opcionais como podendo ser `undefined`; o SELECT
-    // sempre devolve `null`. Distingui-los faria todo documento com campo vazio parecer
-    // alterado a cada save, reintroduzindo o DELETE+INSERT que a correção elimina.
     assert.equal(payableKey(payable({ paidAt: undefined })), payableKey(payable({ paidAt: null })));
     assert.equal(
       payableKey(payable({ retentionType: undefined })),

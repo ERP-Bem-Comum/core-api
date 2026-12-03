@@ -1,14 +1,3 @@
-// Adapter Drizzle do PayableDocumentView (#146): JOIN fin_payables × fin_documents
-// para o gathering do export CSV-Nibo.
-//
-// Precedente: suggestion-view.drizzle.ts — mesmo padrão de JOIN intra-módulo, try/catch → Result,
-// factory recebendo FinancialMysqlHandle.
-// Precedente: payable-reconciliation-view.drizzle.ts — inArray para ids em conjunto + ids vazio → ok([]).
-//
-// ADR-0020 §"Features permitidas": JOIN é explicitamente permitido.
-// ADR-0014: FK intra-módulo (finPayables.documentId → finDocuments.id) — JOIN físico ok.
-// Sem JSON, sem ENUM nativo, sem cross-módulo.
-
 import { inArray, eq } from 'drizzle-orm';
 import process from 'node:process';
 
@@ -34,14 +23,9 @@ export const createDrizzlePayableDocumentView = (
     findByPayableIds: async (
       ids: readonly string[],
     ): Promise<Result<readonly PayableDocumentRow[], PayableDocumentViewError>> => {
-      // ids vazio → ok([]) sem ir ao banco (padrão: payable-reconciliation-view.drizzle.ts:43).
       if (ids.length === 0) return ok([]);
 
       try {
-        // INNER JOIN: só retorna linhas onde finPayables.documentId NÃO é null e o documento existe.
-        // finPayables.documentId é NOT NULL no schema (mysql.ts:207), portanto o INNER JOIN é seguro.
-        // Projeção plana — campos de documento são todos nullable no schema: supplierRef, documentNumber,
-        // dueDate, categoryRef, costCenterRef, competencia, payeeKind.
         const rows = await db
           .select({
             payableId: finPayables.id,

@@ -1,14 +1,3 @@
-/**
- * DASH-F1 (#241) · borda HTTP: GET /api/v2/financial/dashboard/cost-centers.
- * KPI "Despesas Pagas no período" + Top Centro de Custo + Distribuição. RBAC: reference:read
- * (paridade com os demais widgets do Dashboard — #239/#242).
- *
- * A referência de "agora" vem do clock da composição — aqui injetamos um `ClockFixed` determinístico
- * via `FinancialCompositionConfig.clock` e um reader FAKE via `dashboardCostCentersReader` que CAPTURA
- * as janelas recebidas. Assim provamos que o handler passa as janelas M-1/M-2 corretas (computadas
- * por `comparisonWindows(clock.now())`) ao reader — sem MySQL. Molde: `recent-payments.http.test.ts`.
- */
-
 import { describe, it, before, after } from 'node:test';
 import { strict as assert } from 'node:assert';
 import type { preHandlerAsyncHookHandler } from 'fastify';
@@ -48,7 +37,6 @@ const authorize =
     return undefined;
   };
 
-// Reader fake: captura as janelas recebidas e devolve o seed (independe de MySQL).
 const capturingReader = (
   seed: readonly DashboardCostCenterRow[],
 ): { reader: DashboardCostCentersReader; captured: () => DashboardCostCentersWindows | null } => {
@@ -84,7 +72,6 @@ before(async () => {
   const { reader, captured } = capturingReader(SEED);
   const base = await buildFinancialHttpDeps({
     driver: 'memory',
-    // 2026-07-15 → M-1 = junho/2026 [2026-06-01, 2026-07-01); M-2 = maio/2026 [2026-05-01, 2026-06-01).
     clock: ClockFixed(new Date('2026-07-15T12:00:00.000Z')),
     dashboardCostCentersReader: reader,
   });
@@ -136,7 +123,6 @@ describe('financial/http — GET /dashboard/cost-centers (#241)', () => {
       body.distribution.map((d) => d.totalCents),
       [60000, 30000, 10000],
     );
-    // Serializa a união Percentage COMO ESTÁ (a borda não formata "12,5%").
     if (body.variation.percentage.kind === 'value') {
       assert.equal(typeof body.variation.percentage.percent, 'number');
     }

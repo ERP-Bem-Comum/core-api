@@ -1,14 +1,3 @@
-/**
- * W0 RED (024-fin-transactional-outbox · #127) — helper appendFinOutboxInTx.
- *
- * Núcleo da fundação: mapeia eventos de domínio do Financeiro para linhas do fin_outbox e os insere
- * DENTRO de uma tx (estrutural `{ insert }`), espelhando appendOutboxInTx de contracts. A atomicidade
- * (estado+evento na mesma db.transaction) depende deste helper + da tabela fin_outbox.
- *
- * DEVE FALHAR em W0: `fin-outbox-helpers.ts` ainda não existe.
- * ASCII puro (precaucao Node 24 strip-types).
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 
@@ -17,7 +6,6 @@ import * as ReconciliationId from '#src/modules/financial/domain/reconciliation/
 import * as StatementTransactionId from '#src/modules/financial/domain/statement/statement-transaction-id.ts';
 import { appendFinOutboxInTx } from '#src/modules/financial/adapters/persistence/repos/fin-outbox-helpers.ts';
 
-// Tipo inferido concreto (PayableReconciled tem `occurredAt`) — atribuível a FinancialAppendableEvent.
 const payableReconciled = () => ({
   type: 'PayableReconciled' as const,
   payableId: PayableId.generate(),
@@ -46,7 +34,7 @@ describe('#127 — appendFinOutboxInTx', () => {
     assert.equal(row['eventType'], 'PayableReconciled');
     assert.equal(row['aggregateType'], 'Reconciliation');
     assert.equal(typeof row['eventId'], 'string');
-    assert.equal(typeof row['payload'], 'string'); // payload serializado (varchar, nao JSON nativo)
+    assert.equal(typeof row['payload'], 'string');
     assert.equal(row['occurredAt'], ev.occurredAt);
     assert.equal(row['processedAt'], null);
   });
@@ -64,20 +52,6 @@ describe('#127 — appendFinOutboxInTx', () => {
   });
 });
 
-/**
- * #792 / ADR-0065 §2 — a que agregado pertence um evento que carrega DOIS ids.
- *
- * `extractAggregateInfo` deriva o agregado testando `'documentId' in e` ANTES de `'remittanceId' in
- * e`. Até o ADR-0065 isso não decidia nada: nenhum evento carregava os dois, e o comentário do helper
- * dizia justamente que "não colide". `PayableTransmitted` carrega — `documentId` porque é a nota que
- * exibe o marco na trilha (#823), `remittanceId` porque é a resposta a "em qual remessa o título
- * foi".
- *
- * Estes casos existem para que a ordem daqueles dois `if` seja uma PROPRIEDADE verificada e não um
- * acidente que sobreviveu: inverter os dois manda o evento para o agregado `Remittance`, a trilha da
- * nota nunca o encontra, e **nada quebra** — os dois valores são válidos no CHECK da tabela. É a
- * classe de defeito que passa no gate e aparece meses depois, na tela de um operador.
- */
 describe('#792 — o agregado de um evento com documentId E remittanceId', () => {
   const captureRow = async (event: Readonly<Record<string, unknown>>) => {
     let captured: readonly Record<string, unknown>[] | undefined;
@@ -116,8 +90,6 @@ describe('#792 — o agregado de um evento com documentId E remittanceId', () =>
     assert.equal(row['eventType'], 'PayableTransmitted');
   });
 
-  // O contraste que prova que o ramo da remessa segue vivo: evento da PRÓPRIA remessa carrega
-  // `payableIds` (plural) e nenhum `documentId`, então cai no ramo certo pelo outro caminho.
   it('o evento da própria remessa continua indo para o agregado Remittance', async () => {
     const row = await captureRow({
       type: 'RemittanceTransmitted' as const,
@@ -133,8 +105,6 @@ describe('#792 — o agregado de um evento com documentId E remittanceId', () =>
     assert.equal(row['aggregateId'], '33333333-3333-4333-8333-333333333333');
   });
 
-  // `occurredAt` do evento, não o `now` do append: o marco é o instante da geração, e a distinção
-  // importa porque a projeção usa esse campo como guard de recência (ADR-0045).
   it('carimba o instante da transição, não o da gravação', async () => {
     const row = await captureRow(payableTransmitted);
     assert.equal(row['occurredAt'], payableTransmitted.occurredAt);

@@ -15,7 +15,6 @@ import {
 
 const SUP = '11111111-1111-4111-8111-111111111111';
 const CLOCK = ClockFixed(new Date('2026-06-15T12:00:00Z'));
-// #48: reader vazio para os fluxos sem contrato (herança é no-op).
 const emptyReader = createInMemoryContractCategorizationReadStore();
 const emptyCedente = createInMemoryCedenteAccountStore();
 
@@ -48,7 +47,6 @@ describe('financial/application — saveDocument', () => {
 
     assert.equal(isOk(result), true);
     if (result.ok) {
-      // persistido
       const found = await repo.findById(result.value.documentId);
       assert.equal(isOk(found), true);
       if (found.ok) {
@@ -56,7 +54,6 @@ describe('financial/application — saveDocument', () => {
         assert.equal(found.value.payables?.parent.value.cents, 77500);
         assert.equal(found.value.payables?.children.length, 3);
       }
-      // evento publicado
       assert.ok(outbox.all().some((e) => e.type === 'DocumentSaved'));
     }
   });
@@ -114,7 +111,6 @@ describe('financial/application — saveDocument', () => {
     const reader = createInMemoryContractCategorizationReadStore(new Map([[CONTRACT, view]]));
     const outbox = createInMemoryOutbox();
     const repo = createInMemoryDocumentRepository(undefined, undefined, outbox.port);
-    // contractRef setado, mas sem programRef/budgetPlanRef → herda do contrato.
     const result = await saveDocument({
       repo,
       clock: CLOCK,

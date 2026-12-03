@@ -1,36 +1,3 @@
-// PARSER do arquivo de RETORNO — CNAB 240 Multipag, crédito em conta (#690).
-//
-// ## O layout não é outro: é o mesmo Segmento A
-//
-// O manual declara o Segmento A como `Obrigatório - Remessa / Retorno`
-// (`jun-19-layout-multipag.pdf` p. 24, local-only). Não existe registro separado para o retorno —
-// é o mesmo registro de 240 posições, com os campos que só o banco preenche agora preenchidos:
-// `P003` (data real da efetivação), `P004` (valor real) e `G059` (as ocorrências).
-//
-// Isso importa porque a issue supunha um layout inédito a ser obtido, e o custo estimado vinha
-// dessa suposição. O que faltava era abrir o arquivo que já estava no repositório.
-//
-// ## A regra que atravessa o arquivo inteiro: NUNCA falhar o lote
-//
-// A caixa da VAN é do CONVÊNIO (ADR-0061). Chega ali retorno de operação que nunca passou por este
-// sistema — é o estado NORMAL, não caso de borda. Um parser que trate registro desconhecido, ou
-// referência que não casa, como erro fatal derruba o processamento inteiro no primeiro dia de
-// produção, por um arquivo legítimo. Por isso aqui:
-//
-//   • linha que não é registro de 240 → balde `unreadable`, a varredura continua;
-//   • segmento que esta fatia não interpreta → contado em `skipped`, sem erro;
-//   • registro sem `Seu Número` → entra mesmo assim, com `yourNumber: ''`. Quem decide o que fazer
-//     com referência ausente é o casamento, não o parser: aqui isso é DADO, não defeito.
-//
-// O único erro que sobe é o arquivo sem nenhum registro legível — e mesmo esse é `Result`, não
-// exceção.
-//
-// ## O que esta fatia NÃO faz
-//
-// Não casa com remessa nossa, não decide idempotência e não toca em documento. Só transforma bytes
-// em registros tipados. O casamento por `G064` e os baldes de segregação são a fatia seguinte, e
-// mantê-los fora daqui é o que permite testar a leitura sem banco.
-
 import { type Result, ok, err } from '../../../../shared/primitives/result.ts';
 import { immutable } from '../../../../shared/primitives/immutable.ts';
 import { classifyOccurrences, splitOccurrences } from '../../domain/bank-return/occurrence.ts';
@@ -49,12 +16,11 @@ import {
   toRecords,
 } from './positional-read.ts';
 
-// Posições do Segmento A que o RETORNO preenche (p. 24). 1-indexed inclusivas, como o manual.
-const SEU_NUMERO = [74, 93] as const; // G064 — a chave que NÓS escrevemos na remessa
-const NOSSO_NUMERO = [135, 154] as const; // *G043 — a referência do banco
-const DATA_REAL = [155, 162] as const; // P003 — DDMMAAAA
-const VALOR_REAL = [163, 177] as const; // P004 — 13 inteiros + 2 decimais
-const OCORRENCIAS = [231, 240] as const; // *G059 — até 5 códigos de 2 posições
+const SEU_NUMERO = [74, 93] as const;
+const NOSSO_NUMERO = [135, 154] as const;
+const DATA_REAL = [155, 162] as const;
+const VALOR_REAL = [163, 177] as const;
+const OCORRENCIAS = [231, 240] as const;
 
 const RECORD_FILE_HEADER = '0';
 const RECORD_BATCH_HEADER = '1';
@@ -64,9 +30,6 @@ const RECORD_FILE_TRAILER = '9';
 
 const SEGMENT_A = 'A';
 
-// Os tipos vivem no PORT (a seta aponta para dentro) — `application/ports/van-return-reader.ts`.
-// Reexportados aqui porque este arquivo é o lugar onde o contrato do layout está DOCUMENTADO: quem
-// abre o parser encontra o vocabulário junto das posições que o produzem.
 export type { ParsedReturnFile, ReturnFileError, ReturnPayment };
 
 /** `DDMMAAAA` → `AAAA-MM-DD`. Zerada ou não-numérica vira `null` — data inventada é pior que ausente. */
@@ -125,8 +88,6 @@ export const parseReturnFile = (content: string): Result<ParsedReturnFile, Retur
   for (const [index, line] of records.entries()) {
     const lineNumber = index + 1;
 
-    // Comprimento é o primeiro filtro, e não pode ser fatal: um arquivo com uma linha truncada no
-    // fim (transferência interrompida) ainda tem centenas de pagamentos legíveis antes dela.
     if (line.length < RECORD_LENGTH) {
       unreadable.push(lineNumber);
       continue;
@@ -137,8 +98,6 @@ export const parseReturnFile = (content: string): Result<ParsedReturnFile, Retur
 
     if (type === RECORD_FILE_HEADER || type === RECORD_FILE_TRAILER) {
       const codes = splitOccurrences(at(line, ...OCORRENCIAS));
-      // O trailer costuma trazer o veredito do arquivo; o header, raramente. Acumular os dois sem
-      // sobrescrever evita depender de qual deles o banco usou.
       if (codes.length > 0) fileOccurrences = immutable([...fileOccurrences, ...codes]);
       continue;
     }
@@ -157,9 +116,6 @@ export const parseReturnFile = (content: string): Result<ParsedReturnFile, Retur
       continue;
     }
 
-    // Detalhe de outro segmento, ou tipo de registro que não conhecemos. Contado, não recusado:
-    // segmento novo no arquivo é mudança de contrato do banco, e derrubar a leitura por causa dela
-    // deixaria de processar pagamentos que estão perfeitamente legíveis ao lado.
     skipped += 1;
   }
 
@@ -176,7 +132,4 @@ export const parseReturnFile = (content: string): Result<ParsedReturnFile, Retur
   );
 };
 
-// O parser como PORT — é isto que a application recebe injetado. `parseReturnFile` segue exportada
-// porque é pura e testada diretamente; a factory apenas a apresenta sob a assinatura que a
-// application conhece. Mesmo desenho do `createVanStatusEnvelopeReader`.
 export const createReturnFileReader = (): VanReturnReader => ({ parse: parseReturnFile });

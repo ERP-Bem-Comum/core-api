@@ -29,7 +29,7 @@ describe('financial/domain/document — rascunho (US7)', () => {
     if (r.ok) {
       assert.equal(r.value.document.status, 'Draft');
       assert.equal(r.value.document.documentNumber, 'NFS-1');
-      assert.equal(r.value.document.supplier, null); // não preenchido ainda
+      assert.equal(r.value.document.supplier, null);
       assert.ok(r.value.events.some((e) => e.type === 'DocumentDraftSaved'));
     }
   });

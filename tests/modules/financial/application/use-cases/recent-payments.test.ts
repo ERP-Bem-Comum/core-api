@@ -1,17 +1,9 @@
-/**
- * FIN-DASHBOARD-RECENT-PAYMENTS (#239) · W0 — enriquecimento do read-model p/ o widget "Últimos
- * pagamentos": DocumentSaved grava debitAccountRef; PayableManuallyPaid grava paidAt; store expõe
- * listRecentPaid (Top-N pagos por data). DEVE FALHAR em W0 (campos/métodos inexistentes).
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 
 import { applyPayableEvent } from '#src/modules/financial/application/use-cases/apply-payable-event.ts';
 import { createInMemoryPayableViewStore } from '#src/modules/financial/adapters/persistence/repos/payable-view-store.in-memory.ts';
 
-// #894: instante do evento — o guard de recência do read-model o exige. Valor fixo: estes casos
-// não exercitam ordenação, e um `new Date()` por chamada tornaria o teste dependente do relógio.
 const OCCURRED_AT = new Date('2026-01-01T00:00:00.000Z');
 
 const DOC = 'dddddddd-dddd-4ddd-8ddd-dddddddddddd';
@@ -72,7 +64,6 @@ describe('financial/application — read-model recent-payments (#239)', () => {
   it('CA2: listRecentPaid retorna só Pagos, por paidAt desc, no máx N', async () => {
     const store = createInMemoryPayableViewStore();
     const deps = { store };
-    // 3 pagos em datas diferentes + 1 não-pago.
     for (const [pid, day] of [
       ['p1', '2026-06-10T00:00:00.000Z'],
       ['p2', '2026-06-25T00:00:00.000Z'],
@@ -99,8 +90,8 @@ describe('financial/application — read-model recent-payments (#239)', () => {
     assert.equal(recent.ok, true);
     if (recent.ok) {
       assert.equal(recent.value.length, 2);
-      assert.equal(recent.value[0]?.payableId, 'p2'); // mais recente (25)
-      assert.equal(recent.value[1]?.payableId, 'p3'); // depois (18)
+      assert.equal(recent.value[0]?.payableId, 'p2');
+      assert.equal(recent.value[1]?.payableId, 'p3');
       assert.ok(recent.value.every((r) => r.status === 'Paid'));
     }
   });

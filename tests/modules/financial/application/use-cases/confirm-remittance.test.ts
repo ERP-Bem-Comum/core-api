@@ -19,7 +19,6 @@ const FILE = 'PAG_000000.11082026142605_000001.REM';
 const OTHER = 'PAG_000000.11082026143012_000002.REM';
 const EXECUTED_AT = '2026-08-11T14:31:07Z';
 
-// O envelope que o AGENTE publica — chaves em PT-BR, como no contrato acordado com a infra.
 const envelope = (
   over: Partial<{
     arquivo: string;
@@ -41,11 +40,6 @@ const envelope = (
 const setup = async (over: Partial<{ files: readonly string[] }> = {}) => {
   const files = over.files ?? [FILE];
 
-  // Os títulos de cada remessa da fixture nascem `Approved`: o `save` de criação os transiciona por
-  // CAS (ADR-0065 §2), e título não declarado seria recusado — a fixture não chegaria a existir.
-  // Este arquivo mede a CONFIRMAÇÃO pelo `status/`, que é atualização de desfecho e não reserva nem
-  // transiciona; o que o `Failed` faz com os títulos (nada — eles permanecem `Transmitted`, §4) é
-  // decisão do ADR, não efeito deste seed.
   const remittances = createInMemoryRemittanceRepository({
     payableStatuses: Object.fromEntries(
       files.flatMap((_, i) => [
@@ -65,9 +59,6 @@ const setup = async (over: Partial<{ files: readonly string[] }> = {}) => {
       nsa: i + 1,
       fileName,
       contentHash: `hash-${String(i)}`,
-      // A referência de G064 (#752) é derivada de NSA + posição; aqui o NSA é `i + 1`, e as duas
-      // posições do par são 1 e 2. Não é o objeto deste arquivo, mas precisa ser coerente: o
-      // agregado recusa referência vazia ou repetida.
       payables: [
         {
           payableId: `doc-${String(i)}-a`,
@@ -130,8 +121,6 @@ describe('confirmRemittance — o que resolve uma remessa', () => {
     assert.equal((await statusOf(s.remittances, FILE)).status, 'Failed');
   });
 
-  // `revisao` não é "deu certo": vai para o balde que exige decisão humana. E `Failed` NÃO libera os
-  // documentos — só o descarte explícito faz isso.
   it('trata `revisao` como falha, sem liberar os documentos', async () => {
     const s = await setup();
     s.storage.seed(`status/${FILE}.json`, envelope({ situacao: 'revisao' }));
@@ -153,7 +142,6 @@ describe('confirmRemittance — o que resolve uma remessa', () => {
     );
   });
 
-  // O veredito vem de evidência física (arquivo em BACKUP), não de código de retorno.
   it('confirma mesmo com `exitCode` nulo — quem decide é a situação', async () => {
     const s = await setup();
     s.storage.seed(`status/${FILE}.json`, envelope({ exitCode: null }));
@@ -165,8 +153,6 @@ describe('confirmRemittance — o que resolve uma remessa', () => {
 });
 
 describe('confirmRemittance — o que ele se recusa a concluir', () => {
-  // Duplicado significa "reconheci o nome e NÃO acionei o STCPCLT". Não confirma, porque nada saiu
-  // nesta execução; não falha, porque o envio original pode ter saído antes.
   it('ignora status de duplicado, deixando a remessa como estava', async () => {
     const s = await setup();
     s.storage.seed(
@@ -213,7 +199,6 @@ describe('confirmRemittance — o que ele se recusa a concluir', () => {
 });
 
 describe('confirmRemittance — resiliência da varredura', () => {
-  // A falha mais cara seria deixar dezenas de remessas `Queued` por causa de um JSON corrompido.
   it('um envelope ilegível não impede a confirmação dos demais', async () => {
     const s = await setup({ files: [FILE, OTHER] });
     s.storage.seed('status/quebrado.json', '{ isto não é json');
@@ -240,17 +225,11 @@ describe('confirmRemittance — resiliência da varredura', () => {
     assert.equal(r.error, 'van-status-unavailable');
   });
 
-  // Este caso já existiu asseverando o OPOSTO — que a falha de persistência abortava a varredura —,
-  // e era o defeito da #782 escrito como expectativa. A chave envenenada não parava em si mesma:
-  // como `listStatus` devolve em ordem, toda remessa cuja chave viesse depois nunca era confirmada,
-  // e o conjunto crescia a cada envio novo.
   it('falha de persistência isola-se à sua chave — as demais confirmam na MESMA passagem', async () => {
     const s = await setup({ files: [FILE, OTHER] });
     s.storage.seed(`status/${FILE}.json`, envelope());
     s.storage.seed(`status/${OTHER}.json`, envelope({ arquivo: OTHER }));
 
-    // Só a primeira chave falha. `FILE` ordena ANTES de `OTHER`, então no comportamento antigo a
-    // segunda nunca seria alcançada — é essa a propriedade sob teste, não a contagem de baldes.
     const remittances: RemittanceRepository = {
       ...s.remittances,
       save: async (remittance, events) =>
@@ -311,8 +290,6 @@ describe('confirmRemittance — o que ele publica', () => {
     assert.equal(events[0]?.type, 'RemittanceFailed');
   });
 
-  // O agente não apaga o status: sem esta propriedade, cada passagem de 5 minutos anunciaria de
-  // novo o mesmo pagamento — e quem consumisse o outbox notificaria para sempre.
   it('a revarredura NÃO republica', async () => {
     const s = await setup();
     s.storage.seed(`status/${FILE}.json`, envelope());
@@ -336,7 +313,6 @@ describe('confirmRemittance — o que ele publica', () => {
 });
 
 describe('confirmRemittance — idempotência', () => {
-  // O agente não apaga objeto de status: o mesmo envelope é relido a cada passagem.
   it('reprocessar o mesmo status preserva o primeiro desfecho', async () => {
     const s = await setup();
     s.storage.seed(`status/${FILE}.json`, envelope());
@@ -352,7 +328,6 @@ describe('confirmRemittance — idempotência', () => {
     assert.equal(remittance.settledAt, EXECUTED_AT, 'settledAt não é reescrito');
   });
 
-  // Sem isto, toda varredura reescreveria todas as remessas já resolvidas — para sempre.
   it('não reescreve remessa cujo desfecho já era esse', async () => {
     const s = await setup();
     s.storage.seed(`status/${FILE}.json`, envelope());
@@ -374,8 +349,6 @@ describe('confirmRemittance — idempotência', () => {
     assert.equal(saves, 1, 'a segunda não tem o que gravar');
   });
 
-  // A ordem de chegada dos objetos de status não é garantida, e o desfecho positivo é o mais caro
-  // de perder: uma remessa confirmada não é rebaixada por leitura tardia.
   it('não rebaixa remessa confirmada quando chega uma falha tardia', async () => {
     const s = await setup();
     s.storage.seed(`status/${FILE}.json`, envelope());

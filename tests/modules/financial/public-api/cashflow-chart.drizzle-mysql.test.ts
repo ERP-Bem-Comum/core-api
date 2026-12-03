@@ -1,14 +1,3 @@
-/**
- * Integração (REP · #590 · Slice B) — openCashflowReader.listChart (financial public-api).
- * Série temporal: agrega `fin_payable_view` por Categoria × Subcategoria × MÊS (o mês vem de
- * `DATE_FORMAT(due_date, '%Y-%m-01')` → primeiro dia do mês) em 2 baldes:
- *  - EXPECTED = Σ(value_cents) WHERE status IN ('Open','Approved')
- *  - REALIZED = Σ(value_cents) WHERE status = 'Paid'
- * `Cancelled` sempre fora. Ordenação por mês ASC. Valida contra MySQL real (OrbStack).
- *
- * GATE: só roda com MYSQL_INTEGRATION=1 (suíte `financial`).
- */
-
 import { describe, it, before, after, beforeEach } from 'node:test';
 import { strict as assert } from 'node:assert';
 import process from 'node:process';
@@ -49,10 +38,8 @@ if (!process.env['MYSQL_INTEGRATION']) {
     });
 
     beforeEach(async () => {
-      // Read-models sem seed de migration → o teste é dono da tabela inteira.
       await handle.db.delete(handle.schema.finPayableView);
       await handle.db.delete(handle.schema.finDocuments);
-      // `fin_categories` TÊM seed (migration 0012) — limpar só os ids deste teste, nunca a tabela.
       await handle.db
         .delete(handle.schema.finCategories)
         .where(inArray(handle.schema.finCategories.id, [CAT1, SUB1, SUB2]));
@@ -94,7 +81,6 @@ if (!process.env['MYSQL_INTEGRATION']) {
       ]);
 
       await handle.db.insert(handle.schema.finPayableView).values([
-        // CAT1/SUB1 — MÊS 2026-02: EXPECTED = Open 100000 + Approved 200000 = 300000; REALIZED = Paid 150000.
         payable({
           payableId: '11000000-0000-4000-8000-000000000011',
           categoryRef: CAT1,
@@ -119,7 +105,6 @@ if (!process.env['MYSQL_INTEGRATION']) {
           status: 'Paid',
           dueDate: '2026-02-28',
         }),
-        // Cancelled → NUNCA entra.
         payable({
           payableId: '41000000-0000-4000-8000-000000000041',
           categoryRef: CAT1,
@@ -128,7 +113,6 @@ if (!process.env['MYSQL_INTEGRATION']) {
           status: 'Cancelled',
           dueDate: '2026-02-10',
         }),
-        // CAT1/SUB1 — MÊS 2026-03 (mesma categoria/subcategoria, MÊS diferente → linha própria): Open 40000.
         payable({
           payableId: '51000000-0000-4000-8000-000000000051',
           categoryRef: CAT1,
@@ -137,7 +121,6 @@ if (!process.env['MYSQL_INTEGRATION']) {
           status: 'Open',
           dueDate: '2026-03-15',
         }),
-        // CAT1/SUB2 — MÊS 2026-01: Paid 70000.
         payable({
           payableId: '61000000-0000-4000-8000-000000000061',
           categoryRef: CAT1,
@@ -157,10 +140,8 @@ if (!process.env['MYSQL_INTEGRATION']) {
 
       assert.equal(r.ok, true, JSON.stringify(r));
       if (!r.ok) return;
-      // 3 linhas: (SUB2, 2026-01) + (SUB1, 2026-02) + (SUB1, 2026-03).
       assert.equal(r.value.length, 3);
 
-      // Ordenação por mês ASC: primeiro 2026-01, depois 2026-02, depois 2026-03.
       assert.deepEqual(
         r.value.map((x) => x.installmentsDueDate),
         ['2026-01-01', '2026-02-01', '2026-03-01'],
@@ -221,7 +202,6 @@ if (!process.env['MYSQL_INTEGRATION']) {
       if (!readerR.ok) return;
       const reader = readerR.value;
 
-      // Janela [2026-02-01, 2026-03-01): só fevereiro sobrevive → 1 linha.
       const r = await reader.listChart({ dueFrom: '2026-02-01', dueTo: '2026-03-01' });
       await reader.close();
       assert.equal(r.ok, true, JSON.stringify(r));

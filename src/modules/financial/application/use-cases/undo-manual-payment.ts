@@ -21,19 +21,6 @@ import type {
 } from '../ports/remittance-repository.ts';
 import { buildTimelineEntries } from '../timeline-recording.ts';
 
-// #61 (decisões da P.O., 02/10, 03/10 e 19/10): desfazer a baixa manual de UM título.
-//
-// `Paid` volta ao status DIRETAMENTE anterior à baixa — `Approved` ou `Transmitted` —, a data de
-// pagamento some e o motivo vai à trilha. Mesmo desenho de escrita da baixa (`register-manual-payment.ts`):
-// lê o documento inteiro para decidir, grava UMA linha por PK com CAS por estado.
-//
-// DE ONDE VEM O STATUS ANTERIOR
-//   1. Da TRILHA. A baixa grava, desde a migration 0020, a mudança de status do título com o `before`
-//      (`fin_timeline_field_changes`). Vale a ÚLTIMA baixa do título: pago, desfeito e pago de novo
-//      volta à origem da segunda baixa, não da primeira.
-//   2. Sem baixa na trilha (anterior à 0020): pela REMESSA — título com vínculo numa remessa viva
-//      volta a `Transmitted`, senão a `Approved` (decisão da P.O., 19/10). É a mesma evidência que o
-//      levou a `Transmitted`. A trilha tem precedência: é o registro do que de fato aconteceu na baixa.
 export type UndoManualPaymentDeps = Readonly<{
   repo: DocumentRepository;
   payableRepo: PayableRepository;
@@ -71,7 +58,6 @@ const originFromTimeline = async (
   const entries = await timelineRepo.findByDocument(documentId);
   if (!entries.ok) return entries;
 
-  // `findByDocument` devolve em ordem cronológica; percorrer de trás para a frente acha a última.
   for (const entry of [...entries.value].reverse()) {
     if (entry.eventType !== 'PayableManuallyPaid') continue;
     if (entry.target.kind !== 'Payable' || entry.target.id !== payableId) continue;
@@ -98,8 +84,6 @@ export const undoManualPayment =
     if (!approved.ok) return err(approved.error);
     if (found.value.payables === null) return err('document-repository-failure');
 
-    // Só se procura a origem de quem está pago: para os demais o domínio recusa antes de usá-la, e
-    // ler trilha e remessa à toa seria custo sem decisão.
     const target = [found.value.payables.parent, ...found.value.payables.children].find(
       (p) => p.id === payableId.value,
     );

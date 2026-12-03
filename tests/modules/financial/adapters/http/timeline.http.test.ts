@@ -1,11 +1,3 @@
-/**
- * FIN-LISTAGEM-TIMELINE — W0 RED da borda GET /api/v2/financial/documents/:id/timeline (US2).
- *
- * Contrato observável: após criar→ajustar→aprovar, a trilha por-campo (Time Travel) deve refletir
- * cada marco com `changes` (antes→novo) em ordem cronológica. RED enquanto a rota não existe.
- * Auth via hooks FAKE (mesmo padrão das demais suites HTTP).
- */
-
 import { describe, it, before, after } from 'node:test';
 import { strict as assert } from 'node:assert';
 import { randomUUID } from 'node:crypto';
@@ -129,13 +121,11 @@ describe('FIN-LISTAGEM-TIMELINE — GET /documents/:id/timeline (Time Travel)', 
     const body = res.json() as TimelineBody;
     assert.ok(body.entries.length >= 3, 'criação + ajuste + aprovação geram ao menos 3 marcos');
 
-    // ordem cronológica não-decrescente
     const times = body.entries.map((e) => new Date(e.occurredAt).getTime());
     for (let i = 1; i < times.length; i++) {
       assert.ok(times[i]! >= times[i - 1]!, 'entradas em ordem cronológica');
     }
 
-    // o ajuste registrou a mudança de grossValue
     const hasGrossChange = body.entries.some((e) =>
       e.changes.some(
         (c) => c.field === 'grossValue' && c.before === '100000' && c.after === '200000',
@@ -143,7 +133,6 @@ describe('FIN-LISTAGEM-TIMELINE — GET /documents/:id/timeline (Time Travel)', 
     );
     assert.ok(hasGrossChange, 'ajuste registra grossValue 100000 → 200000');
 
-    // a aprovação registrou a transição de status
     const hasStatusChange = body.entries.some((e) =>
       e.changes.some((c) => c.field === 'status' && c.after === 'Approved'),
     );

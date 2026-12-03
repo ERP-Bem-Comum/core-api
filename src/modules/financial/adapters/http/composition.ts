@@ -1,17 +1,3 @@
-/**
- * Composition root do módulo financial para a borda HTTP (ADR-0006/0025/0027).
- *
- * Espelha `contracts/adapters/http/composition.ts`: monta adapters por driver
- * (memory | mysql) e instancia os use cases. `FinancialHttpDeps` expõe os use
- * cases prontos — o plugin os invoca sem conhecer a infra.
- *
- * Driver memory (default): in-memory repos. Sem DB.
- * Driver mysql: Drizzle/mysql2 via `openMysqlFinancial`; migrations no boot.
- *
- * Outbox (#127): todo evento de domínio é gravado no `fin_outbox` na MESMA tx do agregado, pelos
- * próprios repos (atomicidade — ADR-0015). Não há outbox no nível da composição.
- */
-
 import { ClockReal } from '#src/shared/adapters/clock-real.ts';
 import type { Clock } from '#src/shared/ports/clock.ts';
 import { ok, err } from '#src/shared/primitives/result.ts';
@@ -32,29 +18,21 @@ import { createDrizzlePayableListView } from '../persistence/repos/payable-list-
 import type { PayableListView } from '../../application/ports/payable-list-view.ts';
 import { createInMemorySupplierViewStore } from '../persistence/repos/supplier-view-store.in-memory.ts';
 import { createDrizzleSupplierViewStore } from '../persistence/repos/supplier-view-store.drizzle.ts';
-// #239: read-model de payables (Top-5 "Últimos pagamentos") — molde de supplier-view-store acima.
 import { createInMemoryPayableViewStore } from '../persistence/repos/payable-view-store.in-memory.ts';
 import { createDrizzlePayableViewStore } from '../persistence/repos/payable-view-store.drizzle.ts';
-// #242 DASH-F5: reader da agregação "Fornecedores sem Contrato" (REP-2/#240) reusado para o Top-5
-// do Dashboard. memory: fake in-memory (seedável em testes); mysql: reader Drizzle boot-scoped.
 import { createInMemorySuppliersWithoutContractReader } from '../persistence/repos/suppliers-without-contract-reader.in-memory.ts';
 import {
   openSuppliersWithoutContractReader,
   type SuppliersWithoutContractReader,
 } from '../../public-api/suppliers-without-contract-projection.ts';
-// #241 DASH-F1: reader do KPI "Despesas por Centro de Custo". memory: fake in-memory (seedável em
-// testes); mysql: reader Drizzle boot-scoped. As janelas M-1/M-2 são computadas na borda (clock).
 import { createInMemoryDashboardCostCentersReader } from '../persistence/repos/dashboard-cost-centers-reader.in-memory.ts';
 import {
   openDashboardCostCentersReader,
   type DashboardCostCentersReader,
 } from '../../public-api/dashboard-cost-centers-projection.ts';
-// #237: motor de variação PURO (M-1 vs M-2). A referência é o `clock.now()` da composição (borda).
 import { comparisonWindows } from '../../domain/dashboard/variation.ts';
 import { createInMemoryPayableDocumentView } from '../persistence/repos/payable-document-view.in-memory.ts';
 import { createDrizzlePayableDocumentView } from '../persistence/repos/payable-document-view.drizzle.ts';
-// M2 (RN-M2-09/10): validação do CAMINHO da taxonomia contra a árvore do plano (ADR-0051), via
-// `budget-plans/public-api` — o financeiro nunca toca `bgp_*`.
 import {
   buildBudgetPlansReadPort,
   type BudgetPlansReadPort,
@@ -63,8 +41,6 @@ import { createBudgetPlansTaxonomyPathRead } from '../persistence/repos/taxonomy
 import { createInMemoryTaxonomyPathRead } from '../persistence/repos/taxonomy-path-read.in-memory.ts';
 import type { TaxonomyPath, TaxonomyPathRead } from '../../application/ports/taxonomy-path-read.ts';
 
-// #268: os 5 refs vigentes de um título, para a leitura do conciliado. Shape plano — é DTO de borda,
-// não VO: quem o consome é o `transactionReconciliationToDto`.
 export type TitleTaxonomyDto = Readonly<{
   programRef: string | null;
   budgetPlanRef: string | null;
@@ -72,14 +48,12 @@ export type TitleTaxonomyDto = Readonly<{
   categoryRef: string | null;
   subcategoryRef: string | null;
 }>;
-// #357: resumo de título em lote — POST /financial/payables:batch (ADR-0049).
 import {
   createInMemoryPayableSummaryByIdsView,
   payableListItemToSummaryRow,
 } from '../persistence/repos/payable-summary-by-ids-view.in-memory.ts';
 import { createDrizzlePayableSummaryByIdsView } from '../persistence/repos/payable-summary-by-ids-view.drizzle.ts';
 import type { PayableSummaryByIdsView } from '../../application/ports/payable-summary-by-ids-view.ts';
-// #358: resumo de documento em lote — POST /financial/documents:batch (ADR-0049).
 import {
   createInMemoryDocumentSummaryByIdsView,
   loadedDocumentToSummaryRow,
@@ -129,7 +103,6 @@ import { createInMemoryCedenteAccountStore } from '../persistence/repos/cedente-
 import { createInMemorySuggestionView } from '../persistence/repos/suggestion-view.in-memory.ts';
 import { createInMemoryRejectedSuggestionRepository } from '../persistence/repos/rejected-suggestion-repository.in-memory.ts';
 import { createInMemoryReconciliationPeriodStore } from '../persistence/repos/reconciliation-period-store.in-memory.ts';
-// #48: read-port cross-módulo da categorização do contrato (ADR-0006 — só via public-api).
 import {
   buildContractsReadPort,
   createInMemoryContractCategorizationReadStore,
@@ -139,7 +112,6 @@ import {
   buildPartnersReadPort,
   type ContractorReadPort,
 } from '#src/modules/partners/public-api/index.ts';
-// #207: read-port cross-módulo do NOME de usuário (ADR-0006 — só via public-api; ADR-0032 — borda).
 import {
   buildAuthUserReadPort,
   type AuthUserReadPort,
@@ -152,7 +124,6 @@ import {
   type PayeeBankBlock,
 } from './payee-bank-composition.ts';
 import { resolveUserName } from './user-name-composition.ts';
-// #289: adapta o ApproverAuthorityReadPort do auth (ACL) → ApproverAuthorityReader do financial.
 import { createAuthApproverAuthorityReader } from '../read/approver-authority-reader.auth.ts';
 import { withRbacBypass } from '../read/approver-authority-reader.rbac-bypass.ts';
 import { createInMemoryCategoryReadStore } from '../persistence/repos/category-read.in-memory.ts';
@@ -233,7 +204,6 @@ import { createCedenteAccount } from '../../application/use-cases/create-cedente
 import { listCedenteAccounts } from '../../application/use-cases/list-cedente-accounts.ts';
 import { listCedenteAccountsWithBalance } from '../../application/use-cases/list-cedente-accounts-with-balance.ts';
 import { closeCedenteAccount } from '../../application/use-cases/close-cedente-account.ts';
-// #995 B1/B3 — desfazer o encerramento e excluir (soft delete). Irmãos do close.
 import { reopenCedenteAccount } from '../../application/use-cases/reopen-cedente-account.ts';
 import { deleteCedenteAccount } from '../../application/use-cases/delete-cedente-account.ts';
 import { editCedenteAccount } from '../../application/use-cases/edit-cedente-account.ts';
@@ -258,7 +228,6 @@ import type { RejectedSuggestionRepository } from '../../application/ports/rejec
 import type { ReconciliationPeriodStore } from '../../application/ports/reconciliation-period-store.ts';
 import type { SupplierViewStore } from '../../application/ports/supplier-view-store.ts';
 import type { PayableDocumentView } from '../../application/ports/payable-document-view.ts';
-// #239: read-model de payables — GET /financial/dashboard/recent-payments (Top-5 pagos).
 import type { PayableViewStore } from '../../application/ports/payable-view-store.ts';
 
 export type FinancialDriver = 'memory' | 'mysql';
@@ -323,10 +292,10 @@ export type FinancialHttpDeps = Readonly<{
   saveDocument: ReturnType<typeof saveDocument>;
   saveDraft: ReturnType<typeof saveDraft>;
   findDuplicateDocument: ReturnType<typeof findDuplicateDocument>;
-  ingestDocument: ReturnType<typeof ingestDocument>; // #62: ingestão (leitura + storage + rascunho)
-  parseDocument: ReturnType<typeof parseDocument>; // #580: leitura pura (parse-only, sem persistir)
+  ingestDocument: ReturnType<typeof ingestDocument>;
+  parseDocument: ReturnType<typeof parseDocument>;
   adjustDocument: ReturnType<typeof adjustDocument>;
-  bulkUpdateDueDate: ReturnType<typeof bulkUpdateDueDate>; // #162: vencimento em lote
+  bulkUpdateDueDate: ReturnType<typeof bulkUpdateDueDate>;
   approveDocument: ReturnType<typeof approveDocument>;
   /** Baixa manual de título (#219/#224) — POST /documents/:id/payables/:payableId/manual-payment. */
   registerManualPayment: ReturnType<typeof registerManualPayment>;
@@ -473,25 +442,18 @@ export type FinancialHttpDeps = Readonly<{
 }>;
 
 type Pools = Readonly<{
-  // #48: leitura cross-módulo da categorização do contrato (ADR-0006). memory: in-memory vazio;
-  // mysql: read-port de contracts na MESMA conexão (ctr_* no mesmo DB do monólito).
   contractCategorizationReader: ContractCategorizationReadPort;
   repo: DocumentRepository;
   /** Leitura de identidade fiscal sobre o mesmo armazenamento do `repo`. */
   documentIdentityReader: DocumentIdentityReader;
-  // Fatia 1: escrita POR TÍTULO, separada do `repo`. Quem só muda um título não passa pelo `save`
-  // do documento — ver `domain/payable/repository.ts`.
   payableRepo: PayableRepository;
-  documentStorage: SourceFileStoragePort; // #62: storage do comprovante-fonte
+  documentStorage: SourceFileStoragePort;
   payableListView: PayableListView;
-  // Repo de LEITURA da trilha. Na escrita, o `save` do DocumentRepository grava a trilha
-  // na mesma transação (memory: store compartilhado; mysql: dentro da tx do save).
   timelineRepo: FinancialTimelineRepository;
   statementRepo: BankStatementRepository;
   payableView: PayableReconciliationView;
   reconciliationRepo: ReconciliationRepository;
   cedenteStore: CedenteAccountStore;
-  // #269: contrapartida esperada de transferência A→B (Pending → Matched | Discarded).
   expectedCounterpartStore: ExpectedCounterpartStore;
   suggestionView: SuggestionView;
   rejectedSuggestionRepo: RejectedSuggestionRepository;
@@ -499,60 +461,34 @@ type Pools = Readonly<{
   categoryReader: CategoryReadPort;
   costCenterReader: CostCenterReadPort;
   programReader: ProgramReadPort;
-  // #47/US2: read-model de fornecedor (fin_supplier_view). memory: in-memory vazio; mysql: drizzle.
-  // Exposto nos Pools para que o use-case Nibo (#146) possa resolver nomes de fornecedor.
   supplierViewStore: SupplierViewStore;
-  // #146: JOIN fin_payables × fin_documents para o export CSV-Nibo.
   payableDocView: PayableDocumentView;
-  // #357: JOIN fin_payables × fin_documents × fin_supplier_view p/ POST /financial/payables:batch.
   payableSummaryByIdsView: PayableSummaryByIdsView;
-  // #358: SELECT fin_documents ⟕ recon ⟕ fin_supplier_view p/ POST /financial/documents:batch.
   documentSummaryByIdsView: DocumentSummaryByIdsView;
-  // #720: leitura crua do pré-voo (documento + destino de pagamento do favorecido). Quem julga
-  // aptidão é `checkPayoutReadiness`, no domínio — este reader não decide nada.
   remittancePreviewReader: RemittancePreviewReader;
-  // #720: os mesmos títulos, convertidos para emissão. Tudo-ou-nada, ao contrário do pré-voo.
   remittancePaymentReader: RemittancePaymentReader;
-  // #720: registro da remessa (o que segura o documento entre gravar e confirmar) e o bucket.
   remittanceRepo: RemittanceRepository;
   vanStorage: VanStoragePort;
-  // #753: a quarentena do prefixo de retorno — quem escreve é o worker `van-return-scan`; a borda
-  // só lê. Vive aqui, e não no grupo de leitura, porque é o mesmo assunto operacional da VAN.
   vanReturnQuarantine: VanReturnQuarantineStore;
-  // #239: read-model de payables (Top-5 "Últimos pagamentos"). memory: vazio no boot (sem worker de
-  // projeção síncrono — injetável em testes via config.payableViewStore); mysql: drizzle.
   payableViewStore: PayableViewStore;
-  // #242: reader da agregação "Fornecedores sem Contrato" (REP-2) reusado para o Top-5 do Dashboard.
-  // memory: fake in-memory (injetável em testes); mysql: reader Drizzle boot-scoped (pool próprio).
   suppliersWithoutContractReader: SuppliersWithoutContractReader;
-  // #241: reader do KPI "Despesas por Centro de Custo". memory: fake in-memory (injetável em testes);
-  // mysql: reader Drizzle boot-scoped (pool próprio).
   dashboardCostCentersReader: DashboardCostCentersReader;
-  // #255: port de leitura do contratado (ADR-0032). memory: injetado ou null; mysql: construído.
   contractorReadPort: ContractorReadPort | null;
-  // M2/RN-M2-09/10: valida o caminho da taxonomia contra a árvore do plano (ADR-0051). No driver
-  // `memory` nasce VAZIO — sem plano carregado não há caminho válido, e reclassificar é recusado.
   taxonomyPathRead: TaxonomyPathRead;
-  // #207/#289: port de leitura do nome de usuário + alçada do aprovador (ADR-0032). memory:
-  // injetado ou null; mysql: construído.
   authUserReadPort: (AuthUserReadPort & ApproverAuthorityReadPort) | null;
   shutdown: () => Promise<void>;
 }>;
 
-// Categorias de referência semeadas (020 · D5) para o driver memory — mesmos UUIDs fixos da
-// migration 0012. Itens com id/grupo inválido são descartados (defensivo; não deve ocorrer).
 const seededCategories = (): readonly Category.Category[] =>
   REFERENCE_CATEGORY_SEED.flatMap((s) => {
     const idR = CategoryId.rehydrate(s.id);
     if (!idR.ok) return [];
-    // #147 F3: parentId opcional no seed (subcategoria). Pai inválido → descarta o item (defensivo).
     let parentId: CategoryId.CategoryId | null = null;
     if (s.parentId !== undefined) {
       const pR = CategoryId.rehydrate(s.parentId);
       if (!pR.ok) return [];
       parentId = pR.value;
     }
-    // #341: costCenterId opcional no seed (nível Centro→Categoria). Centro inválido → descarta (defensivo).
     let costCenterId: CostCenterId.CostCenterId | null = null;
     if (s.costCenterId !== undefined) {
       const ccR = CostCenterId.rehydrate(s.costCenterId);
@@ -577,33 +513,20 @@ const seededCostCenters = (): readonly CostCenter.CostCenter[] =>
     return r.ok ? [r.value] : [];
   });
 
-// Stub de programas para o driver memory (dev/testes). No driver mysql a fonte real é
-// programs/public-api (ADR-0006) via createProgramsApiReadStore.
 const seededProgramsStub = (): readonly ProgramView[] => [
   { id: '7b000000-0000-4000-8000-000000000001', name: 'Saúde Comunitária' },
   { id: '7b000000-0000-4000-8000-000000000002', name: 'Educação Infantil' },
   { id: '7b000000-0000-4000-8000-000000000003', name: 'Captação de recursos' },
 ];
 
-// Seams injetáveis do driver memory (todos read-models do Dashboard/Reports). Injetados em testes HTTP
-// com dados determinísticos; default = fake vazio. Agrupados num objeto para não estourar max-params.
 type MemoryPoolSeams = Readonly<{
-  // #239: injetável em testes (semear via applyPayableEvent); vazio por padrão — em produção quem
-  // popula é o worker payable-view-projection (async), não este composition root (ADR-0022).
   payableViewStore?: PayableViewStore;
-  // #242: fake vazio por padrão; testes HTTP injetam um reader semeado (Top-5 determinístico).
   suppliersWithoutContractReader?: SuppliersWithoutContractReader;
-  // #241: fake vazio por padrão; testes HTTP injetam um reader semeado/capturador (janelas M-1/M-2).
   dashboardCostCentersReader?: DashboardCostCentersReader;
-  // #720: fake vazio por padrão; testes HTTP injetam linhas de pré-voo determinísticas.
   remittancePreviewReader?: RemittancePreviewReader;
-  // #720: fake vazio por padrão; testes HTTP injetam pagamentos prontos para emitir.
   remittancePaymentReader?: RemittancePaymentReader;
-  // #728: in-memory vazio por padrão; testes HTTP injetam um repo semeado (acompanhamento).
   remittanceRepo?: RemittanceRepository;
-  // #753: in-memory vazio por padrão; testes HTTP injetam objetos presos.
   vanReturnQuarantine?: VanReturnQuarantineStore;
-  // M2: caminhos de taxonomia aceitos. Ausente → nenhum, e reclassificar é recusado.
   taxonomyPaths?: readonly TaxonomyPath[];
 }>;
 
@@ -617,13 +540,8 @@ const buildMemoryPools = (
     seams.suppliersWithoutContractReader ?? createInMemorySuppliersWithoutContractReader();
   const dashboardCostCentersReader =
     seams.dashboardCostCentersReader ?? createInMemoryDashboardCostCentersReader();
-  // Store compartilhado entre o document-repo (escreve trilha no save) e o timeline-repo
-  // (lê). Garante atomicidade em memória sem tx (timeline-repository.in-memory.ts §store).
   const timelineStore: TimelineStore = new Map<string, FinancialTimelineEntry[]>();
-  // Read-model de fornecedor (#47/US2): vazio no driver memory (sem consumer) → grid resolve
-  // fornecedor como null. Populado de verdade só no driver mysql (worker de projeção + JOIN).
   const supplierViewStore = createInMemorySupplierViewStore();
-  // #222: store compartilhado entre o document-repo e o PayableListView in-memory (deriva os títulos).
   const documentStore: DocumentStore = new Map();
   const repo = createInMemoryDocumentRepository(
     timelineStore,
@@ -632,36 +550,26 @@ const buildMemoryPools = (
     documentStore,
   );
   const timelineRepo = createInMemoryTimelineRepository(timelineStore);
-  // Stores compartilhados da conciliação: o reconciliationRepo flipa status no MESMO statementStore
-  // (transação) e payableStore (título) lidos pelo statementRepo/payableView (atomicidade em memória).
   const statementStore: BankStatementStore = new Map();
   const payableStore: PayableStore = new Map();
   const statementRepo = createInMemoryBankStatementRepository(statementStore);
   const payableView = createInMemoryPayableReconciliationView(payableStore);
-  // #269: Map de contrapartidas COMPARTILHADO entre o reconRepo e o store — o `confirmCounterpartMatch`
-  // muta a contrapartida (→Matched) na mesma unit-of-work da perna de B (paridade da tx atômica do Drizzle).
   const expectedCounterpartMap = new Map<string, ExpectedCounterpart>();
   const reconciliationRepo = createInMemoryReconciliationRepository({
     payables: payableStore,
     statements: statementStore,
     expectedCounterparts: expectedCounterpartMap,
-    // M2: os MESMOS stores que o document-repo e o timeline-repo usam — a reclassificação é escrita
-    // na mesma unit-of-work da conciliação (paridade in-memory da tx do Drizzle, RN-M2-06).
     documents: documentStore,
     timeline: timelineStore,
   });
   const cedenteStore = createInMemoryCedenteAccountStore();
-  // #269: contrapartida esperada (vazia no boot; nasce ao conciliar uma transferência A→B).
   const expectedCounterpartStore = createInMemoryExpectedCounterpartStore(expectedCounterpartMap);
-  // Match/sugestão (US2): stores dedicados (vazios no boot; testes semeiam). mysql faz JOIN real.
   const suggestionView = createInMemorySuggestionView();
   const rejectedSuggestionRepo = createInMemoryRejectedSuggestionRepository();
   const periodStore = createInMemoryReconciliationPeriodStore();
   const categoryReader = createInMemoryCategoryReadStore(seededCategories());
   const costCenterReader = createInMemoryCostCenterReadStore(seededCostCenters());
   const programReader = createInMemoryProgramReadStore(seededProgramsStub());
-  // Fonte compartilhada `documentStore → LoadedDocument[]` (payableListView e payableSummaryByIdsView
-  // derivam da MESMA leitura — evita duplicar a montagem entre os dois pools, #357 W2 refactor).
   const documentSource = (): readonly LoadedDocument[] =>
     [...documentStore.values()].map((e) => ({ ...e.aggregate, version: e.version }));
   return {
@@ -672,7 +580,6 @@ const buildMemoryPools = (
     programReader,
     repo,
     documentIdentityReader: createInMemoryDocumentIdentityReader(documentStore),
-    // Mesmo `documentStore` do `repo` — o title escrito aqui é o que o `findById` lê (#222).
     payableRepo: createInMemoryPayableRepository(documentStore, timelineStore),
     payableListView: createInMemoryPayableListView(documentSource),
     timelineRepo,
@@ -681,32 +588,22 @@ const buildMemoryPools = (
     reconciliationRepo,
     cedenteStore,
     expectedCounterpartStore,
-    // Read-model de fornecedor: in-memory vazio no boot (sem worker de projeção no driver memory).
-    // Exposto para que o use-case Nibo (#146) possa invocar `supplierViewStore.get()`.
     supplierViewStore,
-    // #146: derivação lazy do JOIN fin_payables × fin_documents via stores compartilhados.
-    // Thunk resolve no momento da chamada — stores mudam após seed (padrão: payable-list-view.in-memory).
     payableDocView: createInMemoryPayableDocumentView(() => {
       const rows = [];
       for (const pay of payableStore.values()) {
         const entry = documentStore.get(pay.documentId);
         if (entry === undefined) continue;
         const doc = entry.aggregate.document;
-        // Draft: campos opcionais podem ser null; payable não nasce de Draft, mas
-        // payableStore pode conter dados de testes — inclui com campos nullable para robustez.
         rows.push({
           payableId: pay.id,
           documentId: pay.documentId,
-          // M2/RN-M2-11: o `PayableStore` da conciliação guarda só id/status/valor — o `kind` vem do
-          // agregado, onde ele existe. Pai é UM por documento, então comparar com o id do pai é a
-          // mesma pergunta que o `fin_payables.kind` responde no JOIN do Drizzle.
           kind: entry.aggregate.payables?.parent.id === pay.id ? 'Parent' : 'Child',
           supplierRef: doc.supplier ?? null,
           documentNumber: doc.documentNumber ?? null,
           dueDate: doc.dueDate ?? null,
           categoryRef: doc.categoryRef ?? null,
           costCenterRef: doc.costCenterRef ?? null,
-          // M2 + #268: os 5 níveis, derivados do documento como no JOIN do Drizzle.
           budgetPlanRef: doc.budgetPlanRef ?? null,
           subcategoryRef: doc.subcategoryRef ?? null,
           programRef: doc.programRef ?? null,
@@ -716,23 +613,12 @@ const buildMemoryPools = (
       }
       return rows;
     }),
-    // #357: derivação lazy do JOIN fin_payables × fin_documents × fin_supplier_view via documentStore
-    // (payableStore é da conciliação — não veria o payable recém-criado no create; documentStore é
-    // onde saveDocument grava). Reusa `derivePayableListItems` (mesmo loop de payableListView acima)
-    // + `payableListItemToSummaryRow` — PayableSummaryRow é subset de PayableListItem;
-    // supplierName/supplierDocument = null no driver memory (read-model de fornecedor vazio sem
-    // worker — mesma nota de payable-list-view.in-memory §toItem).
     payableSummaryByIdsView: createInMemoryPayableSummaryByIdsView(() =>
       derivePayableListItems(documentSource()).map(payableListItemToSummaryRow),
     ),
-    // #358: derivação lazy do resumo de documento via documentSource (mesma fonte do payableListView).
-    // status cru + supplier null no driver memory (paridade com o grid in-memory `toListItem`).
     documentSummaryByIdsView: createInMemoryDocumentSummaryByIdsView(() =>
       documentSource().map(loadedDocumentToSummaryRow),
     ),
-    // #720: no driver memory o pré-voo nasce VAZIO — sem `partners` ligado não há destino de
-    // pagamento a compor, e inventar um faria o pré-voo aprovar título que o arquivo recusaria.
-    // Teste HTTP injeta um reader semeado pelo seam, como os demais read-models.
     remittancePreviewReader:
       seams.remittancePreviewReader ?? createInMemoryRemittancePreviewReader(),
     remittancePaymentReader:
@@ -740,8 +626,6 @@ const buildMemoryPools = (
     remittanceRepo:
       seams.remittanceRepo ?? createInMemoryRemittanceRepository({ timeline: timelineStore }),
     vanReturnQuarantine: seams.vanReturnQuarantine ?? createInMemoryVanReturnQuarantine(),
-    // In-memory: gravar aqui NÃO enfileira pagamento nenhum. É o que permite exercitar a rota de
-    // geração em teste sem a menor chance de tocar no bucket real.
     vanStorage: createInMemoryVanStorage(),
     suggestionView,
     rejectedSuggestionRepo,
@@ -751,46 +635,19 @@ const buildMemoryPools = (
     dashboardCostCentersReader,
     contractorReadPort,
     authUserReadPort,
-    // M2: fake dos caminhos válidos. Vazio por padrão — o driver `memory` não tem árvore de plano, e
-    // aprovar caminho nenhum é o default que faz o teste falhar do lado certo (RN-M2-09).
     taxonomyPathRead: createInMemoryTaxonomyPathRead(seams.taxonomyPaths ?? []),
     shutdown: () => Promise.resolve(),
   };
 };
 
-// #62: storage do comprovante no driver mysql. FAIL-FAST, sem fallback: env lida é env obrigatória,
-// em TODO ambiente. Em homologação e produção elas são postas à mão, na console da AWS, por quem
-// opera a infraestrutura — cair para memória ali não é degradar, é esconder um erro de configuração
-// humana de quem tem como corrigi-lo, aceitando o upload do comprovante e perdendo-o no restart.
-//
-// O ternário anterior (`s3.ok ? s3 : inMemory`) só não produzia dano porque
-// `buildContractsHttpDeps` (`server.ts:207`) usa o MESMO parser, faz `throw`, e roda antes daqui —
-// o comportamento correto vinha da ordem de composição de outro módulo, não desta linha.
 const buildDocumentStorage = (): SourceFileStoragePort => {
   const s3 = parseAwsS3Env(process.env);
-  // `throw` é o contrato local desta composição para configuração que não permite subir — o mesmo
-  // que `buildMysqlPools` faz com pool que não abre.
   if (!s3.ok) throw new Error(describeAwsS3EnvError(s3.error));
   return createS3SourceFileStorage({ s3: s3.value, keyPrefix: 'financial-documents' });
 };
 
-// Bucket da VAN — envs `VAN_S3_*` PRÓPRIAS, nunca o singleton `S3_*`: é outro bucket, possivelmente
-// em outra conta (ADR-0060).
-//
-// FAIL-FAST, sem fallback (#798). Não existe ramo para memória aqui: env lida é env obrigatória, em
-// TODO ambiente. O ternário anterior (`config.ok ? s3 : inMemory`) colapsava "a VAN não foi
-// configurada" e "a VAN foi configurada errado" no mesmo desfecho mudo — a borda subia, respondia
-// 201, e o que ia para `saida/` não existia.
-//
-// A razão de não haver degradação graciosa: em homologação e produção as envs são postas à mão, na
-// console da AWS, por quem opera a infraestrutura. Ali, cair para memória não é degradar — é
-// esconder um erro de configuração humana de quem tem como corrigi-lo. Localmente o bucket vem do
-// orquestrador de containers (MinIO), não de um ramo neste arquivo; e o double in-memory continua
-// existindo para teste, injetado por seam, que é outra coisa.
 const buildVanStorage = (): VanStoragePort => {
   const config = parseVanS3Env(process.env);
-  // `throw` é o contrato local desta composição para configuração que não permite subir — o irmão
-  // logo abaixo (`buildMysqlPools`) faz o mesmo com pool que não abre.
   if (!config.ok) throw new Error(describeVanS3ConfigError(config.error));
   return createS3VanStorage(config.value);
 };
@@ -799,15 +656,12 @@ const buildMysqlPools = async (config: FinancialCompositionConfig): Promise<Pool
   const writerUrl = config.writerUrl ?? '';
   const handleR = await openMysqlFinancial({
     connectionString: writerUrl,
-    // Boot NÃO migra (CORE-MIGRATE-BOOT-INVERT): o schema é provisionado pelo job
-    // `migrate` antes do deploy — evita race multi-instância (M5 do mysql-driver).
     applyMigrations: false,
   });
   if (!handleR.ok) {
     throw new Error(`financial-composition: falha ao abrir pool MySQL (${handleR.error})`);
   }
   const handle: FinancialMysqlHandle = handleR.value;
-  // #48: read-port de contracts na MESMA conexão (ctr_* no mesmo DB do monólito — ADR-0006/0014).
   const readPortR = await buildContractsReadPort({ connectionString: writerUrl });
   if (!readPortR.ok) {
     await handle.close();
@@ -816,7 +670,6 @@ const buildMysqlPools = async (config: FinancialCompositionConfig): Promise<Pool
     );
   }
   const contractsReadPort = readPortR.value;
-  // 020 · US3: programa lido da fonte canônica `programs` via public-api (ADR-0006), mesma conexão.
   const programsReadPortR = await buildProgramsReadPort({ connectionString: writerUrl });
   if (!programsReadPortR.ok) {
     await contractsReadPort.close();
@@ -826,8 +679,6 @@ const buildMysqlPools = async (config: FinancialCompositionConfig): Promise<Pool
     );
   }
   const programsReadPort = programsReadPortR.value;
-  // #255: port de leitura de parceiros (ADR-0032). Injetado tem precedência (testes); o construído
-  // abre pool próprio e é fechado no shutdown.
   let contractorReadPort: ContractorReadPort | null = config.contractorReadPort ?? null;
   let closeContractorPort: () => Promise<void> = () => Promise.resolve();
   if (contractorReadPort === null) {
@@ -841,9 +692,6 @@ const buildMysqlPools = async (config: FinancialCompositionConfig): Promise<Pool
     contractorReadPort = portR.value;
     closeContractorPort = portR.value.close;
   }
-  // #207/#289: port de leitura do nome de usuário + alçada do aprovador (ADR-0032). Injetado tem
-  // precedência (testes); o construído abre pool próprio (auth_* no mesmo DB do monólito) e é
-  // fechado no shutdown.
   let authUserReadPort: (AuthUserReadPort & ApproverAuthorityReadPort) | null =
     config.authUserReadPort ?? null;
   let closeAuthUserPort: () => Promise<void> = () => Promise.resolve();
@@ -861,8 +709,6 @@ const buildMysqlPools = async (config: FinancialCompositionConfig): Promise<Pool
     authUserReadPort = authPortR.value;
     closeAuthUserPort = authPortR.value.close;
   }
-  // #242 DASH-F5: reader boot-scoped (pool próprio — molde dos outros readers do Dashboard), aberto
-  // por ÚLTIMO → só seu próprio caminho de erro fecha os anteriores. Injetado tem precedência (testes).
   let suppliersWithoutContractReader: SuppliersWithoutContractReader | null =
     config.suppliersWithoutContractReader ?? null;
   let closeSuppliersReader: () => Promise<void> = () => Promise.resolve();
@@ -881,8 +727,6 @@ const buildMysqlPools = async (config: FinancialCompositionConfig): Promise<Pool
     suppliersWithoutContractReader = readerR.value;
     closeSuppliersReader = readerR.value.close;
   }
-  // #241 DASH-F1: reader boot-scoped (pool próprio — molde dos outros readers do Dashboard), aberto
-  // por ÚLTIMO → só seu próprio caminho de erro fecha os anteriores. Injetado tem precedência (testes).
   let dashboardCostCentersReader: DashboardCostCentersReader | null =
     config.dashboardCostCentersReader ?? null;
   let closeDashboardCostCentersReader: () => Promise<void> = () => Promise.resolve();
@@ -902,9 +746,6 @@ const buildMysqlPools = async (config: FinancialCompositionConfig): Promise<Pool
     dashboardCostCentersReader = readerR.value;
     closeDashboardCostCentersReader = readerR.value.close;
   }
-  // M2/RN-M2-09/10: read-port do `budget-plans` para validar o CAMINHO da taxonomia no confirm.
-  // Boot-scoped (pool próprio — molde de `buildProgramsReadPort`/`buildPartnersReadPort`), aberto por
-  // ÚLTIMO → só o seu próprio caminho de erro fecha os anteriores. Injetado tem precedência (testes).
   let budgetPlansReadPort: BudgetPlansReadPort | null = config.budgetPlansReadPort ?? null;
   let closeBudgetPlansPort: () => Promise<void> = () => Promise.resolve();
   if (budgetPlansReadPort === null) {
@@ -931,7 +772,6 @@ const buildMysqlPools = async (config: FinancialCompositionConfig): Promise<Pool
     payableRepo: createDrizzlePayableRepository(handle),
     documentStorage: buildDocumentStorage(),
     payableListView: createDrizzlePayableListView(handle),
-    // Leitura da trilha via pool (a escrita é feita dentro da tx do document-repo.save).
     timelineRepo: createDrizzleTimelineRepository(handle),
     statementRepo: createDrizzleBankStatementRepository(handle),
     payableView: createDrizzlePayableReconciliationView(handle),
@@ -941,17 +781,10 @@ const buildMysqlPools = async (config: FinancialCompositionConfig): Promise<Pool
     categoryReader: createDrizzleCategoryReadStore(handle),
     costCenterReader: createDrizzleCostCenterReadStore(handle),
     programReader: createProgramsApiReadStore(programsReadPort),
-    // Read-model de fornecedor: adaptador Drizzle lê fin_supplier_view (populado pelo worker de projeção).
-    // `clock` é criado localmente (mesmo padrão do makeDeps §clock).
     supplierViewStore: createDrizzleSupplierViewStore(handle, ClockReal()),
-    // #146: JOIN fin_payables × fin_documents via Drizzle (inArray — suggestion-view.drizzle.ts precedente).
     payableDocView: createDrizzlePayableDocumentView(handle),
-    // #357: JOIN fin_payables × fin_documents × fin_supplier_view via Drizzle.
     payableSummaryByIdsView: createDrizzlePayableSummaryByIdsView(handle),
     documentSummaryByIdsView: createDrizzleDocumentSummaryByIdsView(handle),
-    // #720: a leitura do favorecido usa a variante que PRESERVA o erro. Se o `partners` não
-    // responder, o pré-voo recusa em bloco — degradar aqui faria o operador ler "sem dados
-    // bancários" em títulos cujo cadastro está completo, e agir sobre isso.
     remittancePreviewReader: createDrizzleRemittancePreviewReader(handle, (ref) =>
       readPayeeBank(contractorReadPort, ref),
     ),
@@ -961,18 +794,14 @@ const buildMysqlPools = async (config: FinancialCompositionConfig): Promise<Pool
     remittanceRepo: createDrizzleRemittanceRepository(handle),
     vanStorage: buildVanStorage(),
     vanReturnQuarantine: createDrizzleVanReturnQuarantineStore(handle),
-    // #239: injetado tem precedência (testes); mysql constrói o adapter Drizzle por padrão.
     payableViewStore: config.payableViewStore ?? createDrizzlePayableViewStore(handle, ClockReal()),
-    // #242: reader da agregação REP-2 reusado para o Top-5 do Dashboard (aberto acima, boot-scoped).
     suppliersWithoutContractReader,
-    // #241: reader do KPI "Despesas por Centro de Custo" (aberto acima, boot-scoped).
     dashboardCostCentersReader,
     suggestionView: createDrizzleSuggestionView(handle),
     rejectedSuggestionRepo: createDrizzleRejectedSuggestionRepository(handle),
     periodStore: createDrizzleReconciliationPeriodStore(handle),
     contractorReadPort,
     authUserReadPort,
-    // M2: ACL do caminho da taxonomia — o financeiro fala com o seu próprio port, e o adapter traduz.
     taxonomyPathRead: createBudgetPlansTaxonomyPathRead(budgetPlansReadPort),
     shutdown: async () => {
       await closeBudgetPlansPort();
@@ -992,20 +821,10 @@ const makeDeps = (
   clock: Clock = ClockReal(),
   rbacBypass = false,
 ): FinancialHttpDeps => {
-  // #127: NENHUM use-case recebe mais `outbox` — todo evento de domínio do financial é gravado no
-  // `fin_outbox` na MESMA tx do agregado/unit-of-work (atomicidade — ADR-0015), via os repos
-  // (`save`/`delete`/`confirm`/`confirmManualEntry`/`undo`/`close`). No driver memory cada repo usa
-  // um outbox interno (descartável); no mysql → tabela `fin_outbox`. Sem dual-write.
-  // #241: o clock (default ClockReal; ClockFixed em testes) é a fonte da referência M-1/M-2 do KPI
-  // de Centro de Custo — mantém o domínio `variation.ts` PURO (a referência é INPUT, não o relógio).
-  // #289: leitura cross-módulo da alçada do aprovador (auth/public-api). Opt-in — construído só
-  // quando o port existe (memory sem injeção: gate de alçada não roda nos use-cases).
   const approverAuthorityReader =
     pools.authUserReadPort !== null
       ? createAuthApproverAuthorityReader(pools.authUserReadPort)
       : undefined;
-  // Deps base (repo + clock); os 6 use cases mutantes recebem `clock` para
-  // carimbar `occurredAt` das entries da trilha (timeline-recording.ts).
   const deps = {
     cedenteAccountStore: pools.cedenteStore,
     repo: pools.repo,
@@ -1015,21 +834,10 @@ const makeDeps = (
     contractCategorizationReader: pools.contractCategorizationReader,
     ...(approverAuthorityReader !== undefined ? { approverAuthorityReader } : {}),
   };
-  // ADR-0069 (bypass): o afrouxamento vale SÓ para o gate do ATO de aprovar, e por isso o decorator
-  // é composto AQUI e não no `deps` acima. O mesmo port responde a DUAS perguntas diferentes:
-  //
-  //   `approveDocument`  → o usuário AUTENTICADO que chama pode aprovar este valor?  (#609, authz)
-  //   `saveDocument`/`submitDraft` → o `approverRef` INDICADO tem alçada?            (#289/#297)
-  //
-  // A segunda é ROTEAMENTO — quem vai receber o documento —, e é o mesmo motivo que deixa `list`
-  // intacto. Afrouxá-la gravaria `approverRef` apontando para quem não é aprovador, e a linha
-  // SOBREVIVE ao religar da flag: o #634 não desfaz dado já persistido. O bypass afrouxa o que é
-  // decidido no ato; nunca o que fica escrito no banco.
   const depsForApprove =
     approverAuthorityReader !== undefined && rbacBypass
       ? { ...deps, approverAuthorityReader: withRbacBypass(approverAuthorityReader) }
       : deps;
-  // Lançamento manual (US5): reaproveitado pelo confirmBatch (1 template × N transações).
   const record = recordManualEntry({
     reconciliationRepo: pools.reconciliationRepo,
     statements: pools.statementRepo,
@@ -1038,16 +846,12 @@ const makeDeps = (
     clock,
     expectedCounterpartStore: pools.expectedCounterpartStore,
   });
-  // Sugestões: instância reusada pela rota por-transação (#121) e pelo lote (#174).
   const suggest = suggestMatches({
     statements: pools.statementRepo,
     suggestions: pools.suggestionView,
     rejected: pools.rejectedSuggestionRepo,
   });
   const saveDraftUseCase = saveDraft(deps);
-  // const p/ narrow no closure do resolveSupplierByCnpj (método opcional no port). #FIN-OCR-AUTOFILL:
-  // só quando o partners está disponível (driver mysql); memory → sem resolução (seleção manual). Um
-  // closure compartilhado por ingest (#560) e parse (#580).
   const resolveSupplierId = pools.contractorReadPort?.findSupplierIdByDocument;
   const resolveSupplierByCnpj =
     resolveSupplierId !== undefined
@@ -1073,16 +877,11 @@ const makeDeps = (
       reader: createDocumentReader(),
       ...(resolveSupplierByCnpj !== undefined ? { resolveSupplierByCnpj } : {}),
     }),
-    // O ajuste de VALOR consulta a remessa antes de decidir: título preso é dinheiro em trânsito, e
-    // mudar o valor faria o arquivo já enviado divergir do título.
     adjustDocument: adjustDocument({
       ...deps,
       remittances: pools.remittanceRepo,
-      // #1057: a categorização do Aprovado é validada contra a árvore do plano, como na conciliação.
       taxonomyPaths: pools.taxonomyPathRead,
     }),
-    // #162: delega ao próprio `adjustDocument`, então carrega as mesmas deps — inclusive a remessa.
-    // Na prática só percorre o caminho leve (dueDate), que não consulta hold.
     bulkUpdateDueDate: bulkUpdateDueDate({
       ...deps,
       remittances: pools.remittanceRepo,
@@ -1090,9 +889,8 @@ const makeDeps = (
     }),
     approveDocument: approveDocument(depsForApprove),
     registerManualPayment: registerManualPayment(deps),
-    updatePayableDueDate: updatePayableDueDate(deps), // #270: mesmas deps (repo + clock)
+    updatePayableDueDate: updatePayableDueDate(deps),
     undoApproval: undoApproval(deps),
-    // #61: o desfazer baixa lê a trilha (status anterior) e, para baixa antiga, a remessa.
     undoManualPayment: undoManualPayment({
       ...deps,
       timelineRepo: pools.timelineRepo,
@@ -1127,7 +925,6 @@ const makeDeps = (
       cedenteStore: pools.cedenteStore,
       periods: pools.periodStore,
       clock,
-      // M2: só exercitados quando o body traz `taxonomy`.
       documents: pools.repo,
       payableDocs: pools.payableDocView,
       taxonomyPaths: pools.taxonomyPathRead,
@@ -1213,7 +1010,6 @@ const makeDeps = (
     listPrograms: pools.programReader.list,
     listRecentPaid: pools.payableViewStore.listRecentPaid,
     listTopSuppliersWithoutContract: pools.suppliersWithoutContractReader.listTop,
-    // #241: computa as janelas M-1/M-2 do `clock.now()` (motor #237) e chama o reader por-request.
     listDashboardCostCenters: () => {
       const { m1, m2 } = comparisonWindows(clock.now());
       return pools.dashboardCostCentersReader.list({
@@ -1227,9 +1023,6 @@ const makeDeps = (
     getDocumentsSummaryByIds: pools.documentSummaryByIdsView.getDocumentsSummaryByIds,
     previewRemittance: previewRemittance({
       preview: pools.remittancePreviewReader,
-      // A conta-cedente e o planejador entram porque o pré-voo passou a devolver a composição dos
-      // lotes (#804, CA7): a forma de lançamento depende do banco do cedente, e o agrupamento é o
-      // MESMO do emissor — o adapter reusa `batchProfileFor`, sem segunda régua.
       cedenteAccounts: pools.cedenteStore,
       batchPlanner: createRemittanceBatchPlanner(),
     }),
@@ -1243,9 +1036,6 @@ const makeDeps = (
       newRemittanceId: RemittanceIdVo.generate,
       hashContent: sha256Hex,
     }),
-    // O MESMO `vanStorage` da geração, e não é detalhe: o descarte decide olhando se o objeto está
-    // no bucket, então os dois têm de enxergar o mesmo armazenamento. Dois storages diferentes
-    // fariam o descarte concluir "não há arquivo" sobre um bucket em que ele está.
     discardRemittance: discardRemittance({
       remittances: pools.remittanceRepo,
       storage: pools.vanStorage,
@@ -1253,8 +1043,6 @@ const makeDeps = (
     }),
     listRemittances: listRemittances({ remittances: pools.remittanceRepo }),
     getRemittance: getRemittance({ remittances: pools.remittanceRepo }),
-    // `sha256Hex` é o MESMO que o generate usa acima para gravar o `contentHash` — se um dia forem
-    // duas funções, a conferência do download passa a reprovar todo arquivo íntegro.
     downloadRemittanceFile: downloadRemittanceFile({
       remittances: pools.remittanceRepo,
       storage: pools.vanStorage,

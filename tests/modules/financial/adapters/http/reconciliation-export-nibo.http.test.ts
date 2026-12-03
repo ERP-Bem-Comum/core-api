@@ -1,19 +1,3 @@
-/**
- * W0 RED — borda HTTP do export CSV-Nibo (#146).
- *
- * Espelha o setup de financial-period.http.test.ts (driver memory, buildApp, inject,
- * permissão reconciliation:read). Prova que:
- *
- *   CA1: GET .../:id/export?format=csv-nibo em período vazio → 200, content-type text/csv,
- *        primeira linha após BOM = cabeçalho Nibo com 15 colunas.
- *   CA2: format=xml (inválido) → 400 (schema rejeita).
- *
- * Cobertura de enriquecimento (1 título conciliado → linha de dados) é omitida aqui: o
- * setup de seed (documento + payable + statement + conciliação + fechamento de período) é
- * desproporcional para este nível HTTP. A pirâmide cobre esse caminho nos 10 testes unit
- * do use-case (tests/modules/financial/application/use-cases/export-reconciliation-nibo.test.ts).
- */
-
 import { describe, it, before, after } from 'node:test';
 import { strict as assert } from 'node:assert';
 import type { preHandlerAsyncHookHandler } from 'fastify';
@@ -64,7 +48,6 @@ before(async () => {
     routes: [financialHttpPlugin(base, { requireAuth, authorize })],
   });
 
-  // Fecha um período vazio (junho/2024) para ter um periodId válido + status Closed.
   const closed = await app.inject({
     method: 'POST',
     url: '/api/v2/financial/reconciliation-periods/close',
@@ -94,13 +77,11 @@ after(async () => {
   await handle.teardown();
 });
 
-// Cabeçalho Nibo: 15 colunas, separador ';' (CA1 do nibo-csv.ts).
 const NIBO_HEADER =
   'Tipo de transação;Nome do contato;Descrição;Categoria;Valor;Vencimento;Previsto para;Competência;Centro de custo;Favorito;Tipo de contato;Referência;Conta;Data pag/rec/transferência;Anotação';
 
 describe('financial/http — reconciliation export Nibo CSV (#146)', () => {
   it('#649: GET /reconciliation/export por conta+intervalo, SEM período fechado → 200 + cabeçalho Nibo', async () => {
-    // Conta que NUNCA teve período fechado — a rota `:id` seria impossível; a por-range exporta igual.
     const FRESH_ACCOUNT = 'b2222222-2222-4222-8222-222222222222';
     const res = await handle.app.inject({
       method: 'GET',
@@ -141,13 +122,10 @@ describe('financial/http — reconciliation export Nibo CSV (#146)', () => {
       /charset=utf-8/,
       `content-type deve conter charset=utf-8; obtido: ${String(res.headers['content-type'])}`,
     );
-    // BOM = 3 bytes EF BB BF; primeira linha após ele é o cabeçalho Nibo.
     const bodyStr = res.body;
-    // Remove BOM se presente (UTF-8 BOM como string = U+FEFF no início).
     const withoutBom = bodyStr.startsWith('﻿') ? bodyStr.slice(1) : bodyStr;
     const firstLine = withoutBom.split(/\r?\n/)[0] ?? '';
     assert.equal(firstLine, NIBO_HEADER, `primeira linha deve ser o cabeçalho Nibo com 15 colunas`);
-    // Confirma as 15 colunas.
     assert.equal(firstLine.split(';').length, 15, 'cabeçalho deve ter 15 colunas');
   });
 

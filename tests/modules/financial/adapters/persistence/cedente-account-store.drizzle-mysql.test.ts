@@ -1,10 +1,3 @@
-// Teste de integração: CedenteAccountStore (Drizzle + MySQL real) — fundação conta-cedente (D-CEDENTE).
-//
-// Valida o save (INSERT ou UPDATE pela PK) + SELECT por id contra a migration 0004 (fin_cedente_accounts).
-//
-// GATE: só roda com `MYSQL_INTEGRATION=1` (ver `package.json §test:integration:financial`).
-// Espelha `supplier-view-store.drizzle-mysql.test.ts`. CA5 do 000-request.
-
 import { describe, it, before, beforeEach, after } from 'node:test';
 import { strict as assert } from 'node:assert';
 import process from 'node:process';
@@ -17,8 +10,6 @@ import { create, close } from '#src/modules/financial/domain/cedente/cedente-acc
 import { finCedenteAccounts } from '#src/modules/financial/adapters/persistence/schemas/mysql.ts';
 import { mysqlTestConnectionString } from '#tests/support/mysql-conn.ts';
 
-// W1 (FR-016): cada chamada gera uma CHAVE NATURAL distinta (accountNumber via contador) — o
-// UNIQUE INDEX da migration 0009 colidiria se dois testes reusassem 237/1234/567890/1.
 let naturalKeySeq = 0;
 const buildAccount = () => {
   naturalKeySeq += 1;
@@ -56,15 +47,6 @@ if (!process.env['MYSQL_INTEGRATION']) {
       handle = r.value;
     });
 
-    // Limpeza na ENTRADA e por TABELA (#747 · `.claude/rules/testing.md`).
-    //
-    // `naturalKeySeq` é contador de PROCESSO: reinicia do zero a cada execução, e a suíte roda
-    // `--test-concurrency=1` no MESMO banco, sem recriação entre arquivos. Na 2ª execução a chave
-    // natural repete e colide em `fin_cedente_accounts_natural_key_uq`.
-    //
-    // Por TABELA, não por PK: limpar `where id in (…)` não alcança resíduo gravado com OUTRO id que
-    // colide na UNIQUE de negócio, que é exatamente o resíduo em questão. A tabela não tem seed de
-    // migration, então apagá-la inteira é seguro.
     beforeEach(async () => {
       await handle.db.delete(finCedenteAccounts);
     });
@@ -113,10 +95,6 @@ if (!process.env['MYSQL_INTEGRATION']) {
         }
       }
     });
-
-    // ─── Extensão conciliação (feature 019 / FIN-RECON-CEDENTE-ACCOUNT) ───
-    // W1: `buildAccount()` agora gera chave natural distinta por chamada (contador) → os CA5
-    // acima não colidem com o UNIQUE INDEX de FR-016 (migration 0009).
 
     it('019/round-trip: campos de conciliação persistem e retornam', async () => {
       const store = createDrizzleCedenteAccountStore(handle);
@@ -188,7 +166,6 @@ if (!process.env['MYSQL_INTEGRATION']) {
       }
     });
 
-    // ─── #206 — tipo estendido (cartao/outro) + typeLabel ───
     it('#206: conta type=cartao/outro com typeLabel persiste (CHECK relaxado + coluna type_label)', async () => {
       const store = createDrizzleCedenteAccountStore(handle);
 

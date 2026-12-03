@@ -56,14 +56,6 @@ describe('cedente-account — reabrir (#995 B1)', () => {
     assert.ok(isActive(r.value));
   });
 
-  /*
-   * ⚠️ O CASO QUE NÃO PODE FALHAR — CA5 da issue.
-   *
-   * Reabrir reiniciando o contador seria a #943 entrando pela porta dos fundos: NSA reemitido é
-   * RETRANSMISSÃO aos olhos do banco. Desde a #943 o contador nem mora mais aqui (está em
-   * `fin_convenio_nsa`), e a reabertura é um spread — as duas coisas se reforçam, e este caso vigia
-   * que nenhuma das duas mude sem a outra.
-   */
   it('B1/CA5: preserva id, convênio e nextNsa — reabrir NÃO reinicia contador', () => {
     const before = closedAccount();
     const r = reopen(before);
@@ -81,7 +73,6 @@ describe('cedente-account — reabrir (#995 B1)', () => {
     assert.equal(r.error, 'cedente-account-not-closed');
   });
 
-  // Excluída não volta — é o que distingue as duas ações.
   it('B2: reabrir conta EXCLUÍDA é recusado — a exclusão não tem volta', () => {
     const deleted = softDelete(closedAccount());
     assert.ok(isOk(deleted));
@@ -91,7 +82,6 @@ describe('cedente-account — reabrir (#995 B1)', () => {
     assert.equal(r.error, 'cedente-account-not-closed');
   });
 
-  // Ida e volta sem perda: encerrar e reabrir devolve a conta ao estado inicial.
   it('o ciclo Active → Closed → Active preserva o agregado inteiro', () => {
     const before = account();
     const closed = close(before);
@@ -113,9 +103,6 @@ describe('cedente-account — excluir (#995 B3)', () => {
     assert.ok(!isClosed(r.value));
   });
 
-  // ⚠️ SOFT delete: o agregado permanece inteiro. Remessa, conciliação e extrato apontam para esta
-  // conta, e as FKs do módulo são `RESTRICT` — apagar de verdade destruiria o rastro do que foi
-  // enviado ao banco, que é o que essas tabelas existem para guardar.
   it('B3: excluir preserva o agregado — só o status muda', () => {
     const before = closedAccount();
     const r = softDelete(before);
@@ -131,7 +118,6 @@ describe('cedente-account — excluir (#995 B3)', () => {
     assert.equal(r.error, 'cedente-account-not-closed-for-delete');
   });
 
-  // Slug próprio, e não o `not-closed-for-delete`: quem já excluiu não precisa "encerrar antes".
   it('B3: excluir conta JÁ excluída tem recusa própria', () => {
     const deleted = softDelete(closedAccount());
     assert.ok(isOk(deleted));
@@ -141,8 +127,6 @@ describe('cedente-account — excluir (#995 B3)', () => {
     assert.equal(again.error, 'cedente-account-already-deleted');
   });
 
-  // O terceiro estado não confunde os predicados existentes — quem perguntava "está ativa?" continua
-  // recebendo `false`, e não passa a receber `true` por a conta ter saído do grid.
   it('conta excluída não é ativa nem encerrada', () => {
     const deleted = softDelete(closedAccount());
     assert.ok(isOk(deleted));

@@ -1,12 +1,3 @@
-/**
- * `withRbacBypass` — sob `AUTH_RBAC_MODE=bypass` (ADR-0052) a `approval-policy` deixa de barrar por
- * PERMISSÃO, para não contradizer o `/me`, que já anuncia o catálogo inteiro.
- *
- * O que este arquivo fixa são os LIMITES da decisão, que é onde ela pode ser desfeita por engano:
- * o teto continua valendo, usuário inexistente continua inexistente, e `list` (candidatos da
- * cascata) passa intacto. Função pura sobre o port — sem infra, sem MySQL.
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 

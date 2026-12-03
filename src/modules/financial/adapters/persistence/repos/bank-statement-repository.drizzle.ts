@@ -1,8 +1,3 @@
-// Adapter Drizzle do BankStatementRepository (MySQL). `save` insere raiz + transações na MESMA
-// transação (boundary do agregado); o índice único `(debit_account_ref, fitid)` é a defesa final de
-// anti-duplicidade (R5) — uma transação duplicada faz o INSERT falhar e o save retorna erro.
-// Boundary: todo try/catch converte para Result; nenhum Error cruza (.claude/rules/adapters.md).
-
 import { and, between, eq, inArray } from 'drizzle-orm';
 import process from 'node:process';
 
@@ -47,7 +42,6 @@ export const createDrizzleBankStatementRepository = (
           if (txRows.length > 0) {
             await tx.insert(finStatementTransactions).values(txRows);
           }
-          // #127: estado + evento na MESMA tx (atomicidade — ADR-0015). Falha aqui reverte tudo.
           await appendFinOutboxInTx(tx, events ?? []);
         });
         return ok(undefined);
@@ -172,7 +166,6 @@ export const createDrizzleBankStatementRepository = (
       statementId: string,
     ): Promise<Result<void, BankStatementRepositoryError>> => {
       try {
-        // FK cascade (fin_statement_transactions → fin_bank_statements) apaga as transações.
         await db.delete(finBankStatements).where(eq(finBankStatements.id, statementId));
         return ok(undefined);
       } catch (cause) {

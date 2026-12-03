@@ -3,17 +3,9 @@ import { immutable } from '../../../../shared/primitives/immutable.ts';
 import type { CreateRemittanceInput, Remittance, RemittanceError } from './types.ts';
 import type { RemittanceEvent } from './events.ts';
 
-// Os ids dos TÍTULOS presos, sem a referência emitida. Existe porque quase todo consumidor
-// (evento, DTO, contagem, seleção) só pergunta QUAIS títulos estão presos — e fazê-los conhecer
-// o par inteiro espalharia o vocabulário da emissão por lugares que não emitem nada.
-//
-// Derivado, nunca armazenado em paralelo: duas listas que precisam concordar acabam discordando.
 export const payableIdsOf = (remittance: Remittance): readonly string[] =>
   remittance.payables.map((p) => p.payableId);
 
-// As NOTAS que a remessa tocou, cada uma UMA vez. Deduplica porque títulos irmãos compartilham a
-// nota: sem o `Set`, uma remessa com o pai e duas retenções da mesma nota a reportaria três vezes,
-// e quem conta "quantas notas saíram neste arquivo" leria três.
 export const documentIdsOf = (remittance: Remittance): readonly string[] => [
   ...new Set(remittance.payables.map((p) => p.documentId)),
 ];
@@ -51,23 +43,15 @@ const isBlank = (value: string): boolean => value.trim().length === 0;
 export const create = (input: CreateRemittanceInput): Result<Remittance, RemittanceError> => {
   if (input.payables.length === 0) return err('remittance-without-payables');
 
-  // Unicidade pelo TÍTULO, nunca pela nota: o pai e a retenção de ISS são títulos distintos do
-  // mesmo documento e podem sair no mesmo arquivo. Cobrar aqui a unicidade do `documentId` recusaria
-  // essa seleção legítima e obrigaria o operador a emitir um arquivo por título da mesma nota.
   const payableIds = input.payables.map((p) => p.payableId);
   if (new Set(payableIds).size !== payableIds.length) {
     return err('remittance-duplicated-payable');
   }
 
-  // CA3 da #752: referência ausente RECUSA a remessa, com nome próprio. O fallback silencioso para
-  // string vazia é o que fazia o defeito ser invisível — o arquivo saía válido e o banco aceitava.
   if (input.payables.some((p) => isBlank(p.yourNumber))) {
     return err('remittance-payable-without-reference');
   }
 
-  // CA4/CA2: referência repetida dentro do mesmo arquivo torna o casamento do retorno AMBÍGUO — o
-  // banco devolveria uma referência que aponta para dois títulos. Entre remessas a unicidade vem do
-  // NSA, que é alocado sob lock e nunca repete; dentro do arquivo, é aqui que ela é cobrada.
   const references = input.payables.map((p) => p.yourNumber);
   if (new Set(references).size !== references.length) {
     return err('remittance-duplicated-reference');
@@ -84,7 +68,6 @@ export const create = (input: CreateRemittanceInput): Result<Remittance, Remitta
       fileName: input.fileName,
       contentHash: input.contentHash,
       payables: input.payables.map((p) => immutable({ ...p })),
-      // Nasce enfileirada, nunca transmitida: gravar no bucket não é transmitir.
       status: 'Queued',
       generatedAt: input.generatedAt,
     }),
@@ -94,33 +77,13 @@ export const create = (input: CreateRemittanceInput): Result<Remittance, Remitta
 export const includes = (remittance: Remittance, payableId: string): boolean =>
   remittance.payables.some((p) => p.payableId === payableId);
 
-// A pergunta que a seleção de títulos faz. Enquanto a remessa "prende", nenhum dos seus títulos
-// pode entrar noutra.
-//
-// ⚠️ Este comentário dizia que o hold "substitui a transição imediata para `Transmitted`". Deixou de
-// ser verdade no ADR-0065 §2: a transição existe, acontece na geração, e o hold NÃO foi substituído
-// por ela — os dois convivem, medindo coisas diferentes. O hold é do VÍNCULO e é derivado do status
-// da remessa; a transição é do TÍTULO e vive em `fin_payables.status`. Depois do descarte o vínculo
-// solta na hora, mas o status só volta a `Approved` pela devolução da §4 — é por isso que "liberar o
-// título" passou a exigir duas coisas, e não uma.
-//
-// ⚠️ Prende o TÍTULO, não a nota: com o pai numa remessa, a retenção da mesma nota segue livre para
-// entrar noutra. É o que a premissa do negócio pede — pagar o pai sem pagar o filho — e o que
-// prender por documento impediria.
-//
-// `Failed` prende, e os títulos dele permanecem `Transmitted` (ADR-0065 §4). "Sem confirmação" não é
-// "não transmitiu", e liberar por conta própria reabriria o caminho para pagamento em dobro. Só
-// `Discarded` — decisão humana registrada — libera.
 export const holdsPayables = (remittance: Remittance): boolean => remittance.status !== 'Discarded';
 
-// Idempotente por desenho: o agente não apaga nada e a varredura pode reler o mesmo objeto de
-// status. Confirmar duas vezes preserva o PRIMEIRO desfecho, em vez de virar erro operacional.
 export const confirmTransmitted = (
   remittance: Remittance,
   at: string,
   detail: string,
 ): Result<RemittanceOutcome, RemittanceError> => {
-  // Confirmar de novo devolve o agregado intacto e NENHUM evento: o desfecho já foi anunciado.
   if (remittance.status === 'Transmitted') return ok({ remittance, events: [] });
   if (remittance.status !== 'Queued') return err('remittance-not-settleable');
 
@@ -141,8 +104,6 @@ export const markFailed = (
   at: string,
   detail: string,
 ): Result<RemittanceOutcome, RemittanceError> => {
-  // Uma remessa que o banco confirmou não é rebaixada por leitura tardia — a ordem de chegada dos
-  // objetos de status não é garantida, e o desfecho positivo é o mais caro de perder.
   if (remittance.status === 'Transmitted') return err('remittance-already-transmitted');
   if (remittance.status === 'Failed') return ok({ remittance, events: [] });
   if (remittance.status !== 'Queued') return err('remittance-not-settleable');
@@ -196,11 +157,6 @@ export type DiscardInput = Readonly<{
 export const discard = (input: DiscardInput): Result<RemittanceOutcome, RemittanceError> => {
   const { remittance, at, reason, fileInBucket } = input;
 
-  // A ordem é a regra. Eliminados `Transmitted` e `Discarded`, sobram exatamente `Queued` e
-  // `Failed` — os dois estados a partir dos quais o descarte é legítimo —, e é por isso que não há
-  // um quarto `if` peneirando o resto: ele seria código morto, e o compilador o denuncia como tal.
-  // Acrescentar estado à máquina da remessa QUEBRA esta função de propósito: quem o fizer terá de
-  // decidir aqui se ele descarta, em vez de cair num `else` que decide por omissão.
   if (remittance.status === 'Transmitted') return err('remittance-already-transmitted');
   if (remittance.status === 'Discarded') return ok({ remittance, events: [] });
   if (remittance.status === 'Queued' && fileInBucket) {
@@ -215,9 +171,6 @@ export const discard = (input: DiscardInput): Result<RemittanceOutcome, Remittan
     detail: reason,
   });
 
-  // O evento que faltava. O comentário anterior desta função dizia que `events` vinha vazio "até
-  // haver consumidor para 'estes documentos voltaram à fila'" — o consumidor chegou: a devolução dos
-  // títulos por CAS (§4) acontece na mesma transação, e a trilha da nota exibe o marco (#823).
   return ok({
     remittance: discarded,
     events: [settled(discarded, 'RemittanceDiscarded', at, reason)],

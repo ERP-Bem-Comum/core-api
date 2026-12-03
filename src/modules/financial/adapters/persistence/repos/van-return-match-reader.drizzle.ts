@@ -1,12 +1,3 @@
-// Adapter Drizzle do lookup de casamento do retorno (#690).
-//
-// JOIN de `fin_remittance_documents` com `fin_remittances` para trazer, junto do vínculo, o nome do
-// arquivo de remessa — é o que permite dizer ao operador de QUAL envio aquele retorno veio, em vez
-// de só devolver dois UUIDs.
-//
-// Boundary: todo try/catch converte para Result; nenhum Error cruza a borda
-//   (.claude/rules/adapters.md §"converter para Result na borda").
-
 import { eq, inArray } from 'drizzle-orm';
 import process from 'node:process';
 
@@ -48,8 +39,6 @@ export const createDrizzleVanReturnMatchReader = (
     findByYourNumbers: async (
       yourNumbers,
     ): Promise<Result<readonly RemittanceDocumentRef[], VanReturnMatchError>> => {
-      // `inArray` com lista vazia produz SQL degenerado; e não há o que perguntar ao banco quando
-      // não há chave. Sair aqui é correção, não otimização.
       if (yourNumbers.length === 0) return ok([]);
 
       try {
@@ -60,8 +49,6 @@ export const createDrizzleVanReturnMatchReader = (
             .select({
               yourNumber: finRemittancePayables.yourNumber,
               remittanceId: finRemittancePayables.remittanceId,
-              // O TÍTULO que o banco confirmou. Resolver para o documento aqui faria a conciliação
-              // baixar a nota inteira quando só um título foi pago — silenciosamente.
               payableId: finRemittancePayables.payableId,
               documentId: finRemittancePayables.documentId,
               fileName: finRemittances.fileName,

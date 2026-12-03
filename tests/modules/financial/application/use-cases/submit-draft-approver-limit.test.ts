@@ -1,10 +1,3 @@
-/**
- * FIN-APPROVER-LIMIT-POLICY (#289) — CA7: a validação de alçada também incide na submissão
- * (Draft → Open, #91), não só na criação (CA6, `save-document-approver-limit.test.ts`). Espelha
- * o mesmo fake `ApproverAuthorityReader` daquele teste. Driver memory, gate opt-in (CA8: sem
- * reader injetado, a submissão segue sem validar — mesma semântica do `saveDocument`).
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 
@@ -42,13 +35,11 @@ const approver = (): UserRef.UserRef => {
   return r.value;
 };
 
-// Fake do reader: devolve sempre a authority configurada (ou null).
 const fakeReader = (auth: ApproverAuthority | null): ApproverAuthorityReader => ({
   get: () => Promise.resolve(ok(auth)),
   list: () => Promise.resolve(ok(auth === null ? [] : [auth])),
 });
 
-// Boleto sem retenções/descontos: líquido = bruto = 100000.
 const seedDraftWithApprover = async (repo: DocumentRepository): Promise<string> => {
   const d = Document.saveDraft({
     id: DocumentId.generate(),

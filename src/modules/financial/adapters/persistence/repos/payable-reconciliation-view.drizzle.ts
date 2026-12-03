@@ -1,5 +1,3 @@
-// Adapter Drizzle do PayableReconciliationView (read-only sobre fin_payables). Boundary: try/catch → Result.
-
 import { and, eq, inArray, ne, or } from 'drizzle-orm';
 import process from 'node:process';
 
@@ -74,8 +72,6 @@ export const createDrizzlePayableReconciliationView = (
             value: finPayables.value,
             dueDate: finPayables.dueDate,
             paymentMethod: finPayables.paymentMethod,
-            // M2/#268: o LEFT JOIN com fin_documents já existia (para o filtro de status); os 5 refs
-            // saem dele sem custo de query nova.
             kind: finPayables.kind,
             programRef: finDocuments.programRef,
             budgetPlanRef: finDocuments.budgetPlanRef,
@@ -84,10 +80,6 @@ export const createDrizzlePayableReconciliationView = (
             subcategoryRef: finDocuments.subcategoryRef,
           })
           .from(finPayables)
-          // #323 (regressão): "todo título pago aparece na conciliação". O grid Contas a Pagar deriva
-          // o PAGO do DOCUMENTO, então as retenções (IRRF/CSRF ainda Open/Approved) de um doc pago
-          // precisam aparecer — paridade com o grid. O OR cobre também o título individualmente Paid
-          // (líquido, ou a borda de doc não-Pago). Salvaguarda: não reofertar os já `Reconciled`.
           .leftJoin(finDocuments, eq(finPayables.documentId, finDocuments.id))
           .where(
             and(

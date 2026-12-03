@@ -1,12 +1,3 @@
-/**
- * W0 RED — FIN-COUNTERPART-MATCH (US2 · spec 029 · #269). Application: `confirmCounterpartMatch` —
- * ao confirmar o casamento transação real de B × contrapartida, concilia a perna de B (ManualEntry
- * Transfer, simétrica à perna A), consome a contrapartida (Matched) e vincula A↔B, tudo atômico.
- * RED por inexistência do use-case + do método `confirmCounterpartMatch` no repo.
- *
- * CA2: confirmar → duas pernas conciliadas e vinculadas, 0 duplicata, contrapartida Matched.
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 
@@ -96,8 +87,6 @@ const buildWorld = async (
     originAccountRef: originAccountA,
     originReconciliationRef: ReconciliationId.generate(),
     originTransactionRef: newUuid(),
-    // #428: a contrapartida carrega o tipo real (Transfer/Investment/Redemption) + o productLabel da
-    // operação de origem (nulo para Transfer; preenchido para Investment/Redemption).
     type: counterpartType,
     productLabel,
     originMovement: 'Debit',
@@ -143,17 +132,14 @@ describe('financial/application — confirmCounterpartMatch (US2 · #269)', () =
     });
     assert.equal(r.ok, true, JSON.stringify(r));
 
-    // contrapartida consumida (Matched, grava a transação real)
     const cp = await w.counterpartStore.findById(w.counterpartId);
     assert.equal(cp.ok && cp.value?.status === 'Matched', true);
     if (cp.ok && cp.value) assert.equal(cp.value.matchedTransactionRef, w.txId);
 
-    // transação de B conciliada (Pending → Reconciled)
     const statement = [...w.statementStore.values()][0]!;
     const tx = statement.transactions.find((t) => String(t.id) === w.txId)!;
     assert.equal(tx.reconciliationStatus, 'Reconciled', 'perna B conciliada');
 
-    // 0 duplicata: a conta B não tem mais pendentes (a única contrapartida virou Matched)
     const pending = await w.counterpartStore.listPendingByAccount(w.accountBId);
     assert.equal(pending.ok && pending.value.length === 0, true, 'contrapartida saiu de Pending');
   });
@@ -171,8 +157,6 @@ describe('financial/application — confirmCounterpartMatch (US2 · #269)', () =
   });
 
   it('CA4(#428): perna espelho B nasce com o tipo REAL da contrapartida (Investment), não Transfer fixo', async () => {
-    // Contrapartida Investment em B. Ao confirmar o match, a perna B (ManualEntry) deve carregar o
-    // tipo real da contrapartida — hoje `confirm-counterpart-match.ts:122` crava `type:'Transfer'`.
     const w = await buildWorld('Investment', 'CDB Banco X');
 
     const r = await w.confirm({
@@ -183,8 +167,6 @@ describe('financial/application — confirmCounterpartMatch (US2 · #269)', () =
     assert.equal(r.ok, true, JSON.stringify(r));
     if (!r.ok) return;
 
-    // A perna B fica registrada como Reconciliation ManualEntry; seu `manualEntry.type` deve espelhar
-    // o tipo da contrapartida (Investment), não o 'Transfer' fixo.
     const legB = await w.reconRepo.findById(r.value.reconciliationId);
     assert.equal(legB.ok, true, JSON.stringify(legB));
     if (!legB.ok || legB.value === null) return;
@@ -193,7 +175,6 @@ describe('financial/application — confirmCounterpartMatch (US2 · #269)', () =
       'Investment',
       'perna espelho B herda o tipo real da contrapartida',
     );
-    // Trava contra o remendo (placeholder): a perna B carrega o productLabel REAL da origem, não vazio.
     assert.equal(
       legB.value.manualEntry?.productLabel,
       'CDB Banco X',

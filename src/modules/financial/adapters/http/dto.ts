@@ -1,12 +1,3 @@
-/**
- * Mapeadores domínio → DTO HTTP do módulo financial.
- *
- * Money é serializado como string de centavos (bigint não é JSON-safe — contracts/financial-http.md §Schemas).
- * Datas são ISO 8601 strings. IDs branded são coercidos para string.
- *
- * Espelha o padrão de contracts/adapters/http/contract-dto.ts.
- */
-
 import type { Document } from '../../domain/document/types.ts';
 import * as Competencia from '../../domain/document/competencia.ts';
 import type { ParseDocumentOutput } from '../../application/use-cases/parse-document.ts';
@@ -37,7 +28,6 @@ import type { DocumentTypeMetadata } from '../../domain/document/document-type-m
 import type { PayableView } from '../../domain/payable-view/types.ts';
 import type { ProgramView } from '../../application/ports/program-read.ts';
 import type { PaidPayableView } from '../../application/ports/payable-reconciliation-view.ts';
-// #357: resumo de título em lote (POST /financial/payables:batch — ADR-0049).
 import type { PayableSummaryRow } from '../../application/ports/payable-summary-by-ids-view.ts';
 import type { DocumentSummaryRow } from '../../application/ports/document-summary-by-ids-view.ts';
 import type { MatchSuggestion } from '../../application/use-cases/suggest-matches.ts';
@@ -68,7 +58,6 @@ import type { PayeeBankBlock } from './payee-bank-composition.ts';
 import type { SupplierWithoutContractRow } from '../../public-api/suppliers-without-contract-projection.ts';
 import type { DashboardCostCenterRow } from '../../public-api/dashboard-cost-centers-projection.ts';
 import type { DashboardCostCentersResponseDto } from './schemas.ts';
-// #237: motor de variação PURO (M-1 vs M-2). Reusado aqui na borda — a referência é INPUT.
 import { calculateVariation, calculatePercentage } from '../../domain/dashboard/variation.ts';
 
 /** Serializa Money (branded { cents: number }) como string de centavos. */
@@ -80,9 +69,7 @@ export const categoriesToDto = (categories: readonly Category[]): CategoryRespon
     id: String(c.id),
     name: c.name,
     group: c.group,
-    // Hierarquia (#147 F3): parentId branded é string em runtime — atribuição direta.
     parentId: c.parentId,
-    // #341: centro de custo da categoria (Centro→Categoria). Branded string em runtime.
     costCenterId: c.costCenterId,
   }));
 
@@ -151,8 +138,6 @@ export const dashboardCostCentersToDto = (
   const totalM2 = rows.reduce((acc, r) => acc + r.m2Cents, 0);
   const totalExpenses = totalM1;
 
-  // Só CCs com despesa paga no mês corrente (M-1); a distribuição é de M-1. Ordena por total desc,
-  // desempate estável por ref (null por último) — resultado determinístico sob empate.
   const withM1 = rows.filter((r) => r.m1Cents > 0);
   const sorted = [...withM1].sort((a, b) => {
     if (b.m1Cents !== a.m1Cents) return b.m1Cents - a.m1Cents;
@@ -166,8 +151,6 @@ export const dashboardCostCentersToDto = (
     ref: r.ref,
     name: r.name,
     totalCents: r.m1Cents,
-    // Guarda divisão por zero: totalExpenses=0 nunca ocorre aqui (m1>0 ⇒ totalExpenses>0), mas o 0
-    // explícito documenta o contrato.
     percentage: totalExpenses === 0 ? 0 : (r.m1Cents * 100) / totalExpenses,
   }));
 
@@ -238,13 +221,10 @@ export const documentToDto = (
           retentionType: p.retentionType ?? null,
           valueCents: moneyToCentsString(p.value.cents),
           status: p.status,
-          // #1057: não-nulo = a forma já foi trocada depois da aprovação (o front trava o campo).
           paymentMethodChangedAt:
             p.paymentMethodChangedAt === null ? null : p.paymentMethodChangedAt.toISOString(),
         }));
 
-  // #62/Feature 2: expõe o anexo (fileName derivado do último segmento da key) — o front mostra o
-  // badge e a área de OCR busca os bytes via `url` (proxy inline). null quando não há comprovante.
   const ref = document.sourceFileRef;
   const rawFileName = ref === null ? '' : ref.key.slice(ref.key.lastIndexOf('/') + 1);
   const attachment =
@@ -267,7 +247,6 @@ export const documentToDto = (
       supplierRef: document.supplier !== null ? String(document.supplier) : null,
       payeeKind: document.payeeKind,
       approverRef: document.approverRef,
-      // Refs branded são strings em runtime — atribuição direta (cross-BC, #147).
       contractRef: document.contractRef,
       budgetPlanRef: document.budgetPlanRef,
       categoryRef: document.categoryRef,
@@ -277,7 +256,7 @@ export const documentToDto = (
       paymentMethod: document.paymentMethod,
       grossValueCents:
         document.grossValue !== null ? moneyToCentsString(document.grossValue.cents) : null,
-      netValueCents: null, // Draft não tem líquido calculado
+      netValueCents: null,
       dueDate: document.dueDate !== null ? document.dueDate.toISOString().slice(0, 10) : null,
       issueDate: document.issueDate !== null ? document.issueDate.toISOString().slice(0, 10) : null,
       description: document.description,
@@ -293,7 +272,6 @@ export const documentToDto = (
     };
   }
 
-  // Open | Approved
   return {
     id: String(document.id),
     status: document.status,
@@ -303,7 +281,6 @@ export const documentToDto = (
     supplierRef: String(document.supplier),
     payeeKind: document.payeeKind,
     approverRef: document.approverRef,
-    // Refs branded são strings em runtime — atribuição direta (cross-BC, #147).
     contractRef: document.contractRef,
     budgetPlanRef: document.budgetPlanRef,
     categoryRef: document.categoryRef,
@@ -327,8 +304,6 @@ export const documentToDto = (
   };
 };
 
-// #580: serializa a leitura pura (parse-only) → campos p/ o front auto-preencher (sem persistir).
-// Cents e datas viram string (mesma convenção do create); supplierRef = fornecedor CADASTRADO casado.
 export const parseResultToDto = (output: ParseDocumentOutput): ParseDocumentResponseDto => {
   const r = output.result;
   return {
@@ -370,7 +345,6 @@ export const listItemToSummaryDto = (item: DocumentListItem): DocumentSummaryDto
   dueDate: item.dueDate !== null ? item.dueDate.toISOString().slice(0, 10) : null,
   issueDate: item.issueDate !== null ? item.issueDate.toISOString().slice(0, 10) : null,
   version: item.version,
-  // Fornecedor resolvido do read-model local (#47/US2).
   supplierName: item.supplierName,
   supplierDocument: item.supplierDocument,
 });
@@ -428,7 +402,6 @@ export const paidPayablesToDto = (views: readonly PaidPayableView[]): PaidPayabl
     valueCents: String(v.valueCents),
     dueDate: v.dueDate.toISOString().slice(0, 10),
     paymentMethod: v.paymentMethod,
-    // #268: taxonomia vigente + `kind` (fonte × alvo da reclassificação — RN-M2-11).
     kind: v.kind === 'Child' ? ('Child' as const) : ('Parent' as const),
     programRef: v.programRef,
     budgetPlanRef: v.budgetPlanRef,
@@ -513,7 +486,6 @@ export const transactionReconciliationToDto = (
   r: Reconciliation,
   reconciledByName: string | null = null,
   category: string | null = null,
-  // #268: os 5 refs vigentes. `null` quando não há de onde tirá-los (conciliação sem título).
   taxonomy: TransactionReconciliationResponseDto['taxonomy'] = null,
 ): TransactionReconciliationResponseDto => ({
   id: String(r.id),
@@ -589,12 +561,6 @@ const LAUNCH_FORM_LABEL: Readonly<Record<string, string>> = {
   '30': 'Boleto do próprio banco',
   '31': 'Boleto de outro banco',
   '41': 'TED outra titularidade',
-  // ⚠️ FALTAVA, e a ausência apareceu na primeira validação em tela do Pix: o lote saía como `45`
-  // cru. O fallback fez o que devia — foi honesto sobre não saber traduzir, em vez de esconder num
-  // traço —, e é exatamente por isso que a lacuna foi vista em vez de passar batida.
-  //
-  // O nome é o do manual (`batch-profile.ts:84`, G029 p. 100), e não uma invenção da borda: é o que
-  // o operador encontra se procurar a modalidade na documentação do banco.
   '45': 'Pix Transferência',
 };
 
@@ -626,9 +592,6 @@ export const remittancePreviewToDto = (
     count: b.count,
     totalCents: String(b.totalCents),
   })),
-  // #948 CA5 — o par que fecha a conta da tela. Transportados, nunca recalculados: derivá-los aqui
-  // de `lines` produziria um segundo critério de "não planejado", e as duas contas divergiriam no
-  // dia em que o agrupamento mudasse — com a tela sem nada indicando qual delas está certa.
   unplannedCount: preview.unplannedCount,
   unplannedTotalCents: String(preview.unplannedTotalCents),
 });
@@ -692,8 +655,6 @@ export const remittanceToListItemDto = (
   generatedAt: r.generatedAt,
   settledAt: r.settledAt ?? null,
   detail: r.detail ?? null,
-  // Conta TÍTULOS — é a unidade emitida, e uma linha do arquivo por título. Contar notas diria
-  // menos do que o arquivo tem sempre que uma nota sair com o pai e uma retenção juntos.
   payableCount: r.payables.length,
 });
 
@@ -707,6 +668,5 @@ export const remittanceToListItemDto = (
 export const remittanceToDetailDto = (r: Remittance): RemittanceDetailResponseDto => ({
   ...remittanceToListItemDto(r),
   payableIds: [...payableIdsOf(r)],
-  // As notas tocadas, cada uma UMA vez — a remessa pode carregar dois títulos da mesma nota.
   documentIds: [...documentIdsOf(r)],
 });

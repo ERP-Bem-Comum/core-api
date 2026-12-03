@@ -2,7 +2,6 @@ import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 
 import { type Result, ok } from '#src/shared/index.ts';
-// W0 RED (019): o use-case createCedenteAccount ainda não existe.
 import { createCedenteAccount } from '#src/modules/financial/application/use-cases/create-cedente-account.ts';
 
 const baseInput = (over: Record<string, unknown> = {}) => ({

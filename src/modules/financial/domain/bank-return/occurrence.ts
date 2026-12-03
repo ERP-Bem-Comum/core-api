@@ -1,27 +1,3 @@
-// As OCORRÊNCIAS do retorno — campo G059, posições 231-240 de todo registro que volta do banco.
-//
-// É o campo que diz o desfecho, e a leitura dele tem duas armadilhas de forma antes de qualquer
-// regra de negócio:
-//
-//   1. **São até CINCO ocorrências no mesmo campo**, cada uma de dois caracteres — o manual diz
-//      literalmente que se pode informar até cinco simultaneamente (`jun-19-layout-multipag.pdf`
-//      p. 105, local-only). Ler os dez caracteres como um código só, ou parar no primeiro, descarta
-//      motivo de rejeição — e é justamente o "por que não casou" que a #690 exige poder responder.
-//   2. **O campo é `Alfa`**, então vem preenchido com brancos à direita. Um registro com uma
-//      ocorrência traz `00        `, não `00`.
-//
-// ## Por que a classificação é por FAMÍLIA, e não uma tabela de 71 linhas
-//
-// O catálogo tem 71 códigos (p. 105-113). Transcrevê-los aqui copiaria o manual — que é local-only,
-// com restrição de redistribuição — para um repositório PÚBLICO. E não seria mais correto: os
-// códigos de desfecho são quatro, e todo o resto são famílias de rejeição por validação, agrupadas
-// pela primeira letra segundo o escopo do que foi recusado (registro, lote, arquivo).
-//
-// A regra que fica é: **o que não está declarado aqui como desfecho é desconhecido, nunca "deu
-// certo"**. Um código novo que o banco passe a publicar não pode virar pagamento confirmado por
-// omissão — é a mesma disciplina do parser do `status/`, que recusa situação fora do vocabulário em
-// vez de adivinhar.
-
 import { immutable } from '../../../../shared/primitives/immutable.ts';
 
 /** Duas posições por ocorrência (p. 105). */
@@ -40,10 +16,6 @@ export const MAX_OCCURRENCES = 5;
  */
 export type ReturnOutcome = 'settled' | 'rejected' | 'cancelled' | 'unknown';
 
-// Os QUATRO códigos de desfecho (p. 105). Os demais 67 são rejeição por validação.
-//
-// `03` conta como liquidado tanto quanto `00`: é o pagamento autorizado e efetivado na agência —
-// caminho diferente, mesmo resultado para quem espera saber se o dinheiro saiu.
 const SETTLED: ReadonlySet<string> = new Set(['00', '03']);
 const NOT_SETTLED: ReadonlySet<string> = new Set(['01']);
 const CANCELLED: ReadonlySet<string> = new Set(['02']);

@@ -1,10 +1,3 @@
-// Mapper row↔domínio do extrato (US1 conciliação). `toRow`/`transactionsToRows` confiam no domínio
-// já validado; `toDomain` revalida IDs, FITID e enums (movement/reconciliationStatus/file_format/
-// entryType) — o domínio rejeita estado inválido vindo do banco (.claude/rules/adapters.md).
-//
-// `entry_type` é union FECHADO (#159 caminho A — spec 017 `data-model.md:37`/`:122`): o parser normaliza
-// na ingestão; `toDomain` revalida via `EntryType.rehydrate` e o CHECK no schema é a defesa no DB.
-
 import { type Result, ok, err } from '#src/shared/primitives/result.ts';
 import { immutable } from '#src/shared/primitives/immutable.ts';
 import * as BankStatementId from '#src/modules/financial/domain/statement/bank-statement-id.ts';
@@ -54,8 +47,6 @@ export const statementToRow = (statement: BankStatement): NewBankStatementRow =>
   closingBalanceCents: statement.closingBalanceCents,
 });
 
-// Limites espelham os varchar do schema (mysql.ts:589-591). Defesa de borda (#161): texto do parser
-// acima do bound derrubaria o INSERT do extrato inteiro com erro genérico (ER_DATA_TOO_LONG).
 const ENTRY_TYPE_MAX = 16;
 const PAYEE_NAME_MAX = 255;
 const MEMO_MAX = 500;

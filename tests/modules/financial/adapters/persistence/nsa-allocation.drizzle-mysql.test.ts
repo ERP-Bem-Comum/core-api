@@ -1,18 +1,3 @@
-// Teste de integração: o CedenteAccountStore Drizzle+MySQL satisfaz o contrato do port, MAIS as
-// garantias que só o backend real pode demonstrar.
-//
-// O contrato observável (`save` + `allocateNsa`) vive em `cedente-account-store.contract.ts` e é
-// consumido aqui e pelo fake in-memory — é o que impede uma regra de valer para um adapter só.
-//
-// O que este arquivo acrescenta, e nenhum fake substitui:
-//   1. ATOMICIDADE — duas transações concorrentes nunca recebem o mesmo NSA. Sem o `SELECT ... FOR
-//      UPDATE`, ambas leem o mesmo valor, ambas gravam o mesmo incremento, e saem dois arquivos de
-//      remessa com NSA idêntico — que o banco trata como RETRANSMISSÃO, não como remessa nova.
-//   2. Colisão na CHAVE NATURAL sob concorrência — só o índice único do MySQL a recusa quando as
-//      duas criações passam juntas pelo `findByNaturalKey`.
-//
-// GATE: só roda com `MYSQL_INTEGRATION=1` (ver `package.json §test:integration:financial`).
-
 import { describe, it, before, beforeEach, after } from 'node:test';
 import { strict as assert } from 'node:assert';
 import process from 'node:process';
@@ -38,18 +23,12 @@ import {
   cedenteAccountStoreContract,
 } from './cedente-account-store.contract.ts';
 
-// Chave natural distinta por conta: o UNIQUE da migration 0009 colide se dois casos reusarem
-// 237/1234/567890/1. Agência própria deste arquivo — o contrato usa a sua (`CONTRACT_AGENCY`).
 /**
  * Agência PRÓPRIA deste arquivo — o recorte que permite limpar na entrada sem tocar os irmãos, do
  * mesmo jeito que o contrato usa a `CONTRACT_AGENCY` para o espaço de chave dele.
  */
 const OWN_AGENCY = '4321';
 
-// ⚠️ Prefixo PRÓPRIO de convênio, distinto do que o contrato usa (#943). Desde que a sequência de
-// NSA passou para `fin_convenio_nsa`, o convênio virou espaço de chave tanto quanto a agência: dois
-// arquivos que o compartilhassem dividiriam o contador, e o que rodasse depois herdaria o número do
-// outro. Limpo na entrada, como a agência.
 const OWN_CONVENIO_PREFIX = '92';
 
 let naturalKeySeq = 0;
@@ -81,21 +60,11 @@ if (!process.env['MYSQL_INTEGRATION']) {
     let handle: FinancialMysqlHandle;
 
     before(async () => {
-      // poolLimit > 1 é ESSENCIAL: com uma conexão só, as "concorrentes" seriam serializadas pelo
-      // pool e o teste passaria mesmo sem lock nenhum — verde vazio.
       const r = await openMysqlFinancial({ connectionString, applyMigrations: true, poolLimit: 8 });
       if (!r.ok) throw new Error(`[financial:nsa-allocation] Falha ao conectar: ${r.error}`);
       handle = r.value;
     });
 
-    // O contrato limpa o espaço de chave DELE (`CONTRACT_AGENCY`); os casos próprios deste arquivo
-    // usam `OWN_AGENCY` e precisam do mesmo tratamento. `naturalKeySeq` reinicia a cada processo, e
-    // sem esta limpeza a 2ª execução colide em `fin_cedente_accounts_natural_key_uq`.
-    // ⚠️ A SEQUÊNCIA TAMBÉM É RESÍDUO, e não tem FK para a conta (#943): apagar `fin_cedente_accounts`
-    // deixa a linha de `fin_convenio_nsa` viva, com o contador onde o run anterior o deixou. A
-    // segunda execução contra o mesmo MySQL veria o NSA começar em 11 em vez de 1 — a falha que
-    // `.claude/rules/testing.md` §"passar DUAS VEZES seguidas" existe para pegar, e que a inversão de
-    // ordem NÃO pega (as duas ordens partem de banco limpo).
     beforeEach(async () => {
       await handle.db.delete(finCedenteAccounts).where(eq(finCedenteAccounts.agency, OWN_AGENCY));
       await handle.db
@@ -109,25 +78,16 @@ if (!process.env['MYSQL_INTEGRATION']) {
 
     cedenteAccountStoreContract('Drizzle + MySQL', () => ({
       store: createDrizzleCedenteAccountStore(handle),
-      // Limpa na ENTRADA, pelo espaço de chave que o contrato escreve — não por PK, que não pegaria
-      // resíduo de um run anterior inserido com OUTRO id na mesma chave natural
-      // (`.claude/rules/testing.md` §"Contrato de isolamento"). A agência é o recorte, então os
-      // arquivos irmãos de cedente (que usam outras) ficam intactos.
       reset: async () => {
         await handle.db
           .delete(finCedenteAccounts)
           .where(eq(finCedenteAccounts.agency, CONTRACT_AGENCY));
-        // A sequência do convênio é o segundo espaço de chave do contrato (#943) — ver
-        // `CONTRACT_CONVENIO_PREFIX`. Sem esta linha, o re-run herda o contador.
         await handle.db
           .delete(finConvenioNsa)
           .where(like(finConvenioNsa.convenio, `${CONTRACT_CONVENIO_PREFIX}%`));
       },
     }));
 
-    // O caso que justifica o arquivo. O teste não controla timing: dispara N alocações em paralelo
-    // sobre um pool com várias conexões e cobra que os N números sejam distintos. Sob lock correto
-    // isso é determinístico; sem lock, colide.
     it('DEZ alocações concorrentes produzem dez números DISTINTOS', async () => {
       const store = createDrizzleCedenteAccountStore(handle);
       const account = buildAccount();
@@ -149,28 +109,11 @@ if (!process.env['MYSQL_INTEGRATION']) {
         [1, 2, 3, 4, 5, 6, 7, 8, 9, 10],
       );
 
-      // A sequência avançou para 11 — e a conferência é pela ALOCAÇÃO, não pela coluna da conta:
-      // desde a #943 o contador vive em `fin_convenio_nsa`, e `fin_cedente_accounts.next_nsa` é
-      // vestigial. Conferir a coluna antiga aqui passaria sem medir nada.
       const next = await store.allocateNsa(account.id);
       assert.ok(next.ok);
       assert.equal(next.value, 11);
     });
 
-    /*
-     * ⚠️ CA3 DA #943 — E ELE É A RAZÃO DE A CORREÇÃO PRECISAR DE MySQL REAL.
-     *
-     * O caso acima dispara dez alocações da MESMA conta; ele já passava antes da #943, porque o lock
-     * era da linha da conta e as dez disputavam a mesma linha. O defeito estava em outro lugar: duas
-     * contas DIFERENTES sob o mesmo convênio não disputavam nada — cada uma tinha o seu contador, e
-     * ambas partiam de 1.
-     *
-     * Agora o `SELECT … FOR UPDATE` locka a linha do CONVÊNIO, então a serialização passa a existir
-     * entre contas irmãs. Nenhum fake demonstra isso: a garantia é do InnoDB.
-     *
-     * ⚠️ `poolLimit: 8` (ver `before`) é o que dá sentido ao caso. Com uma conexão só, as
-     * "concorrentes" seriam serializadas pelo pool e o teste passaria mesmo sem lock nenhum.
-     */
     it('CA3: alocações concorrentes de contas DIFERENTES do mesmo convênio não repetem número', async () => {
       const store = createDrizzleCedenteAccountStore(handle);
       const convenio = `${OWN_CONVENIO_PREFIX}7788`;
@@ -204,8 +147,6 @@ if (!process.env['MYSQL_INTEGRATION']) {
       );
     });
 
-    // O outro lado do CA3, e ele impede a correção de virar um contador global: convênios distintos
-    // não se serializam nem se gastam. O cliente TEM contas com convênios diferentes.
     it('CA2: contas de convênios distintos alocam em paralelo sem se gastar', async () => {
       const store = createDrizzleCedenteAccountStore(handle);
 
@@ -229,10 +170,6 @@ if (!process.env['MYSQL_INTEGRATION']) {
 
     it('save de conta NOVA com chave natural já existente é recusado e não toca a linha nem o contador existentes', async () => {
       const store = createDrizzleCedenteAccountStore(handle);
-      // ⚠️ Agência e convênio DENTRO do espaço que o `beforeEach` limpa. Antes este caso usava
-      // `4322`/`9999999`, fora dos dois recortes — a linha sobrevivia ao run e a segunda execução
-      // partia de um contador desconhecido. O `accountNumber` é que distingue esta conta das de
-      // `buildAccount` (`9900NN`), e ele basta para a chave natural não colidir.
       const naturalKey = {
         bankCode: '237',
         agency: OWN_AGENCY,
@@ -246,12 +183,10 @@ if (!process.env['MYSQL_INTEGRATION']) {
       assert.ok(first.ok);
       assert.equal((await store.save(first.value)).ok, true);
 
-      // A conta roda e a sequência do convênio avança.
       for (let i = 0; i < 3; i += 1) {
         assert.equal((await store.allocateNsa(first.value.id)).ok, true);
       }
 
-      // Segunda criação da MESMA conta bancária, com id novo e `nextNsa` inicial (1).
       const second = create({ id: CedenteAccountId.generate(), ...naturalKey, nickname: 'B' });
       assert.ok(second.ok);
       const savedSecond = await store.save(second.value);

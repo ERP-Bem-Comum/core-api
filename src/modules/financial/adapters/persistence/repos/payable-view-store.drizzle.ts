@@ -1,13 +1,3 @@
-// Adapter Drizzle do PayableViewStore (read-model de payables — #235 / ADR-0022).
-//
-// `upsert`: INSERT ... ON DUPLICATE KEY UPDATE (ADR-0020 §"ON DUPLICATE KEY UPDATE permitido").
-//   Atualiza os campos descritivos; NÃO sobrescreve `status` (dono dos eventos de transição —
-//   reprocessar DocumentSaved não regride o status já projetado).
-// `updateStatus`: UPDATE status WHERE payable_id IN (...) — transições Approved/Paid/Cancelled/Open.
-// `list`: SELECT * (base para os widgets da Camada 1-2).
-//
-// Boundary: todo try/catch converte para Result (.claude/rules/adapters.md).
-
 import { inArray, sql, eq, and, desc, isNotNull } from 'drizzle-orm';
 import process from 'node:process';
 
@@ -39,16 +29,6 @@ export const createDrizzlePayableViewStore = (
       if (viewRows.length === 0) return ok(undefined);
       try {
         const now = clock.now();
-        // #894 — guard de recência (molde de `supplier-view-store.drizzle.ts:43`, exigido pela
-        // `.claude/rules/adapters.md` citando o ADR-0045): a linha só é sobrescrita quando o evento
-        // entrante é >= o que a escreveu. Sem ele, reentregar um `DocumentSaved` antigo apaga a
-        // reclassificação — e a entrega É repetida por desenho (at-least-once).
-        //
-        // ⚠️ `>=` e não `>`, como no irmão: reaplicar o MESMO evento tem de continuar sendo idempotente
-        // (é o que cura uma projeção que ficou para trás). O empate real de `occurred_at` entre dois
-        // eventos DIFERENTES do mesmo documento é possível — `fsp: 3` —, e nesse caso a ordem volta a
-        // ser indeterminada; não há segunda coluna de ordenação no read-model para desempatar, e
-        // inventar uma aqui seria decidir por conta própria um contrato que é do outbox.
         const fresher = sql`${incoming('occurred_at')} >= ${finPayableView.occurredAt}`;
         await db
           .insert(finPayableView)
@@ -75,11 +55,6 @@ export const createDrizzlePayableViewStore = (
             })),
           )
           .onDuplicateKeyUpdate({
-            // `status` e `paid_at` ficam de fora de propósito (donos dos eventos de transição /
-            // markPaid — reprocessar DocumentSaved não regride status nem apaga a data de pagamento).
-            //
-            // Todo o resto passa pelo `if(fresher, …)`: um evento atrasado não altera campo nenhum,
-            // em vez de alterar alguns e deixar a linha meio velha e meio nova.
             set: {
               documentId: sql`if(${fresher}, ${incoming('document_id')}, ${finPayableView.documentId})`,
               kind: sql`if(${fresher}, ${incoming('kind')}, ${finPayableView.kind})`,
@@ -88,10 +63,6 @@ export const createDrizzlePayableViewStore = (
               contractRef: sql`if(${fresher}, ${incoming('contract_ref')}, ${finPayableView.contractRef})`,
               categoryRef: sql`if(${fresher}, ${incoming('category_ref')}, ${finPayableView.categoryRef})`,
               budgetPlanRef: sql`if(${fresher}, ${incoming('budget_plan_ref')}, ${finPayableView.budgetPlanRef})`,
-              // M2/RN-M2-05: a reclassificação chega por REPROJEÇÃO — o `DocumentSaved` reemitido
-              // reescreve pai e filhos. Deixar a subcategoria fora deste `set` faria a linha nascer
-              // com a folha certa e nunca mais atualizá-la, que é a forma silenciosa de o relatório
-              // mentir depois de uma reclassificação.
               subcategoryRef: sql`if(${fresher}, ${incoming('subcategory_ref')}, ${finPayableView.subcategoryRef})`,
               costCenterRef: sql`if(${fresher}, ${incoming('cost_center_ref')}, ${finPayableView.costCenterRef})`,
               programRef: sql`if(${fresher}, ${incoming('program_ref')}, ${finPayableView.programRef})`,
@@ -137,7 +108,6 @@ export const createDrizzlePayableViewStore = (
       }
     },
 
-    // #61: inverso do `markPaid` — status anterior à baixa e `paid_at` NULL.
     unmarkPaid: async (payableIds, status): Promise<Result<void, PayableViewStoreError>> => {
       if (payableIds.length === 0) return ok(undefined);
       try {
@@ -157,7 +127,6 @@ export const createDrizzlePayableViewStore = (
         const dbRows = await db.select().from(finPayableView);
         const out: PayableView[] = [];
         for (const row of dbRows) {
-          // Mapper valida os enums vindos do banco; corrupção → erro (não reclassifica).
           const mapped = rowToPayableView(row);
           if (!mapped.ok) {
             logStore('list:map', mapped.error);

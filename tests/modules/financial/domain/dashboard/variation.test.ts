@@ -1,8 +1,3 @@
-/**
- * FIN-DASHBOARD-VARIATION (#237) · W0 — motor de variação (domínio puro). M-1 vs M-2.
- * DEVE FALHAR em W0 (`variation.ts` inexistente).
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 

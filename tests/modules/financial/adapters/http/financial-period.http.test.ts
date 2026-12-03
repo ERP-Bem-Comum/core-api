@@ -1,8 +1,3 @@
-/**
- * CA6 (#125) — borda /reconciliation-periods/close + /:id/export (US6). Driver memory com stores
- * SEMEADOS (extrato Pending em maio). Auth via hooks FAKE.
- */
-
 import { describe, it, before, after } from 'node:test';
 import { strict as assert } from 'node:assert';
 import type { preHandlerAsyncHookHandler } from 'fastify';
@@ -59,7 +54,6 @@ before(async () => {
   const base = await buildFinancialHttpDeps({ driver: 'memory' });
   const fitid = Fitid.fromNative('f-may');
   if (!fitid.ok) throw new Error('setup: fitid');
-  // Extrato com 1 transação Pending em maio (impede fechar maio).
   const imported = importStatement(
     {
       debitAccountRef: ACCOUNT,
@@ -171,7 +165,6 @@ describe('financial/http — reconciliation-periods (US6)', () => {
   });
 });
 
-// W0 RED (#203) — POST /reconciliation-periods/:id/reopen (Closed → Open). Espelha o close.
 const closeAugust = async (): Promise<string> => {
   const closed = await handle.app.inject({
     method: 'POST',
@@ -199,14 +192,12 @@ describe('financial/http — reconciliation-periods reopen (#203)', () => {
 
   it('CA2: período já Open → reopen → 4xx slug period-not-closed', async () => {
     const periodId = await closeAugust();
-    // Primeiro reopen leva a Open.
     const first = await handle.app.inject({
       method: 'POST',
       url: `/api/v2/financial/reconciliation-periods/${periodId}/reopen`,
       headers: { authorization: `Bearer ${CLOSER}` },
     });
     assert.equal(first.statusCode, 200, first.body);
-    // Segundo reopen (já Open) → conflito.
     const second = await handle.app.inject({
       method: 'POST',
       url: `/api/v2/financial/reconciliation-periods/${periodId}/reopen`,

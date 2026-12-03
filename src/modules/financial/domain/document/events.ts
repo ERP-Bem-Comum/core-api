@@ -6,11 +6,6 @@ import type { DocumentStatus } from './types.ts';
 import type { UserRef } from '../../../../shared/kernel/user-ref.ts';
 import { exhaustiveStringUnion } from '../../../../shared/primitives/exhaustive.ts';
 
-// Eventos de domínio (EN passado). `occurredAt`/actor são carimbados na borda/use case
-// (Functional Core síncrono não conhece relógio).
-
-// #235: snapshot projetável de um título — valores JSON-safe (cents string, dueDate ISO) para
-// alimentar a projeção do read-model fin_payable_view (ADR-0022 — projeção evento-carregada).
 export type PayableSnapshot = Readonly<{
   payableId: string;
   kind: 'Parent' | 'Child';
@@ -24,20 +19,13 @@ export type DocumentSaved = Readonly<{
   type: 'DocumentSaved';
   documentId: DocumentId;
   payableIds: readonly PayableId[];
-  // #235: refs do documento (uma vez) + snapshot por título — enriquecimento aditivo p/ a projeção.
   supplierRef: string;
   contractRef: string | null;
   categoryRef: string | null;
-  // #446 (REP-3 / Slice B): Plano Orçamentário carimbado no documento (#502) — flui até fin_payable_view.
   budgetPlanRef: string | null;
-  // M2/RN-M2-12: a folha da árvore (#502) viaja com as outras quatro. A coluna
-  // `fin_payable_view.subcategory_ref` e o índice dela existem desde o #502, mas o evento não a
-  // carregava — a projeção gravava `null` em toda linha, e o relatório agrupado por subcategoria
-  // via um balde vazio. É o mesmo descarte do #505, um nível acima: no contrato do evento.
   subcategoryRef: string | null;
   costCenterRef: string | null;
   programRef: string | null;
-  // #239: conta-débito (de qual conta cedente o pagamento sai) — p/ o widget "Últimos pagamentos".
   debitAccountRef: string | null;
   payables: readonly PayableSnapshot[];
 }>;
@@ -53,7 +41,6 @@ export type PayableApproved = Readonly<{
 export type ApprovalUndone = Readonly<{
   type: 'ApprovalUndone';
   documentId: DocumentId;
-  // #235: os títulos que voltam a `Open` — a projeção reverte o status no read-model.
   payableIds: readonly PayableId[];
 }>;
 
@@ -68,8 +55,6 @@ export type DocumentCancelled = Readonly<{
   payableIds: readonly PayableId[];
 }>;
 
-// #223: baixa manual de um título (Aprovado→Pago), por título (#201). `reason` opcional (a trilha
-// captura quem+quando; o motivo é contexto). Carve-out do #59 (sem CNAB).
 export type PayableManuallyPaid = Readonly<{
   type: 'PayableManuallyPaid';
   documentId: DocumentId;
@@ -79,13 +64,6 @@ export type PayableManuallyPaid = Readonly<{
   reason?: string;
 }>;
 
-// #61 (decisões da P.O., 02/10 e 19/10): desfazer a baixa manual de UM título. `Paid` volta ao
-// status DIRETAMENTE anterior à baixa — `Approved` ou `Transmitted`, nunca sempre `Approved`: um
-// título que saiu pela remessa e voltasse a `Approved` ficaria elegível a nova remessa.
-//
-// `restoredStatus` viaja no evento porque quem o consome (a projeção do `fin_payable_view`) não tem
-// como deduzi-lo — a origem da baixa está na trilha, não no read-model. `reason` é obrigatório: é a
-// resposta que a auditoria procura quando um pagamento "some" dos relatórios.
 export type ManualPaymentUndone = Readonly<{
   type: 'ManualPaymentUndone';
   documentId: DocumentId;
@@ -95,28 +73,8 @@ export type ManualPaymentUndone = Readonly<{
   reason: string;
 }>;
 
-// As duas origens de uma baixa manual (ADR-0065 §6) — o destino possível de `ManualPaymentUndone`.
 export type PaymentOrigin = 'Approved' | 'Transmitted';
 
-// #792 / ADR-0065 §2: o título saiu da alçada do core-api. Emitido POR TÍTULO na mesma transação em
-// que a remessa é registrada e os títulos reservados — o evento existe se e somente se a transição
-// `Approved → Transmitted` foi persistida.
-//
-// ⚠️ Não é "o banco recebeu". `Transmitted` do TÍTULO significa "entregue à VAN"; `Transmitted` da
-// REMESSA (`fin_remittances.status`) significa "o agente transmitiu, e o `status/` confirmou". São
-// dois fatos, e o ADR-0065 §3 existe porque tratá-los como um só foi o defeito original.
-//
-// `documentId` viaja junto e NÃO é redundância: é ele que faz o outbox classificar este evento como
-// `aggregateType: 'Document'` (`fin-outbox-helpers.ts`, ramo `'documentId' in e`), que é onde a
-// trilha do título o procura (#823). Sem ele o evento cairia no ramo da remessa e a nota nunca o
-// veria. `nsa` e `fileName` respondem "em qual remessa o título foi" sem obrigar o consumidor a
-// voltar ao banco — o mesmo motivo pelo qual `payableIds` viaja nos eventos da remessa.
-// ⚠️ `documentId`/`payableId` são `string` aqui, e não os branded do resto deste arquivo. É o grão da
-// fronteira, não descuido: este evento nasce do agregado `Remittance`, cujo `RemittancePayable` já
-// guarda os dois como id opaco (`domain/remittance/types.ts`) — a remessa referencia título e nota
-// por identidade, sem conhecer os agregados deles. Rebrandeá-los aqui exigiria `rehydrate` de dado
-// que a remessa nunca validou, e um `Result` a tratar no meio da emissão. `ApproverEscalated` já
-// usa a mesma forma pelo mesmo motivo.
 export type PayableTransmitted = Readonly<{
   type: 'PayableTransmitted';
   documentId: string;
@@ -127,16 +85,6 @@ export type PayableTransmitted = Readonly<{
   occurredAt: Date;
 }>;
 
-// #792 / ADR-0065 §4: o título VOLTOU da VAN por decisão humana — o inverso exato de
-// `PayableTransmitted`, emitido na mesma transação em que a remessa vira `Discarded`.
-//
-// `reason` é obrigatório e vem da decisão, não do sistema: descartar libera o título para entrar
-// noutra remessa, e é a única operação do fluxo que pode levar ao mesmo pagamento sair duas vezes se
-// a decisão for errada. Sem o porquê registrado, a auditoria não tem por onde começar.
-//
-// Mesma forma do irmão pelos mesmos motivos: `documentId` faz o outbox classificá-lo no agregado
-// `Document` (é a trilha da nota que o exibe), e os ids são `string` porque nascem do agregado
-// `Remittance`, que referencia título e nota por identidade opaca.
 export type PayableTransmissionDiscarded = Readonly<{
   type: 'PayableTransmissionDiscarded';
   documentId: string;
@@ -146,8 +94,6 @@ export type PayableTransmissionDiscarded = Readonly<{
   occurredAt: Date;
 }>;
 
-// #289 (CASCADE/US3): a cascata escalou o aprovador indicado p/ outro com alçada suficiente.
-// Não compõe a trilha (não há marco de estado do Document) — vai só pro outbox.
 export type ApproverEscalated = Readonly<{
   type: 'ApproverEscalated';
   documentId: string;
@@ -224,9 +170,7 @@ export const TIMELINE_EVENT_TYPES = exhaustiveStringUnion<TimelineEventType>()([
   'ApprovalUndone',
   'DocumentDraftSaved',
   'PayableManuallyPaid',
-  // #61: o desfazimento da baixa aparece na trilha, com autor e motivo (migration 0059).
   'ManualPaymentUndone',
-  // #823 / #406: geração de remessa, conciliação e desfazimento da conciliação (migration 0060).
   'PayableTransmitted',
   'PayableReconciled',
   'ReconciliationUndone',

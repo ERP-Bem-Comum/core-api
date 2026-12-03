@@ -1,14 +1,3 @@
-// Fake do lookup de casamento do retorno (#690) — o que ele promete, e onde ele tem de mentir
-// IGUAL ao banco.
-//
-// O risco de um fake não é falhar: é passar descrevendo produção errado. Por isso os casos daqui
-// são pareados com `van-return-match-reader.drizzle-mysql.test.ts` — as propriedades que os dois
-// adapters DEVEM compartilhar aparecem nos dois arquivos, com o mesmo nome. O que só o adapter real
-// prova (o JOIN que traz o nome do arquivo, a UNIQUE de verdade, o fatiamento acima de 500 chaves)
-// fica lá, e não é imitado aqui.
-//
-// ⚠️ Nenhum dado real de cadastro: convênio `000000` (reservado pelo gate de máscara), UUIDs e
-// referências sintéticas.
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 
@@ -26,8 +15,6 @@ const REF_B = '000000000001000002';
 const ref = (yourNumber: string, documentId: string): RemittanceDocumentRef => ({
   yourNumber,
   remittanceId: REMITTANCE,
-  // Neste arquivo cada nota tem um título só; o par recebe o mesmo valor porque o que se mede é o
-  // lookup por `yourNumber`, não o agrupamento.
   payableId: documentId,
   documentId,
   fileName: FILE_NAME,
@@ -79,8 +66,6 @@ describe('createInMemoryVanReturnMatchReader — as propriedades que o adapter r
   });
 
   it('chave repetida na pergunta devolve UMA resposta — `IN` é pertinência, não junção', async () => {
-    // O adapter real emite `WHERE your_number IN ('A','A')`, e a UNIQUE garante uma linha por valor.
-    // Um fake que devolvesse duas deixaria verde uma contagem que o banco contradiz.
     const found = await createInMemoryVanReturnMatchReader([DOC_A]).findByYourNumbers([
       REF_A,
       REF_A,
@@ -95,8 +80,6 @@ describe('createInMemoryVanReturnMatchReader — a UNIQUE reproduzida em memóri
   it('`add` com a mesma referência substitui, nunca duplica', async () => {
     const reader = createInMemoryVanReturnMatchReader([DOC_A]);
 
-    // Mesma chave, OUTRO documento: é exatamente o que a UNIQUE de `your_number` recusa no banco.
-    // Se o fake acumulasse, o mesmo retorno casaria com dois títulos e a suíte não perceberia.
     reader.add(ref(REF_A, 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee'));
 
     const found = await reader.findByYourNumbers([REF_A]);
@@ -129,9 +112,6 @@ describe('createInMemoryVanReturnMatchReader — a UNIQUE reproduzida em memóri
 
 describe('createInMemoryVanReturnMatchReader — no papel que ele tem: alimentar o casamento', () => {
   it('o que o fake conhece casa; o que ele não conhece é segregado, e o lote NÃO falha', async () => {
-    // Este é o fio que a fatia do efeito vai percorrer sem tocar em banco: perguntar as chaves lidas
-    // do arquivo, e entregar a resposta ao casamento. Se o formato do port não servisse à
-    // application, o erro só apareceria na fatia seguinte — longe daqui.
     const reader = createInMemoryVanReturnMatchReader([DOC_A]);
     const lidos = [
       payment({ line: 3, yourNumber: REF_A }),
@@ -148,8 +128,6 @@ describe('createInMemoryVanReturnMatchReader — no papel que ele tem: alimentar
       casamento.matched.map((m) => m.payment.line),
       [3],
     );
-    // A ordem é a de ENTRADA — a linha 4 (referência alheia) antes da linha 5 (sem referência).
-    // As ilegíveis entram depois, porque nunca foram registro.
     assert.deepEqual(
       casamento.segregated.map((s) => [s.reason, s.line]),
       [
@@ -161,17 +139,6 @@ describe('createInMemoryVanReturnMatchReader — no papel que ele tem: alimentar
     assert.equal(casamento.batchFailed, false, 'referência desconhecida NUNCA falha o lote');
   });
 
-  // ⚠️ O que este arquivo NÃO cobre, e é deliberado: o fake nunca devolve `err`. A distinção entre
-  // "consulta indisponível" e "nenhuma casou" é do CHAMADOR — segregar duzentos registros como
-  // desconhecidos por causa de um banco fora do ar pareceria incidente do banco, sendo nosso. Não há
-  // chamador ainda; quando houver, o caso é dele, com um port que falha.
-
-  // A ordem da resposta NÃO é contrato do port, e este caso existe para que ela não vire um por
-  // acidente. O adapter Drizzle não tem `ORDER BY` e fatia em blocos de 500 — dentro de um bloco
-  // quem ordena é o otimizador do MySQL. O casamento não precisa dessa ordem: `matchReturnPayments`
-  // indexa `known` por chave e itera os pagamentos LIDOS, então a ordem que chega ao operador é a do
-  // ARQUIVO. Quem um dia precisar de outra — um relatório de segregação, por exemplo — ordena no
-  // consumidor.
   it('a resposta é um conjunto: a ordem da pergunta não atravessa o port', async () => {
     const reader = createInMemoryVanReturnMatchReader([DOC_A, DOC_B]);
 
@@ -180,12 +147,8 @@ describe('createInMemoryVanReturnMatchReader — no papel que ele tem: alimentar
 
     const devolvidas = found.value.map((r) => r.yourNumber);
 
-    // O que o port promete: os mesmos vínculos, seja qual for a ordem da pergunta.
     assert.deepEqual([...devolvidas].sort(), [REF_A, REF_B]);
 
-    // O que ele NÃO promete — asseverado para que continue não prometendo. "Consertar" o fake para
-    // devolver na ordem pedida o faria garantir o que o banco não garante, e o teste que passasse a
-    // depender disso quebraria em produção, não aqui.
     assert.notDeepEqual(devolvidas, [REF_B, REF_A], 'a ordem pedida não é a ordem devolvida');
   });
 });

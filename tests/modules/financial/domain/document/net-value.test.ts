@@ -4,7 +4,6 @@ import { strict as assert } from 'node:assert';
 import { isErr } from '#src/shared/index.ts';
 import * as Money from '#src/shared/kernel/money.ts';
 import * as Retention from '#src/modules/financial/domain/shared/retention.ts';
-// W0 RED: computeNetValue ainda não existe.
 import { computeNetValue } from '#src/modules/financial/domain/document/financial-data.ts';
 
 const money = (n: number): Money.Money => {
@@ -19,8 +18,6 @@ const ret = (type: 'ISS' | 'IRRF' | 'INSS' | 'CSRF', valueCents: number): Retent
   return r.value;
 };
 
-// R1: Líquido = Bruto − Descontos na Fonte − Retenções − Descontos + Multa + Juros.
-// Impostos registrados NÃO entram — por isso computeNetValue nem os recebe.
 describe('financial/domain/document/financial-data — computeNetValue (R1)', () => {
   it('NFS-e: 1000 − 50 (fonte) − 175 (ISS+IRRF+INSS) = 775', () => {
     const r = computeNetValue({
@@ -276,11 +273,8 @@ describe('financial/domain/document/financial-data — computeNetValue: regress�
   }
 });
 
-// Domínio não lança: um Money forjado (centavos fora de inteiro seguro) tem de virar Result de erro,
-// nunca a RangeError do `BigInt`. Antes da soma exata em BigInt o líquido devolvia Result nesse caso.
 describe('financial/domain/document/financial-data — computeNetValue com Money forjado', () => {
   const forged = (cents: number): Money.Money => ({ cents }) as unknown as Money.Money;
-  // Cada parcela é revalidada por Money.fromCents, que dá nome ao defeito (como NonZeroMoney.from).
   const BAD_CENTS: readonly (readonly [number, string])[] = [
     [1.5, 'money-non-integer-value'],
     [Number.NaN, 'money-non-integer-value'],

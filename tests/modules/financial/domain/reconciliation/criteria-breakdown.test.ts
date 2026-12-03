@@ -2,7 +2,6 @@ import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 
 import type { MatchCriteria } from '#src/modules/financial/domain/reconciliation/match-score.ts';
-// W0 RED (#140): a função de breakdown dos critérios ainda não existe.
 import { criteriaBreakdown } from '#src/modules/financial/domain/reconciliation/match-score.ts';
 
 const base: MatchCriteria = {
@@ -40,7 +39,7 @@ describe('financial/domain/reconciliation/criteria-breakdown (#140)', () => {
 
   it('critério booleano falho → falha (ex.: "valor difere")', () => {
     const rows = criteriaBreakdown({ ...base, payeeMatch: true });
-    assert.equal(find(rows, 'exactValue')?.result, 'falha'); // valor difere
+    assert.equal(find(rows, 'exactValue')?.result, 'falha');
     assert.equal(find(rows, 'payeeMatch')?.result, 'ok');
   });
 

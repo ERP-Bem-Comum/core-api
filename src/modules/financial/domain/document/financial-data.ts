@@ -2,8 +2,6 @@ import { type Result, ok, err } from '../../../../shared/primitives/result.ts';
 import * as Money from '../../../../shared/kernel/money.ts';
 import type { Retention } from '../shared/retention.ts';
 
-// R1: Líquido = Bruto − Descontos na Fonte − Retenções − Descontos + Multa + Juros.
-// Impostos registrados NÃO entram — por isso nem aparecem na entrada.
 export type ComputeNetValueInput = Readonly<{
   grossValue: Money.Money;
   sourceDiscounts: Money.Money;
@@ -19,8 +17,6 @@ export type NetValueError =
   | 'money-non-integer-value'
   | 'money-negative-value';
 
-// Soma exata em BigInt. Cada parcela é revalidada por Money.fromCents antes: `BigInt` lança
-// RangeError com centavos fracionários, NaN ou Infinity, e o domínio devolve Result, não lança.
 const exactSum = (
   values: readonly Money.Money[],
 ): Result<
@@ -49,6 +45,5 @@ export const computeNetValue = (
   if (!deductions.ok) return deductions;
   const net = additions.value - deductions.value;
   if (net <= 0n) return err('net-value-not-positive');
-  // Um teto só: acima de MAX_SAFE_INTEGER, `Number(net)` também passa do limite e o fromCents recusa.
   return Money.fromCents(Number(net));
 };

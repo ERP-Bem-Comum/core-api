@@ -1,15 +1,3 @@
-/**
- * FIN-DASHBOARD-RECENT-PAYMENTS (#239) · borda HTTP: GET /api/v2/financial/dashboard/recent-payments.
- * Widget "Últimos pagamentos" — Top-5 títulos Pagos por `paidAt` desc. RBAC: reference:read (mesma
- * permissão de GET /financial/categories — espelha categories.http.test.ts).
- *
- * Seed: o read-model `fin_payable_view` é normalmente alimentado de forma ASSÍNCRONA pelo worker
- * `payable-view-projection` (ADR-0022) — não pelas rotas de escrita deste composition root. Este
- * teste HTTP semeia direto o `PayableViewStore` in-memory via `applyPayableEvent` (mesmos fixtures
- * de `tests/modules/financial/application/use-cases/recent-payments.test.ts`) e injeta a store via
- * `FinancialCompositionConfig.payableViewStore` (seam adicionada na composição — ver composition.ts).
- */
-
 import { describe, it, before, after } from 'node:test';
 import { strict as assert } from 'node:assert';
 import type { preHandlerAsyncHookHandler } from 'fastify';
@@ -23,8 +11,6 @@ import {
 import { applyPayableEvent } from '#src/modules/financial/application/use-cases/apply-payable-event.ts';
 import { createInMemoryPayableViewStore } from '#src/modules/financial/adapters/persistence/repos/payable-view-store.in-memory.ts';
 
-// #894: instante do evento — o guard de recência do read-model o exige. Valor fixo: estes casos
-// não exercitam ordenação, e um `new Date()` por chamada tornaria o teste dependente do relógio.
 const OCCURRED_AT = new Date('2026-01-01T00:00:00.000Z');
 
 const READER = 'reference:read';
@@ -32,8 +18,6 @@ const TEST_USER_ID = '99999999-9999-4999-8999-999999999999';
 const SUP = '11111111-1111-4111-8111-111111111111';
 const ACC = '22222222-2222-4222-8222-222222222222';
 
-// UUID v4-ish determinístico por seed numérico (mesmo padrão de recent-payments.test.ts, só que
-// com IDs distintos por título — o schema de resposta exige `z.uuid()`).
 const uuid = (n: number): string => {
   const h = String(n).padStart(12, '0');
   return `dddddddd-dddd-4ddd-8ddd-${h}`;
@@ -91,7 +75,6 @@ before(async () => {
   const store = createInMemoryPayableViewStore();
   const apply = applyPayableEvent({ store });
 
-  // 6 títulos pagos em datas distintas (mais que o Top-5) + 1 aberto (não deve aparecer).
   const paidDays: readonly [number, string][] = [
     [1, '2026-06-10T00:00:00.000Z'],
     [2, '2026-06-25T00:00:00.000Z'],
@@ -115,7 +98,6 @@ before(async () => {
     });
     assert.equal(paid.ok, true, 'seed: PayableManuallyPaid deve aplicar sem erro');
   }
-  // Título aberto (não pago) — não deve aparecer no widget.
   await apply({
     eventType: 'DocumentSaved',
     occurredAt: OCCURRED_AT,
@@ -159,7 +141,6 @@ describe('financial/http — GET /dashboard/recent-payments (#239)', () => {
     }[];
 
     assert.equal(body.length, 5, 'Top-5 — deve truncar os 6 pagos semeados');
-    // Ordem esperada por paidAt desc: 30, 25, 22, 18, 10 (05 fica de fora — 6º lugar).
     assert.deepEqual(
       body.map((i) => i.paidAt),
       ['2026-06-30', '2026-06-25', '2026-06-22', '2026-06-18', '2026-06-10'],
@@ -169,9 +150,7 @@ describe('financial/http — GET /dashboard/recent-payments (#239)', () => {
       assert.equal(typeof item.documentId, 'string');
       assert.equal(item.supplierRef, SUP);
       assert.equal(item.debitAccountRef, ACC);
-      // Money serializado como string de centavos (convenção do módulo — não number).
       assert.equal(item.valueCents, '77500');
-      // DTO lean — nunca expõe o resto da linha do read-model.
       assert.equal(Object.prototype.hasOwnProperty.call(item, 'status'), false);
       assert.equal(Object.prototype.hasOwnProperty.call(item, 'dueDate'), false);
       assert.equal(Object.prototype.hasOwnProperty.call(item, 'kind'), false);

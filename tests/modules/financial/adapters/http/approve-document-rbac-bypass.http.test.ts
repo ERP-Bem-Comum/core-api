@@ -1,21 +1,3 @@
-/**
- * Sob `AUTH_RBAC_MODE=bypass` (ADR-0052), aprovar deixa de exigir `payable:approve` — borda HTTP de
- * `POST /api/v2/financial/documents/:id/approve`.
- *
- * A contradição que este arquivo fixa como resolvida: em bypass o `/me` anuncia o catálogo inteiro
- * (`list-user-permissions.ts:35`) e o `authorize` das rotas é no-op, mas a `approval-policy` do
- * domínio lia `payable:approve` do banco cru e recusava. O usuário recebia uma negativa que
- * contradizia o que o sistema acabara de lhe prometer.
- *
- * O par (bypass ligado × desligado) sobre a MESMA autoridade (`canApprove: false`) é o que prova que
- * o flag é a variável — e não outra diferença de montagem.
- *
- * Molde: `approve-document-authority.http.test.ts` (#609), que cobre o mesmo gate com o bypass
- * desligado. Documento criado SEM `approverRef`, para que o único gate exercitado seja o do approve.
- *
- * Driver memory, sem `MYSQL_INTEGRATION`.
- */
-
 import { describe, it, before, after } from 'node:test';
 import { strict as assert } from 'node:assert';
 
@@ -62,8 +44,6 @@ const makeApp = async (
     sensitiveRateLimit: { max: 1000, timeWindow: '1 minute' },
     seed: { users: [{ email: EMAIL, password: STRONG, permissions: [...adminDevPermissions] }] },
   });
-  // O seed dá as permissões de ROTA de propósito: o guard não pode ser o que recusa, senão o teste
-  // provaria o `authorize` em vez da policy do domínio.
   const finDeps = await buildFinancialHttpDeps({
     driver: 'memory',
     authUserReadPort: withoutApproverRole(),
@@ -163,15 +143,6 @@ describe('ADR-0052 — a alçada sob bypass do RBAC (borda HTTP)', () => {
       assert.equal((res.json() as { status: string }).status, 'Approved');
     });
 
-    /**
-     * O limite que separa este arquivo de um bypass que vaza. O MESMO port responde a duas perguntas:
-     * "o CHAMADOR pode aprovar?" (ato — afrouxado) e "o `approverRef` INDICADO tem alçada?"
-     * (roteamento — enforçado). Afrouxar a segunda gravaria `approverRef` apontando para quem não é
-     * aprovador — e a linha SOBREVIVE ao religar da flag, porque o #634 não desfaz dado persistido.
-     *
-     * É o mesmo motivo que deixa `list` intacto, e por isso a recusa aqui é a asserção que impede
-     * alguém de "simplificar" a composição envolvendo o reader do `deps` compartilhado.
-     */
     it('a INDICACAO continua enforcada: approverRef sem alcada nao entra, nem sob bypass', async () => {
       const token = await login(app);
 

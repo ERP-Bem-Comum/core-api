@@ -17,7 +17,6 @@ const must = <T, E>(r: Result<T, E>): T => {
   return r.value;
 };
 
-// Critérios em .claude/.pipeline/FIN-DOC-READER-PORT/000-request.md (CA1, CA3).
 const SEED_RESULT: DocumentReaderResult = {
   resolvedVia: 'xml',
   type: 'NFS-e',
@@ -30,11 +29,8 @@ const INPUT: DocumentReaderInput = { bytes: new Uint8Array([1, 2, 3]) };
 
 describe('financial/adapters/document-reader/mock', () => {
   it('CA3: semeado com { result } → read() devolve ok(result)', async () => {
-    // Arrange
     const reader: DocumentReaderPort = createMockDocumentReader({ result: SEED_RESULT });
-    // Act
     const r = await reader.read(INPUT);
-    // Assert
     assert.equal(isOk(r), true);
     if (r.ok) {
       assert.deepEqual(r.value, SEED_RESULT);
@@ -42,12 +38,9 @@ describe('financial/adapters/document-reader/mock', () => {
   });
 
   it('CA3: semeado com { error } → read() devolve err(error)', async () => {
-    // Arrange
     const error: DocumentReaderError = 'scanned-unsupported';
     const reader: DocumentReaderPort = createMockDocumentReader({ error });
-    // Act
     const r = await reader.read({ bytes: new Uint8Array([9]) });
-    // Assert
     assert.equal(isErr(r), true);
     if (!r.ok) {
       assert.equal(r.error, 'scanned-unsupported');
@@ -55,15 +48,12 @@ describe('financial/adapters/document-reader/mock', () => {
   });
 
   it('CA3: é determinístico — a mesma seed devolve o mesmo Result em chamadas repetidas', async () => {
-    // Arrange
     const reader: DocumentReaderPort = createMockDocumentReader({ result: SEED_RESULT });
-    // Act
     const first = await reader.read({ bytes: new Uint8Array([1]) });
     const second = await reader.read({
       bytes: new Uint8Array([2]),
       declaredMime: 'application/xml',
     });
-    // Assert — ignora o input; o resultado é função só da seed.
     assert.deepEqual(first, second);
   });
 });
