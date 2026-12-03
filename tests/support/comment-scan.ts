@@ -580,6 +580,136 @@ export const scanComments = (sf: SourceFile, scope: CommentScope): readonly Comm
 export const scopeOf = (relPath: string): CommentScope =>
   relPath.startsWith('tests/') ? 'tests' : 'source';
 
+type TextEdit = Readonly<{ start: number; end: number; text: string }>;
+
+const REMOVED_RULES: ReadonlySet<CommentRule> = new Set([
+  'line-comment',
+  'block-comment',
+  'loose-tsdoc',
+]);
+
+const LOOSE_BEHIND_ANOTHER_COMMENT = 'outro comentário';
+
+const EXPECT_ERROR_WITH_DESCRIPTION = /^\/\/\s*@ts-expect-error\b\s*\S/;
+
+const PURE_EXPECT_ERROR = '// @ts-expect-error';
+
+const lineStartOf = (text: string, pos: number): number => text.lastIndexOf('\n', pos - 1) + 1;
+
+const lineEndOf = (text: string, pos: number): number => {
+  const newline = text.indexOf('\n', pos);
+  return newline === -1 ? text.length : newline;
+};
+
+const isBlank = (char: string | undefined): boolean => char === ' ' || char === '\t';
+
+const removalOf = (text: string, pos: number, end: number): TextEdit => {
+  const lineStart = lineStartOf(text, pos);
+  const lineEnd = lineEndOf(text, end);
+  const aloneOnLine =
+    text.slice(lineStart, pos).trim() === '' && text.slice(end, lineEnd).trim() === '';
+  if (aloneOnLine) return { start: lineStart, end: Math.min(lineEnd + 1, text.length), text: '' };
+  let start = pos;
+  while (start > lineStart && isBlank(text[start - 1])) start -= 1;
+  return { start, end, text: '' };
+};
+
+const tsdocLineBody = (line: string): string => line.replace(/^\s*\/?\*+\s?/, '').trim();
+
+const withoutRemarks = (comment: string): string | null => {
+  const kept: string[] = [];
+  let skipping = false;
+  for (const line of comment.split('\n')) {
+    const body = tsdocLineBody(line);
+    if (line.trim() === '*/') {
+      kept.push(line);
+    } else if (body.startsWith('@remarks')) {
+      skipping = true;
+    } else if (skipping && body.startsWith('@')) {
+      skipping = false;
+      kept.push(line);
+    } else if (!skipping) {
+      kept.push(line);
+    }
+  }
+  const hasContent = kept.some((line) => !['', '/**', '*/', '/'].includes(tsdocLineBody(line)));
+  return hasContent ? kept.join('\n') : null;
+};
+
+const editFor = (
+  sf: SourceFile,
+  lexeme: Lexeme,
+  findings: readonly CommentFinding[],
+  scope: CommentScope,
+): TextEdit | null => {
+  const text = sf.text.slice(lexeme.pos, lexeme.end);
+  const removable = findings.some(
+    (f) =>
+      REMOVED_RULES.has(f.rule) &&
+      !(f.rule === 'loose-tsdoc' && f.detail.includes(LOOSE_BEHIND_ANOTHER_COMMENT)),
+  );
+  if (removable) return removalOf(sf.text, lexeme.pos, lexeme.end);
+  if (findings.some((f) => f.rule === 'tag-not-allowed')) {
+    const kept = withoutRemarks(text);
+    return kept === null
+      ? removalOf(sf.text, lexeme.pos, lexeme.end)
+      : { start: lexeme.pos, end: lexeme.end, text: kept };
+  }
+  const describedExpectError =
+    scope === 'tests' &&
+    findings.some((f) => f.rule === 'directive-not-allowed') &&
+    EXPECT_ERROR_WITH_DESCRIPTION.test(text);
+  return describedExpectError
+    ? { start: lexeme.pos, end: lexeme.end, text: PURE_EXPECT_ERROR }
+    : null;
+};
+
+const applyEdits = (text: string, edits: readonly TextEdit[]): string =>
+  [...edits]
+    .sort((a, b) => b.start - a.start)
+    .reduce((acc, e) => acc.slice(0, e.start) + e.text + acc.slice(e.end), text);
+
+const strippedText = (sf: SourceFile, scope: CommentScope): string => {
+  const lexemes = lexemesOf(sf);
+  const context = { scope, nodes: outermostNodeByTokenStart(sf) };
+  const edits = lexemes.flatMap((lexeme, index) => {
+    const findings = commentFindings(sf, lexemes, index, context);
+    const edit = findings.length === 0 ? null : editFor(sf, lexeme, findings, scope);
+    return edit === null ? [] : [edit];
+  });
+  return applyEdits(sf.text, edits);
+};
+
+/**
+ * Texto de cada arquivo sem os comentários que a regra proíbe, para os arquivos que mudam.
+ * @param root - Diretório absoluto ao qual os caminhos são relativos.
+ * @param relPaths - Caminhos dos arquivos a limpar.
+ * @returns Em `stripped`, o texto novo por caminho, só para arquivo que mudou; em `unparsed`, os
+ * caminhos que o compilador não entregou.
+ * @see tests/cleanup/comments-fix.test.ts
+ */
+export const stripPaths = (
+  root: string,
+  relPaths: readonly string[],
+): Readonly<{ stripped: ReadonlyMap<string, string>; unparsed: readonly string[] }> =>
+  withSourceFiles(
+    relPaths.map((p) => join(root, p)),
+    (files) => {
+      const stripped = new Map<string, string>();
+      const unparsed: string[] = [];
+      for (const file of relPaths) {
+        const sf = files.get(join(root, file));
+        if (sf === undefined) {
+          unparsed.push(file);
+          continue;
+        }
+        const next = strippedText(sf, scopeOf(file));
+        if (next !== sf.text) stripped.set(file, next);
+      }
+      return { stripped, unparsed };
+    },
+  );
+
 /**
  * Varre arquivos dados por caminho relativo a `root`.
  * @param root - Diretório absoluto ao qual os caminhos são relativos.
