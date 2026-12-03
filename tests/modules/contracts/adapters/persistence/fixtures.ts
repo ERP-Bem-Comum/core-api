@@ -1,7 +1,3 @@
-// Fixtures compartilhados pelas suites de contrato.
-// Toda implementação de ContractRepository/AmendmentRepository é validada
-// contra os mesmos dados — round-trip garantido a partir destes builders.
-
 import * as Money from '#src/shared/kernel/money.ts';
 import * as NonZeroMoney from '#src/shared/kernel/non-zero-money.ts';
 import * as Period from '#src/shared/kernel/period.ts';
@@ -27,9 +23,6 @@ import type {
   HomologatedAmendment,
 } from '#src/modules/contracts/domain/amendment/types.ts';
 
-// CTR-DOMAIN-TAGGED-ERRORS — `error` pode ser string literal (VOs folha,
-// mappers, repos) OU tagged record `{ tag, ...payload }` (ContractError /
-// AmendmentError após Padrão D). `unknown` cobre ambos; o stringify diferencia.
 const unwrap = <T>(label: string, r: { ok: true; value: T } | { ok: false; error: unknown }): T => {
   if (!r.ok) {
     const e = r.error;
@@ -50,7 +43,6 @@ export const someNonZeroMoney = (cents: number) => {
   return unwrap('NonZeroMoney', NonZeroMoney.from(m));
 };
 
-// Helper de teste: aceita 'YYYY-MM-DD' ou ISO datetime (usa só a parte de data).
 export const somePlainDate = (iso: string) => unwrap('PlainDate', PlainDate.from(iso.slice(0, 10)));
 
 export const someFixedPeriod = (startISO: string, endISO: string) =>
@@ -74,20 +66,15 @@ export type ContractOverrides = Partial<{
   periodKind: 'Fixed' | 'Indefinite';
   periodStartISO: string;
   periodEndISO: string;
-  // CTR-NUMBER-PROGRAM: classificação (default CT no domínio) + metadados de cadastro.
   classification: ContractClassification;
   programId: string | null;
   budgetPlanId: string | null;
   categorizacao: string | null;
   centroDeCusto: string | null;
-  // #116: contratante customizável (default supplier id 5555…).
   contractorId: string;
   contractorType: 'supplier' | 'financier' | 'collaborator' | 'act';
 }>;
 
-// Spread condicional dos metadados de cadastro (CTR-NUMBER-PROGRAM) — `classification`
-// é omitida quando ausente (default CT no domínio); `exactOptionalPropertyTypes` proíbe
-// passar `undefined` explícito em campo opcional sem `undefined` no domínio.
 const registrationMeta = (o: ContractOverrides) => ({
   ...(o.classification !== undefined ? { classification: o.classification } : {}),
   ...(o.programId !== undefined ? { programId: o.programId } : {}),
@@ -122,7 +109,6 @@ export const buildContract = (overrides: ContractOverrides = {}): ActiveContract
   return unwrap('Contract.create', r).contract;
 };
 
-// CTR-DOMAIN-CONTRACT-PENDING-PERSISTENCE — contrato `Pendente` (sem vigência).
 export const buildPendingContract = (overrides: ContractOverrides = {}): PendingContract => {
   const id = unwrap(
     'ContractId',
@@ -149,17 +135,10 @@ export const buildPendingContract = (overrides: ContractOverrides = {}): Pending
   return unwrap('Contract.createPending', r).contract;
 };
 
-// ─── CTR-DOMAIN-STATE-MACHINE-CONTRACT — builders de subtipos refinados ──────
-//
-// `buildContract` retorna `ActiveContract` (todo contrato novo é Active).
-// `buildExpiredContract` e `buildTerminatedContract` retornam os subtipos
-// refinados nativamente após W1 (DO D§20).
-
 export const buildExpiredContract = (
   overrides: ContractOverrides & Partial<{ endedAtISO: string }> = {},
 ): ExpiredContract => {
   const active = buildContract(overrides);
-  // endedAt deve ser >= period.end (período default termina em 2026-12-31)
   const endedAt = new Date(overrides.endedAtISO ?? '2027-01-01T00:00:00.000Z');
   const r = Contract.expire(active, endedAt);
   return unwrap('Contract.expire', r).contract;
@@ -174,7 +153,6 @@ export const buildTerminatedContract = (
   return unwrap('Contract.terminate', r).contract;
 };
 
-// ADR-0039: rascunho `Pending` cancelado → `CancelledContract` (registration-only + endedAt).
 export const buildCancelledContract = (
   overrides: ContractOverrides & Partial<{ endedAtISO: string }> = {},
 ): CancelledContract => {
@@ -219,7 +197,6 @@ const buildPendingAmendment = (
       ? {
           ...baseInput,
           kind,
-          // NonZeroMoney exigido por CreateAmendmentInput após CTR-DOMAIN-INVARIANT-CONTEXTUAL.
           impactValue: someNonZeroMoney(overrides.impactValueCents ?? 500_000),
         }
       : kind === 'TermChange'
@@ -254,18 +231,9 @@ export const buildHomologatedAmendment = (
     .amendment;
 };
 
-// ─── CTR-DOMAIN-STATE-MACHINE-AMENDMENT — builders de subtipos refinados ─────
-//
-// Retornam os tipos refinados nativamente após W1 (DO D§20).
-// Em W0 RED: estes builders falham em compilação porque os tipos
-// `PendingWithoutDocumentAmendment`, `PendingWithDocumentAmendment` e
-// `HomologatedAmendment` ainda não existem em `types.ts`.
-// Em W1 GREEN: `types.ts` exporta os 3 subtipos → builders tipam corretamente.
-
 export const buildPendingAmendmentWithoutDoc = (
   overrides: AmendmentOverrides = {},
 ): PendingWithoutDocumentAmendment => {
-  // buildPendingAmendment retorna PendingWithoutDocumentAmendment — tipo flui sem cast.
   return buildPendingAmendment(overrides);
 };
 
@@ -281,14 +249,11 @@ export const buildPendingAmendmentWithDoc = (
     'attachSignedDocument',
     Amendment.attachSignedDocument(pending, docId, new Date('2026-02-15')),
   ).amendment;
-  // attachSignedDocument retorna PendingWithDocumentAmendment após W1 —
-  // o tipo flui naturalmente sem cast inseguro.
   return attached;
 };
 
 export const buildHomologatedAmendmentRefined = (
   overrides: AmendmentOverrides & Partial<{ documentId: string; userRef: string }> = {},
 ): HomologatedAmendment => {
-  // buildHomologatedAmendment retorna HomologatedAmendment — tipo flui sem cast.
   return buildHomologatedAmendment(overrides);
 };

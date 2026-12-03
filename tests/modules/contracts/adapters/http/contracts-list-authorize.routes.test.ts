@@ -1,18 +1,3 @@
-/**
- * W0 RED (022-contracts-list-authorize · #202) — RBAC da listagem GET /api/v2/contracts
- * exercitado contra o `authorize` REAL (buildAuthHttpDeps + seed RBAC).
- *
- * Bug: a rota de listagem aplica só `requireAuth` (contracts/adapters/http/plugin.ts:178-180),
- * enquanto detalhe/histórico/exportação já exigem `contract:read`. Resultado: qualquer
- * autenticado lista contratos sem a permissão. (#202, achado de segurança.)
- *
- * Repro: `contract:read` JÁ está no catálogo (≠ #200) — o RED vem do caso NEGADO: usuário
- * autenticado SEM `contract:read` recebe 200 hoje, onde deveria receber 403.
- *
- * Deve FALHAR em W0 (US1/CA2: 403 esperado, mas a rota retorna 200).
- * Espelha o padrão de contracts-export-csv.routes.test.ts. Driver memory.
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 
@@ -31,8 +16,8 @@ import { buildContract } from '../persistence/fixtures.ts';
 import type { Contract } from '#src/modules/contracts/domain/contract/types.ts';
 
 const STRONG = 'Str0ng-Passphrase-2026!';
-const READER_EMAIL = 'reader.list@example.com'; // seed RBAC: contract:read
-const PLAIN_EMAIL = 'plain.list@example.com'; // register normal: roles:[]
+const READER_EMAIL = 'reader.list@example.com';
+const PLAIN_EMAIL = 'plain.list@example.com';
 
 const LIST_URL = '/api/v2/contracts';
 

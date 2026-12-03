@@ -4,8 +4,6 @@ import process from 'node:process';
 import { ok } from '../../../../shared/primitives/result.ts';
 import type { EventDelivery, ProcessedEvent } from '../../application/ports/event-delivery.ts';
 
-// ─── JSONL line shape ─────────────────────────────────────────────────────────
-
 type LogLine = Readonly<{
   eventId: string;
   eventType: string;
@@ -13,8 +11,6 @@ type LogLine = Readonly<{
   deliveredAt: string;
   payload: ProcessedEvent;
 }>;
-
-// ─── LoggerEventDelivery ──────────────────────────────────────────────────────
 
 /**
  * Adapter default para EventDelivery — escreve JSONL em stdout e,
@@ -47,24 +43,15 @@ export const LoggerEventDelivery = (consumerId: string, logPath?: string): Event
 
     const jsonl = JSON.stringify(line) + '\n';
 
-    // Stdout — best-effort, não bloqueia em caso de backpressure raro.
     process.stdout.write(jsonl);
 
-    // Arquivo opcional — append; cria se não existir.
     if (logPath !== undefined) {
-      try {
-        await appendFile(logPath, jsonl, 'utf8');
-      } catch {
-        // I/O de log não pode derrubar a entrega — silenciamos a falha.
-        // Em produção, o worker deve monitorar o disco via métricas externas.
-      }
+      await appendFile(logPath, jsonl, 'utf8').catch(() => undefined);
     }
 
     return ok(undefined);
   },
 });
-
-// ─── createLogFile helper (opcional) ─────────────────────────────────────────
 
 /**
  * Cria (ou trunca) o arquivo de log antes de iniciar o worker.

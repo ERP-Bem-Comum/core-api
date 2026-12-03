@@ -1,23 +1,3 @@
-/**
- * deleteDocument — use case que orquestra exclusao logica do agregado
- * ContractDocument (RN-11).
- *
- * Ticket: CTR-USECASE-DELETE-DOCUMENT.
- *
- * Sequencia canonica:
- *   1. Validar documentId via DocumentId.rehydrate
- *   2. Validar deletedBy via UserRef.rehydrate
- *   3. documentRepo.findById -> null = 'document-not-found'
- *   4. Switch sobre status:
- *      - 'Active' -> seguir
- *      - 'LogicallyDeleted' -> 'document-already-deleted'
- *      - 'Superseded' -> 'document-already-superseded'
- *   5. Document.logicallyDelete(active, reason, by, clock.now())
- *   6. documentRepo.save(deleted, [event]) (outbox via repo)
- *
- * ASCII puro.
- */
-
 import { type Result, ok, err } from '../../../../shared/primitives/result.ts';
 import type { Clock } from '../../../../shared/ports/clock.ts';
 import * as DocumentId from '../../domain/shared/document-id.ts';
@@ -32,8 +12,6 @@ import type {
   DocumentRepository,
   DocumentRepositoryError,
 } from '../../domain/document/repository.ts';
-
-// ─── command + output ────────────────────────────────────────────────────────
 
 export type DeleteDocumentCommand = Readonly<{
   documentId: string;
@@ -55,14 +33,10 @@ export type DeleteDocumentError =
   | ContractDocumentError
   | DocumentRepositoryError;
 
-// ─── deps ────────────────────────────────────────────────────────────────────
-
 export type DeleteDocumentDeps = Readonly<{
   clock: Clock;
   documentRepo: DocumentRepository;
 }>;
-
-// ─── use case ────────────────────────────────────────────────────────────────
 
 export const deleteDocument =
   (deps: DeleteDocumentDeps) =>

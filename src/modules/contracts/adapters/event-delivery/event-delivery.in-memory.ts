@@ -1,8 +1,6 @@
 import { ok } from '../../../../shared/primitives/result.ts';
 import type { EventDelivery, ProcessedEvent } from '../../application/ports/event-delivery.ts';
 
-// ─── InMemoryEventDelivery ────────────────────────────────────────────────────
-
 /**
  * Adapter InMemory do EventDelivery.
  *

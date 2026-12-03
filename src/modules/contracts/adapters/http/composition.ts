@@ -1,20 +1,3 @@
-/**
- * Composition root do módulo contracts para a borda HTTP (ADR-0006/0026/0028).
- *
- * Monta os adapters por driver (memory|mysql) com **RW split** (ADR-0026): abre um
- * pool *writer* e um pool *reader*; `readerUrl` ausente reusa o writer (single-node).
- * Leituras (`listContracts`/`getContract`) são wiradas ao **reader**; mutações ao
- * **writer** (read-after-write — a resposta serializa o agregado pós-save).
- * `ContractsHttpDeps` expõe os use cases prontos — o plugin só os invoca.
- *
- * Storage de documentos (C3, ADR-0019): `createInMemoryDocumentStorage` em memory;
- * `createS3DocumentStorage` (S3/MinIO via env `S3_*`) em mysql. `bucket`/`storageKeyPrefix`
- * vêm de config/env, nunca do cliente (D4).
- *
- * Timeline (C1 D2): read-model InMemory para ambos os drivers (sem Drizzle ainda).
- * Seed (C2 D2/D3): dev/test only, repos do writer em memory; ignorado em mysql.
- */
-
 import process from 'node:process';
 
 import { ClockReal } from '#src/shared/adapters/clock-real.ts';
@@ -201,7 +184,6 @@ const applyMemorySeed = async (seed: ContractsSeed, pools: Pools): Promise<void>
 };
 
 const buildMemoryPools = async (config: ContractsCompositionConfig): Promise<Pools> => {
-  // RW split sem efeito físico em memory: reader = writer = mesmo store de contratos.
   const { repo: contractRepo } = InMemoryContractRepository();
   const { repo: amendmentRepo } = InMemoryAmendmentRepository();
   const { repo: documentRepo } = InMemoryDocumentRepository();
@@ -212,9 +194,7 @@ const buildMemoryPools = async (config: ContractsCompositionConfig): Promise<Poo
     documentRepo,
     documentStorage: createInMemoryDocumentStorage(),
     documentBucket: config.documentBucket ?? DEFAULT_DOCUMENT_BUCKET,
-    // Memory não tem Parceiros real: usa o port injetado (testes) ou null (degrada).
     contractorReadPort: config.contractorReadPort ?? null,
-    // CTR-NUMBER-PROGRAM: idem para programs — port injetado (testes) ou null (degrada).
     programReadPort: config.programReadPort ?? null,
     shutdown: () => Promise.resolve(),
   };
@@ -224,7 +204,6 @@ const buildMemoryPools = async (config: ContractsCompositionConfig): Promise<Poo
 
 const buildMysqlPools = async (config: ContractsCompositionConfig): Promise<Pools> => {
   const writerUrl = config.writerUrl ?? '';
-  // Boot NÃO migra (CORE-MIGRATE-BOOT-INVERT): schema vem do job `migrate` (deploy-safe, M5).
   const writerR = await openMysql({ connectionString: writerUrl, applyMigrations: false });
   if (!writerR.ok) {
     throw new Error(`contracts-composition: falha ao abrir writer (${writerR.error})`);
@@ -247,14 +226,9 @@ const buildMysqlPools = async (config: ContractsCompositionConfig): Promise<Pool
   if (!s3R.ok) {
     await writerHandle.close();
     if (readerHandle !== writerHandle) await readerHandle.close();
-    // A `tag` sozinha (`missing-env`) não diz QUAL env falta, e era a única pista que este boot
-    // dava. `describeAwsS3EnvError` nomeia o campo — mesma mensagem que o consumidor do `financial`.
     throw new Error(`contracts-composition: ${describeAwsS3EnvError(s3R.error)}`);
   }
 
-  // Contratado (ADR-0032): read port da public-api de Parceiros. Reusa o servidor MySQL
-  // do writer (lê `par_*`, ADR-0014). Port injetado tem precedência (testes); o construído
-  // abre pool próprio e é fechado no shutdown.
   let contractorReadPort: ContractorReadPort | null = config.contractorReadPort ?? null;
   let closeContractorPort: () => Promise<void> = () => Promise.resolve();
   if (contractorReadPort === null) {
@@ -276,8 +250,6 @@ const buildMysqlPools = async (config: ContractsCompositionConfig): Promise<Pool
     documentStorage: createS3DocumentStorage(s3R.value),
     documentBucket: String(s3R.value.bucket),
     contractorReadPort,
-    // CTR-NUMBER-PROGRAM: o read port de programs é injetado pelo server (constrói com
-    // `PROGRAMS_DATABASE_URL`); ausente → degrada (`program.snapshot: null`). Não é aberto aqui.
     programReadPort: config.programReadPort ?? null,
     shutdown: async () => {
       await closeContractorPort();
@@ -294,23 +266,18 @@ const makeDeps = (
 ): ContractsHttpDeps => {
   const clock = ClockReal();
   return {
-    // Reads → reader pool.
     listContracts: listContracts({ contractRepo: pools.contractReaderRepo }),
     listAllContracts: pools.contractReaderRepo.list,
     getContract: getContract({ contractRepo: pools.contractReaderRepo }),
-    // Detalhe enriquecido (ADR-0032): composição de leitura Contract + Amendment[] + Document[].
     getContractDetail: getContractDetail({
       contractRepo: pools.contractReaderRepo,
       amendmentRepo: pools.amendmentRepo,
       documentRepo: pools.documentRepo,
     }),
     getContractTimeline: getContractTimeline({ timelineRepo }),
-    // Composição do contratado na borda (ADR-0032) — degrada p/ snapshot null.
     getContractorBlock: (ref) => composeContractor(pools.contractorReadPort, ref),
-    // Composição do programa na borda (CTR-NUMBER-PROGRAM) — single (detalhe/escrita) + batch (lista).
     getProgramBlock: (programId) => composeProgramBlock(pools.programReadPort, programId),
     getProgramSnapshots: (programIds) => composeProgramBlocks(pools.programReadPort, programIds),
-    // Writes → writer pool.
     createContract: createContract({ contractRepo: pools.contractWriterRepo, clock }),
     createPendingContract: createPendingContract({ contractRepo: pools.contractWriterRepo, clock }),
     updateContractMetadata: updateContractMetadata({ contractRepo: pools.contractWriterRepo }),
@@ -334,7 +301,6 @@ const makeDeps = (
       amendmentRepo: pools.amendmentRepo,
       clock,
     }),
-    // Documents (C3).
     uploadDocument: uploadDocument({
       clock,
       storage: pools.documentStorage,
@@ -348,8 +314,6 @@ const makeDeps = (
     }),
     supersedeDocument: supersedeDocument({ clock, documentRepo: pools.documentRepo }),
     deleteDocument: deleteDocument({ clock, documentRepo: pools.documentRepo }),
-    // Conteúdo de documento (CTR-HTTP-DOCUMENT-CONTENT): ownership via documentRepo +
-    // amendmentRepo; bytes via storage. Read-only — sem clock/event.
     getDocumentContent: getDocumentContent({
       documentRepo: pools.documentRepo,
       amendmentRepo: pools.amendmentRepo,
@@ -374,7 +338,6 @@ const makeDeps = (
 export const buildContractsHttpDeps = async (
   config: ContractsCompositionConfig,
 ): Promise<ContractsHttpDeps> => {
-  // D2: timeline sempre InMemory (sem persistência Drizzle ainda) — para ambos os drivers.
   const timelineRepo = InMemoryTimelineRepository();
   const keyPrefix = config.documentKeyPrefix ?? DEFAULT_DOCUMENT_KEY_PREFIX;
 

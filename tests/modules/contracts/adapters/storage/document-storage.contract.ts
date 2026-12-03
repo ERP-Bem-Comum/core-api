@@ -1,23 +1,3 @@
-/**
- * Suite contratual parametrica do port DocumentStorage.
- *
- * Funcao factory `(label, setup) => void` chamada dentro de `describe()` do
- * consumer. NAO roda direto — extensao `.contract.ts` (nao `.test.ts`) garante
- * que o test runner nao a descobre como entry point.
- *
- * Consumers:
- *   - tests/modules/contracts/adapters/storage/in-memory.test.ts
- *   - tests/modules/contracts/adapters/storage/s3.integration.test.ts
- *
- * Cobre o subconjunto **agnostico de implementacao** do port (CA-C1..C8).
- * Cenarios especificos (defensive copy interna, helpers de teste) ficam nos
- * test files individuais.
- *
- * Ticket: CTR-STORAGE-S3-ADAPTER (W0).
- *
- * ASCII puro.
- */
-
 import { describe, it, before, after } from 'node:test';
 import { strict as assert } from 'node:assert';
 import { createHash } from 'node:crypto';
@@ -29,10 +9,6 @@ import type {
 } from '#src/modules/contracts/application/ports/document-storage.types.ts';
 import type { Result } from '#src/shared/primitives/result.ts';
 
-// -----------------------------------------------------------------------------
-// helpers locais (a suite e self-contained — nao depende de fixtures externas)
-// -----------------------------------------------------------------------------
-
 const sha256hex = (bytes: Uint8Array): string => createHash('sha256').update(bytes).digest('hex');
 
 const fromOk = <T, E>(r: Result<T, E>, label: string): T => {
@@ -41,10 +17,6 @@ const fromOk = <T, E>(r: Result<T, E>, label: string): T => {
 };
 
 const SHA256_LOWER_HEX = /^[0-9a-f]{64}$/;
-
-// -----------------------------------------------------------------------------
-// API publica
-// -----------------------------------------------------------------------------
 
 export type ContractContext = Readonly<{
   bucket: BucketName;
@@ -77,11 +49,9 @@ export const runDocumentStorageContract = (
     });
 
     it('CA-C1: upload retorna ok(StorageRef) com hash/size/mime corretos', async () => {
-      // Arrange
-      const bytes = new Uint8Array([72, 73]); // "HI"
+      const bytes = new Uint8Array([72, 73]);
       const key = env.ctx.makeKey('ca-c1.bin');
 
-      // Act
       const r = await env.storage.upload({
         bucket: env.ctx.bucket,
         key,
@@ -89,7 +59,6 @@ export const runDocumentStorageContract = (
         mimeType: 'application/octet-stream',
       });
 
-      // Assert
       assert.equal(r.ok, true);
       if (r.ok) {
         assert.equal(r.value.bucket, env.ctx.bucket);
@@ -101,7 +70,6 @@ export const runDocumentStorageContract = (
     });
 
     it('CA-C2: upload + download retorna ok(Uint8Array) com mesmos bytes', async () => {
-      // Arrange
       const bytes = new Uint8Array([1, 2, 3, 4, 5]);
       const up = await env.storage.upload({
         bucket: env.ctx.bucket,
@@ -111,10 +79,8 @@ export const runDocumentStorageContract = (
       });
       const ref = fromOk(up, 'CA-C2 upload');
 
-      // Act
       const r = await env.storage.download(ref);
 
-      // Assert
       assert.equal(r.ok, true);
       if (r.ok) {
         assert.deepEqual(Array.from(r.value), Array.from(bytes));
@@ -122,19 +88,16 @@ export const runDocumentStorageContract = (
     });
 
     it('CA-C3: upload com expectedSha256 divergente retorna storage-integrity-mismatch', async () => {
-      // Arrange
       const bytes = new Uint8Array([72, 73]);
 
-      // Act
       const r = await env.storage.upload({
         bucket: env.ctx.bucket,
         key: env.ctx.makeKey('ca-c3.bin'),
         bytes,
         mimeType: 'application/octet-stream',
-        expectedSha256: 'deadbeef'.repeat(8), // hash sintetico, nao bate com sha256(bytes)
+        expectedSha256: 'deadbeef'.repeat(8),
       });
 
-      // Assert
       assert.equal(r.ok, false);
       if (!r.ok) {
         assert.equal(r.error, 'storage-integrity-mismatch');
@@ -142,7 +105,6 @@ export const runDocumentStorageContract = (
     });
 
     it('CA-C4: download de chave inexistente retorna storage-not-found', async () => {
-      // Arrange — refer a chave que nunca foi uploaded
       const phantomRef = {
         bucket: env.ctx.bucket,
         key: env.ctx.makeKey('ca-c4-phantom.bin'),
@@ -151,10 +113,8 @@ export const runDocumentStorageContract = (
         mimeType: 'application/octet-stream',
       } as const;
 
-      // Act
       const r = await env.storage.download(phantomRef);
 
-      // Assert
       assert.equal(r.ok, false);
       if (!r.ok) {
         assert.equal(r.error, 'storage-not-found');
@@ -162,7 +122,6 @@ export const runDocumentStorageContract = (
     });
 
     it('CA-C5: exists retorna ok(true) apos upload, ok(false) para inexistente', async () => {
-      // Arrange
       const up = await env.storage.upload({
         bucket: env.ctx.bucket,
         key: env.ctx.makeKey('ca-c5.bin'),
@@ -178,11 +137,9 @@ export const runDocumentStorageContract = (
         mimeType: 'application/octet-stream',
       } as const;
 
-      // Act
       const rExist = await env.storage.exists(ref);
       const rPhantom = await env.storage.exists(phantomRef);
 
-      // Assert
       assert.equal(rExist.ok, true);
       if (rExist.ok) assert.equal(rExist.value, true);
       assert.equal(rPhantom.ok, true);
@@ -190,7 +147,6 @@ export const runDocumentStorageContract = (
     });
 
     it('CA-C6: signedUrl(ref, 3600) retorna ok(URL) bem-formada', async () => {
-      // Arrange
       const up = await env.storage.upload({
         bucket: env.ctx.bucket,
         key: env.ctx.makeKey('ca-c6.bin'),
@@ -199,10 +155,8 @@ export const runDocumentStorageContract = (
       });
       const ref = fromOk(up, 'CA-C6 upload');
 
-      // Act
       const r = await env.storage.signedUrl(ref, 3600);
 
-      // Assert
       assert.equal(r.ok, true);
       if (r.ok) {
         assert.ok(r.value instanceof URL, 'signedUrl deve retornar instancia de URL');
@@ -215,7 +169,6 @@ export const runDocumentStorageContract = (
     });
 
     it('CA-C7: signedUrl(ref, 0) retorna storage-invalid-ttl', async () => {
-      // Arrange
       const up = await env.storage.upload({
         bucket: env.ctx.bucket,
         key: env.ctx.makeKey('ca-c7.bin'),
@@ -224,10 +177,8 @@ export const runDocumentStorageContract = (
       });
       const ref = fromOk(up, 'CA-C7 upload');
 
-      // Act
       const r = await env.storage.signedUrl(ref, 0);
 
-      // Assert
       assert.equal(r.ok, false);
       if (!r.ok) {
         assert.equal(r.error, 'storage-invalid-ttl');
@@ -235,7 +186,6 @@ export const runDocumentStorageContract = (
     });
 
     it('CA-C8: signedUrl(ref, 604801) retorna storage-invalid-ttl (>7 dias)', async () => {
-      // Arrange
       const up = await env.storage.upload({
         bucket: env.ctx.bucket,
         key: env.ctx.makeKey('ca-c8.bin'),
@@ -244,10 +194,8 @@ export const runDocumentStorageContract = (
       });
       const ref = fromOk(up, 'CA-C8 upload');
 
-      // Act
       const r = await env.storage.signedUrl(ref, 604801);
 
-      // Assert
       assert.equal(r.ok, false);
       if (!r.ok) {
         assert.equal(r.error, 'storage-invalid-ttl');

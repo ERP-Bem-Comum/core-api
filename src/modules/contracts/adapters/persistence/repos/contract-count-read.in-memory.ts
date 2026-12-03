@@ -5,7 +5,6 @@ import type {
   ContractCountReadPort,
 } from '../../../application/ports/contract-count-read.ts';
 
-// Read store in-memory (testes/dev): projeção semeada por contractorRef. Read-only.
 export const makeInMemoryContractCountRead = (
   seed: readonly ContractCountByContractor[] = [],
 ): ContractCountReadPort => ({

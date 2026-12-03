@@ -15,9 +15,6 @@ export const TimelineProjectionDelivery = (repo: TimelineRepository): EventDeliv
   deliver: async (processed) => {
     const event = processed.event;
 
-    // Resolução do contractId: direto quando o evento o carrega; senão via índice
-    // amendmentId→contractId (`parentId` de documento é `ContractId | AmendmentId`,
-    // discriminado por `parentType` — cast seguro sob a guarda).
     let contractId: ContractId | null = null;
     switch (event.type) {
       case 'ContractCreated':
@@ -49,7 +46,7 @@ export const TimelineProjectionDelivery = (repo: TimelineRepository): EventDeliv
       }
     }
 
-    if (contractId === null) return ok(undefined); // não-atribuível → skip (CA-7)
+    if (contractId === null) return ok(undefined);
 
     const appended = await repo.append(toTimelineEntry(event, processed.eventId, contractId));
     if (!appended.ok) return err(deliveryUnavailable(appended.error));

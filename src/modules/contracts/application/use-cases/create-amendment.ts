@@ -26,12 +26,6 @@ import type {
   AmendmentRepositoryError,
 } from '../../domain/amendment/repository.ts';
 
-// CA-5+CA-6 (CTR-OUTBOX-INTEGRATION-IN-REPOS):
-//   - eventBus removido de Deps.
-//   - Evento passado como 2º argumento de amendmentRepo.save.
-
-// G3 (CTR-AMENDMENT-SIGNEDAT-AND-NUMBER): `amendmentNumber` NÃO vem do cliente — o backend
-// gera `NN/AAAA` por contrato (ordem de criação). Removido de CommonFields.
 type CommonFields = Readonly<{
   contractId: string;
   description: string;
@@ -54,7 +48,6 @@ export type CreateAmendmentError =
   | 'amendment-suppression-exceeds-current-value'
   | MoneyError
   | AmendmentError
-  // RN-CV-01/R3: aditivo só em contrato vigente (Active). Pendente e terminais recusam.
   | ContractNotActive
   | ContractRepositoryError
   | AmendmentRepositoryError;
@@ -89,7 +82,6 @@ const buildDomainInput = (
     case 'Suppression': {
       const money = Money.fromCents(cmd.impactValueCents);
       if (!money.ok) return money;
-      // DO D§26 (rota γ): caso de uso é o orquestrador que refina Money → NonZeroMoney.
       const nonZero = NonZeroMoney.from(money.value);
       if (!nonZero.ok) return err(AmendmentErrors.amendmentImpactValueZero());
       return ok({ ...baseFields, kind: cmd.kind, impactValue: nonZero.value });
@@ -104,7 +96,6 @@ const buildDomainInput = (
     case 'Misc':
       return ok({ ...baseFields, kind: 'Misc' });
   }
-  // Exhaustive: TS valida `cmd.kind` em compile time.
 };
 
 export const createAmendment =
@@ -119,13 +110,9 @@ export const createAmendment =
     if (!contractLoad.ok) return contractLoad;
     if (contractLoad.value === null) return err('contract-not-found');
 
-    // RN-CV-01/R3 (ADR-0023): aditivo só em contrato vigente. Pendente (sem
-    // efetividade) e terminais (Expired/Terminated) recusam — `parseActive`
-    // garante estaticamente a vigência antes de ler `current*`.
     const active = Contract.parseActive(contractLoad.value);
     if (!active.ok) return active;
 
-    // G3: número gerado por contrato (ordem de criação; ano do clock). Transacional no adapter.
     const now = deps.clock.now();
     const number = await deps.amendmentRepo.nextAmendmentNumber(
       contractIdResult.value,
@@ -136,7 +123,6 @@ export const createAmendment =
     const domainInput = buildDomainInput(cmd, contractIdResult.value, number.value, now);
     if (!domainInput.ok) return domainInput;
 
-    // Defeito #11: fail-fast em TermChange retroativo.
     if (domainInput.value.kind === 'TermChange') {
       const currentPeriod = active.value.currentPeriod;
       if (currentPeriod.kind === 'Indefinite') {
@@ -147,7 +133,6 @@ export const createAmendment =
       }
     }
 
-    // REGR #7: fail-fast em Suppression que excederia o valor vigente.
     if (
       domainInput.value.kind === 'Suppression' &&
       domainInput.value.impactValue.cents > active.value.currentValue.cents
@@ -158,7 +143,6 @@ export const createAmendment =
     const created = Amendment.create(domainInput.value);
     if (!created.ok) return created;
 
-    // CA-5: evento passado diretamente no save — persiste state + outbox atomicamente.
     const saveResult = await deps.amendmentRepo.save(created.value.amendment, [
       created.value.event,
     ]);

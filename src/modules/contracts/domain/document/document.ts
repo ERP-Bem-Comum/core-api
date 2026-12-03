@@ -1,13 +1,3 @@
-/**
- * ContractDocument — smart constructor + operacoes do agregado ContractDocument.
- *
- * Modulo-as-namespace (entrevista 0001 §B DO§8):
- *   import * as ContractDocument from '.../document.ts'
- *   Documento.create(input)
- *
- * ASCII puro.
- */
-
 import { type Result, ok, err } from '../../../../shared/primitives/result.ts';
 import { immutable } from '../../../../shared/primitives/immutable.ts';
 import type { UserRef } from '../../../../shared/kernel/user-ref.ts';

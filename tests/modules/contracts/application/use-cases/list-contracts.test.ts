@@ -1,13 +1,3 @@
-/**
- * CTR-HTTP-CONTRACT-LIST-FILTERS — W0 (RED) — use case listContracts paginado.
- *
- * DEVE FALHAR: `listContracts` ainda retorna `readonly Contract[]` e não recebe query.
- * GREEN quando o W1 mudar a assinatura para `(query) => Result<{ items, meta }, E>`,
- * delegando a filtragem/paginação ao `contractRepo.listPaged`.
- *
- * `meta.totalPages = ceil(total / limit)` (com total=0 → totalPages=0).
- */
-
 import { describe, it, beforeEach } from 'node:test';
 import { strict as assert } from 'node:assert';
 

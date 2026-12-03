@@ -23,10 +23,6 @@ import * as UserRef from '#src/shared/kernel/user-ref.ts';
 import type { DocumentCategory } from '#src/modules/contracts/domain/document/types.ts';
 import { endContract } from '#src/modules/contracts/application/use-cases/end-contract.ts';
 
-// W0 RED — CTR-USECASE-END-CONTRACT (UC-07).
-// endContract orquestra Contract.expire/terminate (domínio pronto) e publica
-// ContractEnded via outbox no save. deps = { contractRepo, clock }.
-
 const D = (iso: string): Date => new Date(iso);
 const pd = (iso: string): PlainDate.PlainDate => {
   const r = PlainDate.from(iso.slice(0, 10));
@@ -54,12 +50,6 @@ const someContractor = (() => {
   return r.value;
 })();
 
-// ============================================================================
-// Test harness — mundo com um contrato Active (ou pré-encerrado) persistido
-// ============================================================================
-
-// Documento `signed_termination` Active vinculado ao contrato — pré-requisito do
-// distrato (CTR-HTTP-DISTRATO-DOCUMENTO; espelha o `signed_contract` da ativação).
 const signedTerminationDoc = (contractId: ContractId.ContractId) => {
   const r = Document.create({
     id: DocumentId.generate(),
@@ -98,10 +88,9 @@ const setupWorld = async (
   opts: {
     clockAt?: string;
     periodStart?: string;
-    periodEnd?: string | null; // null = Indefinite
+    periodEnd?: string | null;
     valueCents?: number;
     startStatus?: 'Active' | 'Expired' | 'Terminated';
-    // default true — distrato exige documento `signed_termination` vinculado.
     withSignedTermination?: boolean;
   } = {},
 ) => {
@@ -141,7 +130,6 @@ const setupWorld = async (
 
   await contractRepo.repo.save(contract, []);
 
-  // Distrato exige documento assinado vinculado — seed por default (desliga via opt).
   if (opts.withSignedTermination !== false) {
     await documentRepo.repo.save(signedTerminationDoc(created.value.contract.id), []);
   }
@@ -156,14 +144,8 @@ const deps = (world: Awaited<ReturnType<typeof setupWorld>>) => ({
   clock: world.clock,
 });
 
-// ============================================================================
-// CA-1 — Terminate (distrato) — happy path
-// ============================================================================
-
 describe('endContract — Terminate (distrato)', () => {
   it('CA-1: encerra contrato Active como Terminated com endedAt = terminatedAt informado', async () => {
-    // clock 2026-08-01 > terminatedAt 2026-06-01 (passado): endedAt usa a data informada,
-    // NÃO o clock now (CTR-HTTP-DISTRATO-DOCUMENTO, DIST-2).
     const world = await setupWorld({ clockAt: '2026-08-01' });
     const useCase = endContract(deps(world));
 
@@ -179,13 +161,11 @@ describe('endContract — Terminate (distrato)', () => {
     assert.equal(r.value.contract.status, 'Terminated');
     if (r.value.contract.status === 'Terminated') {
       assert.equal(r.value.contract.endedAt.getTime(), D('2026-06-01').getTime());
-      // CTR-HTTP-DISTRATO-DOCUMENTO: o motivo é persistido no agregado (opção c).
       assert.equal(r.value.contract.terminationReason, 'Distrato por acordo entre as partes');
     }
     assert.equal(r.value.event.type, 'ContractEnded');
     if (r.value.event.type === 'ContractEnded') {
       assert.equal(r.value.event.kind, 'Terminated');
-      // O evento carrega o "porquê" (Vernon, IDDD cap.8) — timeline/auditoria.
       assert.equal(r.value.event.terminationReason, 'Distrato por acordo entre as partes');
     }
   });
@@ -263,13 +243,9 @@ describe('endContract — Terminate (distrato)', () => {
   });
 });
 
-// ============================================================================
-// CA-2 — Expire (chegada da data fim) — happy path
-// ============================================================================
-
 describe('endContract — Expire (chegada da data fim)', () => {
   it('CA-2: encerra contrato Active como Expired quando clock.now() >= data fim', async () => {
-    const world = await setupWorld({ clockAt: '2027-01-01' }); // >= 2026-12-31
+    const world = await setupWorld({ clockAt: '2027-01-01' });
     const useCase = endContract(deps(world));
 
     const r = await useCase({
@@ -289,13 +265,9 @@ describe('endContract — Expire (chegada da data fim)', () => {
   });
 });
 
-// ============================================================================
-// CA-3/CA-4 — propagação de regra de domínio do Expire
-// ============================================================================
-
 describe('endContract — Expire rejeitado por regra de domínio', () => {
   it('CA-3: antes da data fim propaga ContractCannotExpireYet, sem efeito colateral', async () => {
-    const world = await setupWorld({ clockAt: '2026-06-01' }); // < 2026-12-31
+    const world = await setupWorld({ clockAt: '2026-06-01' });
     const useCase = endContract(deps(world));
 
     const r = await useCase({
@@ -328,10 +300,6 @@ describe('endContract — Expire rejeitado por regra de domínio', () => {
     }
   });
 });
-
-// ============================================================================
-// CA-5 — contrato já encerrado (terminal) → ContractNotActive
-// ============================================================================
 
 describe('endContract — contrato já encerrado', () => {
   it('CA-5: distratar contrato Terminated propaga ContractNotActive', async () => {
@@ -367,10 +335,6 @@ describe('endContract — contrato já encerrado', () => {
     }
   });
 });
-
-// ============================================================================
-// CA-6 — validação de input / not found
-// ============================================================================
 
 describe('endContract — input validation e not found', () => {
   it('CA-6: contractId malformado → contract-id-invalid', async () => {

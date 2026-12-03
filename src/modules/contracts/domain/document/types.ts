@@ -1,25 +1,8 @@
-/**
- * Tipos do agregado ContractDocument.
- *
- * Origem: handbook/domain_questions/contratos/especificacao-dominio.md §4.3.
- * RN cobertas: RN-AS-01 (assinatura eletrônica registrada),
- * RN-AS-02 (hash + versão + evidências).
- *
- * MVP refined type — apenas `status: 'Active'` neste ticket. Outros estados
- * (LogicallyDeleted, Superseded) entram nos tickets de lifecycle.
- *
- * ASCII puro.
- */
-
 import type { DocumentId } from '../shared/document-id.ts';
 import type { ContractId } from '../shared/contract-id.ts';
 import type { AmendmentId } from '../shared/amendment-id.ts';
 import type { BucketName, StorageKey } from '../../application/ports/document-storage.types.ts';
 import type { UserRef } from '../../../../shared/kernel/user-ref.ts';
-
-// ─── DocumentCategory ──────────────────────────────────────────────────────
-// Spec §4.3: categorias canônicas em snake_case PT-BR. `signed_termination`
-// adicionada em CTR-HTTP-DISTRATO-DOCUMENTO (distrato assinado, pré-requisito do /end).
 
 export type DocumentCategory =
   | 'signed_contract'
@@ -32,31 +15,21 @@ export type DocumentCategory =
   | 'publication'
   | 'other';
 
-// ─── ContractDocument ─────────────────────────────────────────────────────
-
 type ContractDocumentCore = Readonly<{
   id: DocumentId;
-  // Parent polimórfico (RN-01: vínculo formal obrigatório)
   parentType: 'Contract' | 'Amendment';
   parentId: ContractId | AmendmentId;
-  // Categoria
   categoria: DocumentCategory;
-  // Arquivo
   fileName: string;
   mimeType: string;
   sizeBytes: number;
-  hashSha256: string; // RN-AS-02: lowercase hex 64 chars
-  // Storage (acopla com DocumentStorage port — campos separados, não StorageRef agregado)
+  hashSha256: string;
   bucket: BucketName;
   storageKey: StorageKey;
-  // Assinatura (RN-AS-01)
   signedElectronically: boolean;
-  // Versionamento (RN-AS-02)
-  version: number; // >= 1
-  // Audit trail
+  version: number;
   uploadedAt: Date;
   uploadedBy: UserRef;
-  // Retenção (RN-11 — exclusão lógica usa este campo no futuro)
   retentionUntil: Date | null;
 }>;
 
@@ -102,13 +75,7 @@ export type ContractDocument =
   | LogicallyDeletedContractDocument
   | SupersededContractDocument;
 
-// ─── Status union (preparação para lifecycle futuro) ─────────────────────────
-// Quando lifecycle entrar, este union ganha mais variantes; aqui já reservamos
-// o termo `ContractDocumentStatus` para evitar refactor downstream.
-
 export type ContractDocumentStatus = ContractDocument['status'];
-
-// ─── Input do smart constructor ──────────────────────────────────────────────
 
 export type CreateContractDocumentInput = Readonly<{
   id: DocumentId;

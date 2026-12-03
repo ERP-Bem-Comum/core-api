@@ -1,10 +1,3 @@
-/**
- * CTR-AMENDMENT-SIGNEDAT-AND-NUMBER — W0 (RED) — G3: número do aditivo gerado pelo backend.
- *
- * DEVE FALHAR: hoje `createAmendment` exige `amendmentNumber` no command. GREEN no W1, quando o
- * backend gera `NN/AAAA` por ORDEM DE CRIAÇÃO dentro do contrato (escopo per-contract; ano do clock).
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 
@@ -29,7 +22,6 @@ const setup = async () => {
   return { deps: { contractRepo: contractRepo.repo, amendmentRepo: amendmentRepo.repo, clock } };
 };
 
-// Command SEM amendmentNumber — o backend gera (removido do body do POST).
 const cmdMisc = (contractId: string) => ({
   contractId,
   description: 'Ajuste',
@@ -57,7 +49,7 @@ describe('createAmendment — número gerado por contrato (G3)', () => {
 
   it('escopo per-contract: outro contrato reinicia em 01/2026', async () => {
     const { deps } = await setup();
-    await createAmendment(deps)(cmdMisc(CONTRACT_A)); // 01/2026 no contrato A
+    await createAmendment(deps)(cmdMisc(CONTRACT_A));
     const rB = await createAmendment(deps)(cmdMisc(CONTRACT_B));
     assert.equal(isOk(rB), true);
     if (rB.ok) assert.equal(rB.value.amendment.amendmentNumber, '01/2026');

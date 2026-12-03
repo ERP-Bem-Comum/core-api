@@ -1,14 +1,3 @@
-/**
- * CONTRACTS-PATCH-METADATA-HTTP — W0 (RED) — use-case updateContractMetadata.
- *
- * Aplica patch de metadados de cadastro (title/objective/observations/email/telephone)
- * sobre o agregado via `updateContract` (intra-variante). Não toca campos imutáveis
- * (valor/período/datas/sequentialNumber — barrados na borda). Contrato inexistente →
- * `contract-not-found` (modelo RBAC puro, sem ownership por tenant).
- *
- * RED por inexistência: `update-contract-metadata.ts` não existe.
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 

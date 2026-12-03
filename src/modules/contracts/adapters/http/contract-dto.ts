@@ -1,12 +1,3 @@
-/**
- * Mapper agregado `Contract` → DTO de resposta da borda HTTP.
- *
- * Serializa os VOs do kernel para JSON: `Money` → `{ cents }`, `Period` →
- * `{ kind, start, end? }` (datas via `PlainDate.toISOString`), `Date` → ISO 8601.
- * Switch exaustivo sobre `status` (compilador trava variante faltante). Não expõe
- * campos internos do agregado (`homologatedAmendmentIds`).
- */
-
 import * as PlainDate from '#src/shared/kernel/plain-date.ts';
 import type { Period } from '#src/shared/kernel/period.ts';
 
@@ -50,13 +41,10 @@ export const contractToListItem = (
     budgetPlanId: c.budgetPlanId,
     categorizacao: c.categorizacao,
     centroDeCusto: c.centroDeCusto,
-    // CTR-TAXONOMY-REFS: refs da árvore do plano ecoados crus (sem resolver nome — refs opacos).
     costCenterRef: c.costCenterRef,
     categoryRef: c.categoryRef,
     subcategoryRef: c.subcategoryRef,
     program,
-    // #116: ref do contratante (local, sem composição cross-módulo) — habilita filtrar/exibir
-    // os contratos de um fornecedor no list sem N+1. `contractorId` = supplierId quando type='supplier'.
     contractorId: String(c.contractor.id),
     contractorType: c.contractor.type,
   };
@@ -65,7 +53,6 @@ export const contractToListItem = (
     case 'Pending':
       return { ...registration, status: 'Pending' };
     case 'Cancelled':
-      // ADR-0039: rascunho cancelado — só cadastro + endedAt (sem vigência efetiva).
       return { ...registration, status: 'Cancelled', endedAt: c.endedAt.toISOString() };
     case 'Active':
       return {

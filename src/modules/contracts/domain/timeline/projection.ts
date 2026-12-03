@@ -1,8 +1,6 @@
 import type { ContractId, AmendmentId } from '../shared/ids.ts';
 import type { TimelineEntry, TimelineSourceEvent } from './types.ts';
 
-// `parentId` é `ContractId | AmendmentId` sem discriminação por `parentType` no tipo —
-// o cast é seguro sob a guarda `parentType === 'Amendment'`.
 const amendmentOfDoc = (
   e: Readonly<{ parentType: 'Contract' | 'Amendment'; parentId: ContractId | AmendmentId }>,
 ): AmendmentId | null => (e.parentType === 'Amendment' ? (e.parentId as AmendmentId) : null);

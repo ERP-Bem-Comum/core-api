@@ -17,20 +17,9 @@ import {
   createStorageKey,
 } from '../../../application/ports/document-storage.types.ts';
 
-// ─── Row types ────────────────────────────────────────────────────────────────
-//
-// `OutboxRow` é o tipo canônico do CONSUMIDOR e vive no port
-// (application/ports/outbox.ts) — reexportado aqui por compatibilidade dos
-// importadores deste mapper. `OutboxInsert` segue inferido do schema (lado de
-// escrita, interno ao adapter).
-
 export type { OutboxRow };
 export type OutboxInsert = typeof ctrOutbox.$inferInsert;
 
-// CA4 guard (CTR-OUTBOX-CONSUMER-PORT): trava o drift schema↔port. Se uma coluna de
-// `ctr_outbox` for adicionada, removida ou retipada, a linha inferida do schema
-// (`$inferSelect`) deixa de ser estruturalmente equivalente ao `OutboxRow` do port
-// e uma das asserções vira `false` — `AssertTrue<false>` quebra o typecheck.
 type OutboxRowSchema = typeof ctrOutbox.$inferSelect;
 type AssertTrue<T extends true> = T;
 const _outboxRowDriftGuard: [
@@ -38,12 +27,8 @@ const _outboxRowDriftGuard: [
   AssertTrue<OutboxRow extends OutboxRowSchema ? true : false>,
 ] = [true, true];
 
-// ─── Schema version ───────────────────────────────────────────────────────────
-
 /** Versão canônica do contrato do payload (D3 — wire format). */
 export const OUTBOX_SCHEMA_VERSION = 1;
-
-// ─── Tagged errors (Padrão D) ─────────────────────────────────────────────────
 
 export type OutboxMapperInvalidPayload = Readonly<{
   tag: 'OutboxMapperInvalidPayload';
@@ -66,8 +51,6 @@ export type OutboxMapperError =
   | OutboxMapperUnknownEventType
   | OutboxMapperSchemaVersionMismatch;
 
-// ─── Error constructors ───────────────────────────────────────────────────────
-
 export const outboxMapperInvalidPayload = (reason: string): OutboxMapperInvalidPayload => ({
   tag: 'OutboxMapperInvalidPayload',
   reason,
@@ -87,10 +70,6 @@ export const outboxMapperSchemaVersionMismatch = (
   actual,
 });
 
-// ─── Payload shapes (wire format v1) ─────────────────────────────────────────
-// Cada interface é o formato JSON que vive em `ctr_outbox.payload`.
-// UUIDs são strings raw; Money → { cents }; Period → { kind, start, end? } (ISO).
-
 type MoneyPayload = Readonly<{ cents: number }>;
 type PeriodFixedPayload = Readonly<{ kind: 'Fixed'; start: string; end: string }>;
 type PeriodIndefinitePayload = Readonly<{ kind: 'Indefinite'; start: string }>;
@@ -101,13 +80,11 @@ type ContractCreatedPayload = Readonly<{
   occurredAt: string;
 }>;
 
-// ADR-0023: mesmo shape de ContractCreated (contractId + occurredAt).
 type ContractActivatedPayload = Readonly<{
   contractId: string;
   occurredAt: string;
 }>;
 
-// ADR-0039: cancelamento de rascunho — mesmo shape (contractId + occurredAt).
 type ContractCancelledPayload = Readonly<{
   contractId: string;
   occurredAt: string;
@@ -125,8 +102,6 @@ type ContractEndedPayload = Readonly<{
   contractId: string;
   occurredAt: string;
   kind: 'Expired' | 'Terminated';
-  // Motivo do distrato. Eventos v1 (pré-CTR-HTTP-DISTRATO-DOCUMENTO) não têm o campo;
-  // a desserialização defaulta para null (retrocompat).
   terminationReason: string | null;
 }>;
 
@@ -184,8 +159,6 @@ type ContractDocumentAttachedPayload = Readonly<{
   occurredAt: string;
 }>;
 
-// ─── Aggregate info extraction ────────────────────────────────────────────────
-
 const extractAggregateInfo = (
   event: ContractsModuleEvent,
 ): { id: string; type: 'Contract' | 'Amendment' | 'Document' } => {
@@ -205,11 +178,7 @@ const extractAggregateInfo = (
     case 'ContractDocumentSuperseded':
       return { id: event.documentId as unknown as string, type: 'Document' };
   }
-  // Exaustivo: TS garante em compile time (noFallthroughCasesInSwitch).
-  // Omitimos default para que o compilador detecte tipos novos não cobertos.
 };
-
-// ─── Payload serializers ──────────────────────────────────────────────────────
 
 const serializeMoney = (m: Money.Money): MoneyPayload => ({ cents: m.cents });
 
@@ -325,8 +294,6 @@ const serializeEvent = (event: ContractsModuleEvent): unknown => {
   }
 };
 
-// ─── Forward: DomainEvent → OutboxInsert ─────────────────────────────────────
-
 /**
  * Converte um evento de domínio em um registro para INSERT no `ctr_outbox`.
  *
@@ -357,13 +324,6 @@ export const eventToOutboxInsert = (
   };
 };
 
-// ─── US6a: enriquecimento aditivo com contractorRef (ADR-0046, Opção A) ─────────
-//
-// Espelha `partners/.../supplier-outbox.mapper.ts`: o `contract-repository.save(contract, events)`
-// tem o snapshot em escopo e passa `contract.contractor`. Estampa `contractorRef` ({ type, id })
-// nos eventos de ciclo de vida do contrato — ADITIVO ao wire-format v1 (sem bump). Não toca o
-// evento de domínio nem o decoder de domínio (`outboxRowToEvent` ignora o campo extra — retrocompat).
-
 type ContractorRefPayload = Readonly<{ type: string; id: string }>;
 
 const LIFECYCLE_WITH_CONTRACTOR: ReadonlySet<string> = new Set([
@@ -389,8 +349,6 @@ export const contractEventsToOutboxInserts = (
     return { ...insert, payload: JSON.stringify({ ...base, contractorRef }) };
   });
 
-// ─── JSON parse helper ────────────────────────────────────────────────────────
-
 const parseJSON = (raw: string): Result<unknown, string> => {
   try {
     return ok(JSON.parse(raw) as unknown);
@@ -398,8 +356,6 @@ const parseJSON = (raw: string): Result<unknown, string> => {
     return err(e instanceof Error ? e.message : String(e));
   }
 };
-
-// ─── Payload deserializers ────────────────────────────────────────────────────
 
 const deserializePeriod = (p: unknown): Result<Period.Period, string> => {
   if (typeof p !== 'object' || p === null) return err('period-not-an-object');
@@ -434,8 +390,6 @@ const deserializeMoney = (m: unknown): Result<Money.Money, string> => {
   if (!r.ok) return err(r.error);
   return ok(r.value);
 };
-
-// ─── Backward: OutboxRow → ContractsModuleEvent ───────────────────────────────
 
 const deserializeEvent = (
   eventType: string,
@@ -521,7 +475,6 @@ const deserializeEvent = (
       }
       const r = ContractId.rehydrate(p['contractId']);
       if (!r.ok) return err(outboxMapperInvalidPayload(`ContractEnded-contractId: ${r.error}`));
-      // Retrocompat: payload v1 sem `terminationReason` → null.
       const terminationReason =
         typeof p['terminationReason'] === 'string' ? p['terminationReason'] : null;
       return ok({
@@ -609,7 +562,6 @@ const deserializeEvent = (
     }
 
     case 'ContractDocumentAttached': {
-      // Required string fields
       const required = [
         'documentId',
         'parentType',

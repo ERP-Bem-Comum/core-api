@@ -1,19 +1,3 @@
-/**
- * CTR-HTTP-DOCUMENT-CONTENT — W0/W1 — conteúdo (bytes) do documento via HTTP.
- *
- * Rota: `GET /contracts/:id/documents/:documentId/content` → stream `application/pdf` +
- * `Content-Disposition: attachment; filename="..."`. Auth `contract:read`. Ownership:
- * o documento deve pertencer ao contrato `:id` — diretamente (parentType Contract) ou
- * via aditivo daquele contrato (parentType Amendment).
- *
- * Estratégia de fixture: faz upload real (octet-stream) antes do GET para que os bytes
- * existam tanto no repo de documentos quanto no storage in-memory (consistência
- * repo↔storage). Espelha o `00-setup-upload-doc.bru` dos e2e.
- *
- * Mapeamento (espelha DELETE): 200 sucesso · 404 inexistente/ownership · 403 sem
- * `contract:read` · 401 sem token.
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 
@@ -31,15 +15,14 @@ import {
 import { buildContract, buildPendingAmendmentWithoutDoc } from '../persistence/fixtures.ts';
 
 const STRONG = 'Str0ng-Passphrase-2026!';
-const OPERATOR_EMAIL = 'operator@example.com'; // contract:read + contract:write
-const READER_EMAIL = 'reader@example.com'; // contract:read apenas
-const BARE_EMAIL = 'bare@example.com'; // sem permissões
+const OPERATOR_EMAIL = 'operator@example.com';
+const READER_EMAIL = 'reader@example.com';
+const BARE_EMAIL = 'bare@example.com';
 
 const CONTRACT_A = '11111111-1111-4111-8111-111111111111';
 const CONTRACT_B = '22222222-2222-4222-8222-222222222222';
 const AMEND_A = '33333333-3333-4333-8333-333333333333';
 
-// PDF mínimo válido (magic-bytes %PDF exigidos pelo upload).
 const PDF_BYTES = Buffer.from('%PDF-1.4\n1 0 obj\n<< /Type /Catalog >>\nendobj\n%%EOF\n');
 
 const makeApp = async () => {
@@ -107,7 +90,6 @@ const bearer = (t: string): Record<string, string> => ({ authorization: `Bearer 
 
 const uploadQuery = (fileName: string): string =>
   `?categoria=signed_contract&fileName=${encodeURIComponent(fileName)}` +
-  // G2: signedAt exigido no upload+attach de aditivo; inofensivo (stripped) no de contrato.
   `&mimeType=${encodeURIComponent('application/pdf')}&signedElectronically=true&signedAt=2026-02-15`;
 
 /** Faz upload de um documento ao contrato e devolve o `documentId` criado. */
@@ -148,8 +130,6 @@ const uploadAmendmentDoc = async (
 const contentUrl = (contractId: string, documentId: string): string =>
   `/api/v2/contracts/${contractId}/documents/${documentId}/content`;
 
-// ─── DOC-1 / DOC-2: sucesso — 200 application/pdf + content-disposition ───────
-
 describe('CTR-HTTP-DOCUMENT-CONTENT — sucesso (200 + headers)', () => {
   it('DOC-1: documento de contrato -> 200 application/pdf com os bytes', async () => {
     const { app, teardown } = await makeApp();
@@ -188,8 +168,6 @@ describe('CTR-HTTP-DOCUMENT-CONTENT — sucesso (200 + headers)', () => {
   });
 });
 
-// ─── DOC-3: documento de aditivo acessível ───────────────────────────────────
-
 describe('CTR-HTTP-DOCUMENT-CONTENT — documento de aditivo', () => {
   it('DOC-3: conteúdo do documento de um aditivo do contrato -> 200 PDF', async () => {
     const { app, teardown } = await makeApp();
@@ -208,8 +186,6 @@ describe('CTR-HTTP-DOCUMENT-CONTENT — documento de aditivo', () => {
   });
 });
 
-// ─── DOC-4: ownership — documento de outro contrato -> 404 ────────────────────
-
 describe('CTR-HTTP-DOCUMENT-CONTENT — ownership (404)', () => {
   it('DOC-4: documento do contrato A acessado via contrato B -> 404 (sem vazar bytes)', async () => {
     const { app, teardown } = await makeApp();
@@ -218,7 +194,7 @@ describe('CTR-HTTP-DOCUMENT-CONTENT — ownership (404)', () => {
 
     const res = await app.inject({
       method: 'GET',
-      url: contentUrl(CONTRACT_B, documentId), // contrato alheio
+      url: contentUrl(CONTRACT_B, documentId),
       headers: bearer(token),
     });
 
@@ -255,8 +231,6 @@ describe('CTR-HTTP-DOCUMENT-CONTENT — ownership (404)', () => {
   });
 });
 
-// ─── DOC-5: exige contract:read -> 403 ───────────────────────────────────────
-
 describe('CTR-HTTP-DOCUMENT-CONTENT — authz (403)', () => {
   it('DOC-5: token sem contract:read -> 403', async () => {
     const { app, teardown } = await makeApp();
@@ -290,8 +264,6 @@ describe('CTR-HTTP-DOCUMENT-CONTENT — authz (403)', () => {
     await teardown();
   });
 });
-
-// ─── DOC-6: sem sessão -> 401 ────────────────────────────────────────────────
 
 describe('CTR-HTTP-DOCUMENT-CONTENT — auth (401)', () => {
   it('DOC-6: sem Authorization -> 401', async () => {

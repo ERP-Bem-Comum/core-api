@@ -1,13 +1,3 @@
-/**
- * CTR-HTTP-CANCEL-PENDING — W0 (RED) — DELETE /contracts/:id (ADR-0039).
- *
- * DEVE FALHAR: hoje o DELETE responde 405 `contract-delete-forbidden` incondicional. GREEN no W1,
- * quando: Pending → 200 (contrato Cancelled); não-Pending → 409 `contract-not-pending`; inexistente
- * → 404; sem permissão → 401/403.
- *
- * Driver memory (sem Docker). `contract:write` vem do seed RBAC.
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 

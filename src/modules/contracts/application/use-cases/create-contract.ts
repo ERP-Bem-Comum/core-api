@@ -16,14 +16,7 @@ import {
   type SequentialNumberError,
 } from './sequential-number-input.ts';
 
-// CA-5+CA-6 (CTR-OUTBOX-INTEGRATION-IN-REPOS):
-//   - eventBus removido de Deps — use case NÃO conhece mais EventBus.
-//   - O evento é passado como 2º argumento de contractRepo.save — o adapter
-//     persiste state + outbox atomicamente (D2, ADR-0015).
-
 export type CreateContractCommand = Readonly<{
-  // CTR-CONTRACT-SEQUENTIAL-NUMBER (#1024): opcional. Ausente/vazio → o backend gera `NNNN/YYYY`
-  // pelo ano do clock. Informado (POST /contracts) → normalizado para 4 dígitos e checado.
   sequentialNumber?: string;
   title: string;
   objective: string;
@@ -33,25 +26,19 @@ export type CreateContractCommand = Readonly<{
   originalPeriodEnd: string | null;
   contractorType: string;
   contractorId: string;
-  // CTR-NUMBER-PROGRAM: classificação (default CT) + metadados de cadastro (opcionais).
   classification?: ContractClassification;
   programId?: string | null;
   budgetPlanId?: string | null;
   categorizacao?: string | null;
   centroDeCusto?: string | null;
-  // CTR-TAXONOMY-REFS: refs da árvore do plano (Centro → Categoria → Subcategoria) — opcionais.
   costCenterRef?: string | null;
   categoryRef?: string | null;
   subcategoryRef?: string | null;
 }>;
 
-// Input do builder puro: o número sequencial JÁ resolvido (gerado ou preservado).
-// `createContract` resolve antes de chamar `buildContract`; o import sempre traz `numero`.
 export type BuildContractInput = Omit<CreateContractCommand, 'sequentialNumber'> &
   Readonly<{ sequentialNumber: string }>;
 
-// Erros da construção PURA (validação + Contract.create), sem IO. Reusados pelo
-// import legado (CTR-IMPORT-LEGACY) para garantir determinismo dry-run = persistente.
 export type BuildContractError =
   | 'create-contract-invalid-signed-at'
   | 'create-contract-invalid-period-start'
@@ -104,14 +91,11 @@ export const buildContract = (
     originalValue: parsed.value.originalValue,
     originalPeriod: parsed.value.originalPeriod,
     contractor: contractor.value,
-    // CTR-NUMBER-PROGRAM: classification omitida quando ausente (default CT no domínio,
-    // exactOptionalPropertyTypes); metadados nuláveis repassados.
     ...(cmd.classification !== undefined ? { classification: cmd.classification } : {}),
     programId: cmd.programId ?? null,
     budgetPlanId: cmd.budgetPlanId ?? null,
     categorizacao: cmd.categorizacao ?? null,
     centroDeCusto: cmd.centroDeCusto ?? null,
-    // CTR-TAXONOMY-REFS: refs da árvore do plano repassados ao domínio (nuláveis).
     costCenterRef: cmd.costCenterRef ?? null,
     categoryRef: cmd.categoryRef ?? null,
     subcategoryRef: cmd.subcategoryRef ?? null,
@@ -126,10 +110,6 @@ export const createContract =
   async (
     cmd: CreateContractCommand,
   ): Promise<Result<CreateContractOutput, CreateContractError>> => {
-    // CTR-CONTRACT-SEQUENTIAL-NUMBER (#1024, #1071): gerado por ano quando ausente/vazio
-    // (transacional no adapter, FOR UPDATE, pulando ocupados; colisão no save gera o próximo);
-    // informado é normalizado e recusado se já existir (Defeito #5 / R4 — antes do save; o UNIQUE
-    // INDEX é a rede). CA-5: o save recebe o evento — state + outbox atomicamente.
     return createWithSequentialNumber(deps, cmd.sequentialNumber, (sequentialNumber) =>
       buildContract({ ...cmd, sequentialNumber }),
     );

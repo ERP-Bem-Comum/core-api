@@ -1,21 +1,3 @@
-/**
- * W0 (RED) - Tests para uploadDocument use case.
- *
- * Ticket: CTR-USECASE-UPLOAD-DOCUMENT.
- *
- * Cobre CA-U1..U6:
- *   U1 - happy path: ok com document + event
- *   U2 - parent inexistente -> parent-not-found
- *   U3 - storage.upload falha -> propagado
- *   U4 - documentRepo.save falha -> propagado
- *   U5 - fileName vazio -> ContractDocumentError 'document-invalid-file-name'
- *   U6 - storage retorna storage-integrity-mismatch (corrupcao em transit) -> propagado
- *
- * Estes tests DEVEM FALHAR em W0 - upload-document.ts ainda nao existe.
- *
- * ASCII puro.
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 
@@ -65,7 +47,6 @@ const setupWorld = async (overrides?: {
   const documentRepo = overrides?.documentRepo ?? InMemoryDocumentRepository(outbox.port).repo;
   const storage = overrides?.storage ?? createInMemoryDocumentStorage();
 
-  // Cria contract para servir de parent valido.
   const contractId = fromOk(ContractId.rehydrate(CONTRACT_UUID), 'contractId');
   const moneyR = Money.fromCents(100_000);
   const periodR = Period.create(pd('2026-01-01'), pd('2026-12-31'));
@@ -104,7 +85,7 @@ const baseCmd = () => ({
   categoria: 'signed_contract' as const,
   fileName: 'contrato-001.pdf',
   mimeType: 'application/pdf',
-  bytes: new Uint8Array([72, 73, 74, 75, 76]), // "HIJKL"
+  bytes: new Uint8Array([72, 73, 74, 75, 76]),
   signedElectronically: true,
   uploadedBy: USER_UUID,
   retentionUntil: null,
@@ -204,5 +185,4 @@ describe('uploadDocument', () => {
   });
 });
 
-// Smoke: garante que DocumentId.generate foi importado (silence unused).
 void DocumentId.generate;

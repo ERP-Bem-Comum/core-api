@@ -26,9 +26,6 @@ export type ListContractsResult = Readonly<{
   meta: ListContractsMeta;
 }>;
 
-// CTR-HTTP-CONTRACT-LIST-FILTERS — listagem filtrada/paginada. A query (já
-// validada na borda Zod) é repassada ao repositório, que filtra/ordena/pagina
-// no banco. O use case apenas deriva `totalPages = ceil(total/limit)`.
 export const listContracts =
   (deps: Deps) =>
   async (

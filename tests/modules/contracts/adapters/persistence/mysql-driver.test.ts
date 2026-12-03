@@ -1,16 +1,3 @@
-/**
- * CTR-DB-DRIVER-MYSQL — W0 (RED) — driver level
- *
- * Cobre CA-1 (dep mysql2), CA-2 (exports), CA-5..CA-8 (runtime).
- *
- * Camadas:
- *   (1) Estrutural — package.json e shape do módulo do driver (sem Docker).
- *   (2) Funcional — abre pool real contra `core-api-mysql` healthy (opt-in via
- *       `MYSQL_INTEGRATION=1`, igual ao padrão estabelecido no ticket #3).
- *
- * Sustentação: ADR-0020, ADR-0013, decisões D1–D10 de `000-request.md`.
- */
-
 import { describe, it, before } from 'node:test';
 import { strict as assert } from 'node:assert';
 import { spawnSync } from 'node:child_process';
@@ -25,13 +12,10 @@ import type {
 import { openMysql } from '#src/modules/contracts/adapters/persistence/drivers/mysql-driver.ts';
 import { mysqlTestConnectionString, mysqlTestContainer } from '#tests/support/mysql-conn.ts';
 
-// ─── Paths ────────────────────────────────────────────────────────────────
 const HERE = import.meta.dirname;
 const PROJECT_ROOT = resolve(HERE, '..', '..', '..', '..', '..');
 const PACKAGE_JSON = join(PROJECT_ROOT, 'package.json');
 
-// Credenciais sincronizadas com os secrets fixos do `pnpm test:integration`
-// (escritos pelo script no `package.json`). Não usar em produção.
 const VALID_CONN = mysqlTestConnectionString();
 const BAD_AUTH_CONN = mysqlTestConnectionString({
   user: 'invalid',
@@ -43,9 +27,6 @@ const integrationEnabled = (): boolean => process.env.MYSQL_INTEGRATION === '1';
 const skipReason = (): string =>
   integrationEnabled() ? 'unexpected' : 'MYSQL_INTEGRATION≠1 (rode `pnpm test:integration`)';
 
-// Reset hard do database `core` via docker exec — garante estado limpo
-// (sem `__drizzle_migrations` orfã que o test do ticket #3 não popula).
-// Necessário antes do CA-8 quando suites integration rodam em série.
 const DUMMY_ROOT_PWD = 'rootpw-migration-test-only';
 const CONTAINER = mysqlTestContainer();
 const resetCoreDatabase = (): void => {
@@ -59,13 +40,7 @@ const resetCoreDatabase = (): void => {
   );
 };
 
-// ─── CA-1 — Dependência mysql2 ────────────────────────────────────────────
 describe('CTR-DB-DRIVER-MYSQL — CA-1: dependência mysql2', () => {
-  // A asserção cobra o MAJOR, não a forma da faixa. Nasceu como `^3.x` porque era assim que a
-  // dependência estava declarada; o objetivo sempre foi barrar major diferente (mysql2 2.x tem
-  // outra API de promise, 4.x não existe). Desde 2026-08-04 toda `dependencies` é pinada — ver
-  // `.claude/rules/supply-chain.md` — então `3.22.3` satisfaz a intenção original e ainda fixa a
-  // versão exata. Aceita as duas formas para não amarrar este CA à política de pin.
   it('CA-1: package.json#dependencies.mysql2 é major 3', () => {
     const pkg = JSON.parse(readFileSync(PACKAGE_JSON, 'utf-8')) as {
       dependencies?: Record<string, string>;
@@ -76,17 +51,12 @@ describe('CTR-DB-DRIVER-MYSQL — CA-1: dependência mysql2', () => {
   });
 });
 
-// ─── CA-2 — Exports do mysql-driver.ts ────────────────────────────────────
 describe('CTR-DB-DRIVER-MYSQL — CA-2: shape do mysql-driver.ts', () => {
   it('CA-2: openMysql é uma função async com a assinatura esperada', () => {
     assert.equal(typeof openMysql, 'function');
-    // Smoke do shape: a função deve aceitar 1 argumento (options).
     assert.equal(openMysql.length, 1, 'openMysql deve receber 1 argumento (MysqlConnectOptions)');
   });
 
-  // Os types MysqlConnectOptions, MysqlHandle, MysqlDriverError são validados
-  // estaticamente — se não exportados, este arquivo nem compila (CA-2 falha
-  // no W0 RED por erro de import).
   it('CA-2: tipos exportados (validação via import — basta o arquivo compilar)', () => {
     type _Opts = MysqlConnectOptions;
     type _Handle = MysqlHandle;
@@ -95,7 +65,6 @@ describe('CTR-DB-DRIVER-MYSQL — CA-2: shape do mysql-driver.ts', () => {
   });
 });
 
-// ─── CA-5..CA-8 — Runtime contra MySQL real (opt-in) ──────────────────────
 describe('CTR-DB-DRIVER-MYSQL — CA-5..8: runtime contra MySQL real', () => {
   let envReady = false;
   let skipMsg = '';
@@ -149,21 +118,13 @@ describe('CTR-DB-DRIVER-MYSQL — CA-5..8: runtime contra MySQL real', () => {
       t.skip(skipMsg);
       return;
     }
-    // Reset DB pra garantir estado determinístico — outras suites integration
-    // podem ter aplicado tabelas SEM popular `__drizzle_migrations` (ex.: o
-    // migration test do ticket #3 aplica via `docker exec mysql`, fora do
-    // controle do drizzle migrator). Sem reset, o migrator tenta CREATE TABLE
-    // em tabela existente → ER 1050.
     resetCoreDatabase();
 
-    // Primeira aplicação: garante schema presente (ou no-op se já presente).
     const r1 = await openMysql({ connectionString: VALID_CONN, applyMigrations: true });
     assert.ok(r1.ok, `1ª openMysql falhou: ${!r1.ok ? r1.error : ''}`);
     if (!r1.ok) return;
     await r1.value.close();
 
-    // Segunda aplicação: deve passar sem erro (journal entende que migration
-    // 0000 já foi aplicada).
     const r2 = await openMysql({ connectionString: VALID_CONN, applyMigrations: true });
     assert.ok(r2.ok, `2ª openMysql falhou: ${!r2.ok ? r2.error : ''}`);
     if (!r2.ok) return;

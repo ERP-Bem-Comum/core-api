@@ -7,9 +7,6 @@ import type {
   TimelineRepositoryError,
 } from '../../domain/timeline/repository.ts';
 
-// UC-08 (05-timeline-context.md): ler a trilha cronológica de um contrato.
-// Query pura sobre o read-model projetado (ADR-0022).
-
 export type GetContractTimelineCommand = Readonly<{ contractId: string }>;
 
 export type GetContractTimelineError = ContractIdError | TimelineRepositoryError;

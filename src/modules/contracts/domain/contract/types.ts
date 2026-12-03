@@ -26,25 +26,15 @@ type ContractRegistration = Readonly<{
   objective: string;
   originalValue: Money;
   originalPeriod: Period;
-  // Contratado (referência leve a Parceiros) — atributo próprio do contrato,
-  // obrigatório desde o registro (ADR-0032; FR-001/002).
   contractor: ContractorRef;
-  // CTR-NUMBER-PROGRAM: classificação (prefixo CT/OS do número) + metadados de cadastro.
-  // `programId`/`budgetPlanId` são referências leves (UUID) cross-módulo/cross-BC; `categorizacao`/
-  // `centroDeCusto` são rótulos livres. Todos opcionais → `null` quando ausentes.
   classification: ContractClassification;
   programId: string | null;
   budgetPlanId: string | null;
   categorizacao: string | null;
   centroDeCusto: string | null;
-  // CTR-TAXONOMY-REFS: Centro de Custo / Categoria / Subcategoria como refs da árvore do plano
-  // (bgp_*). Refs leves (UUID) validadas só na borda — string simples, NÃO VO branded (padrão de
-  // `programId`/`budgetPlanId`). Convivem com `categorizacao`/`centroDeCusto` (texto livre). `null`
-  // quando ausentes.
   costCenterRef: string | null;
   categoryRef: string | null;
   subcategoryRef: string | null;
-  // Metadados de cadastro editáveis via PATCH (FR-007/009) — `null` quando ausentes.
   observations: string | null;
   email: string | null;
   telephone: string | null;
@@ -104,8 +94,6 @@ export type TerminatedContract = EffectiveContractCore &
   Readonly<{
     status: 'Terminated';
     endedAt: Date;
-    // Motivo do distrato (CTR-HTTP-DISTRATO-DOCUMENTO). `null` apenas para Terminated
-    // legados anteriores à feature; novos distratos sempre carregam o motivo.
     terminationReason: string | null;
   }>;
 
@@ -218,8 +206,6 @@ export type ContractRegistrationMetaInput = Readonly<{
   budgetPlanId?: string | null;
   categorizacao?: string | null;
   centroDeCusto?: string | null;
-  // CTR-TAXONOMY-REFS: refs da árvore do plano (Centro → Categoria → Subcategoria). Opcionais →
-  // `null` no `resolveMeta`. String simples (padrão de `programId`/`budgetPlanId`).
   costCenterRef?: string | null;
   categoryRef?: string | null;
   subcategoryRef?: string | null;

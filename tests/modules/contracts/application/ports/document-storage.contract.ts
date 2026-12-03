@@ -1,31 +1,3 @@
-/**
- * Suite de contrato reutilizável para o port `DocumentStorage`.
- *
- * - Este arquivo NÃO é descoberto pelo runner de testes (`*.test.ts` apenas).
- * - Adapters futuros (CTR-STORAGE-INMEMORY, CTR-STORAGE-S3-ADAPTER) consomem esta
- *   função-fábrica para garantir comportamento equivalente.
- *
- * Uso esperado por um adapter:
- *
- *   import { documentStorageContract } from
- *     '../../../../tests/modules/contracts/application/ports/document-storage.contract.ts';
- *
- *   describe('InMemoryDocumentStorage', () => {
- *     documentStorageContract(() => buildInMemoryStorage());
- *   });
- *
- * Cenários cobertos (do request CTR-STORAGE-PORT, seção "Suite de contrato"):
- *   1. upload de bytes retorna StorageRef com hash correto
- *   2. download após upload retorna mesmos bytes (round-trip)
- *   3. upload com expectedSha256 correto sucede
- *   4. upload com expectedSha256 divergente retorna storage-integrity-mismatch
- *   5. download de ref inexistente retorna storage-not-found
- *   6. exists retorna true para ref existente, false para inexistente
- *   7. signedUrl com ttl <= 0 retorna storage-invalid-ttl
- *   8. signedUrl com ttl > 604800 retorna storage-invalid-ttl
- *   9. signedUrl com ttl válido retorna URL não-vazia
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 import { createHash } from 'node:crypto';
@@ -126,7 +98,6 @@ export const documentStorageContract = (makeStorage: () => DocumentStorage): voi
     it('upload — returns storage-integrity-mismatch when expectedSha256 diverges', async () => {
       const storage = makeStorage();
       const bytes = new TextEncoder().encode('integrity mismatch');
-      // Hash diferente do real — todos zeros é seguro (não é sha256 de payload conhecido).
       const wrong = '0'.repeat(64);
       const result = await storage.upload({
         bucket: mkBucket(),

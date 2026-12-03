@@ -1,18 +1,3 @@
-/**
- * W0 (RED) - Tests para deleteDocument use case.
- *
- * Ticket: CTR-USECASE-DELETE-DOCUMENT.
- *
- * Cobre CA-DEL1..DEL5:
- *   DEL1 - happy path: ok com document(LogicallyDeleted) + event
- *   DEL2 - documento inexistente -> document-not-found
- *   DEL3 - documento ja deletado -> document-already-deleted
- *   DEL4 - reason vazio -> document-empty-delete-reason (do domain)
- *   DEL5 - repo.save falha -> propagado
- *
- * ASCII puro.
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 
@@ -108,7 +93,6 @@ describe('deleteDocument', () => {
 
   it('CA-DEL3: documento ja deletado retorna document-already-deleted', async () => {
     const { deps, active } = await setupWorld();
-    // Deleta uma vez
     const first = await deleteDocument(deps)({
       documentId: String(active.id),
       deletedReason: 'primeira exclusao',
@@ -116,7 +100,6 @@ describe('deleteDocument', () => {
     });
     assert.equal(first.ok, true);
 
-    // Tenta deletar de novo
     const second = await deleteDocument(deps)({
       documentId: String(active.id),
       deletedReason: 'segunda tentativa',
@@ -141,7 +124,6 @@ describe('deleteDocument', () => {
     const failingRepo: DocumentRepository = {
       // eslint-disable-next-line @typescript-eslint/require-await
       findById: async (id) => {
-        // Retornamos um documento Active para o use case poder progredir
         const active = buildActive();
         const overriddenActive: ActiveContractDocument = { ...active, id: id as typeof active.id };
         return ok(overriddenActive);

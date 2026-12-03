@@ -1,10 +1,3 @@
-/**
- * Worker de outbox do `contracts` — wrapper fino sobre o worker genérico
- * (`src/shared/outbox`, CORE-OUTBOX-WORKER-GENERIC). O único específico do módulo é
- * `rowToProcessed`: desserializa o payload via `outboxRowToEvent` (payload corrupto → DLQ).
- *
- * ADR-0015 (outbox). Graceful shutdown via AbortSignal (Node 24).
- */
 import { type Result, ok, err } from '../../../shared/primitives/result.ts';
 import { runOnce as genericRunOnce, runLoop as genericRunLoop } from '#src/shared/outbox/index.ts';
 import type {
@@ -30,7 +23,6 @@ export type WorkerDeps = Readonly<{
 
 const TAG = '[contracts-outbox-worker] ';
 
-// Específico do contracts: desserializa o payload em evento de domínio (corrupto → DLQ).
 const rowToProcessed: RowToProcessed<ProcessedEvent> = (row) => {
   const decoded = outboxRowToEvent(row);
   if (!decoded.ok) return err({ tag: decoded.error.tag });

@@ -1,15 +1,3 @@
-/**
- * Adapter InMemory do DocumentRepository.
- *
- * Ticket: CTR-DOCUMENT-AGGREGATE-PERSISTENCE (W1).
- *
- * Padrao CTR-OUTBOX-INTEGRATION-IN-REPOS: save(doc, events) persiste o
- * agregado E appenda eventos no outbox (default = InMemoryOutbox isolado;
- * test injeta para inspecao).
- *
- * ASCII puro.
- */
-
 import { ok, err } from '../../../../../shared/primitives/result.ts';
 import type { DocumentId } from '../../../domain/shared/document-id.ts';
 import type { ContractDocument } from '../../../domain/document/types.ts';
@@ -42,7 +30,6 @@ export const InMemoryDocumentRepository = (
     const matches = [...map.values()].filter(
       (d) => d.parentType === parentType && d.parentId === parentId,
     );
-    // Ordenar por uploadedAt ascending para determinismo.
     matches.sort((a, b) => a.uploadedAt.getTime() - b.uploadedAt.getTime());
     return ok(matches);
   };
@@ -52,7 +39,6 @@ export const InMemoryDocumentRepository = (
     if (events.length > 0) {
       const r = await outbox.append(events as readonly ContractsModuleEvent[]);
       if (!r.ok) {
-        // Mapeia erro de outbox para erro genérico do repo (port só conhece 1 código).
         return err<DocumentRepositoryError>('document-repository-unavailable');
       }
     }

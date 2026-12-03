@@ -12,17 +12,6 @@ import type {
   ContractRepositoryError,
 } from '../../domain/contract/repository.ts';
 
-// CTR-CONTRACT-SEQUENTIAL-NUMBER (#1024, #1071): número, construção e gravação de um contrato NOVO,
-// o mesmo critério para `createContract` (Active) e `createPendingContract` (Pending).
-//
-//   - informado → normalizado para `NNNN/AAAA` e recusado (409) se alguma grafia já existir, na
-//     checagem prévia ou no `UNIQUE` do save;
-//   - ausente ou vazio → `nextSequentialNumber(ano do clock)`. Se o save colidir, o número foi tomado
-//     por uma criação concorrente com ele DIGITADO; quem deixou o campo vazio não digitou nada, então
-//     gera o próximo, até `MAX_GENERATED_NUMBER_ATTEMPTS` vezes.
-//
-// Formato inválido NÃO é decidido aqui: volta intacto e o `Contract.create*` o recusa (422).
-
 export type SequentialNumberError =
   | 'contract-sequential-number-duplicated'
   | 'contract-sequential-number-generation-exhausted'
@@ -64,7 +53,6 @@ const createWithTypedNumber = async <O extends Creation, E>(
   sequentialNumber: string,
   build: Build<O, E>,
 ): Promise<Result<O, E | SequentialNumberError>> => {
-  // Unicidade (R4) antes do save; o `UNIQUE(sequential_number)` é a rede para a corrida.
   const taken = await isTaken(deps.contractRepo, sequentialNumber);
   if (!taken.ok) return taken;
   if (taken.value) return err('contract-sequential-number-duplicated');
@@ -73,8 +61,6 @@ const createWithTypedNumber = async <O extends Creation, E>(
   if (!built.ok) return built;
   const saved = await deps.contractRepo.save(built.value.contract, [built.value.event]);
   if (saved.ok) return ok(built.value);
-  // Duas criações com o mesmo número passam juntas pela checagem prévia; a perdedora bate no UNIQUE.
-  // Para quem digitou, é número repetido — o mesmo 409 da checagem prévia.
   return err(
     saved.error === 'contract-repo-conflict'
       ? 'contract-sequential-number-duplicated'
@@ -94,9 +80,6 @@ const createWithGeneratedNumber = async <O extends Creation, E>(
   const next = await deps.contractRepo.nextSequentialNumber(year);
   if (!next.ok) return next;
 
-  // Sem checagem prévia: o gerador já pulou os ocupados sob o lock do contador, e o que ele não viu
-  // só o UNIQUE vê. `contract-repo-conflict` é exclusivo do índice de `sequential_number`
-  // (`isSequentialNumberDup` no adapter Drizzle); qualquer outra falha sai como veio.
   const built = build(next.value);
   if (!built.ok) return built;
   const saved = await deps.contractRepo.save(built.value.contract, [built.value.event]);

@@ -1,7 +1,3 @@
-// Config do worker de outbox lida do AMBIENTE (12-factor) — sem dependência de CLI.
-// CLI-RETIRE-EMBEDDED: substitui o parsing de flags do antigo `cli/commands/run-outbox-worker.ts`.
-// Função pura (recebe o env como argumento) → testável sem tocar process.env.
-
 import { type Result, ok, err } from '../../../shared/primitives/result.ts';
 import type { WorkerConfig } from './outbox-worker.ts';
 

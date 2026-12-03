@@ -21,8 +21,6 @@ import { immutable } from '../../../../shared/primitives/immutable.ts';
 import type { ContractEvent } from './events.ts';
 import * as ContractError from './errors.ts';
 
-// ─── Helpers internos ─────────────────────────────────────────────────────────
-
 const assertValidEventDate = (at: Date): Result<Date, ContractError.ContractInvalidEventDate> =>
   isValidDate(at) ? ok(at) : err(ContractError.contractInvalidEventDate());
 
@@ -39,9 +37,6 @@ const stateUpdatedEvent = (
   newCurrentPeriod: contract.currentPeriod,
 });
 
-// Defeito #6: formato canônico NNN/AAAA ou NNNN/AAAA (3 ou 4 dígitos, barra, 4 dígitos).
-// 4 dígitos cobre a numeração GERADA pelo backend (CTR-CONTRACT-SEQUENTIAL-NUMBER,
-// `LPAD(seq,4,'0')/year`); 3 dígitos preserva o legado já cadastrado.
 const SEQUENTIAL_NUMBER_FORMAT = /^\d{3,4}\/\d{4}$/;
 
 /**
@@ -64,15 +59,12 @@ const validateRegistration = (
   return ok(null);
 };
 
-// CTR-NUMBER-PROGRAM: resolve os metadados de cadastro. `classification` defaulta para 'CT' e
-// só aceita 'CT'|'OS'; os demais são refs/rótulos opcionais → `null` quando ausentes.
 type ResolvedMeta = Readonly<{
   classification: ContractClassification;
   programId: string | null;
   budgetPlanId: string | null;
   categorizacao: string | null;
   centroDeCusto: string | null;
-  // CTR-TAXONOMY-REFS: refs da árvore do plano — `null` quando ausentes (padrão dos demais refs).
   costCenterRef: string | null;
   categoryRef: string | null;
   subcategoryRef: string | null;
@@ -84,7 +76,6 @@ const resolveMeta = (
   input: ContractRegistrationMetaInput,
 ): Result<ResolvedMeta, ContractError.ContractError> => {
   const classification = input.classification ?? 'CT';
-  // Validação runtime defensiva (a borda Zod já garante o enum; protege contra bypass de tipo).
   if (!CONTRACT_CLASSIFICATIONS.includes(classification)) {
     return err(ContractError.contractClassificationInvalid(String(input.classification)));
   }
@@ -94,14 +85,11 @@ const resolveMeta = (
     budgetPlanId: input.budgetPlanId ?? null,
     categorizacao: input.categorizacao ?? null,
     centroDeCusto: input.centroDeCusto ?? null,
-    // CTR-TAXONOMY-REFS: refs da árvore do plano — ausentes nascem `null`.
     costCenterRef: input.costCenterRef ?? null,
     categoryRef: input.categoryRef ?? null,
     subcategoryRef: input.subcategoryRef ?? null,
   });
 };
-
-// ─── Operações do agregado ────────────────────────────────────────────────────
 
 /**
  * Cria um contrato no estado `Pending` (ADR-0023) — cadastrado sem documento
@@ -114,7 +102,6 @@ const createPending = (
 ): Result<{ contract: PendingContract; event: ContractEvent }, ContractError.ContractError> => {
   const reg = validateRegistration(input);
   if (!reg.ok) return reg;
-  // Defeito #9: contrato com valor original zero não tem propósito de negócio.
   if (input.originalValue.cents === 0) return err(ContractError.contractOriginalValueZero());
   const meta = resolveMeta(input);
   if (!meta.ok) return meta;
@@ -187,13 +174,10 @@ const create = (
   const reg = validateRegistration(input);
   if (!reg.ok) return reg;
   if (!isValidDate(input.signedAt)) return err(ContractError.contractInvalidSignedAt());
-  // Defeito #9: contrato com valor original zero não tem propósito de negócio.
   if (input.originalValue.cents === 0) return err(ContractError.contractOriginalValueZero());
   const meta = resolveMeta(input);
   if (!meta.ok) return meta;
 
-  // ActiveContract não tem `endedAt` — o campo simplesmente está ausente.
-  // `'Active' as const` garante o narrowing do discriminador (DO D§20).
   const contract: ActiveContract = immutable({
     id: input.id,
     sequentialNumber: input.sequentialNumber,
@@ -234,7 +218,7 @@ const parseActive = (
   contract: ContractEntity,
 ): Result<ActiveContract, ContractError.ContractNotActive> =>
   contract.status === 'Active'
-    ? ok(contract) // narrowing automático: status === 'Active' => ActiveContract
+    ? ok(contract)
     : err(ContractError.contractNotActive(contract.status));
 
 /**
@@ -255,14 +239,10 @@ const expire = (
     return err(ContractError.contractCannotExpireIndefinitePeriod());
   }
 
-  // D+1 (CTR-AUTO-EXPIRE / issue #39): o último dia da vigência conta INTEIRO — o contrato
-  // só expira quando `at` é POSTERIOR ao fim (zero hora do dia seguinte). Rejeita `at <= end`.
   if (!PlainDate.isAfter(atDate.value, contract.currentPeriod.end)) {
     return err(ContractError.contractCannotExpireYet(contract.currentPeriod.end, atDate.value));
   }
 
-  // Construção direta de ExpiredContract — sem `updateContract` (que retorna
-  // `Contract` genérico) para preservar o subtipo refinado no retorno.
   const next: ExpiredContract = immutable({
     ...contract,
     status: 'Expired' as const,
@@ -274,7 +254,6 @@ const expire = (
     contractId: contract.id,
     occurredAt: at,
     kind: 'Expired',
-    // Expiração por chegada da data fim não tem motivo de negócio.
     terminationReason: null,
   };
 
@@ -294,7 +273,6 @@ const terminate = (
   const atCheck = assertValidEventDate(at);
   if (!atCheck.ok) return atCheck;
 
-  // Motivo trim; vazio/ausente → null (Terminated legado pode não ter).
   const terminationReason = reason !== undefined && reason.trim().length > 0 ? reason.trim() : null;
 
   const next: TerminatedContract = immutable({
@@ -326,7 +304,7 @@ const parsePending = (
   contract: ContractEntity,
 ): Result<PendingContract, ContractError.ContractNotPending> =>
   contract.status === 'Pending'
-    ? ok(contract) // narrowing automático: status === 'Pending' => PendingContract
+    ? ok(contract)
     : err(ContractError.contractNotPending(contract.status));
 
 /**
@@ -390,7 +368,6 @@ const applyHomologatedAdjustment = (
           ),
         );
       }
-      // Construção direta de ActiveContract — preserva o subtipo refinado.
       const next: ActiveContract = immutable({
         ...contract,
         currentValue: added.value,
@@ -448,16 +425,8 @@ const applyHomologatedAdjustment = (
       return ok({ contract: next, event: stateUpdatedEvent(next, at, adjustment.amendmentId) });
     }
   }
-  // Exhaustive switch acima cobre todas as variantes de ContractAdjustment.
-  // tsconfig.noFallthroughCasesInSwitch + tsc enforce exhaustividade no compile.
-  // Sem ramo `default` com `throw` — regra "Zero throw" do domain.
 };
 
-// Padrão D não se aplica a agregados (Bloco A DON'T §1 do master doc) — o agregado
-// `Contract` permanece exportado como namespace-objeto. Transições mutam estado
-// via construção direta de subtipo refinado (DO D§20), sem `Brand` na casca
-// (CTR-DOMAIN-DEBRAND-AGG ✓). `assertActive` foi removido (DON'T D§19 + D§23);
-// `parseActive` é o único refinement constructor (DO D§21).
 export const Contract = {
   create,
   createPending,

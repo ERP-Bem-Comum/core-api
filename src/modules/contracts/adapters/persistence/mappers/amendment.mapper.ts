@@ -1,5 +1,3 @@
-// Amendment mapper para MySQL (dialeto único — ADR-0020).
-
 import { type Result, ok, err } from '../../../../../shared/primitives/result.ts';
 import type { NonZeroMoney } from '#src/shared/kernel/non-zero-money.ts';
 import * as NonZeroMoneyNS from '#src/shared/kernel/non-zero-money.ts';
@@ -23,17 +21,6 @@ import type { amendments as amendmentsTable } from '../schemas/mysql.ts';
 
 export type AmendmentRow = typeof amendmentsTable.$inferSelect;
 export type AmendmentInsert = typeof amendmentsTable.$inferInsert;
-
-// ─── Tagged error variants (Padrão D — DO D§22/23/24) ────────────────────────
-//
-// Cada variant carrega payload de evidência da colisão (DO D§23).
-// Case constructors são free functions (DO D§22 — module-as-namespace).
-// `AmendmentMapperImpossibleShape` cobre shapes impossíveis do DB (campos
-// obrigatórios ausentes para o status dado) — `reason` descreve o contexto.
-// `AmendmentMapperInvalidDate` cobre campo de data que o driver devolveu como `Date`
-// inválido (hoje o `newEndDate` do TermChange), com `reason` igual ao erro do kernel;
-// campos numéricos/referência ausentes para um dado kind/status são cobertos por
-// `AmendmentMapperImpossibleShape`.
 
 export type AmendmentMapperInvalidId = Readonly<{
   tag: 'AmendmentMapperInvalidId';
@@ -60,8 +47,6 @@ export type AmendmentMapperInvalidMoney = Readonly<{
   attemptedCents: number;
 }>;
 
-// Campo de data que o banco devolveu como `Date` inválido; `reason` é o erro do kernel, o mesmo
-// nome que o period.mapper usa, para a causa-raiz ser filtrável igual nos dois.
 export type AmendmentMapperInvalidDate = Readonly<{
   tag: 'AmendmentMapperInvalidDate';
   field: string;
@@ -83,8 +68,6 @@ export type AmendmentMapperImpossibleShape = Readonly<{
   reason: string;
 }>;
 
-// ─── Union ────────────────────────────────────────────────────────────────────
-
 export type AmendmentMapperError =
   | AmendmentMapperInvalidId
   | AmendmentMapperInvalidContractId
@@ -95,8 +78,6 @@ export type AmendmentMapperError =
   | AmendmentMapperInvalidDocumentId
   | AmendmentMapperInvalidUserRef
   | AmendmentMapperImpossibleShape;
-
-// ─── Case constructors (Padrão D — free functions, DO D§22) ──────────────────
 
 export const amendmentMapperInvalidId = (attemptedValue: string): AmendmentMapperInvalidId => ({
   tag: 'AmendmentMapperInvalidId',
@@ -157,8 +138,6 @@ export const amendmentMapperImpossibleShape = (reason: string): AmendmentMapperI
   reason,
 });
 
-// ─── Helpers internos ────────────────────────────────────────────────────────
-
 const KINDS: readonly AmendmentKind[] = ['Addition', 'Suppression', 'TermChange', 'Misc'];
 const STATUSES: readonly AmendmentStatus[] = ['Pending', 'Homologated'];
 
@@ -176,8 +155,6 @@ export const amendmentToInsert = (a: Amendment): AmendmentInsert => {
     status: a.status,
     signedDocumentRef:
       a.signedDocumentRef === null ? null : (a.signedDocumentRef as unknown as string),
-    // G2: signed_at acompanha signed_document_ref (bicondicional). Narrowing por
-    // `signedDocumentRef === null` separa PendingWithoutDocument (sem signedAt) dos demais.
     signedAt: a.signedDocumentRef === null ? null : a.signedAt,
     homologatedAt: a.homologatedAt,
     homologatedBy: a.homologatedBy === null ? null : (a.homologatedBy as unknown as string),
@@ -187,8 +164,6 @@ export const amendmentToInsert = (a: Amendment): AmendmentInsert => {
     case 'Suppression':
       return { ...base, impactValueCents: a.impactValue.cents, newEndDate: null };
     case 'TermChange':
-      // Coluna `new_end_date` segue `DATETIME(3)`; converte PlainDate → Date UTC
-      // na borda (ver inquiry 0020 / period.mapper). Fase 2b migra a coluna.
       return {
         ...base,
         impactValueCents: null,
@@ -203,18 +178,12 @@ export const amendmentToInsert = (a: Amendment): AmendmentInsert => {
   }
 };
 
-// Parte variant (eixo kind — independente do status, DO C§28).
-// Tipada explicitamente para evitar inferência complexa de `ReturnType<>`.
-// Addition e Suppression usam NonZeroMoney (rota α DO D§25) — espelha AmendmentVariant.
-// Row com impactValueCents = 0 em Addition/Suppression é estado impossível e gera
-// err(amendmentMapperImpossibleShape(...)) em variantFromRow.
 type VariantPart =
   | Readonly<{ kind: 'Addition'; impactValue: NonZeroMoney }>
   | Readonly<{ kind: 'Suppression'; impactValue: NonZeroMoney }>
   | Readonly<{ kind: 'TermChange'; newEndDate: PlainDate.PlainDate }>
   | Readonly<{ kind: 'Misc' }>;
 
-// Campos base comuns (sem variant, sem estado).
 type CoreBase = Readonly<{
   id: AmendmentIdType;
   contractId: ContractIdType;
@@ -241,10 +210,6 @@ const variantFromRow = (
         return err(amendmentMapperImpossibleShape('missing-impact-value-for-addition-suppression'));
       const m = moneyFromCents(impactValueCents);
       if (!m.ok) return err(amendmentMapperInvalidMoney(impactValueCents));
-      // Rehidrata como NonZeroMoney (rota α DO D§25).
-      // Row com impactValueCents = 0 para Addition/Suppression é estado impossível:
-      // não deveria ter sido persistido após este ticket. Emite impossible-shape
-      // em vez de silenciar para forçar detecção de corrupção no state file/DB.
       const nonZero = NonZeroMoneyNS.from(m.value);
       if (!nonZero.ok)
         return err(amendmentMapperImpossibleShape('impact-value-zero-for-addition-suppression'));
@@ -269,7 +234,6 @@ const variantFromRow = (
 export const amendmentFromRow = (
   row: Readonly<AmendmentRow>,
 ): Result<Amendment, AmendmentMapperError> => {
-  // 1. Validar VOs comuns
   const idR = AmendmentId.rehydrate(row.id);
   if (!idR.ok) return err(amendmentMapperInvalidId(row.id));
   const contractIdR = ContractId.rehydrate(row.contractId);
@@ -285,29 +249,16 @@ export const amendmentFromRow = (
     createdAt: row.createdAt,
   };
 
-  // 2. Construir a parte variant (eixo kind — lida antes do status para evitar
-  //    cross-product no código do mapper, conforme DON'T C§26).
-  //    `row.kind` já foi validado por `isKind` acima → cast estreito para `AmendmentKind`.
   const variantR = variantFromRow(row.kind as AmendmentKind, row.impactValueCents, row.newEndDate);
   if (!variantR.ok) return variantR;
   const variantPart = variantR.value;
 
-  // 3. Switch em status × signedDocumentRef para decidir o subtipo refinado.
-  //    Valida shapes impossíveis (DO C§29: estados eliminam null-as-state).
-  //
-  //    Cast `as unknown as SubType` necessário porque o spread de objetos
-  //    tipados separados (coreBase + variantPart + campos de estado) produz
-  //    um tipo achatado que o TS não reduz automaticamente para a intersection
-  //    de branded types. O invariante é garantido em runtime pelo switch exaustivo.
   switch (row.status) {
     case 'Pending': {
-      // Shape impossível: Pending não pode ter homologatedAt nem homologatedBy.
       if (row.homologatedAt !== null || row.homologatedBy !== null) {
         return err(amendmentMapperImpossibleShape('pending-with-homologated-fields-populated'));
       }
       if (row.signedDocumentRef === null) {
-        // Estado 1: PendingWithoutDocumentAmendment. G2: sem documento ⟹ sem signedAt
-        // (CHECK `signed_at_consistency` garante; defesa em profundidade rejeita shape corrompido).
         if (row.signedAt !== null) {
           return err(amendmentMapperImpossibleShape('pending-without-document-with-signed-at'));
         }
@@ -320,7 +271,6 @@ export const amendmentFromRow = (
           homologatedBy: null,
         } as unknown as PendingWithoutDocumentAmendment);
       }
-      // Estado 2: PendingWithDocumentAmendment. G2: com documento ⟹ signedAt obrigatório.
       const docR = DocumentId.rehydrate(row.signedDocumentRef);
       if (!docR.ok) return err(amendmentMapperInvalidDocumentId(row.signedDocumentRef));
       if (row.signedAt === null) {
@@ -337,12 +287,10 @@ export const amendmentFromRow = (
       } as unknown as PendingWithDocumentAmendment);
     }
     case 'Homologated': {
-      // Shape impossível: Homologated exige todos os 3 campos terminais.
       if (
         row.signedDocumentRef === null ||
         row.homologatedAt === null ||
         row.homologatedBy === null ||
-        // G2: Homologated tem documento ⟹ signedAt obrigatório.
         row.signedAt === null
       ) {
         return err(amendmentMapperImpossibleShape('homologated-with-terminal-fields-missing'));

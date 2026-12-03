@@ -1,21 +1,3 @@
-/**
- * Integração (#1024, #1071) — número do contrato informável: o que só o MySQL prova.
- *
- *   1. `nextSequentialNumber` PULA números informados à mão (nas duas grafias, `0050` e `050`) e
- *      grava o contador no número entregue — sem levar o contador ao maior informado.
- *   2. Corrida: o `save` que viola o `UNIQUE(sequential_number)` devolve `contract-repo-conflict`
- *      (o use case o traduz em 409), não `contract-repo-unavailable` (503). Com o erro REAL do
- *      mysql2, o que exercita a leitura do nome do índice na `sqlMessage` (#1071 CA2).
- *   3. #1071 CA3: número GERADO tomado por um digitado concorrente → o use case gera o próximo.
- *   4. #1071 CA4: 400 números à frente do contador → a lacuna sai de UM `SELECT` em `ctr_contracts`.
- *
- * GATE: só roda com MYSQL_INTEGRATION=1 (suíte `contracts`).
- *
- * Contrato de isolamento (testing.md): o arquivo é dono dos anos 2097 e 2098 — limpa na ENTRADA e na
- * SAÍDA todo contrato com número desses anos (qualquer id, o que pega resíduo que colidiria no
- * `UNIQUE(sequential_number)`), a outbox deles e o contador dos dois anos; não trunca tabela.
- */
-
 import { describe, it, before, after, beforeEach } from 'node:test';
 import { strict as assert } from 'node:assert';
 import process from 'node:process';
@@ -93,7 +75,6 @@ if (process.env['MYSQL_INTEGRATION'] !== '1') {
 
     it('o gerador pula as grafias ocupadas e grava o contador no número entregue', async () => {
       const repo = createDrizzleContractRepository(handle);
-      // Informados à mão: 0002 (4 dígitos) e 003 (grafia legada de 3).
       const a = buildContract({ id: ID_MANUAL_A, sequentialNumber: `0002/${String(YEAR)}` });
       const b = buildContract({ id: ID_MANUAL_B, sequentialNumber: `003/${String(YEAR)}` });
       assert.deepEqual(await repo.save(a, []), { ok: true, value: undefined });

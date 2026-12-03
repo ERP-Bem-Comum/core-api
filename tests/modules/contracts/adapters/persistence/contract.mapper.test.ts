@@ -1,24 +1,3 @@
-/**
- * CTR-DOMAIN-STATE-MACHINE-CONTRACT — W0 RED — CA5: mapper round-trip por subtipo
- * CTR-DOMAIN-MAPPER-RESULT        — W0 RED — CA6: tagged errors com payload de evidência
- *
- * `contractFromRow` atual retorna sempre `ok(contract)` com cast inseguro
- * `as unknown as Contract`. Após W1, o mapper decide o subtipo via switch
- * exaustivo em `row.status` e rejeita shapes impossíveis:
- *   - Active + endedAt != null → err({ tag: 'ContractMapperInvalidEndedAt', status: 'Active', endedAtPresent: true })
- *   - Expired/Terminated + endedAt == null → err({ tag: 'ContractMapperInvalidEndedAt', status, endedAtPresent: false })
- *
- * Estado W0 (RED — CTR-DOMAIN-STATE-MACHINE-CONTRACT):
- *   Os casos de shapes impossíveis falham porque o mapper atual retorna ok para todos.
- *
- * Estado W0 (RED — CTR-DOMAIN-MAPPER-RESULT):
- *   Os asserts de payload (.tag, .status, .endedAtPresent, .attemptedValue) e o novo
- *   teste de id inválido falham porque ContractMapperError ainda é string literal union
- *   — `r.error.tag` resolve undefined em runtime (string não tem propriedade `tag`).
- *
- * Estado W1 (GREEN): mapper refatorado com tagged records + case constructors passa tudo.
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 
@@ -34,8 +13,6 @@ import * as ContractorRef from '#src/modules/contracts/domain/shared/contractor.
 import * as Money from '#src/shared/kernel/money.ts';
 import * as Period from '#src/shared/kernel/period.ts';
 import * as PlainDate from '#src/shared/kernel/plain-date.ts';
-
-// ─── Helpers de fixture de row ────────────────────────────────────────────────
 
 const BASE_ROW: Omit<ContractRow, 'status' | 'endedAt'> = {
   terminationReason: null,
@@ -59,7 +36,6 @@ const BASE_ROW: Omit<ContractRow, 'status' | 'endedAt'> = {
   budgetPlanId: null,
   categorizacao: null,
   centroDeCusto: null,
-  // CTR-TAXONOMY-REFS: refs da árvore do plano no row exaustivo (Omit<ContractRow,...>) — null.
   costCenterRef: null,
   categoryRef: null,
   subcategoryRef: null,
@@ -107,32 +83,22 @@ const terminatedRowNoEndedAt = (): ContractRow => ({
   endedAt: null,
 });
 
-// ─── CA5-a: shapes válidos retornam ok com o subtipo correto ─────────────────
-
 describe('contractFromRow — shapes válidos (CA5)', () => {
   it('Active + endedAt null → ok com status Active', () => {
-    // Arrange
     const row = activeRow();
-    // Act
     const r = contractFromRow(row, []);
-    // Assert
     assert.equal(isOk(r), true);
     if (!r.ok) return;
     assert.equal(r.value.status, 'Active');
-    // Após W1: ActiveContract não tem endedAt — campo ausente em runtime
     assert.equal('endedAt' in r.value, false, 'ActiveContract não deve expor endedAt após W1');
   });
 
   it('Expired + endedAt Date → ok com status Expired e endedAt preservado', () => {
-    // Arrange
     const row = expiredRowValid();
-    // Act
     const r = contractFromRow(row, []);
-    // Assert
     assert.equal(isOk(r), true);
     if (!r.ok) return;
     assert.equal(r.value.status, 'Expired');
-    // Após W1: ExpiredContract tem endedAt obrigatório
     assert.equal('endedAt' in r.value, true, 'ExpiredContract deve expor endedAt');
     if ('endedAt' in r.value) {
       assert.equal(
@@ -144,11 +110,8 @@ describe('contractFromRow — shapes válidos (CA5)', () => {
   });
 
   it('Terminated + endedAt Date → ok com status Terminated e endedAt preservado', () => {
-    // Arrange
     const row = terminatedRowValid();
-    // Act
     const r = contractFromRow(row, []);
-    // Assert
     assert.equal(isOk(r), true);
     if (!r.ok) return;
     assert.equal(r.value.status, 'Terminated');
@@ -159,25 +122,12 @@ describe('contractFromRow — shapes válidos (CA5)', () => {
   });
 });
 
-// ─── CA5-b / CA6: shapes impossíveis retornam err tagged com payload ──────────
-//
-// Em W0 (CTR-DOMAIN-STATE-MACHINE-CONTRACT): isErr(r) falha porque o mapper
-//   retorna ok para todos os shapes (mapper antigo, antes do refactor).
-//
-// Em W0 (CTR-DOMAIN-MAPPER-RESULT): r.error.tag falha adicionalmente porque
-//   ContractMapperError ainda é string literal — string não tem propriedade `tag`.
-//   Após W1: ContractMapperInvalidEndedAt = { tag, status, endedAtPresent }.
-
 describe("contractFromRow — shapes impossíveis rejeitados com tagged error (CA5 + CA6 — DON'T C§29)", () => {
   it("Active + endedAt != null → err({ tag: 'ContractMapperInvalidEndedAt', status: 'Active', endedAtPresent: true })", () => {
-    // Arrange
     const row = activeRowWithEndedAt();
-    // Act
     const r = contractFromRow(row, []);
-    // Assert
     assert.equal(isErr(r), true, 'Active com endedAt preenchido deve ser rejeitado pelo mapper');
     if (!r.ok) {
-      // W0 RED (CTR-DOMAIN-MAPPER-RESULT): r.error é string — .tag === undefined, falha aqui
       assert.equal(
         (r.error as unknown as { tag: string }).tag,
         'ContractMapperInvalidEndedAt',
@@ -197,11 +147,8 @@ describe("contractFromRow — shapes impossíveis rejeitados com tagged error (C
   });
 
   it("Expired + endedAt null → err({ tag: 'ContractMapperInvalidEndedAt', status: 'Expired', endedAtPresent: false })", () => {
-    // Arrange
     const row = expiredRowNoEndedAt();
-    // Act
     const r = contractFromRow(row, []);
-    // Assert
     assert.equal(isErr(r), true, 'Expired com endedAt nulo deve ser rejeitado pelo mapper');
     if (!r.ok) {
       assert.equal((r.error as unknown as { tag: string }).tag, 'ContractMapperInvalidEndedAt');
@@ -215,11 +162,8 @@ describe("contractFromRow — shapes impossíveis rejeitados com tagged error (C
   });
 
   it("Terminated + endedAt null → err({ tag: 'ContractMapperInvalidEndedAt', status: 'Terminated', endedAtPresent: false })", () => {
-    // Arrange
     const row = terminatedRowNoEndedAt();
-    // Act
     const r = contractFromRow(row, []);
-    // Assert
     assert.equal(isErr(r), true, 'Terminated com endedAt nulo deve ser rejeitado pelo mapper');
     if (!r.ok) {
       assert.equal((r.error as unknown as { tag: string }).tag, 'ContractMapperInvalidEndedAt');
@@ -229,16 +173,8 @@ describe("contractFromRow — shapes impossíveis rejeitados com tagged error (C
   });
 });
 
-// ─── NOVO: CA6 — DB corrompido: id inválido → payload ContractMapperInvalidId ─
-//
-// W0 RED (CTR-DOMAIN-MAPPER-RESULT): ContractMapperError ainda é string literal.
-//   `r.error.tag` resolve undefined, assert falha.
-// W1 GREEN: contractFromRow emite err(contractMapperInvalidId(row.id)) onde
-//   contractMapperInvalidId = (v) => ({ tag: 'ContractMapperInvalidId', attemptedValue: v }).
-
 describe('contractFromRow — DB corrompido: id inválido (CA6 — tagged payload)', () => {
   it("row com id que não é UUID v4 → err({ tag: 'ContractMapperInvalidId', attemptedValue: '<string ruim>' })", () => {
-    // Arrange — row sintaticamente válido mas id não é UUID v4
     const BAD_ID = 'not-a-valid-uuid';
     const row: ContractRow = {
       ...BASE_ROW,
@@ -246,12 +182,9 @@ describe('contractFromRow — DB corrompido: id inválido (CA6 — tagged payloa
       status: 'Active',
       endedAt: null,
     };
-    // Act
     const r = contractFromRow(row, []);
-    // Assert
     assert.equal(isErr(r), true, 'row com id inválido deve ser rejeitado');
     if (!r.ok) {
-      // W0 RED: r.error é string — .tag === undefined, falha aqui
       assert.equal(
         (r.error as unknown as { tag: string }).tag,
         'ContractMapperInvalidId',
@@ -266,16 +199,13 @@ describe('contractFromRow — DB corrompido: id inválido (CA6 — tagged payloa
   });
 
   it("row com amendment id inválido no array → err({ tag: 'ContractMapperInvalidAmendmentId', attemptedValue })", () => {
-    // Arrange — row do contrato válido, mas lista de aditivos contém UUID inválido
     const BAD_AMD_ID = 'invalid-amendment-uuid';
     const row: ContractRow = {
       ...BASE_ROW,
       status: 'Active',
       endedAt: null,
     };
-    // Act
     const r = contractFromRow(row, [BAD_AMD_ID]);
-    // Assert
     assert.equal(isErr(r), true, 'amendment id inválido deve rejeitar o mapper');
     if (!r.ok) {
       assert.equal((r.error as unknown as { tag: string }).tag, 'ContractMapperInvalidAmendmentId');
@@ -283,13 +213,6 @@ describe('contractFromRow — DB corrompido: id inválido (CA6 — tagged payloa
     }
   });
 });
-
-// ─────────────────────────────────────────────────────────────────────────────
-// CTR-DOMAIN-CONTRACT-PENDING-PERSISTENCE — mapeamento do estado `Pending`.
-// Vigência/assinatura vão como NULL no banco (colunas nuláveis após migration).
-// REDs (sem Docker): antes do W1, `contractToInsert` lia `currentPeriod` (ausente em
-// Pending) e `contractFromRow` rejeitava status 'Pending' (fora dos status conhecidos).
-// ─────────────────────────────────────────────────────────────────────────────
 
 const pd = (iso: string): PlainDate.PlainDate => {
   const r = PlainDate.from(iso.slice(0, 10));
@@ -338,7 +261,6 @@ describe('contractToInsert — Pending (CTR-DOMAIN-CONTRACT-PENDING-PERSISTENCE)
     assert.equal(row.currentPeriodKind, null, 'Pending não tem currentPeriod');
     assert.equal(row.currentPeriodStart, null);
     assert.equal(row.endedAt, null);
-    // Cadastro preservado.
     assert.equal(row.sequentialNumber, '900/2026');
     assert.equal(row.originalValueCents, 10_000_000);
     assert.deepEqual([...homologatedAmendmentIds], []);
@@ -371,7 +293,7 @@ describe('contractFromRow — Pending (CTR-DOMAIN-CONTRACT-PENDING-PERSISTENCE)'
   it('CA-M3: row Pending com vigência preenchida (corrompido) → InvalidPendingShape', () => {
     const row = {
       ...BASE_ROW,
-      status: 'Pending', // mas signedAt/current* preenchidos (BASE_ROW) — viola a bicondicional
+      status: 'Pending',
       endedAt: null,
     } as unknown as ContractRow;
 

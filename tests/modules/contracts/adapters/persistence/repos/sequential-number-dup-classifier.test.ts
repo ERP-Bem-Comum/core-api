@@ -1,13 +1,3 @@
-/**
- * #1071 (CA1/CA2) — qual `ER_DUP_ENTRY` do `save` de contrato é "número duplicado".
- *
- * O Drizzle lança `DrizzleQueryError` com a mensagem `Failed query: insert into ctr_contracts (…,
- * sequential_number, …)` e encadeia em `cause` o erro do mysql2, que é quem traz `errno`, `code` e a
- * `sqlMessage` com o NOME do índice violado. Só a violação de `ctr_contracts_sequential_number_unique`
- * vira `contract-repo-conflict`; PK do contrato, PK da outbox e qualquer outra chave seguem o caminho
- * genérico do repositório.
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 import { DrizzleQueryError } from 'drizzle-orm';
@@ -22,15 +12,12 @@ import { buildContract } from '../fixtures.ts';
 
 const { contracts } = schema;
 
-// Forma do erro do mysql2 (`lib/packets/packet.js` → `Packet.prototype.asError`): `message` é a própria
-// `sqlMessage`, mais `code`/`errno`/`sqlState`.
 const mysql2Error = (errno: number, code: string, sqlMessage: string): Error =>
   Object.assign(new Error(sqlMessage), { code, errno, sqlState: '23000', sqlMessage });
 
 const dup = (key: string, entry = 'x'): Error =>
   mysql2Error(1062, 'ER_DUP_ENTRY', `Duplicate entry '${entry}' for key '${key}'`);
 
-// O SQL do INSERT cita `sequential_number` — é exatamente o que fazia toda violação casar.
 const INSERT_SQL =
   'insert into `ctr_contracts` (`id`, `sequential_number`, `title`) values (?, ?, ?)';
 
@@ -67,7 +54,6 @@ describe('#1071 — isSequentialNumberDup', () => {
   });
 
   it('CA1: o valor duplicado não decide — só o nome da chave', () => {
-    // Um número digitado não pode se passar pelo índice: quem decide é o trecho `for key '…'`.
     const e = wrapped(dup('ctr_contracts.PRIMARY', 'ctr_contracts_sequential_number_unique'));
     assert.equal(isSequentialNumberDup(e), false);
   });
@@ -88,8 +74,6 @@ describe('#1071 — isSequentialNumberDup', () => {
   });
 });
 
-// O mesmo critério visto pelo `save`: a transação lança, o repositório classifica. O handle é um
-// duplo mínimo — só `transaction` é alcançado antes do erro.
 describe('#1071 — save do repositório Drizzle diante de ER_DUP_ENTRY', () => {
   const repoThrowing = (cause: Error) =>
     createDrizzleContractRepository({

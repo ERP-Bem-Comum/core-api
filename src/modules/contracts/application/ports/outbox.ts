@@ -1,12 +1,6 @@
 import type { Result } from '../../../../shared/primitives/result.ts';
 import type { ContractsModuleEvent } from './event-bus.ts';
 
-// ─── Consumo do outbox (worker) — tipos canônicos compartilhados ──────────────
-//
-// `OutboxRow`, `OutboxQueryError`, `OutboxBatchOps`, `WorkerOutboxOps` vivem em
-// `src/shared/outbox` (CORE-OUTBOX-WORKER-GENERIC) — antes duplicados aqui e no
-// `partners`. Re-exportados para preservar os imports do módulo (adapter Drizzle,
-// worker, testes de fronteira) sem que estes precisem conhecer o `shared/outbox`.
 export type {
   OutboxRow,
   OutboxQueryError,
@@ -17,8 +11,6 @@ export type {
   WorkerOutboxOps,
 } from '#src/shared/outbox/index.ts';
 export { outboxQueryUnavailable, outboxEventNotFound } from '#src/shared/outbox/index.ts';
-
-// ─── Tagged errors (Padrão D) — append ─────────────────────────────────────────
 
 export type OutboxAppendUnavailable = Readonly<{ tag: 'OutboxAppendUnavailable' }>;
 export type OutboxAppendSerializationFailed = Readonly<{
@@ -53,8 +45,6 @@ export const outboxAppendDuplicateEventId = (eventId: string): OutboxAppendDupli
   tag: 'OutboxAppendDuplicateEventId',
   eventId,
 });
-
-// ─── Port ─────────────────────────────────────────────────────────────────────
 
 /**
  * OutboxPort — driven port para persistência de eventos no outbox.

@@ -1,8 +1,3 @@
-/**
- * Mensagem pública nas respostas de erro do plugin de contracts (CAS-105): nenhum 4xx mostra o
- * código interno em `message`, e nenhum 5xx mostra frase específica.
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 

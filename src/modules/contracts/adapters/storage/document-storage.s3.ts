@@ -1,23 +1,3 @@
-/**
- * createS3DocumentStorage - adapter de producao do port DocumentStorage via
- * `@aws-sdk/client-s3` (configurable: AWS S3, MinIO local, Magalu Cloud).
- *
- * Ticket: CTR-STORAGE-S3-ADAPTER (W1).
- *
- * 4 commands:
- *   - upload    -> PutObjectCommand    (+ ChecksumSHA256 quando expectedSha256 fornecido)
- *   - download  -> GetObjectCommand    (+ .transformToByteArray() no Body)
- *   - exists    -> HeadObjectCommand   (catch NotFound -> ok(false))
- *   - signedUrl -> getSignedUrl(client, GetObjectCommand, { expiresIn })
- *
- * Heuristica de erros centralizada em mapS3Error. try/catch apenas dentro do
- * adapter; resultado e sempre Result<T, DocumentStorageError>.
- *
- * Defensive copy nos bytes via `.slice()` (alinhado com InMemory adapter).
- *
- * ASCII puro.
- */
-
 import { createHash } from 'node:crypto';
 
 import {
@@ -41,7 +21,7 @@ import type { StorageRef } from '../../application/ports/document-storage.types.
 import type { S3StorageConfig } from './s3-config-aws.ts';
 import { mapS3Error } from './s3-error-mapper.ts';
 
-const TTL_MAX_INCLUSIVE = 604_800; // 7 dias (cap AWS V4 signing)
+const TTL_MAX_INCLUSIVE = 604_800;
 
 // eslint-disable-next-line @typescript-eslint/prefer-readonly-parameter-types
 const sha256hex = (bytes: Uint8Array): string => createHash('sha256').update(bytes).digest('hex');
@@ -52,10 +32,6 @@ export const createS3DocumentStorage = (config: S3StorageConfig): DocumentStorag
   const client = new S3Client({
     endpoint: config.endpoint,
     region: config.region,
-    // Credenciais injetadas apenas quando presentes (dev/MinIO/Magalu).
-    // Ausentes -> SDK resolve via provider chain (IAM Role ECS/IMDS — prod AWS).
-    // Invariante XOR garantido pelo parser (parseAwsS3Env): se accessKeyId esta presente,
-    // secretAccessKey tambem esta — o ?? '' nunca e acionado em runtime seguro.
     ...(config.accessKeyId !== undefined
       ? {
           credentials: {
@@ -133,8 +109,6 @@ export const createS3DocumentStorage = (config: S3StorageConfig): DocumentStorag
         return err('storage-not-found');
       }
       const bytes = await out.Body.transformToByteArray();
-      // S3 devolve `ContentType` quando o objeto foi gravado com ele (upload o
-      // grava). Fallback para octet-stream se ausente — defensivo.
       const contentType = out.ContentType ?? 'application/octet-stream';
       return ok({ bytes: Buffer.from(bytes), contentType });
     } catch (caught) {

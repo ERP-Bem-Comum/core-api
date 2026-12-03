@@ -1,18 +1,3 @@
-/**
- * Eventos de dominio do agregado ContractDocument.
- *
- * Spec §13.3 lista ContractDocumentAnexado + ContractDocumentExcluido.
- * Este MVP entrega APENAS ContractDocumentAnexado (emitido por create()).
- * ContractDocumentExcluido entra no `CTR-DOCUMENT-LIFECYCLE-DELETE`.
- *
- * Shape de domain event (segue padrao ContractEvent/AmendmentEvent):
- * campos brandeds diretos + occurredAt. NAO confundir com shape "wire" do
- * outbox (que tem schemaVersion + payload serializado) — esse formato e
- * responsabilidade do mapper em adapters/persistence/mappers/outbox.mapper.ts.
- *
- * ASCII puro.
- */
-
 import type { DocumentId } from '../shared/document-id.ts';
 import type { ContractId } from '../shared/contract-id.ts';
 import type { AmendmentId } from '../shared/amendment-id.ts';

@@ -14,8 +14,6 @@ import { immutable } from '../../../../shared/primitives/immutable.ts';
 import type { AmendmentEvent } from './events.ts';
 import * as AmendmentError from './errors.ts';
 
-// ─── Refinement constructors (substituem assertPending — DON'T D§19/§23) ──────
-
 /**
  * Narrowa para qualquer variante Pending (com ou sem documento).
  *
@@ -59,8 +57,6 @@ const parsePendingWithDocument = (
   return ok(a);
 };
 
-// ─── Helpers internos ─────────────────────────────────────────────────────────
-
 const assertValidEventDate = (at: Date): Result<Date, AmendmentError.AmendmentInvalidEventDate> =>
   isValidDate(at) ? ok(at) : err(AmendmentError.amendmentInvalidEventDate());
 
@@ -81,20 +77,13 @@ const validateVariantInput = (
   switch (input.kind) {
     case 'Addition':
     case 'Suppression':
-      // Sem check de cents === 0 — `NonZeroMoney` é garantia estática (DO D§25 + DON'T D§24).
-      // A invariante "impacto não-zero" é codificada no tipo de `input.impactValue`,
-      // não como runtime guard aqui. O caso de uso (rota γ, DO D§26) é o ponto de refinamento.
       return ok(true);
     case 'TermChange':
-      // `newEndDate` é `PlainDate` — validade da data garantida na construção (VO).
       return ok(true);
     case 'Misc':
       return ok(true);
   }
-  // Exhaustive: TS valida em compile time todas as variantes.
 };
-
-// ─── Transições — funções totais sobre tipos refinados (DO D§20) ──────────────
 
 /**
  * Cria um novo aditivo no estado inicial `PendingWithoutDocumentAmendment`.
@@ -129,11 +118,6 @@ const create = (
     homologatedBy: null as null,
   };
 
-  // Cast estreito `as PendingWithoutDocumentAmendment` (NÃO `as unknown as`):
-  // a if-chain garante em runtime exatamente um dos quatro variants. O TS perde
-  // o narrowing porque o tipo "achatado" do `?:` é a união dos branches —
-  // estruturalmente igual a `PendingWithoutDocumentAmendment` mas o compilador
-  // exige a reafirmação. `immutable()` aplica `Object.freeze` shallow (DO B§10).
   const amendment = immutable(
     input.kind === 'Addition'
       ? { ...base, kind: 'Addition' as const, impactValue: input.impactValue }
@@ -169,14 +153,9 @@ const attachSignedDocument = (
   { amendment: PendingWithDocumentAmendment; event: AmendmentEvent },
   AmendmentError.AmendmentError
 > => {
-  // CTR-AMENDMENT-SIGNEDAT-AND-NUMBER (G2): `signedAt` é data de negócio fornecida
-  // pelo operador no attach. Rejeita data inválida (espelha as transições de Contract).
   const atCheck = assertValidEventDate(signedAt);
   if (!atCheck.ok) return atCheck;
 
-  // Cast estreito: spread sobre PendingWithoutDocumentAmendment perde o literal
-  // `null` de `signedDocumentRef`. Os campos substituídos (`signedDocumentRef: DocumentId`
-  // + `signedAt: Date`) constroem estruturalmente um `PendingWithDocumentAmendment`.
   const next = immutable({
     ...amendment,
     signedDocumentRef,
@@ -211,8 +190,6 @@ const homologate = (
   const atCheck = assertValidEventDate(at);
   if (!atCheck.ok) return atCheck;
 
-  // Cast estreito: constrói HomologatedAmendment diretamente via spread.
-  // `signedDocumentRef` já é `DocumentId` (não null) em PendingWithDocumentAmendment.
   const next = immutable({
     ...amendment,
     status: 'Homologated' as const,

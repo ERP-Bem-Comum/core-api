@@ -1,23 +1,3 @@
-/**
- * createInMemoryDocumentStorage - adapter de testes para DocumentStorage.
- *
- * Ticket: CTR-STORAGE-INMEMORY (W1).
- *
- * Persiste blobs em Map<string, StoredBlob> indexado por `${bucket}/${key}`.
- * Hash SHA-256 calculado via node:crypto no upload e verificado contra
- * `expectedSha256` quando fornecido. Defensive copy nos bytes em entrada e
- * saida - mutacao pelo caller nao afeta blob armazenado.
- *
- * `signedUrl` retorna URL fake `https://in-memory.local/{bucket}/{key}?expires=<ISO-8601>`.
- * Nao ha tracking de TTL real; objetivo e apenas garantir URL bem-formada para
- * tests dos use cases. TTL validado contra (0, 604800] (cap AWS V4 = 7 dias).
- *
- * Helpers `size`, `clear`, `getAllBlobs` seguem padrao observable test double
- * alinhado com InMemoryEventDelivery e createInMemoryEmailSender.
- *
- * ASCII puro.
- */
-
 import { createHash } from 'node:crypto';
 
 import { type Result, ok, err } from '../../../../shared/primitives/result.ts';
@@ -50,7 +30,7 @@ export type InMemoryDocumentStorage = DocumentStorage &
   }>;
 
 const SIGNED_URL_HOST = 'in-memory.local';
-const TTL_MAX_INCLUSIVE = 604_800; // 7 dias em segundos (cap AWS V4 signing)
+const TTL_MAX_INCLUSIVE = 604_800;
 
 const composeKey = (bucket: BucketName, key: StorageKey): string =>
   `${String(bucket)}/${String(key)}`;

@@ -22,13 +22,8 @@ import {
 } from '../../../domain/contract/sequential-number.ts';
 import process from 'node:process';
 
-// #1071: o nome do índice vem do schema que gera a migration — `.unique()` sem nome vira
-// `ctr_contracts_sequential_number_unique` (migration 0000). Escrito à mão aqui, um rename no schema
-// passaria no gate e o 409 viraria 503 em silêncio.
 const SEQUENTIAL_NUMBER_UNIQUE = contractsTable.sequentialNumber.uniqueName;
 
-// A chave violada é o último trecho da `sqlMessage`: `Duplicate entry '<valor>' for key '<chave>'`. Ler
-// só esse trecho impede que o VALOR digitado se passe por nome de índice.
 const DUP_KEY_RE = / for key '([^']+)'$/;
 
 /**
@@ -48,16 +43,10 @@ export const isSequentialNumberDup = (cause: unknown): boolean => {
     const sqlMessage = obj['sqlMessage'];
     if (obj['errno'] !== 1062 || typeof sqlMessage !== 'string') return false;
     const key = DUP_KEY_RE.exec(sqlMessage)?.[1];
-    // MySQL ≥ 8.0.19 qualifica a chave com a tabela (`ctr_contracts.<índice>`); antes, só o índice.
     return key === SEQUENTIAL_NUMBER_UNIQUE || key === `ctr_contracts.${SEQUENTIAL_NUMBER_UNIQUE}`;
   });
 };
 
-// Boundary: try/catch que converte para Result. mysql2/Drizzle lança em erros
-// de I/O e violação de constraints (UNIQUE, CHECK, FK) — capturamos aqui.
-// W2 NOTE 1: o port só conhece 2 códigos; o `error` original (incluindo sinais
-// de corrupção do mapper) é registrado via `process.stderr.write` para
-// diagnóstico antes de ser substituído.
 const safe = async <T>(
   ctx: string,
   op: () => Promise<T>,
@@ -83,39 +72,18 @@ const buildContract = (
   return ok(r.value);
 };
 
-// Drizzle MySQL `MySql2Database` expõe interface internamente mutável (insert/
-// update/delete são parte da API). Handle é leitura — não mutamos.
 export const createDrizzleContractRepository = (
   handle: MysqlHandle, // eslint-disable-line @typescript-eslint/prefer-readonly-parameter-types
 ): ContractRepository => {
   const { db, schema } = handle;
 
-  // CA-3: persistContract agora recebe o tx aberto pelo caller — ele participa
-  // da transação do repo pai (que inclui também o appendOutboxInTx).
   const persistContractInTx = async (
     // eslint-disable-next-line @typescript-eslint/prefer-readonly-parameter-types
     tx: Parameters<Parameters<typeof db.transaction>[0]>[0],
     c: Contract,
   ): Promise<void> => {
     const { row, homologatedAmendmentIds } = contractToInsert(c);
-    // Upsert estrito por PK (`id`), com defesa em profundidade contra
-    // violações de outras UNIQUE (`sequential_number`).
-    //
-    // Por que NÃO usar `ON DUPLICATE KEY UPDATE`: o ODKU do MySQL aciona em
-    // QUALQUER UNIQUE violada (Refman §13.2.6.2) — não é dirigível à PK como
-    // o Postgres/SQLite `ON CONFLICT (col) DO UPDATE`. Se outra row já tem o
-    // mesmo `sequential_number`, ODKU faria um UPDATE silencioso sobrescrevendo
-    // a row alheia (inclusive seu `id`). Padrão SELECT-then-UPDATE-or-INSERT
-    // em transação reproduz a semântica do `onConflictDoUpdate({target:id})`
-    // do SQLite e respeita o princípio de Date/Ramakrishnan de que o schema
-    // é o system of record — qualquer caller (admin script, futuro HTTP) que
-    // tentar gravar com `sequential_number` colidindo recebe ER_DUP_ENTRY,
-    // não corrupção silenciosa.
 
-    // Audit §M3 — `.for('update')` adquire next-key lock se a row existe ou
-    // gap lock no PK ausente. Elimina a janela de corrida em que duas tx
-    // leem "não existe" → ambas tentam INSERT → uma ER_DUP_ENTRY (que
-    // `safe()` traduziria falsamente para *-repo-unavailable). Refman §15.7.
     const existing = await tx
       .select({ id: schema.contracts.id })
       .from(schema.contracts)
@@ -123,20 +91,14 @@ export const createDrizzleContractRepository = (
       .for('update');
 
     if (existing.length > 0) {
-      // UPDATE by PK — UNIQUE(sequential_number) ainda pega se `row` tiver
-      // sequential_number que colidiria com outra row.
       await tx.update(schema.contracts).set(row).where(eq(schema.contracts.id, row.id));
     } else {
-      // INSERT puro — falha com ER_DUP_ENTRY se PK ou outra UNIQUE colidir.
       await tx.insert(schema.contracts).values(row);
     }
 
-    // Reset+reinsert da junction; idempotente para upsert.
     await tx
       .delete(schema.contractHomologatedAmendments)
       .where(eq(schema.contractHomologatedAmendments.contractId, row.id));
-    // Audit §M4 — insert em batch (`VALUES (r1), (r2), ...`). 1 round-trip
-    // independente do tamanho. Skip se vazio (mysql2 lança em `values([])`).
     if (homologatedAmendmentIds.length > 0) {
       await tx.insert(schema.contractHomologatedAmendments).values(
         homologatedAmendmentIds.map((amendmentId) => ({
@@ -176,10 +138,6 @@ export const createDrizzleContractRepository = (
     return buildContract(row, homologatedRows);
   };
 
-  // Ponto ÚNICO de leitura de lote de linhas (list, listPaged, findExpirable): carrega a junção
-  // de aditivos homologados (1+1 queries, sem N+1) e reidrata cada linha. Linha que o mapper
-  // recusa (ex.: data zerada) NÃO derruba a leitura: é pulada, logada com id + coluna + causa, e
-  // devolvida em `unreadable` — mesma política em todos os caminhos de listagem.
   const readContracts = async (
     ctx: string,
     rows: readonly Readonly<ContractRow>[],
@@ -220,16 +178,11 @@ export const createDrizzleContractRepository = (
     return { contracts, unreadable };
   };
 
-  // CTR-HTTP-CONTRACT-LIST-FILTERS — predicado WHERE da listagem paginada.
-  // search → LIKE %term% em title/objective/sequential_number (collation
-  // utf8mb4_unicode_ci já é case-insensitive; ADR-0020 permite LIKE). Escapa
-  // os curingas `%`/`_`/`\` do termo do usuário para tratá-los como literais.
   const listWhere = (query: ListContractsQuery): SQL | undefined => {
     const clauses: SQL[] = [];
     if (query.status !== undefined) {
       clauses.push(eq(schema.contracts.status, query.status));
     }
-    // #116: filtro por contratante (contractor_id e/ou contractor_type).
     if (query.contractorId !== undefined) {
       clauses.push(eq(schema.contracts.contractorId, String(query.contractorId)));
     }
@@ -264,15 +217,6 @@ export const createDrizzleContractRepository = (
         return inner.value;
       }),
 
-    // CTR-CONTRACT-SEQUENTIAL-NUMBER: gera o próximo número do ano de forma transacional.
-    // Padrão CHILD_CODES (Refman 8.4 §17.7.2.4): nunca consistent/shared read — o
-    // `.for('update')` adquire o lock exclusivo da linha do ano, serializando geradores
-    // concorrentes e eliminando a janela de corrida (duas tx lendo o mesmo last_seq).
-    //   (1) INSERT ... ON DUPLICATE KEY UPDATE garante a linha do ano (a PK `year` é a
-    //       ÚNICA UNIQUE da tabela — ODKU é dirigível à PK aqui, ao contrário de
-    //       `ctr_contracts`; ADR-0020 permite ON DUPLICATE KEY UPDATE).
-    //   (2) SELECT last_seq ... FOR UPDATE bloqueia + lê o valor atual.
-    //   (3) UPDATE last_seq + 1 grava o próximo.
     nextSequentialNumber: async (year: number) =>
       safe('nextSequentialNumber', async () =>
         db.transaction(async (tx) => {
@@ -287,23 +231,6 @@ export const createDrizzleContractRepository = (
             .where(eq(schema.ctrContractSeq.year, year))
             .for('update');
 
-          // #1024: número INFORMADO à mão não move o contador. Sem pular, o contador alcançaria
-          // um `0050/2026` digitado e quem deixou o campo vazio levaria 409 sem ter digitado
-          // nada. Pula as grafias ocupadas, como o `reassign()` do job de renumeração. NÃO leva
-          // o contador ao maior informado (`GREATEST`): um `0300/2027` digitado faria 2027
-          // começar em `0301`, e a regra da P.O. é começar em `0001`.
-          //
-          // #1071: os números do ano saem de UM `SELECT`, e a lacuna é decidida em memória — antes
-          // era um `SELECT` por candidato, todos segurando o lock do contador do ano. O `LIKE` com
-          // curinga à esquerda varre o índice UNIQUE inteiro (só a coluna dele, sem tocar a linha),
-          // custo proporcional ao total de contratos, não aos ocupados do ano.
-          //
-          // Leitura CONSISTENTE, sem `FOR UPDATE`, de propósito: travar aqui seria next-key lock
-          // sobre o índice inteiro, bloqueando toda criação com número digitado enquanto o gerador
-          // roda. A leitura não trava ninguém (Refman 8.4 §17.7.2.3) e, sendo a primeira consistente
-          // da transação, tira o snapshot DEPOIS de o lock do contador ser obtido. O que ela não vê —
-          // um digitado que commita entre esta leitura e o `save` — o `UNIQUE` pega, e o use case
-          // gera o próximo (`sequential-number-input.ts`).
           const occupied = await tx
             .select({ sequentialNumber: schema.contracts.sequentialNumber })
             .from(schema.contracts)
@@ -324,23 +251,11 @@ export const createDrizzleContractRepository = (
 
     list: async () =>
       safe('list', async () => {
-        // Audit §H1 — antipadrão N+1 substituído por 1+1 queries:
-        //   (1) SELECT em ctr_contracts.
-        //   (2) SELECT em ctr_contract_homologated_amendments com
-        //       `WHERE contract_id IN (...)` (drizzle `inArray`).
-        // Agrupa por contractId num Map<string, string[]>, depois reconstrói
-        // os agregados no app. O(M+N) memória, sem cartesiano (preferido a
-        // leftJoin que duplicaria contract rows).
         const rows = await db.select().from(schema.contracts);
         const { contracts } = await readContracts('list', rows);
         return contracts as readonly Contract[];
       }),
 
-    // CTR-HTTP-CONTRACT-LIST-FILTERS — listagem filtrada/paginada NO BANCO.
-    //   (1) COUNT(*) com o mesmo WHERE → total absoluto (para `meta`).
-    //   (2) SELECT ... WHERE ... ORDER BY sequential_number ... LIMIT ? OFFSET ?.
-    //   (3) SELECT junction só para os ids da página (`IN`), reconstrói agregados.
-    // ORDER BY sequential_number (UNIQUE) é determinístico — sem tie-break extra.
     listPaged: async (query: ListContractsQuery) =>
       safe('listPaged', async () => {
         const where = listWhere(query);
@@ -364,28 +279,14 @@ export const createDrizzleContractRepository = (
           .limit(query.limit)
           .offset(offset);
 
-        // `total` segue sendo o COUNT do banco, inclusive linhas corrompidas: elas existem e o
-        // número precisa bater com o banco; a página que contiver uma linha pulada vem com menos
-        // itens que `limit` (a linha aparece no log, não some em silêncio).
         const { contracts } = await readContracts('listPaged', rows);
         return { items: contracts as readonly Contract[], total };
       }),
 
-    // CA-3: save(contract, events) abre UMA transação que persiste state + outbox atomicamente.
-    // appendOutboxInTx é chamado dentro do mesmo callback — rollback automático se qualquer
-    // operação falhar (Drizzle garante rollback quando o callback lança).
-    //
-    // #1024/#1071: a criação que perde a corrida pelo mesmo número bate no `UNIQUE(sequential_number)`.
-    // Isso é conflito (`contract-repo-conflict`), não indisponibilidade — o `safe()` genérico o
-    // transformaria em 503 —, e só essa violação o é (`isSequentialNumberDup`). O use case decide o
-    // desfecho pela origem do número: DIGITADO → 409 `contract-sequential-number-duplicated`; GERADO →
-    // nova tentativa com o próximo número (`sequential-number-input.ts`), e 503
-    // `contract-sequential-number-generation-exhausted` se as tentativas acabarem.
     save: async (contract: Contract, events: readonly ContractsModuleEvent[]) => {
       try {
         await db.transaction(async (tx) => {
           await persistContractInTx(tx, contract);
-          // US6a (ADR-0046): enriquece os eventos de ciclo de vida com contractorRef (Opção A).
           await appendOutboxInTx(tx, schema, events, contract.contractor);
         });
         return ok(undefined);
@@ -396,37 +297,10 @@ export const createDrizzleContractRepository = (
       }
     },
 
-    // CTR-AUTO-EXPIRE (issue #39 · ADR-0041): contratos elegíveis para expiração automática.
-    //
-    // Query: WHERE status='Active' AND current_period_kind='Fixed' AND current_period_end < :cutoff
-    //        ORDER BY current_period_end ASC, id ASC   LIMIT :limit
-    //
-    // Índice composto `ctr_contracts_expirable_idx` (status, current_period_kind, current_period_end)
-    // cobre o filtro completo: igualdades nas 2 primeiras colunas + range scan na terceira
-    // (Refman 8.4 §10.2.1.2 — index range scan; igualdades antes do range maximizam seletividade).
-    //
-    // Decisão CA5 (opção a): SELECT simples, SEM FOR UPDATE.
-    // Fundamentação: `runSweep` usa 2 transações separadas — findExpirable (tx A) + save (tx B).
-    // Um FOR UPDATE dentro de tx A liberaria os locks no COMMIT antes do save (tx B).
-    // O lock NÃO persiste entre as duas transações → não previne double-expire em multi-instância.
-    // ADR-0041 §"Decisão (4)": coordenação multi-instância via GET_LOCK / UNIQUE(job_name, run_date)
-    // é F-Plus. Hoje (single-instance + cron one-shot): SELECT simples é suficiente e correto.
-    //
-    // cutoff é PlainDate (data-calendário). O adapter Drizzle persiste current_period_end como
-    // `date` (mode:'date' no schema → Date meia-noite UTC). Convertemos cutoff → Date UTC antes
-    // de comparar com `lt` (less-than) — mesmo toUTCDate do period.mapper.ts.
     findExpirable: async (cutoff: PlainDateType, limit: number) =>
       safe('findExpirable', async () => {
-        // Converter PlainDate → Date UTC (meia-noite) para comparação com coluna `date`.
         const cutoffDate = new Date(Date.UTC(cutoff.year, cutoff.month - 1, cutoff.day));
 
-        // Sem inanição: data zerada ordena PRIMEIRO no ORDER BY current_period_end, então um lote
-        // inteiro de linhas ilegíveis voltaria em todo run e nenhum contrato válido expiraria. A
-        // leitura repete excluindo os ids já sabidamente ilegíveis até uma página não trazer
-        // ilegível novo (ou acabar). Keyset por (current_period_end, id) não serve: o cursor
-        // precisaria do valor da data da última linha, e é justamente esse valor que o driver
-        // devolve como Date inválido. Cada repetição descobre ao menos um ilegível novo, então o
-        // número de leituras é limitado pelo número de linhas corrompidas.
         const unreadable: UnreadableContract[] = [];
         for (;;) {
           const knownBad = unreadable.map((u) => u.contractId);
@@ -441,16 +315,12 @@ export const createDrizzleContractRepository = (
                 knownBad.length > 0 ? notInArray(schema.contracts.id, knownBad) : undefined,
               ),
             )
-            // Ordena por (current_period_end ASC, id ASC): contratos mais antigos primeiro;
-            // id como tie-break determinístico (consistente com o InMemory adapter).
             .orderBy(asc(schema.contracts.currentPeriodEnd), asc(schema.contracts.id))
             .limit(limit);
 
           const page = await readContracts('findExpirable', rows);
           const active: ActiveContract[] = [];
           for (const c of page.contracts) {
-            // A query WHERE status='Active' garante o subtipo; status diferente é corrupção (CHECK
-            // violado) e segue a mesma política de linha ilegível.
             if (c.status === 'Active') {
               active.push(c);
               continue;

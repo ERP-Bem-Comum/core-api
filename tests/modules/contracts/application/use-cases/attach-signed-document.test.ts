@@ -23,11 +23,6 @@ import type { DocumentRepository } from '#src/modules/contracts/domain/document/
 import type { ContractDocument } from '#src/modules/contracts/domain/document/types.ts';
 import type { ContractsModuleEvent } from '#src/modules/contracts/application/ports/event-bus.ts';
 
-// W0 RED — CTR-OUTBOX-INTEGRATION-IN-REPOS
-// setup usa InMemoryOutbox injetado nos repos.
-// deps NÃO contém mais eventBus.
-// Assertions de evento inspecionam outbox.all() / outbox.pending().
-
 const USER_UUID_FIXTURE = '66666666-6666-4666-8666-666666666666';
 
 const fromOk = <T>(r: { ok: true; value: T } | { ok: false; error: unknown }, label: string): T => {
@@ -95,14 +90,12 @@ const setupWithAmendment = async () => {
   });
   if (!amendment.ok) throw new Error('fixture broken');
 
-  // Cria documento fixture vinculado ao amendment (CTR-AMENDMENT-DOCUMENT-LINK).
   const fixtureDoc = buildFixtureDocument(
     amendment.value.amendment.id as unknown as string,
     'Amendment',
   );
   await documentRepo.repo.save(fixtureDoc, []);
 
-  // Limpa o outbox após setup para isolar eventos do teste
   outbox.clear();
 
   return {
@@ -214,13 +207,11 @@ describe('attachSignedDocument — validations', () => {
 
   it('propagates amendment-document-already-attached', async () => {
     const w = await setupWithAmendment();
-    // 1º attach com fixtureDoc (existe no repo)
     await attachSignedDocument(w.deps)({
       amendmentId: w.amendment.id as unknown as string,
       signedDocumentRef: w.fixtureDoc.id as unknown as string,
       signedAt: '2026-02-15',
     });
-    // 2º attach: cria segundo documento fixture e tenta de novo no mesmo amendment
     const doc2 = buildFixtureDocument(w.amendment.id as unknown as string, 'Amendment');
     await w.documentRepo.repo.save(doc2, []);
     const r = await attachSignedDocument(w.deps)({
@@ -229,7 +220,6 @@ describe('attachSignedDocument — validations', () => {
       signedAt: '2026-02-15',
     });
     assert.equal(isErr(r), true);
-    // CTR-DOMAIN-TAGGED-ERRORS — `AmendmentError` virou tagged record (D22).
     if (!r.ok && typeof r.error === 'object' && 'tag' in r.error) {
       assert.equal(r.error.tag, 'AmendmentDocumentAlreadyAttached');
     }
