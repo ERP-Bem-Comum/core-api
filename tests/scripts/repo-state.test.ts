@@ -84,6 +84,12 @@ describe('partiallySuperseded — ADRs que este substitui só em parte', () => {
     assert.deepEqual(partiallySuperseded(text), ['0058']);
   });
 
+  it('lê a linha **Supersedes:** marcada "parcialmente" depois do alvo', () => {
+    const text =
+      '- **Supersedes:** [ADR-0041](./x.md), **parcialmente**: a §1. Seguem vigentes a §4 e o ADR-0022.\n';
+    assert.deepEqual(partiallySuperseded(text), ['0041']);
+  });
+
   it('não conta substituição total nem ADR sem a marca', () => {
     assert.deepEqual(partiallySuperseded('- **Supersedes:** [ADR-0012](./x.md)\n'), []);
     assert.deepEqual(partiallySuperseded('- **Status:** Accepted\n'), []);

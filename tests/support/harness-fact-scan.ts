@@ -53,7 +53,8 @@ const TS_FENCE = /^\s*```(?:ts|typescript|tsx)\b/;
 
 const FENCE = /^\s*```/;
 
-const withoutInlineCode = (line: string): string => line.replace(/`[^`]*`/g, '``');
+const withoutInlineCode = (line: string): string =>
+  line.replace(/\]\([^)]*\)/g, ']()').replace(/`[^`]*`/g, '``');
 
 /** Diz se um caminho citado existe para o git: versionado, ou ignorado de propósito. */
 export type KnownPath = (path: string) => boolean;

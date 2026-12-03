@@ -74,6 +74,8 @@ export const adrStatusOf = (text: string): AdrStatus => {
 
 const PARTIAL_SUPERSEDES_LINE = /^- \*\*Supersedes \(parcial\):\*\*([^\n]*)$/gm;
 
+const SUPERSEDES_MARKED_PARTIAL = /^- \*\*Supersedes:\*\*([^\n]*?)\**parcialmente/gm;
+
 const PARTIAL_IN_STATUS = /supersedes`?\s*\**parcialmente\**\s*(\[?ADR-\d{4})/gi;
 
 const referencedIds = (text: string): readonly string[] =>
@@ -91,10 +93,13 @@ export const partiallySuperseded = (text: string): readonly string[] => {
   const fromLines = [...text.matchAll(PARTIAL_SUPERSEDES_LINE)].flatMap((m) =>
     referencedIds((m[1] ?? '').split(' — ')[0] ?? ''),
   );
+  const fromMarked = [...text.matchAll(SUPERSEDES_MARKED_PARTIAL)].flatMap((m) =>
+    referencedIds(m[1] ?? ''),
+  );
   const fromStatus = [...text.matchAll(PARTIAL_IN_STATUS)].flatMap((m) =>
     referencedIds(m[1] ?? ''),
   );
-  return [...new Set([...fromLines, ...fromStatus])];
+  return [...new Set([...fromLines, ...fromMarked, ...fromStatus])];
 };
 
 const code = (items: readonly string[]): string => items.map((i) => `\`${i}\``).join(', ');

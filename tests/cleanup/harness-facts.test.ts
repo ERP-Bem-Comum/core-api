@@ -7,7 +7,12 @@ import { join } from 'node:path';
 
 import { isHarnessDoc, scanHarnessFacts } from '../support/harness-fact-scan.ts';
 import type { HarnessFactRule } from '../support/harness-fact-scan.ts';
-import { gitKnownPaths } from '../support/harness-fact-git.ts';
+import {
+  formatHarnessFact,
+  gitKnownPaths,
+  harnessDocs,
+  scanHarnessFiles,
+} from '../support/harness-fact-git.ts';
 import { PROJECT_ROOT } from '../support/source-scan.ts';
 
 const KNOWN: ReadonlySet<string> = new Set([
@@ -52,6 +57,13 @@ describe('scanHarnessFacts — fato escrito à mão no Markdown do harness', () 
       ['fact-date', 2],
       ['fact-date', 3],
     ]);
+  });
+
+  it('não conta data nem número no alvo de um link', () => {
+    assert.deepEqual(
+      rulesOf('Ver o [Incident](./0001-falha-2026-07-10.md) e o [laudo](./12-casos.md).\n'),
+      [],
+    );
   });
 
   it('acusa referência a arquivo com número de linha', () => {
@@ -100,12 +112,27 @@ describe('scanHarnessFacts — fato escrito à mão no Markdown do harness', () 
   });
 });
 
+describe('HARNESS-FACTS — nenhum fato escrito à mão no Markdown do harness', () => {
+  it('CLAUDE.md, .claude/README.md e os .md de rules, agents e skills só guardam regra', () => {
+    const facts = scanHarnessFiles(PROJECT_ROOT, harnessDocs(PROJECT_ROOT)).map(formatHarnessFact);
+    assert.deepEqual(
+      facts,
+      [],
+      `Fato escrito à mão no harness — quem precisa do fato invoca a skill estado-do-repo:\n${facts.join('\n')}`,
+    );
+  });
+
+  it('o escopo não está vazio', () => {
+    assert.ok(harnessDocs(PROJECT_ROOT).includes('CLAUDE.md'));
+  });
+});
+
 describe('isHarnessDoc e gitKnownPaths', () => {
   it('cobre CLAUDE.md, o README do .claude e rules, agents e skills, menos a norma bancária', () => {
     assert.equal(isHarnessDoc('CLAUDE.md'), true);
     assert.equal(isHarnessDoc('.claude/README.md'), true);
     assert.equal(isHarnessDoc('.claude/rules/testing.md'), true);
-    assert.equal(isHarnessDoc('.claude/agents/zod-expert.md'), true);
+    assert.equal(isHarnessDoc('.claude/agents/infra-expert.md'), true);
     assert.equal(isHarnessDoc('.claude/skills/inquiry/SKILL.md'), true);
     assert.equal(isHarnessDoc('.claude/skills/cnab240-bradesco/referencias/01.md'), false);
     assert.equal(isHarnessDoc('README.md'), false);
