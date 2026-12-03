@@ -1,23 +1,3 @@
-/**
- * W0 (RED) - Tests de integracao para createNodemailerEmailSender via Ethereal.
- *
- * Ticket: CTR-EMAIL-ADAPTER-NODEMAILER.
- *
- * Cobre CA-T7..T9:
- *   - T7: send com Ethereal account retorna ok(receipt), info.accepted tem 1 endereco
- *   - T8: send com recipient invalido retorna err invalid-recipient ou smtp-rejected
- *   - T9: SmtpConfig com host inexistente retorna err transport-failed
- *
- * Guarded por NOTIFICATIONS_INTEGRATION=1. Sem essa env, os tests sao skipped
- * silenciosamente (mas o IMPORT do adapter ainda quebra em W0, garantindo RED).
- *
- * Rodar:
- *   NOTIFICATIONS_INTEGRATION=1 node --test \\
- *     'tests/modules/notifications/adapters/email/nodemailer.integration.test.ts'
- *
- * ASCII puro.
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 
@@ -46,10 +26,6 @@ const makeMessage = (overrides: Partial<{ toRaw: string }> = {}): EmailMessage =
   };
 };
 
-// Config SMTP para os testes de integracao. Prefere as envs do ambiente (SMTP efemero LOCAL —
-// Mailpit, exportado por scripts/ci/test-integration.ts no CI; CI-NOTIFICATIONS-MAILPIT #135).
-// Fallback: Ethereal (createTestAccount) para rodar localmente sem Mailpit. O adapter em si NAO
-// muda — e o mesmo Nodemailer que fala com o Amazon SES em producao; aqui so muda para ONDE aponta.
 const smtpConfig = async (): Promise<SmtpConfig> => {
   const host = process.env['SMTP_HOST'];
   if (host !== undefined && host.length > 0) {
@@ -71,29 +47,24 @@ const smtpConfig = async (): Promise<SmtpConfig> => {
     secure: account.smtp.secure,
     user: account.user,
     pass: account.pass,
-    pool: false, // integration test: connection unica
+    pool: false,
     maxConnections: 1,
-    requireTLS: false, // Ethereal de teste: sem exigir STARTTLS
+    requireTLS: false,
   };
 };
 
 describe('createNodemailerEmailSender (integration)', () => {
   if (!integrationOn) {
-    it.skip('SKIP - NOTIFICATIONS_INTEGRATION=1 desligado', () => {
-      // intencionalmente vazio: tests reais sao skipped quando integration nao esta ativa.
-    });
+    it.skip('SKIP - NOTIFICATIONS_INTEGRATION=1 desligado');
     return;
   }
 
   it('CA-T7: send com Ethereal retorna ok(receipt) com messageId', async () => {
-    // Arrange
     const config = await smtpConfig();
     const sender = createNodemailerEmailSender(config);
 
-    // Act
     const r = await sender.send(makeMessage());
 
-    // Assert
     assert.equal(r.ok, true);
     if (r.ok) {
       assert.ok(r.value.messageId.length > 0, 'messageId deve ser non-empty');
@@ -106,10 +77,6 @@ describe('createNodemailerEmailSender (integration)', () => {
   });
 
   it('CA-T8: envelope sem recipient valido retorna err invalid-recipient', async () => {
-    // Arrange - envelope sem recipient (bypassa o smart constructor, que exigiria >=1 to).
-    // O Nodemailer rejeita com "No recipients defined" (EENVELOPE) -> o adapter mapeia para
-    // `invalid-recipient` de forma DETERMINISTICA contra qualquer SMTP (Mailpit/Ethereal/SES),
-    // sem depender de o servidor recusar um endereco malformado (o que gera transport-failed).
     const config = await smtpConfig();
     const sender = createNodemailerEmailSender(config);
     const fromR = EmailAddress.parse('sender@example.com');
@@ -122,10 +89,8 @@ describe('createNodemailerEmailSender (integration)', () => {
       textBody: 'corpo',
     } as EmailMessage;
 
-    // Act
     const r = await sender.send(badMessage);
 
-    // Assert
     assert.equal(r.ok, false);
     if (!r.ok) {
       assert.ok(
@@ -136,7 +101,6 @@ describe('createNodemailerEmailSender (integration)', () => {
   });
 
   it('CA-T9: host inexistente retorna err transport-failed', async () => {
-    // Arrange - config aponta para host invalido
     const config: SmtpConfig = {
       host: 'nonexistent.invalid.local',
       port: 587,
@@ -149,10 +113,8 @@ describe('createNodemailerEmailSender (integration)', () => {
     };
     const sender = createNodemailerEmailSender(config);
 
-    // Act
     const r = await sender.send(makeMessage());
 
-    // Assert
     assert.equal(r.ok, false);
     if (!r.ok) {
       assert.equal(

@@ -1,17 +1,3 @@
-/**
- * createNodemailerEmailSender - adapter de producao para EmailSender via Nodemailer.
- *
- * Ticket: CTR-EMAIL-ADAPTER-NODEMAILER (W1).
- *
- * Estrategia:
- *   - Recebe SmtpConfig (parseado via parseSmtpConfig) - sem env interna.
- *   - Cria Transporter com pool (default ADR-0010).
- *   - sendMail() encapsulado em try/catch que retorna Result.
- *   - Heuristica mapNodemailerError classifica erro cru em EmailError tagged.
- *
- * ASCII puro.
- */
-
 import nodemailer from 'nodemailer';
 import type SMTPPool from 'nodemailer/lib/smtp-pool/index.js';
 import type SMTPTransport from 'nodemailer/lib/smtp-transport/index.js';

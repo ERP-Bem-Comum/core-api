@@ -1,11 +1,3 @@
-// Adapter de EventDelivery<EmailMessage> que entrega via EmailSender (NOTIF-EMAIL-OUTBOX).
-//
-// É o ponto onde o worker genérico (`#src/shared/outbox`) encontra o port de envio do
-// módulo: `deliver(message)` chama `EmailSender.send(message)`. Falha de envio (EmailError)
-// vira `DeliveryError` → o worker decide retry/DLQ pelos `attempts` (ADR-0015).
-//
-// ADR-0010 (Email Port/Adapter), ADR-0006 (Result na borda).
-
 import { ok, err } from '#src/shared/primitives/result.ts';
 import type { EventDelivery } from '#src/shared/outbox/index.ts';
 import { deliveryUnavailable } from '#src/shared/outbox/index.ts';

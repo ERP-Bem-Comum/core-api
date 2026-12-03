@@ -1,24 +1,3 @@
-/**
- * W0 (RED) - Tests para parseEmailConfig + resolveFrom (parser puro env -> EmailConfig).
- *
- * Ticket: NOTIF-EMAIL-DEPLOY-CONFIG. Materializa ADR-0010 (provider/remetente/sandbox por env).
- *
- * Cobre CA1-CA8, CA10 (resolucao de config + remetente):
- *   - CA1: EMAIL_PROVIDER=memory -> provider 'memory'
- *   - CA2: EMAIL_PROVIDER=smtp completo/incompleto -> ok/err
- *   - CA3: EMAIL_PROVIDER=resend com/sem RESEND_API_KEY -> ok/err
- *   - CA4: EMAIL_PROVIDER=foo -> err invalid-provider citando 'foo'
- *   - CA5: ausente + SMTP_* validos -> smtp; ausente sem SMTP_* -> memory
- *   - CA6: EMAIL_FROM global, sem override -> resolveFrom retorna o global
- *   - CA7: EMAIL_FROM_RESET sobrepoe; invite cai no global
- *   - CA8: so AUTH_RESET_FROM (alias legado) -> resolveFrom('reset') usa o alias
- *   - CA10: EMAIL_FROM malformado -> err
- *
- * Estes tests DEVEM FALHAR em W0 - email-config.ts ainda nao existe.
- *
- * ASCII puro.
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 
@@ -235,35 +214,6 @@ describe('resolveFrom', () => {
     assert.equal(resolveFrom('reset', r.value), undefined);
   });
 });
-
-// ---------------------------------------------------------------------------
-// NOTIF-EMAIL-FROM-DOMAIN-ALLOWLIST (W0/RED) - allowlist de dominio do remetente.
-//
-// Guarda-corpo do incidente prod 2026-07-02 (#331): e-mails saiam com
-// From: ...@codebit.dev (identidade SES de TESTE da software house). Nova env
-// EMAIL_FROM_ALLOWED_DOMAINS (CSV): quando PRESENTE, o dominio (apos o @,
-// case-insensitive) de TODO remetente resolvivel (EMAIL_FROM + overrides por
-// fluxo + aliases legados quando usados) deve pertencer a lista, senao a config
-// e' invalida e o boot falha (mesmo fail-fast ja existente). Quando AUSENTE:
-// comportamento atual preservado (dev/Mailpit/testes).
-//
-// Formato de erro DECIDIDO (espelha o padrao real de EmailConfigError):
-//   Readonly<{ tag: 'from-domain-not-allowed'; field: string; domain: string }>
-//     - `field`  = nome da env do remetente rejeitado. Espelha o variant
-//                  'invalid-from' (email-config.ts:59, `field: string`), alimentado
-//                  pelo mesmo `field` de parseOptionalFrom (email-config.ts:98/107).
-//     - `domain` = dominio rejeitado, ja normalizado (lower-case). Espelha o
-//                  variant 'invalid-provider' (email-config.ts:53, `raw: string`),
-//                  que carrega o valor ofensor no erro.
-//   tag em EN kebab-case (regra de idioma CLAUDE.md), passado presente do padrao.
-//
-// RED classico por comportamento inexistente: a env ainda nao e' lida. Casos que
-// esperam rejeicao fora da lista falham (config hoje aceita qualquer dominio) e
-// casos com display name falham (address.ts:18 hoje rejeita o formato com nome).
-// CA3 e' um compat guard (verde em W0 e W1): "ausente = sem efeito" nao pode ser
-// RED pois o comportamento atual ja e' o desejado; existe para travar regressao.
-// Os testes acima (NOTIF-EMAIL-DEPLOY-CONFIG) seguem verdes - sem duplicacao.
-// ---------------------------------------------------------------------------
 
 describe('parseEmailConfig - allowlist de dominio do remetente (EMAIL_FROM_ALLOWED_DOMAINS)', () => {
   it('CA1 (incidente codebit.dev): allowlist presente rejeita remetente fora da lista, nomeando env e dominio', () => {

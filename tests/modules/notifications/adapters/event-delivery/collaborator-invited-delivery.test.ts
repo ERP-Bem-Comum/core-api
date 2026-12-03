@@ -1,15 +1,3 @@
-/**
- * PARTNERS-INVITE-DOMAIN-EVENT — W0 (RED) — CA4/CA7: delivery multi-fonte do email-dispatch.
- *
- * O MESMO `EventDelivery` de e-mail (createEmailEventDelivery) passa a entregar tambem o evento
- * `CollaboratorInvited` (lido do par_email_outbox): decodifica via partners/public-api -> template
- * de autocadastro (texto/HTML com escapeHtml) -> EmailSender.send (CA4). Os eventos do auth_outbox
- * (PasswordResetRequested/UserInvited) continuam sendo entregues pela MESMA instancia (CA7).
- *
- * DEVE FALHAR em W0: a delivery ainda so decodifica eventos do auth (nao conhece CollaboratorInvited).
- * ASCII puro.
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 
@@ -70,26 +58,19 @@ describe('createEmailEventDelivery multi-fonte (CA4/CA7)', () => {
     assert.equal(r.ok, true);
     const sent = sender.getSent();
     assert.equal(sent.length, 1);
-    // o link de autocadastro deve estar no corpo do e-mail
     assert.equal(sent[0]?.textBody.includes('https://app.local/autocadastro?token=abc'), true);
-    // assunto (title case, diretriz do cliente)
     assert.equal(sent[0]?.subject, 'Bem Comum - Complete seu Cadastro de Colaborador');
     const html = sent[0]?.htmlBody;
     assert.notEqual(html, undefined);
     if (html !== undefined) {
-      // anti-XSS: o nome do destinatario e escapado no HTML (nunca a tag crua)
       assert.equal(html.includes('<script>'), false);
       assert.equal(html.includes('Fulano &lt;script&gt;'), true);
-      // HTML de marca RESTRITO: tabelas + CSS inline (diretriz do tech lead)
       assert.equal(html.includes('<table'), true);
       assert.equal(html.includes('style="'), true);
-      assert.equal(html.includes('#33609C'), true); // azul da marca
-      // logo hospedado, URL derivada da mesma origem do autocadastroUrl
+      assert.equal(html.includes('#33609C'), true);
       assert.equal(html.includes('https://app.local/images/logo-bem-comum-email.png'), true);
-      // CTA + acentos como entidades (a prova de cliente de e-mail)
       assert.equal(html.includes('Completar meu cadastro'), true);
       assert.equal(html.includes('Ol&aacute;'), true);
-      // o link do botao deve apontar pro autocadastro
       assert.equal(html.includes('href="https://app.local/autocadastro?token=abc"'), true);
     }
   });
@@ -109,8 +90,8 @@ describe('createEmailEventDelivery multi-fonte (CA4/CA7)', () => {
     );
     assert.equal(r.ok, true);
     const html = sender.getSent()[0]?.htmlBody ?? '';
-    assert.equal(html.includes('<img'), false); // sem logo
-    assert.equal(html.includes('Bem Comum'), true); // fallback textual
+    assert.equal(html.includes('<img'), false);
+    assert.equal(html.includes('Bem Comum'), true);
   });
 
   it('nome com aspas nao escapa do atributo HTML (anti-XSS em contexto de atributo)', async () => {
@@ -128,7 +109,6 @@ describe('createEmailEventDelivery multi-fonte (CA4/CA7)', () => {
     );
     assert.equal(r.ok, true);
     const html = sender.getSent()[0]?.htmlBody ?? '';
-    // a aspa do nome tem de virar entidade — senao fecha o atributo do elemento que a envolve
     assert.equal(html.includes('Fulano&quot;'), true);
     assert.equal(html.includes('Fulano" onmouseover'), false);
   });

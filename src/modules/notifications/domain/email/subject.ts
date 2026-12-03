@@ -1,12 +1,3 @@
-/**
- * EmailSubject - branded type + smart constructor.
- *
- * Module-as-namespace: consumir com `import * as EmailSubject from '...subject.ts'`.
- *
- * Limite: 998 chars (RFC 5322 §2.1.1: max line length excluindo CRLF).
- * ASCII puro.
- */
-
 import { type Result, ok, err } from '../../../../shared/primitives/result.ts';
 import type { Brand } from '../../../../shared/primitives/brand.ts';
 
