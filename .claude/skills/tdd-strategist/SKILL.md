@@ -66,9 +66,6 @@ Ver [`modules/anti-padroes-locais.md`](modules/anti-padroes-locais.md).
 
 ## Handoffs
 
-- Quer **aprender TDD do zero** → [`tdd-tutor`](../tdd-tutor/SKILL.md)
-- Quer **filosofia / debates** → [`tdd-theorist`](../tdd-theorist/SKILL.md)
-
 ---
 
 ## 📚 Stack de teste deste projeto (use estas convenções ao aplicar TDD aqui)

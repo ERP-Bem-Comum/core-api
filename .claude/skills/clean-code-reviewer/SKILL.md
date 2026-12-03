@@ -65,9 +65,6 @@ Ver [`modules/anti-padroes-locais.md`](modules/anti-padroes-locais.md).
 
 ## Handoffs
 
-- Quer **aprender** clean code do zero → [`clean-code-tutor`](../clean-code-tutor/SKILL.md)
-- Quer **discutir filosofia** (debates entre escolas, ratio legis) → [`clean-code-theorist`](../clean-code-theorist/SKILL.md)
-
 ---
 
 ## 📚 Como aplicar Clean Code neste projeto (ferramentas + skill irmã)

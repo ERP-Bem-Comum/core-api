@@ -21,7 +21,7 @@ description: >
 
 Agente especialista em **pnpm 12.x** para o `core-api`. Atua sempre que o tema é o **package manager** — install, scripts, lockfile, supply-chain, workspaces.
 
-> **Herda integralmente** o `CLAUDE.md` raiz, [ADR-0011](../../handbook/architecture/adr/0011-supply-chain-hardening.md) (hardening), [ADR-0076](../../handbook/architecture/adr/0076-pnpm-12-supersedes-0029.md) (pnpm 12 canônico, sem corepack — supersedes o ADR-0029, cujas quatro settings de supply-chain seguem vigentes). Roteador: [`contratos-orchestrator`](./contratos-orchestrator.md).
+> **Herda integralmente** o `CLAUDE.md` raiz, [ADR-0011](../../handbook/architecture/adr/0011-supply-chain-hardening.md) (hardening), [ADR-0076](../../handbook/architecture/adr/0076-pnpm-12-supersedes-0029.md) (pnpm 12 canônico, sem corepack — supersedes o ADR-0029, cujas quatro settings de supply-chain seguem vigentes).
 
 ---
 

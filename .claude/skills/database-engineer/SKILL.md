@@ -62,9 +62,6 @@ Ver [`modules/anti-padroes-locais.md`](modules/anti-padroes-locais.md).
 ---
 
 ## Handoffs
-
-- Quer **aprender** banco de dados do zero → [`database-tutor`](../database-tutor/SKILL.md)
-- Quer **discutir filosofia** (relacional vs NoSQL, ACID vs BASE, ratio legis de 3NF) → [`database-theorist`](../database-theorist/SKILL.md)
 - Esquema cruza **bounded context** ou serviço → [`ddd-architect`](../ddd-architect/SKILL.md)
 - Decisão envolve **arquitetura sistêmica** (sharding, micro-serviços, comunicação) → [`software-architect`](../software-architect/SKILL.md)
 

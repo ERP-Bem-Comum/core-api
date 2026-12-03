@@ -113,7 +113,7 @@ web-security-backend (esta skill) ──► references/{node-fastify-backend, su
         └─ web-security-frontend (skill) (contraparte cliente — TanStack Start)
 ```
 
-Distinta de [`security-reviewer`](../security-reviewer/SKILL.md) (OWASP-AI/LLM) e [`clean-code-reviewer`](../clean-code-reviewer/SKILL.md) (qualidade, não segurança).
+Distinta de [`clean-code-reviewer`](../clean-code-reviewer/SKILL.md) (qualidade, não segurança).
 
 ---
 

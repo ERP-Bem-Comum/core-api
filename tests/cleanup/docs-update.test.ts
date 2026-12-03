@@ -106,48 +106,26 @@ describe('CTR-DOCS-UPDATE — CA-7..10: SKILLs', () => {
     );
   });
 
-  it('CA-9: tdd-strategist + tdd-tutor — sem refs a tests SQLite deletados', () => {
+  it('CA-9: tdd-strategist — sem refs a tests SQLite deletados', () => {
     const strategist = read('.claude/skills/tdd-strategist/SKILL.md');
-    const tutor = read('.claude/skills/tdd-tutor/SKILL.md');
-
-    for (const [name, content] of [
-      ['tdd-strategist', strategist],
-      ['tdd-tutor', tutor],
-    ] as const) {
-      assert.doesNotMatch(
-        content,
-        /contracts\.cli\.sqlite\.test\.ts/,
-        `${name}: ainda referencia contracts.cli.sqlite.test.ts (deletado em #5)`,
-      );
-      assert.doesNotMatch(
-        content,
-        /drizzle-sqlite\.test\.ts/,
-        `${name}: ainda referencia drizzle-sqlite.test.ts (deletado em #5)`,
-      );
-    }
+    assert.doesNotMatch(
+      strategist,
+      /contracts\.cli\.sqlite\.test\.ts/,
+      'tdd-strategist: ainda referencia contracts.cli.sqlite.test.ts (deletado em #5)',
+    );
+    assert.doesNotMatch(
+      strategist,
+      /drizzle-sqlite\.test\.ts/,
+      'tdd-strategist: ainda referencia drizzle-sqlite.test.ts (deletado em #5)',
+    );
   });
 
-  it('CA-10: database-tutor + ports-and-adapters + clean-code-theorist — refs operacionais atualizadas', () => {
-    const tutor = read('.claude/skills/database-tutor/SKILL.md');
+  it('CA-10: ports-and-adapters — refs operacionais atualizadas', () => {
     const ports = read('.claude/skills/ports-and-adapters/SKILL.md');
-    const theorist = read('.claude/skills/clean-code-theorist/SKILL.md');
-
-    assert.doesNotMatch(
-      tutor,
-      /SQLite \(dev\/CI\) \+ MySQL \(prod\) com schemas espelhados/,
-      'database-tutor ainda descreve dual-dialect como vigente',
-    );
-
     assert.doesNotMatch(
       ports,
       /\*\*Persistência dual-dialect\*\*/,
       'ports-and-adapters ainda lista Persistência dual-dialect como adotado',
-    );
-
-    assert.doesNotMatch(
-      theorist,
-      /Mappers SQLite e MySQL \*\*propositalmente duplicados\*\*/,
-      'clean-code-theorist apresenta duplicação SQLite+MySQL no presente — fato deixou de ser verdade após #5',
     );
   });
 });

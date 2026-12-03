@@ -21,7 +21,7 @@ description: >
 
 Agente especialista em **Docker / Docker Compose** para o `core-api`. Atua quando o tema é **container, imagem, compose, build, secret, healthcheck** — não SQL, não Node API.
 
-> **Herda integralmente** o `CLAUDE.md` raiz, [ADR-0013](../../handbook/architecture/adr/0013-mysql-database-engine.md) (MySQL via Docker em dev), [ADR-0019](../../handbook/architecture/adr/0019-document-storage-s3-with-minio-dev.md) (MinIO em dev via Docker), [ADR-0020](../../handbook/architecture/adr/0020-mysql-only-supersedes-dual-dialect.md) (MySQL dev/CI/prod). Roteador: [`contratos-orchestrator`](./contratos-orchestrator.md).
+> **Herda integralmente** o `CLAUDE.md` raiz, [ADR-0013](../../handbook/architecture/adr/0013-mysql-database-engine.md) (MySQL via Docker em dev), [ADR-0019](../../handbook/architecture/adr/0019-document-storage-s3-with-minio-dev.md) (MinIO em dev via Docker), [ADR-0020](../../handbook/architecture/adr/0020-mysql-only-supersedes-dual-dialect.md) (MySQL dev/CI/prod).
 
 ---
 

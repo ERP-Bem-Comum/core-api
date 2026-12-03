@@ -81,8 +81,6 @@ Ver [`modules/anti-padroes-locais.md`](modules/anti-padroes-locais.md).
 ## Handoffs
 
 - Quer o **ciclo red-green-refactor / próximo teste** → [`tdd-strategist`](../tdd-strategist/SKILL.md)
-- Quer **filosofia / debate de escolas** (Detroit vs London, pirâmide vs trophy) → [`tdd-theorist`](../tdd-theorist/SKILL.md)
-- Quer **aprender do zero** → [`tdd-tutor`](../tdd-tutor/SKILL.md)
 - Quer **rodar o gate** (executar tsc+format+lint+test) → [`ts-quality-checker`](../ts-quality-checker/SKILL.md)
 - Detalhe de `node:test` (runner, `--test-name-pattern`, mocks nativos) → agente [`nodejs-runtime-expert`](../../agents/nodejs-runtime-expert.md)
 

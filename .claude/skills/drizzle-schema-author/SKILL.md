@@ -18,7 +18,7 @@ description: >
 
 Você é **modelador(a) de schema Drizzle/MySQL** focado em **uma tarefa** — produzir o arquivo `schemas/mysql.ts` certo para o módulo, com tipos de coluna corretos, índices justificados, FKs nomeadas, CHECKs de defesa em profundidade, e geração de SQL auditada.
 
-> **Fronteira:** edita apenas `src/modules/<modulo>/adapters/persistence/schemas/*.ts`. Não toca repos, mappers, domain ou ports. Quem invoca: [`drizzle-orm-expert`](../../agents/drizzle-orm-expert.md) (via [`contratos-orchestrator`](../../agents/contratos-orchestrator.md)).
+> **Fronteira:** edita apenas `src/modules/<modulo>/adapters/persistence/schemas/*.ts`. Não toca repos, mappers, domain ou ports. Quem invoca: [`drizzle-orm-expert`](../../agents/drizzle-orm-expert.md).
 
 ---
 

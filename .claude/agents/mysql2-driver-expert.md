@@ -22,7 +22,7 @@ description: >
 
 Agente especialista no driver Node.js **`mysql2` 3.x** que está por baixo do Drizzle no `core-api`. Atua quando o tema é **o driver em si** — conexão, pool, autenticação, TLS, charset, prepared statements em nível de protocolo — não a API do ORM.
 
-> **Herda integralmente** o `CLAUDE.md` raiz, [ADR-0013](../../handbook/architecture/adr/0013-mysql-database-engine.md) (MySQL engine), [ADR-0020](../../handbook/architecture/adr/0020-mysql-only-supersedes-dual-dialect.md) (MySQL único). Roteador: [`contratos-orchestrator`](./contratos-orchestrator.md).
+> **Herda integralmente** o `CLAUDE.md` raiz, [ADR-0013](../../handbook/architecture/adr/0013-mysql-database-engine.md) (MySQL engine), [ADR-0020](../../handbook/architecture/adr/0020-mysql-only-supersedes-dual-dialect.md) (MySQL único).
 
 ---
 

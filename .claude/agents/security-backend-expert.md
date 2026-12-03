@@ -25,7 +25,7 @@ description: >
 
 Especialista em **segurança de backend web JS/TS** mirado **exatamente no stack do core-api**: **Node.js 26 LTS · TypeScript 6 · Fastify 5 · pnpm · Magalu Cloud (S3-compat)**. Revisa código existente (audit), gera código *secure-by-default* e sinaliza vulnerabilidades passivamente enquanto trabalha.
 
-> **Herda integralmente** o `CLAUDE.md` raiz. Roteador único: [`contratos-orchestrator`](./contratos-orchestrator.md). Aplica a skill canônica [`web-security-backend`](../skills/web-security-backend/SKILL.md).
+> **Herda integralmente** o `CLAUDE.md` raiz. Aplica a skill canônica [`web-security-backend`](../skills/web-security-backend/SKILL.md).
 
 ---
 

@@ -68,9 +68,9 @@ src/
     ├── financial/supplier-view-backfill/  backfill do read-model de fornecedor
     └── migrate/                         aplica migrations Drizzle
 
-tests/                                   modules (mirror de src/) · cleanup (invariantes estruturais) · e2e · etl · infra · workers · jobs …
+tests/                                   modules (mirror de src/) · cleanup (invariantes estruturais) · e2e · infra · workers · jobs …
 db/drizzle/                              configs do drizzle-kit por módulo (contracts, auth, partners, programs, financial, notifications)
-scripts/                                 ci · claude · e2e (smoke HTTP) · etl · financial · handbook · seed · setup
+scripts/                                 ci · claude · e2e (smoke HTTP) · financial · handbook · seed · setup · …
 
 handbook/                                Source of Truth — interno ao repo
 ├── architecture/adr/                    ADRs aceitos (IMUTÁVEIS)
@@ -151,7 +151,7 @@ pnpm run worker:email-dispatch         # consumidor de e-mail (notifications)
 pnpm run worker:supplier-projection    # projeção fin_supplier_view
 
 # Testes de integração (sobem MySQL/S3 via Docker compose --wait) e smoke E2E HTTP
-pnpm run test:integration:financial    # idem :contracts :auth :partners :programs :notifications :storage :etl …
+pnpm run test:integration:financial    # idem :contracts :auth :partners :programs :notifications :storage …
 pnpm run test:e2e:auth                 # smoke bash contra server real (idem :contracts :collaborators)
 
 # Suíte da borda em Hurl (ADR-0074) — NÃO versionada (api-collections-hurl/ está no .gitignore),
@@ -206,7 +206,7 @@ Detalhes completos: [`CLAUDE.md §Gotchas que não se descobre lendo o código`]
 - **Aplicação:** o serviço `http` (`--profile app`) e os workers por **grupo** — `worker-outbox`, `worker-projections`, `worker-email` (`--profile workers`) e `worker-van` (`--profile van`).
 - **One-shot:** `migrate` e `sync-permissions` (em `app`, `workers` **e** `jobs`, porque os três cenários dependem deles); `contracts-sweeper` e `supplier-view-backfill` (`--profile jobs`).
 
-⚠️ **Um worker por grupo, não um por responsabilidade:** os processos sobem `src/workers/runner/run.ts` com `WORKER_GROUP`, consolidados na #407. O `Procfile` usado por `pnpm run dev` segue a mesma topologia. Variantes: `compose.ci.yaml` (CI, só remove o expose de portas) e `compose.etl.yaml` (ETL).
+⚠️ **Um worker por grupo, não um por responsabilidade:** os processos sobem `src/workers/runner/run.ts` com `WORKER_GROUP`, consolidados na #407. O `Procfile` usado por `pnpm run dev` segue a mesma topologia. Variante: `compose.ci.yaml` (CI, só remove o expose de portas).
 
 ---
 
@@ -214,7 +214,6 @@ Detalhes completos: [`CLAUDE.md §Gotchas que não se descobre lendo o código`]
 
 **Trabalho novo não abre ticket de processo:** faz a mudança, roda o gate (`typecheck` + `format:check` + `lint` + `test`), commita. Decisão nova vira ADR; achado fora de escopo vira issue. Não existe pipeline W0→W3, `STATE.json` nem wave — foram removidos em 2026-08-06.
 
-- [`./.claude/agents/contratos-orchestrator.md`](./.claude/agents/contratos-orchestrator.md) — **ponto de entrada único**: roteia para o agente especialista ou a skill canônica.
 - [`CLAUDE.md`](./CLAUDE.md) — regras transversais (idioma, hierarquia de fontes, anti-padrões, política de regressão zero).
 - [`handbook/architecture/adr/`](./handbook/architecture/adr/) — ADRs aceitos (IMUTÁVEIS).
 
@@ -222,27 +221,9 @@ Achado fora do escopo do ticket atual? Não conserte na hora (scope-creep): regi
 
 ---
 
-## 🤖 Painel de agentes especialistas
+## 🤖 Agentes e skills
 
-Cada agente é ancorado num subdir de [`handbook/reference/`](./handbook/reference/) + ADRs vinculantes, invocado pelo `contratos-orchestrator` — um agente **ou** uma skill por turno.
-
-| Agente                                                                         | Tecnologia                          | Status              |
-| ------------------------------------------------------------------------------ | ----------------------------------- | ------------------- |
-| [`contratos-orchestrator`](./.claude/agents/contratos-orchestrator.md)         | Roteamento (agente **ou** skill)    | ✅ ativo            |
-| [`typescript-language-expert`](./.claude/agents/typescript-language-expert.md) | TypeScript 6 / type system          | ✅ ativo            |
-| [`nodejs-runtime-expert`](./.claude/agents/nodejs-runtime-expert.md)           | Node 26 / ESM / `node:test`         | ✅ ativo            |
-| [`drizzle-orm-expert`](./.claude/agents/drizzle-orm-expert.md)                 | Drizzle ORM + Drizzle Kit           | ✅ ativo            |
-| [`mysql-database-expert`](./.claude/agents/mysql-database-expert.md)           | MySQL 8.4 (SQL, índices, locks)     | ✅ ativo            |
-| [`mysql2-driver-expert`](./.claude/agents/mysql2-driver-expert.md)             | Driver `mysql2` (pool, auth, TLS)   | ✅ ativo            |
-| [`docker-compose-expert`](./.claude/agents/docker-compose-expert.md)           | Docker / Compose / BuildKit         | ✅ ativo            |
-| [`pnpm-workspace-expert`](./.claude/agents/pnpm-workspace-expert.md)           | pnpm 12 / supply-chain              | ✅ ativo            |
-| [`fastify-server-expert`](./.claude/agents/fastify-server-expert.md)           | Fastify 5 + plugins                 | ✅ ativo (ADR-0025) |
-| [`zod-expert`](./.claude/agents/zod-expert.md)                                 | Zod 4 (schemas de borda, ADR-0027)  | ✅ ativo            |
-| [`nodemailer-email-expert`](./.claude/agents/nodemailer-email-expert.md)       | Nodemailer SMTP adapter             | ✅ ativo            |
-| [`security-backend-expert`](./.claude/agents/security-backend-expert.md)       | Segurança backend (Node/TS/Fastify) | ✅ ativo            |
-| [`security-frontend-expert`](./.claude/agents/security-frontend-expert.md)     | Segurança frontend (TanStack/React) | ✅ ativo            |
-
-As skills cobrem disciplinas aplicadas — domínio, ports & adapters, schema, testes, revisão, segurança, git local, registro de achado — em [`.claude/skills/`](./.claude/skills/), descobertas nativamente pelo Claude Code, cada uma declarando quando usar. **A lista é o diretório:** nem tabela nem contagem a manter aqui.
+Os agentes especialistas vivem em [`.claude/agents/`](./.claude/agents/), e cada um declara no frontmatter quando usar. As skills cobrem disciplinas aplicadas — domínio, ports & adapters, schema, testes, revisão, segurança, git local, registro de achado — em [`.claude/skills/`](./.claude/skills/), descobertas nativamente pelo Claude Code, cada uma declarando quando usar. **A lista é o diretório:** nem tabela nem contagem a manter aqui.
 
 ---
 
@@ -270,6 +251,6 @@ A sintaxe é enforced pelo [`tsconfig.json`](./tsconfig.json) — `strict` compl
 - **Decisões formais:** [`handbook/architecture/adr/`](./handbook/architecture/adr/) — ADR aceito é IMUTÁVEL, e revogá-lo é abrir outro que o `supersedes` + [`handbook/CHANGELOG.md`](./handbook/CHANGELOG.md).
 - **Domínio de negócio:** [`handbook/domain_questions/`](./handbook/domain_questions/).
 - **Tecnologias:** [`handbook/reference/<tech>/`](./handbook/reference/) — cada uma com agente especialista próprio.
-- **Orquestrador + agentes + skills:** [`.claude/agents/contratos-orchestrator.md`](./.claude/agents/contratos-orchestrator.md).
+- **Agentes e skills:** [`.claude/agents/`](./.claude/agents/) e [`.claude/skills/`](./.claude/skills/).
   </content>
   </invoke>

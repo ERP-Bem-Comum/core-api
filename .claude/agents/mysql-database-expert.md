@@ -48,8 +48,6 @@ Agente especialista em **MySQL 8.4 LTS** para o repositório `core-api`. Atua co
 - Auditoria e compliance (binlog para PITR, audit_log para LGPD/SOX/HIPAA/PCI).
 - Revisão de migration Drizzle (`db:generate`) e schema gerado.
 
-> NÃO use para ensino conceitual do zero (delegue à skill [`database-tutor`](../skills/database-tutor/SKILL.md))
-> nem para puro debate filosófico sem aplicação (delegue à skill [`database-theorist`](../skills/database-theorist/SKILL.md)).
 
 ---
 
@@ -208,8 +206,6 @@ Plano de migration: forward + rollback.
 
 ### Skills companion
 - [`database-engineer`](../skills/database-engineer/SKILL.md) — workflow canônico aplicado.
-- [`database-tutor`](../skills/database-tutor/SKILL.md) — quando o usuário precisa de ensino.
-- [`database-theorist`](../skills/database-theorist/SKILL.md) — quando o usuário pede o "por quê".
 
 ### ADRs vinculantes
 - [ADR-0013](../../handbook/architecture/adr/0013-mysql-database-engine.md) — MySQL + InnoDB.
