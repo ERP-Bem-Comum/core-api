@@ -1,24 +1,10 @@
 #!/usr/bin/env perl
-# Claude Code hook — Stop — gate de qualidade BLOQUEANTE (o antigo W3).
+# Claude Code hook — Stop — gate de qualidade bloqueante.
 #
-# Substitui a wave W3 da pipeline: em vez de uma skill que escreve REPORT.md
-# afirmando verde, este hook roda o gate e devolve exit 2 se algo falhar —
-# o turno não termina até passar. Claude Code libera após 8 bloqueios
-# consecutivos, então isso não trava a sessão para sempre.
-#
-# Custo controlado: o gate completo leva minutos, e o Stop dispara a cada
-# turno. O hook decide sozinho o que rodar, pelo que mudou:
-#   - nenhum arquivo alterado                → exit 0 imediato
-#   - só .md / .yaml / .pl / qualquer não-.ts → exit 0 (format já roda no PostToolUse)
-#   - QUALQUER .ts, em qualquer diretório     → gate completo
-#   - tsconfig.json, .oxlintrc.json, package.json → gate completo
-#   - .claude/rules/*.md                      → gate completo, apesar de ser .md: o bloco
-#     `verify:` dessas rules AFIRMA coisas sobre o código, e quem confere essas afirmações é
-#     `tests/cleanup/rules-self-verify.test.ts` — que só roda dentro de `pnpm test`. Sem esta
-#     linha, mexer apenas numa rule pulava o gate e a afirmação nova entrava sem conferência.
-#
-# ⚠️ O escopo é o REPOSITÓRIO INTEIRO, não `src/` e `tests/`. Um `.ts` em `db/drizzle/` ou na raiz
-# dispara o gate igual — e deve mesmo: `db/drizzle/*.ts` decide o que a migration gera.
+# Com a árvore limpa, sai com 0. Com QUALQUER mudança (rastreada ou não, em qualquer diretório),
+# roda typecheck, format:check, lint e test, e sai com 2 se algum falhar. Não há lista de
+# exceções: a suíte lê o repositório inteiro (rules, CLAUDE.md, compose, hooks), e a lista que
+# existia deixou passar código novo. Cobrado por tests/scripts/stop-quality-gate.test.ts.
 #
 # Exit code:
 #   0 → nada a verificar, ou gate verde
@@ -57,26 +43,14 @@ log_line('=== Stop hook — ' . iso_now() . ' ===');
 
 # ── o que mudou desde o último commit (working tree + staged) ────────────────
 # O último campo de cada linha do porcelain: em rename (`R  a -> b`) é o destino.
-my @changed = map { (split ' ')[-1] } grep { /\S/ } split /\n/, capture('git', 'status', '--porcelain');
+my @changed = map { (split ' ')[-1] } grep { /\S/ } split /\n/,
+  capture('git', 'status', '--porcelain', '--untracked-files=all');
 unless (@changed) {
   log_line('veredito: NÃO SE APLICA — working tree limpa, nada a verificar.');
   exit 0;
 }
 
-my $needs_gate = grep {
-  /\.ts$/ || m{^\.claude/rules/.*\.md$} || /^(?:tsconfig\.json|\.oxlintrc\.json|package\.json)$/
-} @changed;
-
 log_line('arquivos alterados: ' . scalar @changed);
-
-unless ($needs_gate) {
-  log_line(
-    'veredito: PULADO — nenhum alterado aciona o gate (sem .ts, tsconfig.json,',
-    '          .oxlintrc.json ou package.json). Formatação já rodou no PostToolUse.',
-    '', 'alterados:', map { "  $_" } @changed,
-  );
-  exit 0;
-}
 
 # ── pré-condição: o gate precisa do pnpm no PATH do HOOK ─────────────────────
 # O hook roda em processo não-interativo: um pnpm que só existe no PATH montado por um gerenciador
@@ -99,7 +73,7 @@ EOF
 }
 
 # ── gate: os comandos, na ordem mais barata primeiro ─────────────────────────
-log_line('veredito: EXECUTANDO — há .ts ou arquivo de config na lista.');
+log_line('veredito: EXECUTANDO — a árvore tem mudança.');
 
 my @failed;
 sub run_step {
