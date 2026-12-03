@@ -57,7 +57,7 @@ const reassign = async (
 };
 
 export const renumberContractsByVigencia = async (
-  handle: MysqlHandle, // eslint-disable-line @typescript-eslint/prefer-readonly-parameter-types
+  handle: MysqlHandle,
 ): Promise<Result<RenumberSummary, RenumberError>> => {
   const { db, schema } = handle;
   const repo = createDrizzleContractRepository(handle);

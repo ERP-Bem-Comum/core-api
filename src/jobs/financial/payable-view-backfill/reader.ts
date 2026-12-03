@@ -24,7 +24,7 @@ export type BackfillReadError = 'backfill-source-read-failed';
 const toIsoDate = (d: Date): string => d.toISOString().slice(0, 10);
 
 export const readPayableBackfillRecords = async (
-  handle: FinancialMysqlHandle, // eslint-disable-line @typescript-eslint/prefer-readonly-parameter-types
+  handle: FinancialMysqlHandle,
 ): Promise<Result<BackfillSource, BackfillReadError>> => {
   try {
     return ok(await readAll(handle));
@@ -34,10 +34,7 @@ export const readPayableBackfillRecords = async (
   }
 };
 
-async function readAll(
-  // eslint-disable-next-line @typescript-eslint/prefer-readonly-parameter-types
-  handle: FinancialMysqlHandle,
-): Promise<BackfillSource> {
+async function readAll(handle: FinancialMysqlHandle): Promise<BackfillSource> {
   const rows = await handle.db
     .select({
       payableId: finPayables.id,

@@ -8,13 +8,11 @@ import type { OutboxSweepPort } from '#src/jobs/shared/outbox-sweeper/sweep.ts';
 
 /** Mínimo que o sweeper precisa do handle — qualquer um dos cinco módulos serve. */
 type SweepableDb = Readonly<{
-  // eslint-disable-next-line @typescript-eslint/prefer-readonly-parameter-types
   execute: (query: ReturnType<typeof sql>) => Promise<unknown>;
 }>;
 
 export const createDrizzleOutboxSweeper = (
   db: SweepableDb,
-  // eslint-disable-next-line @typescript-eslint/prefer-readonly-parameter-types
   outbox: MySqlTable,
 ): OutboxSweepPort => ({
   markFullyResolved: async ({ consumerIds, now, limit }) => {

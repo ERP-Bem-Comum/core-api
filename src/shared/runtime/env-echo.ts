@@ -9,13 +9,6 @@ const MAX_ECHO = 80;
 const REPLACEMENT = '?';
 
 /**
- * Devolve o valor pronto para interpolar, com os caracteres de controle substituidos por um
- * marcador visivel e o excedente truncado com a contagem do que ficou de fora.
- *
- * Itera por code point (`[...value]`), nao por unidade UTF-16: assim um emoji fora do BMP nao e
- * partido ao meio, o que produziria um par substituto solto na mensagem.
- */
-/**
  * A unidade e o GRAFEMA, nao o code point nem a unidade UTF-16, e as tres escolhas erram diferente:
  *
  *   - `slice` corta por unidade UTF-16 e parte um emoji fora do BMP ao meio, deixando um par

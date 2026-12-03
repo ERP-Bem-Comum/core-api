@@ -44,7 +44,6 @@ const write = (tag: string, message: string): void => {
  * que é do convênio. Despejar a fila inteira a cada 5 minutos treinaria o leitor a ignorar o `⚠️` —
  * o log diz QUANTOS estão presos; quem quer saber quais pergunta à tabela.
  */
-// eslint-disable-next-line @typescript-eslint/prefer-readonly-parameter-types -- AbortSignal não é readonly-representável (mesma saída do `van-status-scan`).
 export const scanReturnsOnce = async (deps: VanReturnScanDeps): Promise<VanReturnScanStats> => {
   const result = await deps.scan();
 
@@ -92,7 +91,6 @@ export const scanReturnsOnce = async (deps: VanReturnScanDeps): Promise<VanRetur
 
 /** Roda `scanReturnsOnce` até `abortSignal.aborted`, dormindo `pollIntervalMs` entre as passagens. */
 export const runReturnScanLoop = async (
-  // eslint-disable-next-line @typescript-eslint/prefer-readonly-parameter-types -- idem `scanReturnsOnce`.
   deps: VanReturnScanDeps,
   config: VanReturnScanConfig,
 ): Promise<VanReturnScanStats> => {

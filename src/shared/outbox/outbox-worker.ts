@@ -20,7 +20,6 @@ const taggedLog = (baseTag: string): string => {
  * Erros de marcação são best-effort (logados). Erro crítico de I/O na leitura → `err`.
  */
 export const runOnce = async <P>(
-  // eslint-disable-next-line @typescript-eslint/prefer-readonly-parameter-types
   deps: SharedWorkerDeps<P>,
   config: WorkerConfig,
 ): Promise<Result<WorkerStats, OutboxQueryError>> => {
@@ -107,7 +106,6 @@ export const runOnce = async <P>(
  * com trabalho → `pollIntervalMs`. Erro crítico → log + sleep + continua. Acumula `WorkerStats`.
  */
 export const runLoop = async <P>(
-  // eslint-disable-next-line @typescript-eslint/prefer-readonly-parameter-types
   deps: SharedWorkerDeps<P>,
   config: WorkerConfig,
 ): Promise<WorkerStats> => {

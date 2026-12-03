@@ -51,7 +51,6 @@ const write = (tag: string, message: string): void => {
  * seriam ~288 linhas/dia dizendo "nada a fazer" — e o log que ninguém lê é o log onde o evento raro
  * se esconde.
  */
-// eslint-disable-next-line @typescript-eslint/prefer-readonly-parameter-types -- AbortSignal não é readonly-representável (mesma saída do runLoop do outbox).
 export const scanOnce = async (deps: VanStatusScanDeps): Promise<VanStatusScanStats> => {
   const result = await deps.confirm();
 
@@ -95,7 +94,6 @@ export const scanOnce = async (deps: VanStatusScanDeps): Promise<VanStatusScanSt
 
 /** Roda `scanOnce` até `abortSignal.aborted`, dormindo `pollIntervalMs` entre as passagens. */
 export const runScanLoop = async (
-  // eslint-disable-next-line @typescript-eslint/prefer-readonly-parameter-types -- idem `scanOnce`.
   deps: VanStatusScanDeps,
   config: VanStatusScanConfig,
 ): Promise<VanStatusScanStats> => {
