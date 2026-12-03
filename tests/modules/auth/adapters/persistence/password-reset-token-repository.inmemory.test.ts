@@ -1,7 +1,3 @@
-/**
- * CTR-AUTH-RESET-PERSISTENCE — W0/W1 — InMemory PasswordResetTokenRepository. ASCII puro.
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 

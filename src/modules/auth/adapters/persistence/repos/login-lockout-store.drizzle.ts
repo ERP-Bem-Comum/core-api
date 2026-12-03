@@ -1,12 +1,3 @@
-// Adapter Drizzle de LoginLockoutStore (modulo auth, BE-REC-001). Espelha os demais repos auth.
-//
-//   1. Sem Clock — o AccountLockout carrega lockedUntil.
-//   2. Upsert por user_id (PK): SELECT FOR UPDATE -> UPDATE (failed_attempts/locked_until) ou INSERT.
-//      ADR-0020 — sem ON DUPLICATE KEY.
-//   3. findByUserId: PK (type=const) via safe(). Null -> ok(null).
-//
-// ADR-0014: so auth_*. Boundary: try/catch -> Result.
-
 import { eq } from 'drizzle-orm';
 import process from 'node:process';
 

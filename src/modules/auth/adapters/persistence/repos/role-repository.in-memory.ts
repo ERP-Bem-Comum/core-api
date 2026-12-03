@@ -1,7 +1,3 @@
-/**
- * Adapter InMemory de RoleRepository (modulo auth). `Map<RoleId, Role>`. Para testes e CLI. ASCII puro.
- */
-
 import { ok } from '../../../../../shared/primitives/result.ts';
 import type { RoleRepository } from '../../../domain/authorization/role-repository.ts';
 import type { Role } from '../../../domain/authorization/role.ts';

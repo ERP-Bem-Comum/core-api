@@ -1,14 +1,3 @@
-// Driver runtime MySQL para o modulo auth — espelha contracts/adapters/persistence/drivers/mysql-driver.ts.
-//
-// Responsabilidade: abrir pool mysql2, instanciar drizzle-orm/mysql2 sobre o schema auth_*,
-// opcionalmente aplicar migrations (idempotente via journal do drizzle-kit), e devolver
-// um AuthMysqlHandle com { db, schema, close }.
-//
-// Boundary: toda excecao do mysql2 ou migrator e capturada e convertida em Result.
-// Nenhum throw cruza a borda. ADR-0020 (MySQL unico dialeto). ADR-0014 (auth_* isolado).
-//
-// Tuning: mesmo padrao de pool do contracts (idleTimeout 270s, timezone 'Z').
-
 import { createPool, type Pool, type PoolOptions } from 'mysql2/promise';
 import { drizzle, type MySql2Database } from 'drizzle-orm/mysql2';
 import { migrate } from 'drizzle-orm/mysql2/migrator';
@@ -24,12 +13,9 @@ import * as schema from '../schemas/mysql.ts';
 
 export type AuthMysqlConnectOptions = Readonly<{
   connectionString: string;
-  // prod-safe default. Omitido = false (NAO aplica). Dev/CI passam true.
   applyMigrations?: boolean;
   poolLimit?: number;
-  // Override do idleTimeout (ms). Default no builder compartilhado.
   idleTimeoutMs?: number;
-  // Override do teto de conexões ociosas mantidas. Default derivado (< connectionLimit).
   maxIdle?: number;
 }>;
 
@@ -50,8 +36,6 @@ const CONNECTION_STRING_RE = /^mysql:\/\/[^/@\s]+(?::[^/@\s]*)?@[^/\s]+\/[^/?\s]
 const HERE = import.meta.dirname;
 const MIGRATIONS_FOLDER = resolve(HERE, '..', 'migrations', 'mysql');
 
-// Delega ao builder compartilhado (src/shared/persistence/mysql-pool-config.ts), que garante
-// `maxIdle < connectionLimit` por construção — sem isso o `idleTimeout` é inerte (Incident-0001).
 export const buildAuthPoolOptions = (
   opts: AuthMysqlConnectOptions,
 ): Result<PoolOptions, PoolConfigError> =>
@@ -82,8 +66,6 @@ const applyMigrationsTo = async (
   db: MySql2Database<typeof schema>, // eslint-disable-line @typescript-eslint/prefer-readonly-parameter-types
 ): Promise<Result<true, AuthMysqlDriverError>> => {
   try {
-    // `migrationsTable` por módulo (ADR-0014 isolamento): auth e contracts compartilham o DB `core`;
-    // journal próprio evita que o migrator de um módulo pule as migrations do outro (timestamp shared).
     await migrate(db, {
       migrationsFolder: MIGRATIONS_FOLDER,
       migrationsTable: '__drizzle_migrations_auth',
@@ -109,8 +91,6 @@ const createPoolSafe = (opts: AuthMysqlConnectOptions): Result<Pool, AuthMysqlDr
   }
 };
 
-// Handle sobre um pool EXTERNO (PoolRegistry) — NÃO é dono do pool: `close` é no-op (o registry
-// faz o `end`). Usado pelo worker-runner p/ compartilhar 1 pool entre workers do mesmo RDS (#407).
 export const openAuthMysqlOnPool = (
   // eslint-disable-next-line @typescript-eslint/prefer-readonly-parameter-types
   pool: Pool,
@@ -139,7 +119,6 @@ export const openAuthMysql = async (
 
   const db = drizzle(pool, { schema, mode: 'default' });
 
-  // prod-safe: so migra se caller pediu EXPLICITAMENTE true.
   if (opts.applyMigrations === true) {
     const migR = await applyMigrationsTo(db);
     if (!migR.ok) {

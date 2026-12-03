@@ -1,10 +1,3 @@
-/**
- * W0 (RED) - setProfilePhoto / removeProfilePhoto (modulo auth, US6 da spec 005; FR-012).
- *
- * Cobre CA1..CA7: upload valido, MIME rejeitado, tamanho, vazio, not-found, falha de storage, remove.
- * DEVE FALHAR em W0 - set-profile-photo.ts e o port ProfilePhotoStorage ainda nao existem. ASCII puro.
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 
@@ -26,7 +19,7 @@ import * as PasswordHash from '#src/modules/auth/domain/credential/password-hash
 import { ClockFixed } from '#src/shared/adapters/clock-fixed.ts';
 
 const AT = new Date('2026-06-07T12:00:00.000Z');
-const JPEG = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10]); // header JPEG + bytes
+const JPEG = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10]);
 
 const mkUser = (): User => {
   const e = Email.parse('amanda@x.com');
@@ -160,7 +153,6 @@ describe('removeProfilePhoto', () => {
   it('CA7: remove -> storage.remove chamado + save com photo=null', async () => {
     const u = mkUser();
     const { deps, captured } = makeDeps([u]);
-    // primeiro define uma foto para haver o que remover
     await setProfilePhoto(deps)({ targetId: String(u.id), bytes: JPEG, mimeType: 'image/jpeg' });
 
     const r = await removeProfilePhoto(deps)({ targetId: String(u.id) });

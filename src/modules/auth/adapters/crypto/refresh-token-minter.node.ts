@@ -1,10 +1,3 @@
-/**
- * Adapter real de RefreshTokenMinter (modulo auth) - node:crypto.
- *
- * `token` = base64url(randomBytes(32)) (256 bits de entropia); `tokenHash` = sha256(token) hex.
- * ASCII puro.
- */
-
 import { randomBytes, createHash } from 'node:crypto';
 import type { RefreshTokenMinter } from '../../application/ports/refresh-token-minter.ts';
 

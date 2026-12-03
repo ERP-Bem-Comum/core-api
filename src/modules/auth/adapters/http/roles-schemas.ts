@@ -1,11 +1,3 @@
-/**
- * Schemas Zod das rotas de Gestao de Acessos (spec 006 — ADR-0027).
- *
- * US1: GET /api/v1/users/:id/permissions — permissoes efetivas (uniao) de um usuario.
- * Schemas das US2-US7 (permissions/roles) chegam nos proximos tickets. Zod fica so na borda;
- * o dominio valida via smart constructors.
- */
-
 import * as z from 'zod/v4';
 
 /** Param do GET /api/v1/users/:id/permissions. */
@@ -38,7 +30,6 @@ export const roleListItemSchema = z.object({
   name: z.string(),
   active: z.boolean(),
   permissions: z.array(z.string()),
-  // Alçada de aprovação do papel em centavos; null = sem alçada (FIN-APPROVER-LIMIT-AUTH #289).
   approvalLimitCents: z.number().int().nullable().meta({
     description: 'Alçada de aprovação do papel em centavos; null = sem alçada.',
   }),
@@ -64,8 +55,6 @@ export const userRoleParamSchema = z.object({
 export const createRoleBodySchema = z.object({
   name: z.string().min(1),
   permissions: z.array(z.string()),
-  // Alçada de aprovação (centavos, 0 <= valor <= MAX_SAFE_INTEGER — teto alinhado ao VO Money,
-  // src/shared/kernel/money.ts). Ausente/null = papel sem alçada (#289).
   approvalLimitCents: z
     .number()
     .int()
@@ -92,8 +81,6 @@ export const roleIdParamSchema = z.object({ id: z.string().min(1) });
 export const updateRoleBodySchema = z.object({
   name: z.string().min(1).optional(),
   permissions: z.array(z.string()).optional(),
-  // Alçada de aprovação (centavos, 0 <= valor <= MAX_SAFE_INTEGER — teto alinhado ao VO Money,
-  // src/shared/kernel/money.ts). Presente (incl. null) atualiza/zera; ausente = no-op (#289).
   approvalLimitCents: z
     .number()
     .int()

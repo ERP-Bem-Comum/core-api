@@ -1,10 +1,3 @@
-/**
- * W0 (RED) - use case registerUser (modulo auth). Ticket: AUTH-USECASE-REGISTER-USER (A4).
- *
- * Imperative Shell: InMemory user store + fake hasher + clock fixo. Cobre CA1..CA5.
- * DEVE FALHAR em W0 - register-user.ts nao existe. ASCII puro.
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 
@@ -39,7 +32,7 @@ describe('registerUser', () => {
     assert.equal(r.ok, true);
     if (!r.ok) return;
     assert.equal(r.value.user.status, 'active');
-    assert.equal(r.value.user.email, 'user@example.com'); // normalizado pelo VO
+    assert.equal(r.value.user.email, 'user@example.com');
     assert.equal(r.value.event.type, 'UserRegistered');
     assert.deepEqual(r.value.event.occurredAt, AT);
 

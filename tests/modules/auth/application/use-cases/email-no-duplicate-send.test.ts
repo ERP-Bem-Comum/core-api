@@ -1,18 +1,3 @@
-/**
- * NOTIF-EMAIL-EVENT-CONSUMER — W0 (RED) — CA5/CA7: corte do caminho antigo (sem duplicacao).
- *
- * Apos esta fatia, `requestPasswordReset` e `createUserByAdmin` NAO recebem mais `mailer`/
- * `inviteMailer` nem chamam envio sincrono. O e-mail sai SO pelo consumidor (worker). Aqui
- * provamos que:
- *   - CA5: os use cases sao construidos SEM dep de mailer (a dep some da assinatura);
- *   - CA7: o evento continua sendo emitido na tx (anti-enumeracao preservada);
- *   - nenhum envio sincrono ocorre (nao ha mailer para chamar).
- *
- * DEVE FALHAR em W0: hoje os factories EXIGEM `mailer`/`inviteMailer`; construir sem eles
- * e erro de tipo (typecheck) — e o objeto `deps` abaixo nao satisfaz a assinatura atual.
- * ASCII puro.
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 
@@ -46,7 +31,6 @@ const unusableHash = (): PasswordHash.PasswordHash => {
 
 describe('CA5/CA7 — sem duplicacao de envio (corte do caminho antigo)', () => {
   it('requestPasswordReset emite o evento SEM dep de mailer', async () => {
-    // Arrange
     const userStore = makeInMemoryUserStore();
     const outbox = InMemoryAuthOutbox();
     const resetStore = makeInMemoryPasswordResetTokenStore(outbox.port);
@@ -58,7 +42,6 @@ describe('CA5/CA7 — sem duplicacao de envio (corte do caminho antigo)', () => 
     });
     await register({ email: EMAIL, password: PASSWORD });
 
-    // Construido SEM `mailer` — apos o corte a assinatura nao tem mais essa dep.
     const request = requestPasswordReset({
       userReader: userStore.reader,
       resetTokenRepo: resetStore.repository,
@@ -68,10 +51,8 @@ describe('CA5/CA7 — sem duplicacao de envio (corte do caminho antigo)', () => 
       resetBaseUrl: 'https://app.local/reset',
     });
 
-    // Act
     const r = await request({ email: EMAIL });
 
-    // Assert: evento emitido (consumidor envia depois); nenhum envio sincrono.
     assert.equal(r.ok, true);
     const rows = outbox.all();
     assert.equal(rows.length, 1);
@@ -79,13 +60,11 @@ describe('CA5/CA7 — sem duplicacao de envio (corte do caminho antigo)', () => 
   });
 
   it('createUserByAdmin emite o evento SEM dep de inviteMailer', async () => {
-    // Arrange
     const userStore = makeInMemoryUserStore();
     const roleStore = makeInMemoryRoleStore();
     const outbox = InMemoryAuthOutbox();
     const resetStore = makeInMemoryPasswordResetTokenStore(outbox.port);
 
-    // Construido SEM `inviteMailer` — apos o corte a assinatura nao tem mais essa dep.
     const create = createUserByAdmin({
       userReader: userStore.reader,
       userRepo: userStore.repository,
@@ -99,7 +78,6 @@ describe('CA5/CA7 — sem duplicacao de envio (corte do caminho antigo)', () => 
       activationBaseUrl: 'https://app.local/activate',
     });
 
-    // Act
     const r = await create({
       adminId: UserId.generate(),
       name: 'Joana Silva',
@@ -108,7 +86,6 @@ describe('CA5/CA7 — sem duplicacao de envio (corte do caminho antigo)', () => 
       telephone: '15997133502',
     });
 
-    // Assert
     assert.equal(r.ok, true);
     const rows = outbox.all();
     assert.equal(rows.length, 1);

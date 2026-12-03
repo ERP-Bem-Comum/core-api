@@ -1,12 +1,3 @@
-/**
- * W0 (RED) - Tests para o servico authorize do modulo auth.
- *
- * Ticket: AUTH-AGG-USER. Decisao DD-USER-02: funcao pura, fail-closed (default deny),
- * recebe ActiveUser, reusa Role.hasPermission varrendo user.roles.
- *
- * Cobre CA9..CA10. DEVEM FALHAR em W0 - authorize.ts nao existe. ASCII puro.
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 

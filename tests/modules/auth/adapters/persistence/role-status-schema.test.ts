@@ -1,17 +1,3 @@
-/**
- * W0 (RED) — AUTH-ROLE-SCHEMA-STATUS — guards estaticos do status de auth_role.
- *
- * Ticket: AUTH-ROLE-SCHEMA-STATUS (spec 006-gestao-acessos, Phase 2, T010 parte DDL).
- *
- * Meta-teste estatico (le schema.ts + migrations .sql; sem Docker), espelha
- * schema-hardening.test.ts. Valida a coluna `status` (active/archived) + CHECK em auth_role.
- * A integracao real (aplicar migration + INFORMATION_SCHEMA) e gate do W3 atras de opt-in.
- *
- * DEVE FALHAR em W0 — status ainda nao foi adicionado ao authRole nem gerada a migration.
- *
- * ASCII puro (precaucao Node 24 strip-types).
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 import { readFileSync, readdirSync } from 'node:fs';
@@ -25,19 +11,16 @@ const SCHEMA_MYSQL = resolve(PERSISTENCE, 'schemas', 'mysql.ts');
 
 const read = (path: string): string => readFileSync(path, 'utf-8');
 
-// Concatena todas as migrations .sql (a coluna status vive numa migration nova, nao na 0000).
 const allMigrationsSql = (): string =>
   readdirSync(MIGRATIONS_DIR)
     .filter((f) => f.endsWith('.sql'))
     .map((f) => read(resolve(MIGRATIONS_DIR, f)))
     .join('\n');
 
-// Extrai o corpo do bloco `export const authRole = mysqlTable( ... );` do schema.ts.
 const authRoleBlock = (): string => {
   const ts = read(SCHEMA_MYSQL);
   const start = ts.indexOf('export const authRole = mysqlTable');
   assert.notEqual(start, -1, 'bloco authRole ausente no schema.ts');
-  // Ate o proximo `export const` (ou fim do arquivo).
   const rest = ts.slice(start + 1);
   const next = rest.indexOf('\nexport const ');
   return next === -1 ? rest : rest.slice(0, next);

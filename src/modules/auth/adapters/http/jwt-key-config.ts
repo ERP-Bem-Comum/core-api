@@ -1,21 +1,3 @@
-/**
- * Guarda de boot da chave de assinatura do access token (#515).
- *
- * Antes, `AUTH_JWT_PRIVATE_KEY`/`AUTH_JWT_PUBLIC_KEY` ausentes faziam o boot gerar um par ES256
- * efemero e seguir — inclusive em producao. O sintoma nao era um erro: era sessao morrendo a cada
- * restart e o BFF rejeitando todo token novo, sem nenhuma pista no core-api.
- *
- * Regra: em producao a chave e obrigatoria e a falta derruba o boot; fora de producao o par efemero
- * continua valendo, mas com AVISO. Valor presente porem invalido e erro em QUALQUER ambiente —
- * degradar ali esconderia o engano do operador ate a producao.
- *
- * Molde: `src/shared/persistence/module-driver-config.ts` (#456) e `src/shared/http/email-link-base-urls.ts`
- * (#331/#332). Como aqueles, a funcao e PURA: recebe env por parametro e devolve `Result`. Quem
- * encerra o processo e o `src/server.ts`, com `process.exitCode = 78` (EX_CONFIG).
- *
- * Mensagens em PT sem acentuacao: saem em stderr no boot, antes de qualquer garantia de encoding do
- * coletor de log.
- */
 import { importPKCS8, importSPKI } from 'jose';
 
 import { err, ok, type Result } from '#src/shared/primitives/result.ts';
@@ -90,14 +72,11 @@ export const readAuthJwtKeys = async (
   const pub = readVar(env, PUBLIC_VAR);
 
   if (priv === undefined && pub === undefined) {
-    // Ausencia total: erro em producao, degradacao avisada fora dela.
     return isProduction
       ? err([missingError(PRIVATE_VAR), missingError(PUBLIC_VAR)])
       : ok({ warnings: [ephemeralWarning()] });
   }
 
-  // Par incompleto nunca e configuracao valida: uma chave sozinha nao assina e verifica.
-  // Vale em qualquer ambiente — cair no efemero aqui ignoraria em silencio a metade configurada.
   if (priv === undefined) return err([missingError(PRIVATE_VAR)]);
   if (pub === undefined) return err([missingError(PUBLIC_VAR)]);
 

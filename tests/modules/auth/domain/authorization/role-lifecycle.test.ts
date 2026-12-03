@@ -1,15 +1,3 @@
-/**
- * W0 (RED) — AUTH-ROLE-LIFECYCLE-AGG — ciclo de vida do agregado Role.
- *
- * Ticket: AUTH-ROLE-LIFECYCLE-AGG (spec 006-gestao-acessos, Phase 2 Foundational, T005/T008).
- *
- * Estende o agregado Role com status (active/archived), RoleName, e as operacoes
- * rehydrate/rename/setPermissions(⊆catalogo)/archive(isInUse). Dominio puro (Result, sem throw).
- *
- * Cobre CA1..CA7 do 000-request. DEVEM FALHAR em W0 (operacoes ainda nao existem).
- * ASCII puro (precaucao Node 24 strip-types).
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 
@@ -55,7 +43,6 @@ describe('Role.rehydrate — reconstrucao do banco', () => {
     const r = Role.rehydrate({
       id: RoleId.generate(),
       name: 'Legado',
-      // permissao fora do catalogo atual: o banco e a fonte; rehydrate nao rejeita.
       permissions: [perm('legacy:capability')],
       status: 'archived',
     });

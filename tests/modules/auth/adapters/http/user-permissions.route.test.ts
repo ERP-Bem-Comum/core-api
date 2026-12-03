@@ -1,10 +1,3 @@
-/**
- * W0 (RED) - AUTH-GET-USER-PERMISSIONS: GET /api/v1/users/:id/permissions (US1 da spec 006).
- *
- * DEVE FALHAR em W0 - a rota /api/v1/users/:id/permissions ainda nao existe.
- * Driver memory; fastify.inject. Permission role:read (fail-closed). ASCII puro.
- */
-
 import { describe, it, before, after } from 'node:test';
 import { strict as assert } from 'node:assert';
 
@@ -80,7 +73,6 @@ describe('AUTH-GET-USER-PERMISSIONS — GET /api/v1/users/:id/permissions', () =
   before(async () => {
     ({ app, teardown } = await makeApp());
     adminToken = await login(app, ADMIN);
-    // O proprio admin (seed role:read) serve de alvo com permissoes conhecidas.
     const me = await app.inject({
       method: 'GET',
       url: '/api/v2/auth/me',

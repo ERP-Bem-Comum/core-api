@@ -1,14 +1,3 @@
-/**
- * AccountLockout - modelo puro de cooldown progressivo por conta (BE-REC-001, OWASP WSTG-ATHN-03).
- *
- * Module-as-namespace (Padrao D). DD-USER-06: lockout/`failedAttempts` moram na camada de sessao,
- * nao no `User`. Defesa contra brute force / password spraying, complementar ao rate-limit por IP.
- *
- * Politica: ate `threshold-1` falhas nao bloqueiam; da `threshold`-esima em diante, cada falha
- * aplica um cooldown crescente (`stepsMinutes`, com cap no ultimo step) a partir de `at`. O cooldown
- * e SEMPRE temporario (anti-DoS: nunca permanente). `reset` zera tudo (login bem-sucedido). ASCII puro.
- */
-
 import type { UserId } from '../identity/user-id.ts';
 
 /** Parametros do cooldown. `stepsMinutes` deve ser nao-vazio; o ultimo valor e o cap. */
@@ -39,7 +28,6 @@ export const registerFailure = (
   if (failedAttempts < policy.threshold) {
     return { userId: lockout.userId, failedAttempts, lockedUntil: null };
   }
-  // Nivel 0 na threshold-esima falha; cada falha extra sobe um step ate o cap (ultimo).
   const level = failedAttempts - policy.threshold;
   const lastIdx = policy.stepsMinutes.length - 1;
   const minutes =

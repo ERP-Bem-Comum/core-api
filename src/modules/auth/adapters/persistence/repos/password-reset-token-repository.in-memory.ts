@@ -1,15 +1,3 @@
-/**
- * Adapter InMemory de PasswordResetTokenRepository (modulo auth, BE-REC-003).
- * `Map<id, PasswordResetToken>`. `findByTokenHash`/`findUnusedByUserId` por varredura.
- * Para testes/CLI e o boot HTTP sem DB.
- *
- * AUTH-DOMAIN-OUTBOX (ADR-0047): `saveWithEvents(token, events)` grava o token E publica os
- * eventos num `OutboxPort` opcionalmente INJETADO (espelha makeInMemorySupplierStore). Atomico
- * em memoria (token gravado, depois eventos). O invariante de atomicidade REAL (rollback) e
- * coberto pela suite Drizzle/MySQL. Sem outbox injetado: os eventos sao descartados (no-op).
- * ASCII puro.
- */
-
 import { type Result, ok, err } from '../../../../../shared/primitives/result.ts';
 import type {
   PasswordResetTokenRepository,

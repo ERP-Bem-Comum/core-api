@@ -1,12 +1,3 @@
-/**
- * activateUser / deactivateUser - use cases do modulo auth (spec 005, US5; FR-010/011).
- * Imperative Shell (async, Result). Reusa o dominio existente User.enable / User.disable.
- *
- * Idempotencia (FR-010, AC3): o use case le o estado atual e so transita se necessario; repetir a
- * operacao no estado-alvo e no-op (sucesso, `event: null`, sem `save`). Protecao de auto-desativacao
- * (data-model.md:51): o ator nao pode desativar a propria conta (evita lockout). ASCII puro.
- */
-
 import { type Result, ok, err } from '#src/shared/primitives/result.ts';
 import type { Clock } from '#src/shared/ports/clock.ts';
 import * as UserId from '#src/modules/auth/domain/identity/user-id.ts';
@@ -25,8 +16,6 @@ type Deps = Readonly<{
   clock: Clock;
 }>;
 
-// ─── deactivateUser ────────────────────────────────────────────────────────────
-
 export type DeactivateUserCommand = Readonly<{
   /** Ator (admin autenticado, do JWT). Usado na protecao de auto-desativacao. */
   actorId: string;
@@ -39,7 +28,6 @@ export type DeactivateUserError =
   | 'cannot-deactivate-self'
   | UserRepositoryError;
 
-// event null = no-op idempotente (ja estava desativado).
 export type DeactivateUserOutput = Readonly<{ user: UserType; event: UserDisabled | null }>;
 
 export const deactivateUser =
@@ -57,7 +45,6 @@ export const deactivateUser =
 
     if (cmd.actorId === cmd.targetId) return err('cannot-deactivate-self');
 
-    // Idempotente: ja desativado -> no-op.
     if (current.status === 'disabled') return ok({ user: current, event: null });
 
     const { user, event } = User.disable(current, deps.clock.now());
@@ -66,13 +53,10 @@ export const deactivateUser =
     return ok({ user, event });
   };
 
-// ─── activateUser ──────────────────────────────────────────────────────────────
-
 export type ActivateUserCommand = Readonly<{ targetId: string }>;
 
 export type ActivateUserError = 'user-id-invalid' | 'user-not-found' | UserRepositoryError;
 
-// event null = no-op idempotente (ja estava ativo).
 export type ActivateUserOutput = Readonly<{ user: UserType; event: UserEnabled | null }>;
 
 export const activateUser =
@@ -86,7 +70,6 @@ export const activateUser =
     if (found.value === null) return err('user-not-found');
     const current = found.value;
 
-    // Idempotente: ja ativo -> no-op.
     if (current.status === 'active') return ok({ user: current, event: null });
 
     const { user, event } = User.enable(current, deps.clock.now());

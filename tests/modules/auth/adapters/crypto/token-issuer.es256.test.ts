@@ -1,9 +1,3 @@
-/**
- * W0 (RED) - contract-suite + casos especificos do ES256 (jose). Ticket: X2.
- *
- * CA4 (formato JWT) e CA5 (chave A nao verifica com chave B — sem forja). ASCII puro.
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 import { generateKeyPair } from 'jose';
@@ -29,7 +23,7 @@ describe('ES256 — especificos', () => {
 
   it('CA5: token de chave A nao verifica com chave B (sem forja)', async () => {
     const a = await makeIssuer();
-    const b = await makeIssuer(); // outro par de chaves
+    const b = await makeIssuer();
     const issued = await a.issueAccessToken({ userId: UserId.generate() });
     assert.equal(issued.ok, true);
     if (!issued.ok) return;

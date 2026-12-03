@@ -1,12 +1,3 @@
-/**
- * Hooks de autenticação/autorização HTTP do módulo auth (ADR-0024/0025).
- *
- * `makeRequireAuth(verifyAccessToken)` — preHandler: valida `Authorization: Bearer <jwt>` (defense-in-depth
- * sobre o BFF, ADR-0005); 401 uniforme se ausente/inválido; decora `request.userId`.
- * `makeAuthorize(userReader)(permission)` — preHandler: carrega o ActiveUser e aplica `authorize` (RBAC,
- * DD-USER-02); 403 se forbidden. Exposto para rotas protegidas por permissão (uso a partir das próximas levas).
- */
-
 import type { FastifyReply, FastifyRequest, preHandlerAsyncHookHandler } from 'fastify';
 
 import { currentCorrelationId } from '#src/shared/observability/correlation.ts';

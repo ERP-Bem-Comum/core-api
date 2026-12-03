@@ -1,15 +1,3 @@
-/**
- * setProfilePhoto / removeProfilePhoto - use cases do modulo auth (spec 005, US6; FR-012).
- * Imperative Shell (async, Result). Reusa o dominio User.setPhoto e o VO ProfilePhotoRef.
- *
- * Validacao tipo/tamanho na application (FR-012): MIME allowlist image/jpeg|png|webp; tamanho
- * 0 < bytes <= 5 MiB. Key deterministica `users/<userId>` -> troca sobrescreve (idempotente);
- * remove apaga essa key e zera o ref. Magic bytes ficam como defesa adicional na borda (HTTP).
- * Sequencia (set): validar id -> validar mime/size -> fetch (404) -> storage.upload -> setPhoto ->
- * persist. O upload precede o save: se o storage falhar, o agregado nao referencia objeto inexistente.
- * ASCII puro.
- */
-
 import { type Result, ok, err } from '#src/shared/primitives/result.ts';
 import type { Clock } from '#src/shared/ports/clock.ts';
 import * as UserId from '#src/modules/auth/domain/identity/user-id.ts';
@@ -28,9 +16,8 @@ import type {
 } from '#src/modules/auth/application/ports/profile-photo-storage.ts';
 
 const ALLOWED_MIME = ['image/jpeg', 'image/png', 'image/webp'] as const;
-const MAX_PHOTO_BYTES = 5 * 1024 * 1024; // 5 MiB
+const MAX_PHOTO_BYTES = 5 * 1024 * 1024;
 
-// Key deterministica: uma foto por usuario; troca sobrescreve, remove apaga.
 const photoKey = (userId: string): string => `users/${userId}`;
 
 type Deps = Readonly<{
@@ -60,7 +47,6 @@ export type SetProfilePhotoOutput = Readonly<{ user: UserType; event: UserProfil
 
 export const setProfilePhoto =
   (deps: Deps) =>
-  // cmd.bytes e Uint8Array (sem variant readonly nativo); contrato: o use case nao muta os bytes.
   async (
     // eslint-disable-next-line @typescript-eslint/prefer-readonly-parameter-types
     cmd: SetProfilePhotoCommand,
@@ -116,7 +102,6 @@ export const removeProfilePhoto =
     if (found.value === null) return err('user-not-found');
     const current = found.value;
 
-    // remove e idempotente no adapter (ausencia nao e erro).
     const removed = await deps.storage.remove(photoKey(cmd.targetId));
     if (!removed.ok) return removed;
 

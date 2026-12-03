@@ -1,19 +1,3 @@
-// Adapter Drizzle de UserQuery (modulo auth, spec 005 US1) — projecao paginada de usuarios.
-//
-// Contrato: UserQuery.list (user-query.ts) — read model de strings puras (nao branded).
-// Zero escrita. Zero throw cruzando a borda. Boundary: try/catch -> Result.
-//
-// Decisoes (drizzle-orm-expert; handbook/reference/drizzle):
-//   1. Busca por name: LIKE %term% — coluna name (varchar 128) herda COLLATE utf8mb4_unicode_ci
-//      da tabela -> LIKE e case-insensitive no MySQL 8.4 (ilike nao existe em MySQL). Curingas
-//      %/_/\ do termo escapados (mesmo padrao de contract-repository.drizzle.ts).
-//   2. Filtro status: eq() quando 'active'|'disabled'; sem clausula quando 'all'.
-//   3. ORDER BY name ASC; indice auth_user_name_idx evita filesort.
-//   4. Paginacao: COUNT(*) + SELECT projetado LIMIT/OFFSET (select.mdx §"count rows" / §"partial select").
-//   5. Projecao explicita (4 colunas) — nao traz password_hash/cpf/etc. pela rede.
-//
-// ADR-0014: so le auth_*. ADR-0020: SELECT/LIKE/COUNT permitidos; zero json/enum/proc.
-
 import { and, asc, eq, like, sql, type SQL } from 'drizzle-orm';
 import process from 'node:process';
 
@@ -112,9 +96,6 @@ export const createDrizzleUserQuery = (
     }
   };
 
-  // #148: usuários ATIVOS com a permissão informada. Join user→role→permission (4 tabelas),
-  // DISTINCT (um usuário pode ter a permissão por mais de uma role). ORDER BY name.
-  // ADR-0020: SELECT/JOIN/DISTINCT permitidos; só lê auth_* (ADR-0014).
   const listByPermission = async (
     permission: string,
   ): Promise<Result<readonly UserListItem[], UserQueryError>> => {
@@ -139,8 +120,6 @@ export const createDrizzleUserQuery = (
         )
         .where(and(eq(schema.authPermission.name, wanted), eq(schema.authUser.status, 'active')))
         .orderBy(asc(schema.authUser.name))
-        // Teto defensivo (dropdown de aprovadores; org pequena-média). Evita materializar conjunto
-        // ilimitado se a base crescer. 500 é folgado para o caso de uso.
         .limit(500);
 
       const items: UserListItem[] = [];

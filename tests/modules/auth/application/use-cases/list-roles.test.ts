@@ -1,11 +1,3 @@
-/**
- * W0 (RED) - AUTH-LIST-ROLES: use case listRoles (US3 da spec 006).
- *
- * DEVE FALHAR em W0 - o use case list-roles.ts ainda nao existe.
- * Lista o agregado Role cru (dominio); o mapeamento p/ DTO HTTP fica na borda. Propaga o
- * erro do repositorio. Usa o adapter InMemory real de RoleRepository. ASCII puro.
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 

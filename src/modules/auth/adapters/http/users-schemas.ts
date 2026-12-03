@@ -1,12 +1,3 @@
-/**
- * Schemas Zod das rotas de Users (spec 005, US1 — ADR-0027).
- *
- * GET /api/v1/users: listagem paginada administrativa.
- * pageSize in {5,10,25} (espelha o use case); status na borda usa active|inactive|all,
- * mapeado para active|disabled|all no handler antes de chamar o use case.
- * Zod fica so nesta camada de borda; o dominio valida via smart constructors.
- */
-
 import * as z from 'zod/v4';
 
 /** Status na borda HTTP (conforme spec 005 http-users.md). */
@@ -80,8 +71,6 @@ export const createUserBodySchema = z.object({
   cpf: z.string().min(1),
   email: z.string().min(1),
   telephone: z.string().min(1),
-  // AUTH-MASS-APPROVE-SETTABLE: concessao da capacidade "Aprovador em Massa". Ausente -> nao concede.
-  // Setar exige user:assign-role no ator (fail-closed no use case -> 403).
   massApprovalPermission: z.boolean().optional(),
 });
 
@@ -101,8 +90,6 @@ export const updateUserBodySchema = z.object({
   cpf: z.string().min(1).optional(),
   telephone: z.string().min(1).optional(),
   collaboratorId: z.string().nullable().optional(),
-  // AUTH-MASS-APPROVE-SETTABLE: concede/revoga a capacidade "Aprovador em Massa". Ausente -> patch
-  // parcial nao altera (FR-009). Setar exige user:assign-role no ator (fail-closed -> 403).
   massApprovalPermission: z.boolean().optional(),
 });
 

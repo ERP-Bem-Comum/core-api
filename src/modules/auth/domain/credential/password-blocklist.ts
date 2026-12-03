@@ -1,14 +1,3 @@
-/**
- * Blocklist de senhas vazadas/comuns do modulo auth (BE-REC-005, OWASP WSTG-ATHN-07).
- *
- * NIST 800-63B 5.1.1.2: prioriza comprimento + checagem contra senhas conhecidas, em vez de
- * regras de composicao. Lista LOCAL (offline, sem rede - alinha supply-chain ADR-0011): as senhas
- * mais comuns em vazamentos publicos. Comparacao case-insensitive (a politica nao normaliza a senha
- * em si - DD-USER-04 -, mas a blocklist compara o lowercase para pegar variacoes triviais de caixa).
- * ASCII puro.
- */
-
-// Top senhas vazadas (subconjunto curado). Manter em lowercase; a checagem normaliza a entrada.
 const COMMON_PASSWORDS: ReadonlySet<string> = new Set([
   'password',
   'password1',

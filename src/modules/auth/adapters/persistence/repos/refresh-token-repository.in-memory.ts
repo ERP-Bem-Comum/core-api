@@ -1,8 +1,3 @@
-/**
- * Adapter InMemory de RefreshTokenRepository (modulo auth). `Map<RefreshTokenId, RefreshToken>`.
- * `findByTokenHash` e `findRevocableByUserId` por varredura. Para testes e CLI. ASCII puro.
- */
-
 import { ok } from '../../../../../shared/primitives/result.ts';
 import type { RefreshTokenRepository } from '../../../domain/session/refresh-token-repository.ts';
 import type { RefreshToken } from '../../../domain/session/refresh-token.ts';

@@ -1,10 +1,3 @@
-/**
- * W0 (RED) - AUTH-HTTP-ME: GET/PUT /api/v1/me + POST /api/v1/me/password-reset (US7).
- *
- * DEVE FALHAR em W0 - meHttpPlugin ainda nao existe. Self por construcao (req.userId do JWT).
- * Driver memory. fastify.inject. ASCII puro.
- */
-
 import { describe, it, before, after } from 'node:test';
 import { strict as assert } from 'node:assert';
 

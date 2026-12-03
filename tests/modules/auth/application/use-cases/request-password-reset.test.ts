@@ -1,14 +1,3 @@
-/**
- * CTR-AUTH-RESET-REQUEST — use case requestPasswordReset (BE-REC-003). ASCII puro.
- *
- * Anti-enumeracao: conta inexistente -> ok sem emitir evento. Conta ativa -> token novo + evento
- * PasswordResetRequested no auth_outbox (origem confiavel). Tokens pendentes anteriores sao
- * invalidados.
- *
- * NOTIF-EMAIL-EVENT-CONSUMER (fatia 02): o use case NAO chama mais mailer; o envio vem do consumidor
- * (worker email-dispatch). O teste verifica EMISSAO do evento, nao chamada sincrona de envio.
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 
@@ -92,8 +81,8 @@ describe('requestPasswordReset (BE-REC-003)', () => {
     assert.equal(reg.ok, true);
     if (!reg.ok) return;
 
-    await request({ email: EMAIL }); // hash-1
-    await request({ email: EMAIL }); // hash-2; hash-1 deve ficar usado
+    await request({ email: EMAIL });
+    await request({ email: EMAIL });
 
     const unused = await resetStore.repository.findUnusedByUserId(reg.value.user.id);
     assert.equal(unused.ok, true);

@@ -1,10 +1,3 @@
-/**
- * AUTH-HTTP-ROUTES-SESSION (H1b) — W0 (RED) — refresh + logout.
- *
- * DEVE FALHAR: as rotas /refresh e /logout ainda não existem no plugin (só register/login).
- * GREEN quando o W1 adicionar as 2 rotas (reusa o composition root do H1a). ASCII puro.
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 

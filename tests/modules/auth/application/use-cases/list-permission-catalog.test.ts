@@ -1,10 +1,3 @@
-/**
- * W0 (RED) - AUTH-LIST-PERMISSION-CATALOG: use case listPermissionCatalog (US2 da spec 006).
- *
- * DEVE FALHAR em W0 - o use case list-permission-catalog.ts ainda nao existe.
- * Catalogo fixo, read-only (FR-011). Sempre ok(...). ASCII puro.
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 

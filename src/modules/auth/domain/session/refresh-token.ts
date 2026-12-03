@@ -1,12 +1,3 @@
-/**
- * RefreshToken - agregado de sessao do modulo auth (sessao hibrida, ADR-0024).
- *
- * Module-as-namespace (Padrao D). Decisoes: design-decisions.md DD-SESSION-01..03.
- * Estado COMPUTADO por `state(token, now)` (nao tipos refinados) porque `expired` depende do relogio.
- * `now`/`at: Date` injetados (Clock no use case). Imutavel (immutable + spread).
- * `tokenHash` opaco non-empty - NUNCA em claro, log ou serializacao. ASCII puro.
- */
-
 import { type Result, ok, err } from '../../../../shared/primitives/result.ts';
 import { immutable } from '../../../../shared/primitives/immutable.ts';
 import type { UserId } from '../identity/user-id.ts';
@@ -46,7 +37,6 @@ export const issue = (input: IssueInput): Result<RefreshToken, RefreshTokenError
   return ok(immutable({ ...input, revokedAt: null, replacedBy: null }));
 };
 
-// Precedencia (DD-SESSION-03): revoked > rotated > expired > active.
 export const state = (token: RefreshToken, now: Date): RefreshTokenState => {
   if (token.revokedAt !== null) return 'revoked';
   if (token.replacedBy !== null) return 'rotated';

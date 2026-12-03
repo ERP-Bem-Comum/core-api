@@ -1,11 +1,3 @@
-/**
- * USR-PASSWORD-POLICY — W0 (RED) — GET /api/v2/auth/password-policy.
- *
- * DEVE FALHAR: a rota ainda não existe (404). GREEN quando o W1 expuser a política consumível para o
- * front. Expõe APENAS { minLength, maxLength } — sem autenticação, sem revelar a blocklist (revelar
- * permitiria contorná-la — decisão `001-security-decision.md`). ASCII puro.
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 

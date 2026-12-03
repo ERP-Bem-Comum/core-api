@@ -1,17 +1,3 @@
-/**
- * Plugin HTTP do recurso Users (spec 005 — ADR-0006/0025/0027/0028/0033/0037).
- *
- * Encapsula GET /users; o root registra sob /api/v1 -> GET /api/v1/users.
- * US1: listagem paginada administrativa (user:list, fail-closed).
- *
- * Padrao (fastify-server-expert; handbook/reference/fastify):
- *   - Encapsulation: plugin isolado por recurso; decorators/hooks no escopo do plugin.
- *   - preHandler [requireAuth, authorize('user:list')]: authn antes de authz.
- *   - Type Provider: wrapper externo withTypeProvider + register do plugin interno (zod-openapi).
- *   - Espelha src/modules/partners/adapters/http/supplier-plugin.ts.
- * ASCII puro.
- */
-
 import type { FastifyPluginAsync, preHandlerAsyncHookHandler } from 'fastify';
 import type {
   FastifyPluginAsyncZodOpenApi,
@@ -73,7 +59,6 @@ export type UsersHttpHooks = Readonly<{
   authorize: (permissionName: string) => preHandlerAsyncHookHandler;
 }>;
 
-// Borda -> dominio: 'inactive' (spec HTTP) -> 'disabled' (UserStatusFilter).
 const toStatusFilter = (httpStatus: 'active' | 'inactive' | 'all'): UserStatusFilter =>
   httpStatus === 'inactive' ? 'disabled' : httpStatus;
 
@@ -84,11 +69,8 @@ const USER_UPDATE_PERMISSION = 'user:update';
 const USER_ACTIVATE_PERMISSION = 'user:activate';
 const USER_DEACTIVATE_PERMISSION = 'user:deactivate';
 
-// Limite dedicado das rotas de ESCRITA (POST/PUT/PATCH), separado do teto global (200/min). O token
-// ja e exigido, mas evita abuso autenticado (ex.: convites em massa). Reads ficam no teto global.
 const WRITE_RATE_LIMIT = { max: 30, timeWindow: '1 minute' } as const;
 
-// Erros de validacao de campo (VOs) -> 422; compartilhado por POST e PUT.
 const FIELD_VALIDATION_STATUS = {
   'name-required': 422,
   'email-empty': 422,
@@ -104,9 +86,6 @@ const FIELD_VALIDATION_STATUS = {
 const usersRoutes =
   (deps: UsersHttpDeps, hooks: UsersHttpHooks): FastifyPluginAsyncZodOpenApi =>
   async (scope) => {
-    // US6: parser binario para upload de foto (octet-stream -> Buffer, ate 6 MiB). Escopo do plugin
-    // (nao afeta as rotas JSON globais). bodyLimit aqui > limite do use case (5 MiB) para o excesso
-    // virar 422 (regra) e nao 413; acima de 6 MiB o Fastify corta com 413 (protecao).
     scope.addContentTypeParser(
       'application/octet-stream',
       { parseAs: 'buffer', bodyLimit: PHOTO_BODY_LIMIT },
@@ -115,7 +94,6 @@ const usersRoutes =
       },
     );
 
-    // US1: GET /users — listagem paginada.
     scope.route({
       method: 'GET',
       url: '/users',
@@ -127,7 +105,6 @@ const usersRoutes =
       handler: async (req, reply) => {
         const { page, pageSize, search, status } = req.query;
 
-        // exactOptionalPropertyTypes: omitir `search` quando ausente (nao passar undefined).
         const result = await deps.listUsers({
           page,
           pageSize,
@@ -145,8 +122,6 @@ const usersRoutes =
           });
         }
 
-        // HTTP-PAGINATION-HARMONIZE: mapeia o meta do read model (pageSize) para o
-        // shape canonico da borda (itemsPerPage + itemCount), espelhando partners.
         const meta = result.value.meta;
         return sendResult(
           reply,
@@ -165,7 +140,6 @@ const usersRoutes =
       },
     });
 
-    // US2: GET /users/:id — detalhe.
     scope.route({
       method: 'GET',
       url: '/users/:id',
@@ -183,7 +157,6 @@ const usersRoutes =
       },
     });
 
-    // US3: POST /users — criar (admin) + convite por email.
     scope.route({
       method: 'POST',
       url: '/users',
@@ -194,7 +167,6 @@ const usersRoutes =
         response: { 201: createUserResponseSchema },
       } satisfies FastifyZodOpenApiSchema,
       handler: async (req, reply) => {
-        // adminId vem do JWT (requireAuth), NUNCA do body.
         const adminId = UserId.rehydrate(req.userId);
         if (!adminId.ok) {
           return sendResult(reply, err('user-id-invalid' as const), {
@@ -207,7 +179,6 @@ const usersRoutes =
           cpf: req.body.cpf,
           email: req.body.email,
           telephone: req.body.telephone,
-          // exactOptionalPropertyTypes: omitir a flag quando ausente (nao passar undefined).
           ...(req.body.massApprovalPermission !== undefined
             ? { massApprovalPermission: req.body.massApprovalPermission }
             : {}),
@@ -218,27 +189,20 @@ const usersRoutes =
               ...FIELD_VALIDATION_STATUS,
               'email-already-registered': 409,
               'cpf-already-registered': 409,
-              // AUTH-MASS-APPROVE-SETTABLE: ator sem user:assign-role tentando setar a flag -> 403
-              // (mesmo mapeamento de assign-role na borda).
               forbidden: 403,
               'mass-approver-role-invalid': 422,
               'role-repo-unavailable': 503,
               'user-repo-unavailable': 503,
               'password-reset-token-repo-unavailable': 503,
-              // ADR-0047 (fatia 02): 'invite-mail-failed' removido — o envio do convite saiu do
-              // use case (vai pro consumidor); o use case nao retorna mais esse erro.
             },
           });
         }
-        // Location no 201 (RFC 7231 6.3.2): aponta para o recurso recem-criado. O body
-        // { id } e preservado para compat com o front atual.
         const id = String(result.value.user.id);
         reply.header('location', `/api/v1/users/${id}`);
         return sendResult(reply, ok({ id }), { ok: 201 });
       },
     });
 
-    // US4: PUT /users/:id — editar perfil (atomico). Resposta = detalhe atualizado (reusa getUser).
     scope.route({
       method: 'PUT',
       url: '/users/:id',
@@ -251,14 +215,12 @@ const usersRoutes =
       } satisfies FastifyZodOpenApiSchema,
       handler: async (req, reply) => {
         const { name, email, cpf, telephone, collaboratorId, massApprovalPermission } = req.body;
-        // actorId vem do JWT (requireAuth), NUNCA do body — necessario p/ autorizar a flag (fail-closed).
         const actorId = UserId.rehydrate(req.userId);
         if (!actorId.ok) {
           return sendResult(reply, err('user-id-invalid' as const), {
             errors: { 'user-id-invalid': 401 },
           });
         }
-        // exactOptionalPropertyTypes: omitir chaves ausentes (nao passar undefined).
         const updated = await deps.updateUserProfile({
           id: req.params.id,
           actorId: actorId.value,
@@ -278,7 +240,6 @@ const usersRoutes =
               'user-disabled': 422,
               'email-already-registered': 409,
               'cpf-already-registered': 409,
-              // AUTH-MASS-APPROVE-SETTABLE: ator sem user:assign-role tentando setar a flag -> 403.
               forbidden: 403,
               'mass-approver-role-invalid': 422,
               'role-repo-unavailable': 503,
@@ -286,7 +247,6 @@ const usersRoutes =
             },
           });
         }
-        // Detalhe atualizado com a mesma shape do GET /:id (massApprovalPermission etc.).
         const detail = await deps.getUser(req.params.id);
         return sendResult(reply, detail, {
           ok: 200,
@@ -295,7 +255,6 @@ const usersRoutes =
       },
     });
 
-    // US5: PATCH /users/:id/deactivate — desativar (idempotente; anti auto-lockout).
     scope.route({
       method: 'PATCH',
       url: '/users/:id/deactivate',
@@ -306,7 +265,6 @@ const usersRoutes =
         response: { 200: userDetailResponseSchema },
       } satisfies FastifyZodOpenApiSchema,
       handler: async (req, reply) => {
-        // actorId do JWT (requireAuth), NUNCA do body — alimenta cannot-deactivate-self.
         const result = await deps.deactivateUser({ actorId: req.userId, targetId: req.params.id });
         if (!result.ok) {
           return sendResult(reply, result, {
@@ -326,7 +284,6 @@ const usersRoutes =
       },
     });
 
-    // US5: PATCH /users/:id/activate — reativar (idempotente).
     scope.route({
       method: 'PATCH',
       url: '/users/:id/activate',
@@ -355,9 +312,6 @@ const usersRoutes =
       },
     });
 
-    // USR-ME-PHOTO-DISPLAY: GET /users/:id/photo — bytes da foto do usuario (lado admin).
-    // Read: mesma permissao do GET /users/:id (`user:read`). Corpo binario (sem `response` schema —
-    // mesma convencao do documents/:id/content). Cache: hook onSend global ja forca `no-store`.
     scope.route({
       method: 'GET',
       url: '/users/:id/photo',
@@ -376,7 +330,6 @@ const usersRoutes =
       },
     });
 
-    // US6: PUT /users/:id/photo — upload de foto (binario octet-stream + mimeType na query).
     scope.route({
       method: 'PUT',
       url: '/users/:id/photo',
@@ -390,7 +343,6 @@ const usersRoutes =
       handler: async (req, reply) => {
         const bytes = req.body as Buffer;
         const { mimeType } = req.query;
-        // Defesa em profundidade: assinatura do arquivo deve casar com o mimeType declarado.
         if (bytes.length > 0 && !magicBytesMatch(mimeType, bytes)) {
           return sendResult(reply, err('photo-content-mismatch' as const), {
             errors: { 'photo-content-mismatch': 422 },
@@ -412,7 +364,6 @@ const usersRoutes =
       },
     });
 
-    // US6: DELETE /users/:id/photo — remover foto.
     scope.route({
       method: 'DELETE',
       url: '/users/:id/photo',

@@ -1,10 +1,3 @@
-/**
- * W0 (RED) - AUTH-GET-USER: GET /api/v1/users/:id (detalhe + RBAC).
- *
- * DEVE FALHAR em W0 - a rota /api/v1/users/:id ainda nao existe.
- * Driver memory; fastify.inject. CA6..CA8 (rota). ASCII puro.
- */
-
 import { describe, it, before, after } from 'node:test';
 import { strict as assert } from 'node:assert';
 
@@ -131,7 +124,6 @@ describe('AUTH-GET-USER — GET /api/v1/users/:id', () => {
   });
 
   it('CA8: 404 id inexistente (valido)', async () => {
-    // UUID v4 valido mas inexistente
     const res = await app.inject({
       method: 'GET',
       url: '/api/v1/users/00000000-0000-4000-8000-000000000000',

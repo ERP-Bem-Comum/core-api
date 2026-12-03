@@ -1,13 +1,3 @@
-/**
- * PasswordResetToken - agregado do fluxo de recuperacao de senha (BE-REC-003, OWASP WSTG-ATHN).
- *
- * Module-as-namespace (Padrao D). Espelha RefreshToken: token OPACO de alta entropia gerado no
- * adapter (minter); o `tokenHash` (sha256) persiste e o claro vai ao e-mail. One-time + TTL curto:
- * `consume` so tem sucesso no estado `pending` e marca `usedAt` (segundo uso falha). Estado COMPUTADO
- * por `state(token, now)` (precedencia used > expired > pending) - `expired` depende do relogio.
- * `at: Date` injetado (Clock no use case). Imutavel. `tokenHash` NUNCA em claro/log. ASCII puro.
- */
-
 import { type Result, ok, err } from '../../../../shared/primitives/result.ts';
 import { immutable } from '../../../../shared/primitives/immutable.ts';
 import type { UserId } from '../identity/user-id.ts';
@@ -45,7 +35,6 @@ export const issue = (input: IssueInput): Result<PasswordResetToken, PasswordRes
   return ok(immutable({ ...input, usedAt: null }));
 };
 
-// Precedencia: used > expired > pending.
 export const state = (token: PasswordResetToken, now: Date): PasswordResetTokenState => {
   if (token.usedAt !== null) return 'used';
   if (now.getTime() >= token.expiresAt.getTime()) return 'expired';

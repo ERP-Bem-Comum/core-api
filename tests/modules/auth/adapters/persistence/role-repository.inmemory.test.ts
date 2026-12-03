@@ -1,8 +1,3 @@
-/**
- * Roda a contract-suite de RoleRepository contra o InMemory + casos especificos do store.
- * Tickets: AUTH-REPO-ROLE (base) · AUTH-ROLE-REPO-CRUD (isInUse via markInUse). ASCII puro.
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 

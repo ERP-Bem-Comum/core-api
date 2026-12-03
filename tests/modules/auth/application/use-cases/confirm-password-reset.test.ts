@@ -1,10 +1,3 @@
-/**
- * CTR-AUTH-RESET-CONFIRM — W0/W1 — use case confirmPasswordReset (BE-REC-003, fim da cadeia).
- *
- * token (claro) -> hash -> findByTokenHash -> consume (one-time + TTL) -> troca a senha ->
- * revoga TODAS as sessoes. Cobre feliz + token invalido/expirado + senha fraca. ASCII puro.
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 
@@ -28,7 +21,6 @@ const PASSWORD = 'Str0ng-Passphrase-2026!';
 const NEW_PASSWORD = 'New-Str0ng-Phrase-2027!';
 const TOKEN = 'reset-token-claro';
 
-// minter fake: hash(raw) = `${raw}-h` (determinístico, casa com o tokenHash persistido).
 const minter: PasswordResetTokenMinter = {
   mint: () => ({ token: TOKEN, tokenHash: `${TOKEN}-h` }),
   hash: (raw) => `${raw}-h`,
@@ -78,7 +70,6 @@ describe('confirmPasswordReset (BE-REC-003)', () => {
     const userId = reg.value.user.id;
 
     await resetStore.repository.save(issueResetToken(userId, AT, new Date(AT.getTime() + 900_000)));
-    // uma sessão ativa para verificar a revogação
     const rt = RefreshToken.issue({
       id: RefreshTokenId.generate(),
       userId,
@@ -92,26 +83,19 @@ describe('confirmPasswordReset (BE-REC-003)', () => {
     const r = await confirm({ token: TOKEN, newPassword: NEW_PASSWORD });
     assert.equal(r.ok, true);
 
-    // senha trocada: o hash do user mudou para o da nova senha
     const after = await userStore.reader.findByEmail(reg.value.user.email);
     assert.equal(after.ok, true);
     if (after.ok && after.value !== null) {
-      const verified = await passwordHasher.verify(
-        // a nova senha deve validar contra o hash persistido
-        NEW_PASSWORD as never,
-        after.value.passwordHash,
-      );
+      const verified = await passwordHasher.verify(NEW_PASSWORD as never, after.value.passwordHash);
       assert.equal(verified.ok && verified.value, true);
     }
 
-    // token consumido (used)
     const tok = await resetStore.repository.findByTokenHash(`${TOKEN}-h`);
     assert.equal(tok.ok, true);
     if (tok.ok && tok.value !== null) {
       assert.equal(ResetToken.state(tok.value, AT), 'used');
     }
 
-    // sessões revogadas
     const revocable = await refreshStore.repository.findRevocableByUserId(userId);
     assert.equal(revocable.ok, true);
     if (revocable.ok) assert.equal(revocable.value.length, 0);
@@ -151,7 +135,6 @@ describe('confirmPasswordReset (BE-REC-003)', () => {
     assert.equal(r.ok, false);
     if (!r.ok) assert.equal(r.error, 'password-too-common');
 
-    // token continua pending (não consumido)
     const tok = await resetStore.repository.findByTokenHash(`${TOKEN}-h`);
     if (tok.ok && tok.value !== null) assert.equal(ResetToken.state(tok.value, AT), 'pending');
   });
