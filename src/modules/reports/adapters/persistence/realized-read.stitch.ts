@@ -13,53 +13,58 @@ const MONTHS_IN_YEAR = 12;
 
 const NULL_REF = ' ';
 
-interface MonthAcc {
+type MonthCell = Readonly<{
   expected: number;
   realized: number;
   provisioned: number;
-}
-interface SubAcc {
+}>;
+type SubAcc = Readonly<{
   id: string;
   name: string;
-  months: MonthAcc[];
-}
-interface CatAcc {
+  months: Map<number, MonthCell>;
+}>;
+type CatAcc = Readonly<{
   id: string;
   name: string;
   subs: Map<string, SubAcc>;
-}
-interface CcAcc {
+}>;
+type CcAcc = Readonly<{
   id: string;
   name: string;
   budgetPlanId: string;
   cats: Map<string, CatAcc>;
-}
+}>;
 
 const sumBy = <T>(items: readonly T[], pick: (item: T) => number): number =>
   items.reduce((acc, item) => acc + pick(item), 0);
 
-const zeroMonths = (): MonthAcc[] =>
-  Array.from({ length: MONTHS_IN_YEAR }, () => ({ expected: 0, realized: 0, provisioned: 0 }));
+const zeroMonths = (): Map<number, MonthCell> =>
+  new Map(
+    Array.from({ length: MONTHS_IN_YEAR }, (_unused, i) => [
+      i + 1,
+      { expected: 0, realized: 0, provisioned: 0 },
+    ]),
+  );
 
 const leafKey = (budgetPlanRef: string, subcategoryRef: string | null): string =>
   `${budgetPlanRef}|${subcategoryRef ?? NULL_REF}`;
 
 const addTo = (
-  months: MonthAcc[], // eslint-disable-line @typescript-eslint/prefer-readonly-parameter-types -- acumulador mutável
+  months: Map<number, MonthCell>,
   month: number,
-  delta: Readonly<Partial<MonthAcc>>,
+  delta: Readonly<Partial<MonthCell>>,
 ): void => {
-  const bucket = months[month - 1];
+  const bucket = months.get(month);
   if (bucket === undefined) return;
-  bucket.expected += delta.expected ?? 0;
-  bucket.realized += delta.realized ?? 0;
-  bucket.provisioned += delta.provisioned ?? 0;
+  months.set(month, {
+    expected: bucket.expected + (delta.expected ?? 0),
+    realized: bucket.realized + (delta.realized ?? 0),
+    provisioned: bucket.provisioned + (delta.provisioned ?? 0),
+  });
 };
 
-const finalizeSub = (
-  sub: SubAcc, // eslint-disable-line @typescript-eslint/prefer-readonly-parameter-types -- acumulador mutável, só leitura
-): RealizedSubCategory => {
-  const months: RealizedMonth[] = sub.months.map((acc, i) => ({
+const finalizeSub = (sub: SubAcc): RealizedSubCategory => {
+  const months: RealizedMonth[] = [...sub.months.values()].map((acc, i) => ({
     month: i + 1,
     expected: acc.expected,
     realized: acc.realized,
@@ -79,9 +84,7 @@ const ZERO_MONTH: RealizedMonth = { month: 0, expected: 0, realized: 0, provisio
 const monthCell = (sub: RealizedSubCategory, i: number): RealizedMonth =>
   sub.months[i] ?? ZERO_MONTH;
 
-const finalizeCategory = (
-  cat: CatAcc, // eslint-disable-line @typescript-eslint/prefer-readonly-parameter-types -- acumulador mutável, só leitura
-): RealizedCategory => {
+const finalizeCategory = (cat: CatAcc): RealizedCategory => {
   const subCategories = [...cat.subs.values()].map(finalizeSub);
   const months: RealizedMonth[] = Array.from({ length: MONTHS_IN_YEAR }, (_unused, i) => ({
     month: i + 1,
@@ -100,9 +103,7 @@ const finalizeCategory = (
   };
 };
 
-const finalizeCenter = (
-  cc: CcAcc, // eslint-disable-line @typescript-eslint/prefer-readonly-parameter-types -- acumulador mutável, só leitura
-): RealizedCostCenter => {
+const finalizeCenter = (cc: CcAcc): RealizedCostCenter => {
   const categories = [...cc.cats.values()].map(finalizeCategory);
   return {
     id: cc.id,
@@ -134,16 +135,10 @@ export const stitchRealizedReport = (
 
   const getCenter = (key: string, id: string, name: string, budgetPlanId: string): CcAcc =>
     centers.getOrInsertComputed(key, () => ({ id, name, budgetPlanId, cats: new Map() }));
-  const getCategory = (
-    cc: CcAcc, // eslint-disable-line @typescript-eslint/prefer-readonly-parameter-types -- acumulador mutável (é onde a categoria é inserida)
-    id: string,
-    name: string,
-  ): CatAcc => cc.cats.getOrInsertComputed(id, () => ({ id, name, subs: new Map() }));
-  const getSub = (
-    cat: CatAcc, // eslint-disable-line @typescript-eslint/prefer-readonly-parameter-types -- acumulador mutável (é onde a subcategoria é inserida)
-    id: string,
-    name: string,
-  ): SubAcc => cat.subs.getOrInsertComputed(id, () => ({ id, name, months: zeroMonths() }));
+  const getCategory = (cc: CcAcc, id: string, name: string): CatAcc =>
+    cc.cats.getOrInsertComputed(id, () => ({ id, name, subs: new Map() }));
+  const getSub = (cat: CatAcc, id: string, name: string): SubAcc =>
+    cat.subs.getOrInsertComputed(id, () => ({ id, name, months: zeroMonths() }));
 
   for (const row of planned) {
     const cc = getCenter(row.costCenterId, row.costCenterId, row.costCenterName, row.budgetPlanId);
