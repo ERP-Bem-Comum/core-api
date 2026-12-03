@@ -22,7 +22,7 @@ export const programListQuerySchema = z.object({
 
 export type ProgramListQuery = z.infer<typeof programListQuerySchema>;
 
-/** Param `:id` — UUID v4 do programa. Formato inválido -> 400. */
+/** Param `:id` — UUID v4 do programa. */
 export const programIdParamSchema = z.object({
   id: uuidV4().meta({ description: 'UUID v4 do programa' }),
 });
@@ -74,7 +74,7 @@ export const programPaginatedSchema = z.object({
 
 export type ProgramPaginatedDto = z.infer<typeof programPaginatedSchema>;
 
-/** Body do POST /programs. `director`/`generalCharacteristics`/`logoKey` opcionais (default null). */
+/** Body do POST /programs. */
 export const createProgramBodySchema = z.object({
   name: z.string(),
   sigla: z.string(),

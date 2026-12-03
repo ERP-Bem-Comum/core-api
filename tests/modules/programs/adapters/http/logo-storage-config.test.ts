@@ -9,11 +9,7 @@ type ConfigResult = ReturnType<typeof readProgramsLogoConfig>;
 const ENDPOINT = 'https://br-se1.magaluobjects.com';
 const BUCKET = 'erp-programs-logo';
 
-/**
- * Endpoint e bucket declarados e SEM credencial — o desenho real do ECS (CA3).
- * **Sem `NODE_ENV`, de propósito:** sob o ADR-0068 o ambiente não participa da decisão, e um fixture
- * que carregasse `production` esconderia isso.
- */
+/** Endpoint e bucket declarados e SEM credencial — o desenho real do ECS (CA3). */
 const IAM_ROLE: Env = {
   PROGRAMS_LOGO_S3_ENDPOINT: ENDPOINT,
   PROGRAMS_LOGO_S3_BUCKET: BUCKET,

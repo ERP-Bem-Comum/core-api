@@ -27,10 +27,7 @@ const startsWith = (bytes: Uint8Array, sig: readonly number[], offset = 0): bool
 
 /**
  * Confere a assinatura real dos bytes contra o mimeType declarado: defesa em profundidade contra
- * content-type spoofing (CWE-434). O mimeType vem do cliente e não prova nada sobre o conteúdo —
- * as rotas-irmãs (foto de usuário, documentos) já checam magic-bytes; o logo precisa do mesmo.
- * MIME fora de jpeg/png/webp devolve `false` (fail-closed) — e isso é inalcançável hoje, porque
- * `ALLOWED_MIME` barra antes, no começo do use case. A ordem importa: ver a nota abaixo.
+ * content-type spoofing (CWE-434).
  */
 const imageMagicBytesMatch = (mimeType: string, bytes: Uint8Array): boolean => {
   switch (mimeType) {

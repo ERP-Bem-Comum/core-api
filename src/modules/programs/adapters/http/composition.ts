@@ -26,7 +26,7 @@ export type ProgramsCompositionConfig = Readonly<{
   driver: ProgramsDriver;
   /** Pool writer (obrigatório p/ driver mysql). */
   writerUrl?: string;
-  /** Config S3/MinIO do logo (driver mysql/prod). Ausente -> storage in-memory. */
+  /** Config S3/MinIO do logo (driver mysql/prod). */
   logo?: LogoS3Config;
 }>;
 
@@ -38,7 +38,7 @@ export type ProgramsHttpDeps = Readonly<{
   deactivateProgram: ReturnType<typeof deactivateProgram>;
   reactivateProgram: ReturnType<typeof reactivateProgram>;
   uploadProgramLogo: ReturnType<typeof uploadProgramLogo>;
-  /** Leitura dos bytes do logo (PRG-LOGO-CONTENT) — GET /api/v1/programs/:id/logo. */
+  /** Leitura dos bytes do logo — GET /api/v1/programs/:id/logo. */
   getProgramLogo: ReturnType<typeof getProgramLogo>;
   shutdown: () => Promise<void>;
 }>;
