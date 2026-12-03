@@ -8,6 +8,10 @@
     "pr": ""
   },
   "permissions": {
+    "allow": [
+      "Skill(estado-do-repo)",
+      "Bash(node --enable-source-maps */scripts/claude/repo-state.ts)"
+    ],
     "deny": [
       "Read(./.env)",
       "Read(./.env.*)",
