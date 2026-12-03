@@ -5,11 +5,10 @@ paths:
   - 'Dockerfile*'
   - 'compose*.yaml'
 verify:
-  - claim: 'os composes da raiz são três, e a rule carrega em todos'
+  - claim: 'os composes da raiz são dois, e a rule carrega em todos'
     glob: 'compose*.yaml'
     expect:
       - 'compose.ci.yaml'
-      - 'compose.etl.yaml'
       - 'compose.yaml'
 ---
 

@@ -68,7 +68,7 @@ const body = wf
 const matrixItem = (suite: string): RegExp =>
   new RegExp(`^\\s*-\\s*["']?${suite.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}["']?\\s*(#.*)?$`, 'm');
 
-// 10 MySQL + 3 MinIO = 13 suítes que ENTRAM na matrix.
+// 6 MySQL + 3 MinIO = 9 suítes que ENTRAM na matrix.
 const MYSQL_SUITES = [
   'contracts',
   'auth',
@@ -76,17 +76,20 @@ const MYSQL_SUITES = [
   'programs',
   'budget-plans',
   'financial',
+] as const;
+const MINIO_SUITES = ['storage', 'photo', 'logo'] as const;
+// Fica de FORA: notifications (já coberta por integration-notifications.yml). As suítes `etl*`
+// saíram com o ETL do legado (ADR-0078) e não podem voltar à matrix sem suíte no runner.
+const EXCLUDED_SUITES = [
+  'notifications',
   'etl',
   'etl:orchestrate',
   'etl:contracts',
   'etl:financial',
+  'etl:budget-plans',
 ] as const;
-const MINIO_SUITES = ['storage', 'photo', 'logo'] as const;
-// Ficam de FORA: etl:budget-plans (dump legado ausente, #522) e notifications (já coberta por
-// integration-notifications.yml).
-const EXCLUDED_SUITES = ['etl:budget-plans', 'notifications'] as const;
 
-describe('integration.yml — CA1: matrix por suíte (10 MySQL + 3 MinIO)', () => {
+describe('integration.yml — CA1: matrix por suíte (6 MySQL + 3 MinIO)', () => {
   it('declara o job `integration` com strategy.matrix.suite e fail-fast:false', () => {
     present();
     assert.match(wf, /^\s*integration:/m, 'job `integration` ausente');
@@ -100,20 +103,20 @@ describe('integration.yml — CA1: matrix por suíte (10 MySQL + 3 MinIO)', () =
     );
   });
 
-  it('inclui as 13 suítes esperadas (10 MySQL + 3 MinIO) na matrix', () => {
+  it('inclui as 9 suítes esperadas (6 MySQL + 3 MinIO) na matrix', () => {
     present();
     for (const suite of [...MYSQL_SUITES, ...MINIO_SUITES]) {
       assert.match(wf, matrixItem(suite), `suíte \`${suite}\` ausente da matrix`);
     }
   });
 
-  it('NÃO inclui `etl:budget-plans` nem `notifications` na matrix', () => {
+  it('NÃO inclui `notifications` nem as suítes `etl*` na matrix', () => {
     present();
     for (const suite of EXCLUDED_SUITES) {
       assert.doesNotMatch(
         wf,
         matrixItem(suite),
-        `\`${suite}\` NÃO deve estar na matrix (etl:budget-plans=dump legado ausente #522; notifications=já coberta)`,
+        `\`${suite}\` NÃO deve estar na matrix (notifications=já coberta; etl*=ETL removido, ADR-0078)`,
       );
     }
   });

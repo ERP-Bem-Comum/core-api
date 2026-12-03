@@ -20,7 +20,6 @@ import {
   TEST_COMPOSE_ENV,
 } from './compose-project.ts';
 import { backupAndWriteTestSecrets, restoreSecrets, type SecretBackup } from './secrets-vault.ts';
-import { mysqlTestConnectionString } from '#tests/support/mysql-conn.ts';
 
 const EX_USAGE = 64; // sysexits.h — uso inválido.
 
@@ -51,21 +50,6 @@ const mysqlSuite = (env: Readonly<Record<string, string>>, paths: readonly strin
   concurrency1: true,
   paths,
 });
-
-// ETL sem Docker (ETL-LEGACY-DIRECT-CONNECTION): legado e core-api ficam em DBs distintos do
-// MESMO MySQL de teste (compose.yaml). A fixture SINTÉTICA é carregada via mysql2 no `before`
-// de cada suite (helper load-fixture) — sem `compose.etl.yaml`. root já tem DROP/CREATE DATABASE.
-const ETL_DB_ENV: Readonly<Record<string, string>> = {
-  PARTNERS_ETL_INTEGRATION: '1',
-  ETL_LEGACY_CONNECTION_STRING: mysqlTestConnectionString({
-    database: 'legacy',
-    env: TEST_COMPOSE_ENV,
-  }),
-  ETL_CORE_CONNECTION_STRING: mysqlTestConnectionString({
-    database: 'core',
-    env: TEST_COMPOSE_ENV,
-  }),
-};
 
 const SUITES: Readonly<Record<string, Suite>> = {
   contracts: mysqlSuite({ MYSQL_INTEGRATION: '1' }, [
@@ -270,12 +254,6 @@ const SUITES: Readonly<Record<string, Suite>> = {
     'tests/modules/financial/public-api/realized-provisioned-subcategory.drizzle-mysql.test.ts',
     'tests/workers/supplier-view-projection/projection.integration.test.ts',
   ]),
-  'etl:orchestrate': mysqlSuite(ETL_DB_ENV, ['tests/etl/orchestrate.integration.test.ts']),
-  'etl:contracts': mysqlSuite(ETL_DB_ENV, ['tests/etl/contracts/writer.integration.test.ts']),
-  'etl:financial': mysqlSuite(ETL_DB_ENV, ['tests/etl/financial/writer.integration.test.ts']),
-  // BGP-ETL-READER-MAPPER (fatia 3/3) — full-cycle legado -> bgp_* contra o banco de referencia:
-  // CA1 (contagens 5/5/4679/36/38/390) + CA2 (isBalanced) + CA3 (idempotencia) + CA4 (model derivado).
-  'etl:budget-plans': mysqlSuite(ETL_DB_ENV, ['tests/etl/budget-plans/writer.integration.test.ts']),
   storage: {
     services: ['minio'],
     env: { STORAGE_INTEGRATION: '1' },
@@ -322,17 +300,6 @@ const SUITES: Readonly<Record<string, Suite>> = {
     },
     concurrency1: false,
     paths: ['tests/modules/notifications/**/*.test.ts'],
-  },
-  etl: {
-    services: ['mysql'],
-    env: ETL_DB_ENV,
-    // Os dois readers recriam o MESMO DB `legacy` (load-fixture) no MySQL de teste —
-    // rodar em paralelo colide; serializa (ETL-CONTRACTS-WRITER).
-    concurrency1: true,
-    paths: [
-      'tests/etl/legacy/reader.integration.test.ts',
-      'tests/etl/contracts/reader.integration.test.ts',
-    ],
   },
 };
 

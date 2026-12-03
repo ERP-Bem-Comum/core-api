@@ -96,8 +96,14 @@ describe('MYSQL-TEST-PORT — CA7: runner usa a fonte única de porta', () => {
     );
   });
 
-  it('consome o helper mysql-conn', () => {
-    assert.match(content, /mysql-conn/, 'runner não referencia o helper mysql-conn');
+  it('se monta conexão MySQL, consome o helper mysql-conn', () => {
+    const buildsConnection = /mysqlTestConnectionString|mysql:\/\//.test(content);
+    if (!buildsConnection) return;
+    assert.match(
+      content,
+      /mysql-conn/,
+      'runner monta conexão MySQL sem o helper mysql-conn — deve importar a fonte única',
+    );
   });
 });
 

@@ -14,7 +14,6 @@ produção (esse vive em `src/`).
 | `e2e/`      | Smoke E2E da borda HTTP (bash): sobem server real + MySQL e rodam o smoke. Coleções são Hurl, fora daqui (ADR-0074).                                  | `test:e2e:*`         |
 | `setup/`    | Bootstrap do ambiente local: `secrets.ts` gera `secrets/*.txt` para o compose.                                                                        | `secrets:setup`      |
 | `seed/`     | Seeds de dados de domínio.                                                                                                                            | `db:seed:partners`   |
-| `etl/`      | ETL do legado (parsing, reconcile, mappers). Importado por testes via `#scripts/etl/*`.                                                               | `etl:*`              |
 | `pipeline/` | CLI do pipeline fail-first W0→W3.                                                                                                                     | `pipeline:*`         |
 | `data/`     | Geração de datasets (municípios IBGE etc).                                                                                                            | —                    |
 
