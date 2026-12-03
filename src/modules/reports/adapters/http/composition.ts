@@ -49,21 +49,18 @@ import type { DashboardRealizedReadPort } from '../../application/ports/dashboar
 export type ReportsDriver = 'memory' | 'mysql';
 
 /**
- * União discriminada (#456): no driver `mysql` os quatro endereços são obrigatórios **por
+ * União discriminada: no driver `mysql` os quatro endereços são obrigatórios **por
  * construção** — o compilador garante o que até então eram quatro `throw` de boot aqui dentro.
- * A guarda de boot (`src/shared/persistence/module-driver-config.ts`) resolve a cascata
- * `REPORTS_*_DATABASE_URL` → `*_DATABASE_URL` do módulo-fonte e entrega o valor já pronto,
- * acumulando o que faltar com os erros dos outros módulos em vez de derrubar o boot sozinha.
  */
 export type ReportsCompositionConfig =
   | Readonly<{ driver: 'memory' }>
   | Readonly<{
       driver: 'mysql';
-      /** Connection string do `partners` — fonte do REP-1 (ADR-0014). */
+      /** Connection string do `partners`. */
       partnersUrl: string;
-      /** Connection string do `financial` — fonte do REP-2/REP-4 e do realizado (S6, ADR-0014). */
+      /** Connection string do `financial` — fonte dos relatórios financeiros e do realizado. */
       financialUrl: string;
-      /** Connection string do `contracts` — fonte do NÚMERO do contrato no Relatório Geral (REP-6, ADR-0014). */
+      /** Connection string do `contracts` — fonte do NÚMERO do contrato no Relatório Geral. */
       contractsUrl: string;
       /** Connection string do `budget-plans` — fonte do orçado no Realizado × Planejado (S6). */
       budgetPlansUrl: string;
@@ -71,22 +68,22 @@ export type ReportsCompositionConfig =
 
 export type ReportsHttpDeps = Readonly<{
   listTeam: TeamReportReadPort['list'];
-  /** REP-1 demográficos: contagem agregada (nunca linha por pessoa) — gate LGPD dedicado. */
+  /** Demográficos da equipe: contagem agregada (nunca linha por pessoa) — gate LGPD dedicado. */
   listTeamDemographics: TeamDemographicsReadPort['list'];
   listSuppliersWithoutContract: SuppliersWithoutContractReadPort['list'];
   listPaymentPosition: PaymentPositionReadPort['list'];
-  /** REP (#590 Slice A): Fluxo de Caixa — Payables por Categoria × Subcategoria (financial single-module). */
+  /** REP: Fluxo de Caixa — Payables por Categoria × Subcategoria (financial single-module). */
   listCashflow: CashflowReadPort['list'];
-  /** REP (#590 Slice B): Fluxo de Caixa /chart — série temporal por Categoria × Subcategoria × Mês. */
+  /** REP: Fluxo de Caixa /chart — série temporal por Categoria × Subcategoria × Mês. */
   listCashflowChart: CashflowReadPort['listChart'];
-  /** REP-6 (#442 Slice A): linhas planas paginadas de títulos a-pagar (financial single-module). */
+  /** Linhas planas paginadas de títulos a-pagar (financial single-module). */
   listGeneralReport: GeneralReportReadPort['list'];
   listAnalysis: AnalysisReadPort['list'];
-  /** REP-3 (#446 Slice C): id do Plano Orçamentário → rótulo, composto no budget-plans (ACL). */
+  /** Id do Plano Orçamentário → rótulo, composto no budget-plans (ACL). */
   resolvePlanLabels: PlanLabelsReadPort['resolvePlanLabels'];
-  /** S6 (#502): Realizado × Planejado — árvore de 3 níveis costurada de budget-plans × financial. */
+  /** S6: Realizado × Planejado — árvore de 3 níveis costurada de budget-plans × financial. */
   listRealized: RealizedReadPort['list'];
-  /** DASH-F4 (#112): widget "Realizado × Previsto mensal" — série de 12 meses de UM plano. */
+  /** Widget "Realizado × Previsto mensal" — série de 12 meses de UM plano. */
   listDashboardRealized: DashboardRealizedReadPort['list'];
   shutdown: () => Promise<void>;
 }>;

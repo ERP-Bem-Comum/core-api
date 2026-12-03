@@ -10,7 +10,7 @@ import { foldMonthly } from './dashboard-realized-read.from-sources.ts';
 export type InMemoryDashboardRealizedSeed = Readonly<{
   planned?: readonly PlannedAmountRow[];
   realized?: readonly RealizedProvisionedRow[];
-  /** Atalho: chart pronto (12 pontos). Quando presente, ignora `planned`/`realized`. */
+  /** Atalho: chart pronto (12 pontos). */
   chart?: readonly DashboardRealizedChartPoint[];
 }>;
 

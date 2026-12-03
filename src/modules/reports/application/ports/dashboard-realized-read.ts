@@ -14,7 +14,7 @@ export type DashboardRealizedChart = Readonly<{
   chart: readonly DashboardRealizedChartPoint[];
 }>;
 
-/** Union nomeada (não `string` cru): o consumidor faz switch exaustivo. Fail-closed (S6/#502). */
+/** Union nomeada (não `string` cru): o consumidor faz switch exaustivo. */
 export type DashboardRealizedReadError = 'dashboard-realized-read-unavailable';
 
 /** Query do widget: plano + exercício, ambos obrigatórios (o BFF/front passa o plano ativo). */

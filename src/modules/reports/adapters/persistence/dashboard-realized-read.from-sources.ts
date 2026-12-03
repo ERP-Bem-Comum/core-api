@@ -14,14 +14,7 @@ import type {
 
 const MONTHS_IN_YEAR = 12;
 
-/**
- * Rollup mensal PURO e determinístico — o coração do widget. Soma o orçado e o realizado por mês e
- * devolve EXATAMENTE 12 pontos (mês 1..12, ascendente).
- *   - `expectedCents[m]` = Σ `plannedCents` do planned no mês m (grade de 12 já garante o mês).
- *   - `realizedCents[m]` = Σ `realizedCents` do realized no mês m (parse `month.slice(5,7)` → int).
- * Defensivo: mês fora de 1..12 (planned) ou linha de OUTRO ano (realized) é ignorada — nunca estoura
- * o array nem contamina o exercício pedido.
- */
+/** Rollup mensal PURO e determinístico — o coração do widget. */
 export const foldMonthly = (
   planned: readonly PlannedAmountRow[],
   realized: readonly RealizedProvisionedRow[],

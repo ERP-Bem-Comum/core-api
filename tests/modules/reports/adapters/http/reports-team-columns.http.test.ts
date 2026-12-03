@@ -15,11 +15,7 @@ const TEST_USER_ID = '99999999-9999-4999-8999-999999999999';
 /** Data de nascimento da fixture — usada so no ASSERT do CA3 (nao deve vazar no payload). */
 const BIRTH_DATE_ISO = '1985-03-12';
 
-/**
- * Shape-alvo deste ticket. Declarado local para o teste compilar ANTES do W1 estender
- * `TeamMember`; o W1 deve mover estes 3 campos para o proprio `TeamMember` e este alias vira
- * `TeamMember` puro.
- */
+/** Shape-alvo deste ticket. */
 type TeamMemberWithDemographics = TeamMember &
   Readonly<{
     genderIdentity: string | null;
@@ -27,7 +23,7 @@ type TeamMemberWithDemographics = TeamMember &
     age: number | null;
   }>;
 
-/** Os 10 campos do contrato atual (#238) — congelados pelo CA6. */
+/** Os 10 campos do contrato atual — congelados pelo CA6. */
 const CURRENT_TEN_KEYS = [
   'id',
   'name',
