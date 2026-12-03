@@ -1,10 +1,3 @@
-/**
- * FIN-PAYABLE-PROJECTION-WORKER (#307) · W0 — o EventDelivery do composition root (consumer
- * 'financial-payable-view') cola o evento do `fin_outbox` ao `applyPayableEvent` do financial.
- *
- * DEVE FALHAR em W0 (`src/workers/payable-view-projection/delivery.ts` inexistente).
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 
@@ -16,8 +9,6 @@ import {
   rowToMessage,
 } from '#src/workers/payable-view-projection/delivery.ts';
 
-// #894: instante do evento — o guard de recência do read-model o exige. Valor fixo: estes casos
-// não exercitam ordenação, e um `new Date()` por chamada tornaria o teste dependente do relógio.
 const OCCURRED_AT = new Date('2026-01-01T00:00:00.000Z');
 
 const DOC = 'dddddddd-dddd-4ddd-8ddd-dddddddddddd';

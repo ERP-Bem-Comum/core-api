@@ -6,10 +6,6 @@ import type {
 } from '#src/modules/contracts/domain/contract/repository.ts';
 import type { Clock } from '#src/shared/ports/clock.ts';
 
-// Sweep de auto-expiração — lógica PURA do job (CTR-AUTO-EXPIRE / issue #39 · ADR-0041).
-// O job é o Imperative Shell (repo async + Clock port); a regra D+1 vive no Functional Core
-// (`Contract.expire`). Declara só os métodos do repositório que usa (Pick) — baixo acoplamento.
-
 export type SweepDeps = Readonly<{
   contractRepo: Pick<ContractRepository, 'findExpirable' | 'save'>;
   clock: Clock;
@@ -53,8 +49,6 @@ export const runSweep = async (
   let expired = 0;
   for (const active of found.value.contracts) {
     const transition = Contract.expire(active, at);
-    // Corrida benigna: um elegível que um aditivo de prazo homologado estendeu entre o SELECT e
-    // o `expire` cai na guarda D+1 — pula sem derrubar o lote (idempotência — Newman).
     if (isErr(transition)) continue;
     const saved = await deps.contractRepo.save(transition.value.contract, [transition.value.event]);
     if (isErr(saved)) return saved;

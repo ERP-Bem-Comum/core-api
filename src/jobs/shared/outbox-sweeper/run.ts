@@ -1,24 +1,3 @@
-// Entrypoint one-shot do sweep de outbox (ADR-0064 §3).
-//
-// Marca `processed_at` nas linhas já resolvidas por TODOS os consumidores registrados, devolvendo
-// ao claim o predicado que o torna indexável. É OTIMIZAÇÃO: se este job nunca rodar, o claim volta
-// a ser o lento de antes e continua CORRETO — o `NOT EXISTS` por consumidor segue garantindo que
-// nenhum evento se perde. Nada aqui decide entrega.
-//
-// Espelha a disciplina one-shot de `src/jobs/contracts/sweeper/run.ts` (ADR-0041): sem loop, sem
-// `setInterval`, sem listener de sinal. Conecta → executa → fecha pool → sai. SIGTERM no meio faz
-// rollback e o próximo disparo refaz — o sweep é idempotente por construção (`processed_at IS
-// NULL` no UPDATE).
-//
-// As cinco tabelas vivem no MESMO database `core` (compose.yaml: todas as `*_DATABASE_URL`
-// apontam para ele), então um pool basta. Se algum dia divergirem, este job passa a precisar de
-// um pool por URL — e o `registeredConsumers` já é por outbox, então a fatia é pequena.
-//
-// Exit codes (sysexits.h):
-//   0  — sucesso (mesmo com `marked = 0`: é resultado válido, não erro)
-//   78 — EX_CONFIG: env ausente ou mal-formada
-//   1  — erro de runtime (conexão, I/O)
-
 import process from 'node:process';
 
 import { withNewCorrelation } from '#src/shared/observability/correlation.ts';
@@ -66,18 +45,6 @@ const targetOf = (raw: string): string | null => {
 };
 
 const main = async (): Promise<number> => {
-  // ⚠️ Este job varre as CINCO tabelas de outbox por um pool só, porque hoje todas as
-  // `*_DATABASE_URL` apontam para o mesmo database `core`. Isso NÃO é garantido por construção:
-  // no `compose.yaml` cada uma vem de um arquivo de secret independente
-  // (`$(cat /run/secrets/<mod>_database_url)`), editável isoladamente — e separar módulos em
-  // bancos distintos é justamente o que o isolamento por prefixo permite.
-  //
-  // Sem esta checagem, uma URL divergente faria o sweeper varrer o banco ERRADO e devolver
-  // `marked=0` — indistinguível de "não havia trabalho", com exit 0 e log de sucesso. A
-  // otimização se desligaria sozinha, em silêncio. Falhar no boot põe o erro onde ele pertence.
-  //
-  // Nenhum evento se perde nesse cenário (o `NOT EXISTS` do claim segue correto); o que se perde
-  // é a indexabilidade — e ninguém saberia.
   const urlTargets = new Map<string, string>();
   for (const name of DATABASE_URL_VARS) {
     const raw = process.env[name];
@@ -107,8 +74,6 @@ const main = async (): Promise<number> => {
     return EX_CONFIG;
   }
 
-  // O alvo entra no log (sem credencial) para que `marked=0` seja auditável: sem isto, não há
-  // como distinguir "nada a marcar" de "marcou no lugar errado".
   process.stderr.write(`[outbox-sweeper] alvo: ${targetOf(connectionString) ?? 'desconhecido'}\n`);
 
   const handleR = await openMysql({ connectionString, applyMigrations: false });
@@ -122,7 +87,6 @@ const main = async (): Promise<number> => {
     const clock = ClockReal();
     const consumers = registeredConsumers(process.env);
 
-    // As cinco tabelas, cada uma com a sua lista de consumidores.
     const targets: readonly (readonly [
       OutboxName,
       Parameters<typeof createDrizzleOutboxSweeper>[1],
@@ -140,8 +104,6 @@ const main = async (): Promise<number> => {
       const result = await runOutboxSweep({ sweeper, clock }, SWEEP_CONFIG, consumers[name]);
 
       if (!result.ok) {
-        // Um outbox que falha não impede os outros: são independentes, e marcar quatro é melhor
-        // que marcar nenhum. O exit code final reflete que houve falha.
         process.stderr.write(`[outbox-sweeper] ${name}: ${result.error.tag}\n`);
         failed = true;
         continue;

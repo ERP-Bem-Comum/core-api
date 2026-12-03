@@ -1,8 +1,3 @@
-// O loop da varredura do retorno (#753) — o que ele conta, o que ele DIZ e o que ele cala.
-//
-// Espelha `van-status-scan/scan-loop.test.ts`. O que muda de assunto aqui é a decisão de não
-// despejar a quarentena item a item: ela é consultável, e a fila é o caso normal de uma caixa que
-// é do convênio.
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 import process from 'node:process';
@@ -21,7 +16,6 @@ const EMPTY: ScanVanReturnsOutput = {
 
 const TAG = '[van-return-scan] ';
 
-// Captura o que o loop escreve, para provar o que ele diz e o que ele CALA.
 const capturing = async <T>(fn: (lines: readonly string[]) => Promise<T>): Promise<T> => {
   const lines: string[] = [];
   const original = process.stderr.write.bind(process.stderr);
@@ -116,8 +110,6 @@ describe('scanReturnsOnce — o que o log diz', () => {
     assert.match(linha, /em quarentena: 3/);
     assert.match(linha, /missing-provenance=2/);
     assert.match(linha, /hash-mismatch=1/);
-    // O motivo entra porque muda quem investiga; as chaves não, porque a tabela responde melhor —
-    // e uma fila de centenas repetida a cada 5 minutos treinaria o leitor a ignorar o ⚠️.
     assert.doesNotMatch(linha, /retorno\/A\.RET/, 'a lista mora na tabela, não no log');
   });
 
@@ -127,8 +119,6 @@ describe('scanReturnsOnce — o que o log diz', () => {
       return captured;
     });
 
-    // Quem lê esta linha precisa saber onde mexer. "Sem correlação" sozinho manda investigar o
-    // arquivo, que é o lugar errado: o gatilho provável é o padrão do log na instalação.
     assert.match(lines.join(''), /padrão do log na instalação/);
   });
 });

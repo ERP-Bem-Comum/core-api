@@ -1,35 +1,6 @@
 /**
- * WORKLOADS — o que este repositório sabe executar, e o que exige do ambiente para executá-lo.
- *
- * @remarks
- * Fonte única e auto-contida: descreve **apenas** o que o core-api sabe sobre si mesmo. Não há aqui
- * ARN, subnet, cluster, conta, tamanho de instância nem nome de fornecedor — isso pertence a quem
- * opera a infraestrutura, e declará-lo aqui criaria uma segunda verdade a divergir da primeira.
- *
- * O modelo espelha os três regimes de execução do Amazon ECS, porque é neles que estas unidades
- * rodam hoje: `service` (long-running, `desiredCount`), `task` (avulsa, via `RunTask`) e
- * `scheduled` (`EventBridge Scheduler` disparando `RunTask`). A escolha não amarra o repositório à
- * AWS — os três regimes existem em qualquer orquestrador —, mas torna a tradução mecânica.
- *
- * **Uma imagem, N unidades.** Todas as unidades rodam a MESMA imagem e diferem apenas por
- * `command` e ambiente. É o que garante que `backend` e `worker-outbox` estejam sempre no mesmo
- * commit: mesmo digest, mesmo código. Um `Dockerfile` por unidade traria de volta a divergência
- * que este desenho existe para impedir.
- *
- * **`name` é o nome real da unidade no ambiente**, e casa com o grupo de log
- * `/ecs/erp-bem-comum-<name>-<env>`. Isso torna o manifesto verificável contra a realidade
- * observada, em vez de verificável apenas contra si mesmo.
- *
- * @see {@link WORKLOADS} para o catálogo completo.
- */
-
-/**
  * Capacidade externa que o ambiente precisa fornecer para a unidade funcionar.
  *
- * @remarks
- * Descreve o **tipo** de serviço esperado, nunca o fornecedor nem o endereço. `s3-compat` cobre
- * S3, MinIO e Magalu Cloud indistintamente — o adapter é o mesmo SDK, mudando `forcePathStyle`
- * (ADR-0019). Quem escolhe qual provedor atende a capacidade é a infraestrutura.
  */
 export type Capability =
   | Readonly<{ kind: 'mysql'; version: '8.4' }>
@@ -40,12 +11,6 @@ export type Capability =
 /**
  * Relação entre variáveis que nenhuma lista sozinha expressa.
  *
- * @remarks
- * Existe porque o código já cobra essas relações em runtime e falha de formas específicas:
- * `all-or-none` é o XOR de credenciais S3 (uma sem a outra devolve `missing-env`), `xor` é a
- * escolha entre URL literal e URL em arquivo no sweeper, e `at-least-one` é o remetente de e-mail,
- * que aceita cinco nomes diferentes. Sem declarar a relação, o manifesto listaria as cinco como
- * opcionais e descreveria errado uma unidade que não sobe sem nenhuma delas.
  */
 export type EnvConstraint =
   | Readonly<{ rule: 'all-or-none'; envs: readonly string[]; because: string }>
@@ -55,21 +20,12 @@ export type EnvConstraint =
 /**
  * Se a unidade tem execução observada no ambiente ou existe apenas declarada aqui.
  *
- * @remarks
- * `declared-only` não é rascunho: é unidade que o repositório sabe executar e que ninguém
- * provisionou. Declará-la torna a lacuna visível — o alternativo é ela ser esquecida, que foi o
- * que aconteceu com o grupo `van` e com dois dos três backfills.
  */
 export type Provisioning = 'provisioned' | 'declared-only';
 
 /**
  * Campos comuns a todo regime de execução.
  *
- * @remarks
- * A separação entre `env`, `envWithDefault` e `envProductionOnly` **é** a política de fail-fast do
- * ADR-0068 tornada estrutura. Um booleano `failFast: true` repetido em toda unidade não diria
- * nada; três listas dizem exatamente qual variável derruba o boot, qual tem substituto no código e
- * qual só é exigida sob `NODE_ENV=production`.
  */
 type Common = Readonly<{
   /** Nome da unidade; casa com `/ecs/erp-bem-comum-<name>-<env>`. */
@@ -89,14 +45,6 @@ type Common = Readonly<{
   /**
    * Unidades que precisam ter concluído com sucesso antes desta começar.
    *
-   * @remarks
-   * É a ordem de **produção**, não o `depends_on` de nenhum orquestrador: `migrate` aplica o
-   * schema, `sync-permissions` semeia o catálogo de RBAC, e só então a porta abre. Sem essa cadeia
-   * a permissão nova não chega ao ambiente e o sintoma é um 403 mudo, não um erro de boot — foi a
-   * #462. Declarar aqui é o que mantém a invariante quando o artefato que a expressava sai de cena.
-   *
-   * Não descreve espera entre processos long-running: worker não aguarda a borda HTTP subir, e
-   * declarar que aguarda foi o que tornou impossível levantar os workers isoladamente.
    */
   dependsOn: readonly string[];
   /** Se há execução observada no ambiente. */
@@ -108,11 +56,6 @@ type Common = Readonly<{
 /**
  * Unidade executável deste repositório, discriminada pelo regime de execução.
  *
- * @remarks
- * A união é discriminada por `kind` de propósito: `stopTimeoutSeconds` só faz sentido em processo
- * que recebe `SIGTERM` e precisa drenar, e `cron`/`timezone` só em unidade agendada. Com
- * `exactOptionalPropertyTypes` ligado, campo opcional em todos os regimes permitiria declarar
- * `cron` numa unidade que nunca será agendada — a união impede isso na compilação.
  */
 export type Workload =
   | (Common &
@@ -121,10 +64,6 @@ export type Workload =
         /**
          * Segundos entre o `SIGTERM` e o `SIGKILL`.
          *
-         * @remarks
-         * Precisa ser maior que o tempo de drenagem do `PoolRegistry`: o runner aborta os loops e
-         * fecha os pools em sequência, e um `SIGKILL` no meio deixa conexão pendurada até o
-         * `wait_timeout` do MySQL — o modo de falha do Incident-0001.
          */
         stopTimeoutSeconds: number;
       }>)
@@ -137,8 +76,6 @@ export type Workload =
         /** Fuso em que o cron é avaliado. Explícito sempre — o cutoff de negócio depende dele. */
         timezone: string;
       }>);
-
-// ── blocos reaproveitados ────────────────────────────────────────────────────
 
 /** MySQL 8.4 — o único dialeto do projeto (ADR-0020). */
 const MYSQL: Capability = { kind: 'mysql', version: '8.4' };
@@ -170,9 +107,6 @@ const VAN_S3_PREFIXES = [
 /**
  * Rota de sandbox da VAN.
  *
- * @remarks
- * Todas opcionais, e a ausência **desliga a rota inteira** em vez de falhar — degradação
- * silenciosa que só é visível se estiver declarada.
  */
 const VAN_SANDBOX = [
   'VAN_SANDBOX_TOKEN',
@@ -198,11 +132,6 @@ const OUTBOX_TUNING = [
 /**
  * Catálogo das unidades executáveis do core-api.
  *
- * @remarks
- * Inclui deliberadamente o que **não** está provisionado (`worker-van`, os sweepers, dois dos três
- * backfills): o manifesto é o que este repositório sabe executar, e a diferença entre isso e o que
- * roda é informação, não sujeira. `satisfies` valida cada entrada contra {@link Workload} sem
- * apagar os literais, para que os gates possam varrer os valores exatos.
  */
 export const WORKLOADS = [
   {
@@ -332,10 +261,6 @@ export const WORKLOADS = [
       'EMAIL_FROM_ALLOWED_DOMAINS',
       'EMAIL_FROM_NOTIFICATION',
       'EMAIL_SANDBOX_TO',
-      // As variáveis de TRANSPORTE não estão aqui, e a omissão é deliberada: elas pertencem ao
-      // adapter que atende a capacidade `smtp`, declarado em `capability-adapters.ts`. Listá-las
-      // em `envWithDefault` afirmava que a ausência não derruba — e `SMTP_USER` vazio faz este
-      // worker sair com 78, levando os outros quatro processos sob o overmind.
     ],
     constraints: [
       {

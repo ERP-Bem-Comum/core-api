@@ -1,7 +1,3 @@
-// Leitura da fonte-de-verdade para o backfill (#236): `fin_payables ⋈ fin_documents` → PayableView[].
-// Adapter (drizzle) do composition root; separado de run.ts para ser testável na integração. Linha
-// com enum fora do contrato ou dueDate ausente é pulada (não corrompe o read-model) e contada.
-
 import { eq } from 'drizzle-orm';
 import process from 'node:process';
 
@@ -79,18 +75,13 @@ async function readAll(
       supplierRef: row.supplierRef,
       contractRef: row.contractRef,
       categoryRef: row.categoryRef,
-      // #446 (REP-3 / Slice B): repõe budgetPlanRef da fonte de verdade (fin_documents).
       budgetPlanRef: row.budgetPlanRef,
-      // M2/RN-M2-12: a folha também vem da fonte de verdade. É por aqui que as linhas projetadas
-      // ANTES desta fatia — todas com `subcategory_ref` nulo — recuperam a subcategoria sem
-      // depender de o documento ser salvo de novo.
       subcategoryRef: row.subcategoryRef,
       costCenterRef: row.costCenterRef,
       programRef: row.programRef,
       valueCents: row.valueCents,
       dueDate: toIsoDate(row.dueDate),
       status: documentStatusToViewStatus(row.status),
-      // #239: colunas adicionadas à view; backfill repõe da fonte de verdade.
       debitAccountRef: row.debitAccountRef,
       paidAt: row.paidAt instanceof Date ? toIsoDate(row.paidAt) : null,
     });

@@ -1,22 +1,3 @@
-/**
- * Loop da varredura do prefixo de RETORNO da VAN (#753).
- *
- * Irmão do `van-status-scan`, e o paralelo é exato: nenhum dos dois consome outbox — a fila é um
- * prefixo de bucket escrito por um agente fora deste repositório (ADR-0060/0061). Não há linha para
- * dar claim, nem `attempts`, nem DLQ; o que substitui tudo isso é a idempotência do use case, que
- * relê o mesmo objeto a cada passagem.
- *
- * ⚠️ São varreduras SEPARADAS de propósito, e não duas metades de uma. Elas leem prefixos distintos
- * e respondem a perguntas distintas — `status/` resolve o desfecho de uma remessa NOSSA; `retorno/`
- * decide o que da caixa do CONVÊNIO tem direito de entrar. Fundi-las faria a falha de uma calar a
- * outra, e a caixa é compartilhada justamente na ponta onde não temos controle.
- *
- * O esqueleto (while + sleep + correlation) parece com o do irmão, e a repetição é deliberada: o que
- * cada arquivo tem de próprio é O QUE SE CONTA e O QUE SE LOGA, que é a maior parte deles. Um
- * `runPollLoop<S>` genérico com reducer parametrizado economizaria oito linhas e cobraria três
- * parâmetros de tipo em cada call site. O que de fato não se duplica — `sleep` e
- * `withNewCorrelation` — já é compartilhado.
- */
 import process from 'node:process';
 
 import { withNewCorrelation, currentCorrelationId } from '#src/shared/observability/correlation.ts';
@@ -78,8 +59,6 @@ export const scanReturnsOnce = async (deps: VanReturnScanDeps): Promise<VanRetur
     write(deps.tag, `com proveniência conferida: ${String(processable.length)}`);
   }
 
-  // Quantidade, não lista — ver o aviso acima. O motivo entra porque ele muda quem investiga:
-  // `hash-mismatch` chama o dono do canal; `missing-provenance` em massa é sinal do agente.
   if (quarantined.length > 0) {
     const byReason = new Map<string, number>();
     for (const q of quarantined) byReason.set(q.reason, (byReason.get(q.reason) ?? 0) + 1);
@@ -87,15 +66,10 @@ export const scanReturnsOnce = async (deps: VanReturnScanDeps): Promise<VanRetur
     write(deps.tag, `⚠️ em quarentena: ${String(quarantined.length)} (${resumo})`);
   }
 
-  // Envelope reivindica objeto que não está no bucket. Não é erro do agente nem nosso — é informação
-  // sobre o bucket, e some da varredura se não for dita aqui.
   if (missingObjects.length > 0) {
     write(deps.tag, `⚠️ envelope sem objeto: ${missingObjects.join(', ')}`);
   }
 
-  // O caso mais fácil de ler errado, e o mais caro se ignorado: o agente NÃO conseguiu ler o log do
-  // ciclo, então processamos sem prova de origem. É sinal sobre a INSTALAÇÃO (padrão do log mal
-  // configurado), não sobre os arquivos — e some sozinho quando alguém arruma o padrão.
   if (unlogged.length > 0) {
     write(
       deps.tag,
@@ -131,7 +105,6 @@ export const runReturnScanLoop = async (
   };
 
   while (deps.abortSignal?.aborted !== true) {
-    // Correlation por passagem: as linhas de uma mesma varredura ficam amarráveis no log.
     const round = await withNewCorrelation(async () => scanReturnsOnce(deps));
 
     totals = {

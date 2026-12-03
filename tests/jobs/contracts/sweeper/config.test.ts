@@ -11,12 +11,6 @@ import {
   type ConnectionFileReader,
 } from '#src/jobs/contracts/sweeper/config.ts';
 
-// CTR-SWEEPER-DBURL-FILE (decisão CA5 da issue #50): readJobConfig passa a aceitar
-// `CONTRACTS_DATABASE_URL_FILE` (Docker secret com a connection string completa),
-// mutuamente exclusivo com `CONTRACTS_DATABASE_URL`. A leitura de arquivo é injetada
-// como dependência (`ConnectionFileReader`) — testes puros usam fakes; só CA2 toca FS
-// real para exercitar o `.trim()` do default reader.
-
 const URL = 'mysql://core_app:pw@mysql:3306/core';
 
 const fakeReaderOk =
@@ -27,9 +21,7 @@ const fakeReaderErr: ConnectionFileReader = () => err('unreadable');
 
 describe('readJobConfig — CONTRACTS_DATABASE_URL_FILE (CTR-SWEEPER-DBURL-FILE)', () => {
   it('CA1: env direta setada, _FILE ausente → usa a env (inalterado)', () => {
-    // Arrange / Act
     const r = readJobConfig({ CONTRACTS_DATABASE_URL: URL }, fakeReaderErr);
-    // Assert
     assert.ok(isOk(r));
     if (r.ok) assert.equal(r.value.connectionString, URL);
   });
@@ -47,10 +39,10 @@ describe('readJobConfig — CONTRACTS_DATABASE_URL_FILE (CTR-SWEEPER-DBURL-FILE)
     const dir = mkdtempSync(join(tmpdir(), 'sweeper-secret-'));
     const file = join(dir, 'db_url.txt');
     try {
-      writeFileSync(file, `${URL}\n`); // trailing newline (echo > / Docker secret)
+      writeFileSync(file, `${URL}\n`);
       const r = readJobConfig({ CONTRACTS_DATABASE_URL_FILE: file }, defaultConnectionFileReader);
       assert.ok(isOk(r), `esperava ok, veio ${JSON.stringify(r)}`);
-      if (r.ok) assert.equal(r.value.connectionString, URL); // sem \n
+      if (r.ok) assert.equal(r.value.connectionString, URL);
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
