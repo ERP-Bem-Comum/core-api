@@ -39,11 +39,7 @@ export type CreateUserByAdminCommand = Readonly<{
   email: string;
   telephone: string;
   photo?: ProfilePhotoRef | null;
-  /**
-   * Concessao da capacidade "Aprovador em Massa" (AUTH-MASS-APPROVE-SETTABLE).
-   * Ausente -> nao mexe na permissao (fluxo atual). true -> concede a role etl:mass-approver;
-   * false -> nao concede. Setar a flag exige `user:assign-role` no ator (fail-closed).
-   */
+  /** Concessao da capacidade "Aprovador em Massa". */
   massApprovalPermission?: boolean;
 }>;
 
@@ -68,13 +64,13 @@ type Deps = Readonly<{
   resetTokenRepo: PasswordResetTokenRepository;
   minter: PasswordResetTokenMinter;
   clock: Clock;
-  /** Hash placeholder (composition root). Nunca autentica; nunca logado/exposto. */
+  /** Hash placeholder (composition root). */
   unusablePasswordHash: PasswordHash;
-  /** TTL do token de ativacao (s). Convite e mais generoso que reset (ex.: 7 dias). */
+  /** TTL do token de ativacao (s). */
   inviteTtlSeconds: number;
-  /** Origem confiavel do link (config). NUNCA header Host (anti Host-Header-Injection). */
+  /** Origem confiavel do link (config). */
   activationBaseUrl: string;
-  /** ADR-0052 — em bypass, conceder a alçada de aprovação não exige `user:assign-role`. */
+  /** Em bypass, conceder a alçada de aprovação não exige `user:assign-role`. */
   rbacMode: RbacMode;
 }>;
 

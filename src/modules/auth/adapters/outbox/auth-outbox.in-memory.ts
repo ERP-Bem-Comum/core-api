@@ -26,13 +26,7 @@ const messageToRow = (message: Readonly<OutboxMessage>, now: Date): OutboxRow =>
   payload: message.payload,
 });
 
-/**
- * InMemoryAuthOutbox — adapter InMemory do OutboxPort do auth + auxiliares do worker.
- *
- * Expoe `all()`/`pendingFor(consumerId)` para inspecao em testes e os helpers do worker (mesma
- * interface que o adapter Drizzle, POR CONSUMIDOR — #800/#824). `append` rejeita eventId
- * duplicado (espelha a PK do banco). `setAttempts`/`clear` sao exclusivos de teste.
- */
+/** InMemoryAuthOutbox — adapter InMemory do OutboxPort do auth + auxiliares do worker. */
 export const InMemoryAuthOutbox = (): {
   port: OutboxPort;
   all: () => readonly OutboxRow[];

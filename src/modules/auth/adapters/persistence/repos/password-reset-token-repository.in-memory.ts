@@ -13,8 +13,8 @@ export type InMemoryPasswordResetTokenStore = Readonly<{
 }>;
 
 /**
- * makeInMemoryPasswordResetTokenStore — opcionalmente recebe um `outbox` (OutboxPort InMemory)
- * para inspecao em testes. Quando ausente, `saveWithEvents` apenas grava o token (eventos no-op).
+ * makeInMemoryPasswordResetTokenStore — opcionalmente recebe um `outbox` (OutboxPort InMemory) para
+ * inspecao em testes.
  */
 export const makeInMemoryPasswordResetTokenStore = (
   outbox?: OutboxPort,

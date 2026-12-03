@@ -1,6 +1,6 @@
 import { type Result, ok, err } from '#src/shared/primitives/result.ts';
 
-/** Schema version corrente do wire format do auth_outbox. Bump em breaking changes. */
+/** Schema version corrente do wire format do auth_outbox. */
 export const AUTH_EMAIL_SCHEMA_VERSION = 1 as const;
 
 /** Reset de senha solicitado — o consumidor envia o e-mail com o link de reset. */

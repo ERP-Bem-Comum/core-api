@@ -9,19 +9,12 @@ type Env = Readonly<Record<string, string | undefined>>;
 const PRIVATE_VAR = 'AUTH_JWT_PRIVATE_KEY';
 const PUBLIC_VAR = 'AUTH_JWT_PUBLIC_KEY';
 
-/**
- * Par ES256 resolvido a partir do ambiente. Derivado de `Es256Config` por `Pick` — acoplamento por
- * REFERENCIA, nao por duplicacao: se o emissor mudar a forma dessas chaves, isto quebra no
- * typecheck em vez de divergir em silencio (W2/M1).
- */
+/** Par ES256 resolvido a partir do ambiente. */
 export type AuthJwtKeys = Pick<Es256Config, 'privateKey' | 'publicKey'>;
 
 type JwtKey = AuthJwtKeys['privateKey'];
 
-/**
- * `keys` ausente significa "gerar par efemero no boot" — o caminho de dev/test, preservado.
- * `warnings` e canal separado do de erros: degradacao aceita fora de producao precisa ser visivel.
- */
+/** `keys` ausente significa "gerar par efemero no boot" — o caminho de dev/test, preservado. */
 export type AuthJwtKeyConfig = Readonly<{
   keys?: AuthJwtKeys;
   warnings: readonly string[];
@@ -35,8 +28,7 @@ const readVar = (env: Env, name: string): string | undefined => {
 
 /**
  * O VALOR nunca entra na mensagem (CWE-532: material de chave em log; CWE-117: um `\n` no valor
- * forjaria uma linha inteira de diagnostico no stderr). Diferente de `email-link-base-urls.ts`,
- * que ecoa o valor porque base URL nao e segredo, aqui a mensagem cita so o NOME da variavel.
+ * forjaria uma linha inteira de diagnostico no stderr).
  */
 const missingError = (name: string): string =>
   `auth: ${name} nao configurada — obrigatoria em producao (chave de assinatura do access token)`;
@@ -49,12 +41,8 @@ const ephemeralWarning = (): string =>
   `os tokens NAO sobrevivem ao restart e cada instancia assina com uma chave diferente`;
 
 /**
- * try/catch e permitido no adapter, convertido para `Result` na borda (`.claude/rules/adapters.md`).
- * Sem isso a excecao de `importPKCS8` sobe ate `main().catch` e o processo sai com exit 1 —
- * indistinguivel de "aplicacao quebrada" para a plataforma de deploy (era o defeito do CA3).
- *
- * O erro capturado e DESCARTADO de proposito: a mensagem do `jose` ecoa o inicio do valor recebido
- * (ex.: `"pkcs8" must be PKCS#8 formatted string`), e material de chave nao vai para log (CWE-532).
+ * try/catch e permitido no adapter, convertido para `Result` na borda
+ * (`.claude/rules/adapters.md`).
  */
 const importOrUndefined = async (importKey: () => Promise<JwtKey>): Promise<JwtKey | undefined> => {
   try {

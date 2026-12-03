@@ -22,7 +22,7 @@ type Deps = Readonly<{
   minter: PasswordResetTokenMinter;
   clock: Clock;
   resetTtlSeconds: number;
-  /** Origem confiavel do link (config do servidor). NUNCA derivada do header Host da request. */
+  /** Origem confiavel do link (config do servidor). */
   resetBaseUrl: string;
 }>;
 

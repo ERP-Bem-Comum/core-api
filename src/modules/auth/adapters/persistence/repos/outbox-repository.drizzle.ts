@@ -92,14 +92,7 @@ const safe = async <T>(ctx: string, op: () => Promise<T>): Promise<Result<T, Out
   }
 };
 
-/**
- * createDrizzleAuthOutboxRepository — OutboxPort (`append`) + auxiliares do worker para MySQL.
- *
- * O caminho atomico (save + evento) usa `appendOutboxInTx` no repo do token; este `append`
- * direto serve testes contratuais / boot sem agregado. Os helpers do worker (assinados pelo
- * contrato canonico `WorkerOutboxOps`) sao consumidos pelo `email-dispatch` — cada `consumerId`
- * enxerga TODOS os eventos, nunca uma fatia deles.
- */
+/** createDrizzleAuthOutboxRepository — OutboxPort (`append`) + auxiliares do worker para MySQL. */
 export const createDrizzleAuthOutboxRepository = (
   handle: AuthMysqlHandle,
 ): OutboxPort & WorkerOutboxOps => {

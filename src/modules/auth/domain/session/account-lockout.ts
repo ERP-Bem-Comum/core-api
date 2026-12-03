@@ -1,6 +1,6 @@
 import type { UserId } from '../identity/user-id.ts';
 
-/** Parametros do cooldown. `stepsMinutes` deve ser nao-vazio; o ultimo valor e o cap. */
+/** Parametros do cooldown. */
 export type LockoutPolicy = Readonly<{ threshold: number; stepsMinutes: readonly number[] }>;
 
 export type AccountLockout = Readonly<{

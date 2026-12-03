@@ -5,14 +5,8 @@ export type AuthUserReadError = 'auth-user-read-unavailable';
 export type AuthUserNameView = Readonly<{ id: string; name: string | null }>;
 
 /**
- * Projeção MÍNIMA da autoridade de aprovação (FIN-APPROVER-LIMIT-AUTH #289), consumida
- * cross-módulo pelo financial (ADR-0006). Estado remoto mínimo (Vernon, "Think Minimalistic"):
- * o consumidor recebe só { canApprove, limitCents }, nunca o User/Role internos.
- *   - canApprove: usuário tem ≥1 papel com 'payable:approve';
- *   - limitCents: teto efetivo entre os papéis aprovadores. `null` = SEM TETO — aprova qualquer
- *     valor (regra binária da #299, enforçada em `financial/domain/document/approval-policy.ts`).
- *     Um papel sem alçada absorve o máximo: quem acumula um irrestrito e um com teto projeta-se
- *     como irrestrito, porque ganhar papel não pode tirar permissão.
+ * Projeção MÍNIMA da autoridade de aprovação, consumida cross-módulo
+ * pelo financial.
  */
 export type ApproverAuthorityView = Readonly<{
   userId: string;
@@ -24,10 +18,7 @@ export type AuthUserReadPort = Readonly<{
   getUserName: (id: string) => Promise<Result<AuthUserNameView | null, AuthUserReadError>>;
 }>;
 
-/**
- * Port SEGREGADO (ISP) para a autoridade de aprovação. Mantém `AuthUserReadPort` (nome) intacto
- * para não quebrar consumidores existentes. O adapter Drizzle implementa ambos.
- */
+/** Port SEGREGADO (ISP) para a autoridade de aprovação. */
 export type ApproverAuthorityReadPort = Readonly<{
   getApproverAuthority: (
     userId: string,

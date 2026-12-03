@@ -10,7 +10,7 @@ import * as RoleId from '../domain/authorization/role-id.ts';
 import * as PermissionCatalog from '../domain/authorization/permission-catalog.ts';
 import type { RoleRepositoryError } from '../domain/authorization/role-repository.ts';
 
-/** Papel que recebe o catálogo completo. Mesmo nome usado pelo `seed:admin` desde o #245. */
+/** Papel que recebe o catálogo completo. */
 export const ADMIN_ROLE_NAME = 'admin-sistema';
 
 export type SyncPermissionCatalogOutcome = Readonly<{

@@ -32,16 +32,9 @@ export type UpdateUserProfileCommand = Readonly<{
   cpf?: string;
   telephone?: string;
   collaboratorId?: string | null;
-  /**
-   * Executor (admin autenticado). Obrigatorio APENAS quando `massApprovalPermission` e definido
-   * (autorizacao fail-closed). Ausente nos demais patches (compat com o fluxo de perfil atual).
-   */
+  /** Executor (admin autenticado). */
   actorId?: UserIdType;
-  /**
-   * Concessao/revogacao da capacidade "Aprovador em Massa" (AUTH-MASS-APPROVE-SETTABLE).
-   * Ausente -> nao mexe na permissao (patch parcial, FR-009). true -> concede; false -> revoga.
-   * Setar (true OU false) exige `user:assign-role` no ator (fail-closed). Idempotente.
-   */
+  /** Concessao/revogacao da capacidade "Aprovador em Massa". */
   massApprovalPermission?: boolean;
 }>;
 
@@ -66,7 +59,7 @@ type Deps = Readonly<{
   userRepo: UserRepository;
   roleRepo: RoleRepository;
   clock: Clock;
-  /** ADR-0052 — em bypass, conceder a alçada de aprovação não exige `user:assign-role`. */
+  /** Em bypass, conceder a alçada de aprovação não exige `user:assign-role`. */
   rbacMode: RbacMode;
 }>;
 

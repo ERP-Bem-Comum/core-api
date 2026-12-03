@@ -17,7 +17,7 @@ type Deps = Readonly<{
 }>;
 
 export type DeactivateUserCommand = Readonly<{
-  /** Ator (admin autenticado, do JWT). Usado na protecao de auto-desativacao. */
+  /** Ator (admin autenticado, do JWT). */
   actorId: string;
   targetId: string;
 }>;

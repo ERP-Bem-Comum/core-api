@@ -41,7 +41,7 @@ export const state = (token: PasswordResetToken, now: Date): PasswordResetTokenS
   return 'pending';
 };
 
-/** One-time: so consome no estado `pending`, marcando `usedAt`. Idempotencia NAO se aplica. */
+/** One-time: so consome no estado `pending`, marcando `usedAt`. */
 export const consume = (
   token: PasswordResetToken,
   at: Date,

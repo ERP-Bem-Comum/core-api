@@ -53,11 +53,7 @@ const resolveApprovalLimit = (
   return ok(m.value);
 };
 
-/**
- * Cria um papel novo (nasce `active`). Valida o nome via RoleName; o conjunto de
- * permissoes NAO e validado contra o catalogo aqui (responsabilidade de setPermissions
- * e do use case create-role) para nao quebrar reidratacao/seed de baixo nivel.
- */
+/** Cria um papel novo (nasce `active`). */
 export const create = (input: CreateRoleInput): Result<Role, RoleError> => {
   const nameR = RoleName.create(input.name);
   if (!nameR.ok) return err('role-name-invalid');
@@ -74,10 +70,7 @@ export const create = (input: CreateRoleInput): Result<Role, RoleError> => {
   );
 };
 
-/**
- * Reconstroi um papel a partir do estado persistido (status + permissoes ja gravadas).
- * O banco e a fonte da verdade: NAO revalida o catalogo (permissoes legadas sobrevivem).
- */
+/** Reconstroi um papel a partir do estado persistido (status + permissoes ja gravadas). */
 export const rehydrate = (input: RehydrateRoleInput): Result<Role, RoleError> => {
   const nameR = RoleName.create(input.name);
   if (!nameR.ok) return err('role-name-invalid');
@@ -116,7 +109,7 @@ export const setPermissions = (
   return ok(immutable({ ...role, permissions: dedupe(permissions) }));
 };
 
-/** Desativa o papel; bloqueado se ainda atribuido a usuarios (FR-012). Idempotente. */
+/** Desativa o papel; bloqueado se ainda atribuido a usuarios. */
 export const archive = (role: Role, isInUse: boolean): Result<Role, RoleError> => {
   if (isInUse) return err('role-in-use');
   return ok(immutable({ ...role, status: 'archived' }));

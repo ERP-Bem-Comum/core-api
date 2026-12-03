@@ -74,10 +74,7 @@ export const createRoleResponseSchema = z.object({ id: z.string() });
 /** Param do PUT /api/v1/roles/:id (US6): id do papel a editar. */
 export const roleIdParamSchema = z.object({ id: z.string().min(1) });
 
-/**
- * Body do PUT /api/v1/roles/:id (US6): patch parcial. `name` renomeia; `permissions` substitui o
- * conjunto inteiro. Ambos opcionais (ao menos um esperado; ausencia de ambos e no-op valido).
- */
+/** Body do PUT /api/v1/roles/:id (US6): patch parcial. */
 export const updateRoleBodySchema = z.object({
   name: z.string().min(1).optional(),
   permissions: z.array(z.string()).optional(),

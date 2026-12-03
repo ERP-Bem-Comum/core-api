@@ -45,12 +45,9 @@ type Deps = Readonly<{
   refreshTokenRepo: RefreshTokenRepository;
   clock: Clock;
   refreshTtlSeconds: number;
-  /**
-   * Hash descartavel para o verify "dummy" no ramo usuario-inexistente (BE-REC-002). Equaliza o
-   * tempo de resposta com o ramo senha-errada. Nunca corresponde a uma credencial real.
-   */
+  /** Hash descartavel para o verify "dummy" no ramo usuario-inexistente. */
   dummyPasswordHash: PasswordHash;
-  /** Persistencia do cooldown por conta (BE-REC-001). */
+  /** Persistencia do cooldown por conta. */
   lockoutStore: LoginLockoutStore;
   /** Politica do cooldown (threshold + steps de minutos). */
   lockoutPolicy: LockoutPolicy;

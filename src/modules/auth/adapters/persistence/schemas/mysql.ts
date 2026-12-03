@@ -54,18 +54,7 @@ export const authRole = mysqlTable(
   ],
 );
 
-/**
- * Nomes dos índices UNIQUE de `auth_user`, numa fonte única.
- *
- * Não é cosmético: estes nomes são **contrato de runtime**. O errno 1062 do MySQL não diz qual
- * unicidade quebrou — quem distingue é o nome do índice dentro da `sqlMessage`, e é por ele que
- * os adapters decidem entre erro nomeado (`email-already-registered`, `cpf-already-registered`)
- * e falha de infra. Com o nome escrito à mão em cada adapter, um `drizzle-kit generate` que
- * renomeie o índice passaria no gate e quebraria a tradução em silêncio: o 409 viraria 503/500.
- *
- * Quem consome: `user-repository.drizzle.ts`.
- * Cobrado por `tests/modules/auth/adapters/persistence/schema-hardening.test.ts` (CA9/CA10).
- */
+/** Nomes dos índices UNIQUE de `auth_user`, numa fonte única. */
 export const AUTH_USER_UNIQUE_INDEX = {
   email: 'auth_user_email_idx',
   cpf: 'auth_user_cpf_idx',

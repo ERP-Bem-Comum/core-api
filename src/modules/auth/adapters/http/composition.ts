@@ -83,14 +83,14 @@ import type { RbacMode } from './rbac-mode.ts';
 
 export type AuthDriver = 'memory' | 'mysql';
 
-/** Usuário semeado no bootstrap RBAC (C1 D4). Recebe um Role inline com `permissions`. */
+/** Usuário semeado no bootstrap RBAC (C1 D4). */
 export type AuthSeedUser = Readonly<{
   email: string;
   password: string;
   permissions: readonly string[];
 }>;
 
-/** Seed RBAC — dev/test. Resolve o bootstrap (registerUser cria `roles:[]`; assignRole exige ator privilegiado). */
+/** Seed RBAC — dev/test. */
 export type AuthSeed = Readonly<{ users: readonly AuthSeedUser[] }>;
 
 export type AuthCompositionConfig = Readonly<{
@@ -100,33 +100,23 @@ export type AuthCompositionConfig = Readonly<{
   issuer?: string;
   accessTtlSeconds?: number;
   refreshTtlSeconds?: number;
-  /** Seed RBAC inline (dev/test). Aplicado após os stores; cria users com Role embutido. */
+  /** Seed RBAC inline (dev/test). */
   seed?: AuthSeed;
-  /**
-   * Rate-limit dedicado e mais restritivo das rotas sensíveis (`/login`, `/refresh`) — BE-REC-001,
-   * OWASP WSTG-ATHN-03. Separado do teto global (200/min). Default: 5 por minuto.
-   */
+  /** Rate-limit dedicado e mais restritivo das rotas sensíveis (`/login`, `/refresh`). */
   sensitiveRateLimit?: Readonly<{ max: number; timeWindow: string }>;
-  /** Política do account lockout (BE-REC-001). Default: 5 falhas → 1/5/15/60min progressivo. */
+  /** Política do account lockout. */
   lockoutPolicy?: LockoutPolicy;
-  /** Origem confiável do link de reset (BE-REC-003). Nunca derivada do header Host. */
+  /** Origem confiável do link de reset. */
   resetBaseUrl?: string;
-  /** TTL do token de reset em segundos (BE-REC-003). Default: 900 (15min). */
+  /** TTL do token de reset em segundos. */
   resetTtlSeconds?: number;
-  /** Origem confiável do link de ativação (spec 005 US3). Nunca derivada do header Host. */
+  /** Origem confiável do link de ativação (spec 005 US3). */
   activationBaseUrl?: string;
-  /** TTL do token de ativação em segundos (spec 005 US3). Default: 604800 (7 dias). */
+  /** TTL do token de ativação em segundos (spec 005 US3). */
   inviteTtlSeconds?: number;
-  /**
-   * Modo do RBAC (ADR-0052). Default `enforced`. Em `bypass`, `authorize` vira no-op e
-   * `hasPermission` sempre `true` — todo autenticado é super-usuário. `requireAuth` NÃO é afetado.
-   */
+  /** Modo do RBAC. */
   rbacMode?: RbacMode;
-  /**
-   * Par ES256 já resolvido do ambiente pelo composition root (#515). Ausente → par efêmero gerado
-   * no boot (dev/test). Em produção o `server.ts` derruba o boot antes de chegar aqui quando a
-   * chave falta, então "ausente" nunca significa produção sem chave.
-   */
+  /** Par ES256 já resolvido do ambiente pelo composition root. */
   jwtKeys?: AuthJwtKeys;
 }>;
 
@@ -157,22 +147,22 @@ export type AuthHttpDeps = Readonly<{
   revokeAllSessionsForUser: ReturnType<typeof revokeAllSessionsForUser>;
   /** Verificador de access JWT — consumido pelo preHandler `requireAuth`. */
   verifyAccessToken: TokenIssuer['verifyAccessToken'];
-  /** Fábrica de preHandler RBAC. Sob `bypass` vira no-op — em todas as rotas, sem exceção. */
+  /** Fábrica de preHandler RBAC. */
   authorize: (permissionName: string) => preHandlerAsyncHookHandler;
   /**
-   * Checagem CONSULTÁVEL de permissão (não-preHandler): `(req, permissionName) => Promise<boolean>`.
-   * Para autorização condicional no handler (ex.: editar campo vital). Nega por padrão em falha.
+   * Checagem CONSULTÁVEL de permissão (não-preHandler): `(req, permissionName) =>
+   * Promise<boolean>`.
    */
   hasPermission: (req: FastifyRequest, permissionName: string) => Promise<boolean>;
-  /** Config do rate-limit dedicado das rotas sensíveis (login/refresh) — BE-REC-001. */
+  /** Config do rate-limit dedicado das rotas sensíveis (login/refresh). */
   sensitiveRateLimit: Readonly<{ max: number; timeWindow: string }>;
-  /** Use case do fluxo de reset (BE-REC-003), consumido pela rota /forgot-password. */
+  /** Use case do fluxo de reset, consumido pela rota /forgot-password. */
   requestPasswordReset: ReturnType<typeof requestPasswordReset>;
-  /** Confirma o reset (BE-REC-003), consumido pela rota /reset-password. */
+  /** Confirma o reset, consumido pela rota /reset-password. */
   confirmPasswordReset: ReturnType<typeof confirmPasswordReset>;
-  /** Listagem administrativa de usuários (spec 005 US1, ADR-0037) — consumido por GET /api/v1/users. */
+  /** Listagem administrativa de usuários — consumido por GET /api/v1/users. */
   listUsers: ReturnType<typeof listUsers>;
-  /** Listagem de aprovadores (#148) — usuários com `payable:approve`; consumido por GET /api/v1/approvers. */
+  /** Listagem de aprovadores — usuários com `payable:approve`; consumido por GET /api/v1/approvers. */
   listUsersByPermission: UserQuery['listByPermission'];
   /** Detalhe administrativo de usuário (spec 005 US2) — consumido por GET /api/v1/users/:id. */
   getUser: ReturnType<typeof getUser>;
@@ -188,7 +178,7 @@ export type AuthHttpDeps = Readonly<{
   setProfilePhoto: ReturnType<typeof setProfilePhoto>;
   /** Remoção de foto de perfil (spec 005 US6) — consumido por DELETE /api/v1/users/:id/photo. */
   removeProfilePhoto: ReturnType<typeof removeProfilePhoto>;
-  /** Leitura dos bytes da foto (USR-ME-PHOTO-DISPLAY) — GET /api/v1/me/photo e /users/:id/photo. */
+  /** Leitura dos bytes da foto — GET /api/v1/me/photo e /users/:id/photo. */
   getProfilePhoto: ReturnType<typeof getProfilePhoto>;
   shutdown: () => Promise<void>;
 }>;
@@ -253,12 +243,8 @@ const buildProfilePhotoStorage = (env: Readonly<NodeJS.ProcessEnv>): ProfilePhot
 };
 
 /**
- * #515: a leitura do ambiente saiu daqui para `readAuthJwtKeys` (guarda de boot pura, rodada pelo
- * `server.ts` antes de qualquer handle abrir). Aqui resta só a decisão binária — usar o par
- * resolvido, ou gerar um efêmero.
- *
- * Antes, esta função lia `process.env` direto e, se a chave faltasse, gerava par efêmero em
- * SILÊNCIO — inclusive em produção. Ver `jwt-key-config.ts`.
+ * A leitura do ambiente saiu daqui para `readAuthJwtKeys` (guarda de boot pura, rodada pelo
+ * `server.ts` antes de qualquer handle abrir).
  */
 const resolveKeys = async (
   keys: AuthJwtKeys | undefined,

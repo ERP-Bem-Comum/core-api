@@ -15,7 +15,7 @@ import * as User from '../../domain/identity/user/user.ts';
 
 declare module 'fastify' {
   interface FastifyRequest {
-    /** userId autenticado, populado por `requireAuth`. Vazio antes do preHandler. */
+    /** userId autenticado, populado por `requireAuth`. */
     userId: string;
   }
 }
@@ -60,12 +60,7 @@ export const makeAuthorize =
     return undefined;
   };
 
-/**
- * Checagem CONSULTÁVEL de permissão (não-preHandler): retorna boolean em vez de 401/403.
- * Para autorização condicional DENTRO do handler (ex.: editar campo vital exige permissão
- * elevada só quando o campo muda). Usa `req.userId` (populado por `requireAuth`). Qualquer
- * falha (sem userId, user inexistente/inativo, permissão inválida) → `false` (nega por padrão).
- */
+/** Checagem CONSULTÁVEL de permissão (não-preHandler): retorna boolean em vez de 401/403. */
 export const makeHasPermission =
   (userReader: UserReader) =>
   async (req: FastifyRequest, permissionName: string): Promise<boolean> => {

@@ -4,8 +4,8 @@ const startsWith = (bytes: Buffer, sig: readonly number[]): boolean =>
   sig.every((b, i) => bytes[i] === b);
 
 /**
- * Magic bytes (defesa em profundidade contra content-type spoofing): confere a assinatura do arquivo
- * contra o mimeType declarado. MIME fora da allowlist é tratado pelo use case (`photo-type-unsupported`).
+ * Magic bytes (defesa em profundidade contra content-type spoofing): confere a assinatura do
+ * arquivo contra o mimeType declarado.
  */
 export const magicBytesMatch = (mimeType: string, bytes: Buffer): boolean => {
   switch (mimeType) {
@@ -45,11 +45,7 @@ export const PHOTO_REMOVE_ERROR_STATUS = {
   'user-repo-unavailable': 503,
 } as const;
 
-/**
- * Status dos erros de `getProfilePhoto` (GET — USR-ME-PHOTO-DISPLAY). `photo-object-missing`
- * (ref aponta objeto que sumiu do storage) é 404 como "sem foto": o front cai no fallback de
- * iniciais; 503 fica só para indisponibilidade real.
- */
+/** Status dos erros de `getProfilePhoto`. */
 export const PHOTO_GET_ERROR_STATUS = {
   'user-id-invalid': 400,
   'user-not-found': 404,
