@@ -5,19 +5,18 @@
 //
 // Decisões de implementação:
 //
-// Upsert via SELECT-then-UPDATE-or-INSERT (ADR-0020 §"Padrão de upsert"):
-//   INSERT...ON DUPLICATE KEY UPDATE (ODKU) é proibido sem ADR nesta camada —
-//   ele atua em QUALQUER UNIQUE violada, podendo sobrescrever rows alheias
-//   silenciosamente (Refman §13.2.6.2). O padrão SELECT-then-UPDATE-or-INSERT
-//   com `.for('update')` serializa escritas concorrentes via next-key lock (Refman §15.7).
+// Upsert via SELECT-then-UPDATE-or-INSERT, sem INSERT...ON DUPLICATE KEY UPDATE (ODKU):
+//   `fin_documents` tem dois índices únicos (PK e `fin_documents_legacy_id_uq`), caso em que o
+//   ODKU atualiza a linha de QUALQUER UNIQUE violada e o Refman 8.4 §15.2.7.2 recomenda evitá-lo. O padrão SELECT-then-UPDATE-or-INSERT
+//   com `.for('update')` serializa escritas concorrentes via lock de linha (Refman 8.4 §17.7).
 //
 // Optimistic lock (FR-009 / feature 010):
 //   save(agg, entries, expectedVersion) com expectedVersion definido:
 //     UPDATE WHERE id=? AND version=expectedVersion → version = expectedVersion+1.
-//     mysql2 retorna affectedRows=0 se o WHERE não casa (Refman §13.2.17).
+//     mysql2 retorna affectedRows=0 se o WHERE não casa (Refman 8.4 §15.2.17).
 //     → err('document-version-conflict').
 //   save(agg, entries) sem expectedVersion (criação): INSERT com version=0.
-//   SELECT FOR UPDATE antes do UPDATE serializa txs concorrentes (Refman §15.7.2.4).
+//   SELECT FOR UPDATE antes do UPDATE serializa txs concorrentes (Refman 8.4 §17.7.2.4).
 //
 // Transação única para todo o boundary (ADR-0015 + Evans §"AGGREGATE BOUNDARY"):
 //   save() abre UMA transação que persiste:
@@ -206,7 +205,7 @@ export const createDrizzleDocumentRepository = (
   //     inesperada (erro genérico). Não compara versão.
   //
   //   number    → mutação (adjust/approve/undo): o UPDATE usa
-  //     AND version = expectedVersion no WHERE. Refman MySQL 8.4 §13.2.17 (UPDATE):
+  //     AND version = expectedVersion no WHERE. Refman MySQL 8.4 §15.2.17 (UPDATE):
   //     "The affected-rows value reflects the number of rows actually changed."
   //     Com InnoDB, mysql2 retorna affectedRows = 0 quando o WHERE não casa nenhuma
   //     row — seja porque o doc não existe ou porque a versão foi incrementada por
@@ -214,7 +213,7 @@ export const createDrizzleDocumentRepository = (
   //     significa necessariamente que a versão divergiu → err('document-version-conflict').
   //     O SELECT FOR UPDATE ainda é emitido para serializar leituras concorrentes
   //     (next-key lock na PK) antes do UPDATE, evitando que duas txs leiam a mesma
-  //     versão e tentem incrementar em paralelo (Refman §15.7.2.4).
+  //     versão e tentem incrementar em paralelo (Refman 8.4 §17.7.2.4).
   //
   // `timelineEntries`: gravadas NA MESMA transação (SC-004/NFR-001 — Vernon:3257:
   //   "update synchronously [...] in the same transaction"). Quem não tem trilha
@@ -234,15 +233,15 @@ export const createDrizzleDocumentRepository = (
     // Mecanismo de optimistic lock (FR-009):
     //   expectedVersion === undefined → caminho de criação: INSERT com version=0.
     //   expectedVersion definido → caminho de mutação: UPDATE WHERE id=? AND version=?
-    //     Refman MySQL 8.4 §13.2.17 (UPDATE): "The affected-rows value reflects the
+    //     Refman MySQL 8.4 §15.2.17 (UPDATE): "The affected-rows value reflects the
     //     number of rows actually changed." mysql2 expõe como ResultSetHeader.affectedRows.
     //     InnoDB com REPEATABLE READ: o WHERE compara o valor FÍSICO da coluna (não a
-    //     snapshot de leitura), garantindo detecção de concurrent writes (Refman §15.7.2.3).
+    //     snapshot de leitura), garantindo detecção de concurrent writes (Refman 8.4 §17.7.2.3).
     //     affectedRows=0 com id existente → versão divergiu → 'document-version-conflict'.
     //
     // SELECT FOR UPDATE antes do UPDATE (em ambos os caminhos):
     //   Adquire next-key lock exclusivo na PK antes de qualquer escrita.
-    //   Refman MySQL 8.4 §15.7.2.4: "SELECT...FOR UPDATE sets an exclusive next-key
+    //   Refman MySQL 8.4 §17.7.2.4: "SELECT...FOR UPDATE sets an exclusive next-key
     //   lock on every index record the search encounters."
     //   Isso serializa duas txs que chegam simultaneamente ao mesmo documento,
     //   evitando leituras de versão idênticas seguidas de dois UPDATEs concorrentes.
@@ -350,7 +349,7 @@ export const createDrizzleDocumentRepository = (
           //        a tabela, e não há faixa a disputar. É o caminho comum de um PATCH de
           //        vencimento, onde as retenções não mudam.
           //   E2 — quando muda, o DELETE vai por PK (`id IN (…)`). Condição sobre índice único
-          //        pede apenas record lock, sem gap (Refman 8.4 §15.7.1).
+          //        pede apenas record lock, sem gap (Refman 8.4 §17.7.1).
           //
           // O SELECT que lê o estado atual é consistent read: sob REPEATABLE READ não adquire
           // lock algum, então ler antes de decidir não custa contenção nenhuma.

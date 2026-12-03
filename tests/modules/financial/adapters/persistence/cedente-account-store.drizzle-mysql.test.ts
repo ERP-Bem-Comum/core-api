@@ -1,6 +1,6 @@
 // Teste de integração: CedenteAccountStore (Drizzle + MySQL real) — fundação conta-cedente (D-CEDENTE).
 //
-// Valida o upsert (ON DUPLICATE KEY UPDATE) + SELECT por id contra a migration 0004 (fin_cedente_accounts).
+// Valida o save (INSERT ou UPDATE pela PK) + SELECT por id contra a migration 0004 (fin_cedente_accounts).
 //
 // GATE: só roda com `MYSQL_INTEGRATION=1` (ver `package.json §test:integration:financial`).
 // Espelha `supplier-view-store.drizzle-mysql.test.ts`. CA5 do 000-request.
@@ -61,10 +61,6 @@ if (!process.env['MYSQL_INTEGRATION']) {
     // `naturalKeySeq` é contador de PROCESSO: reinicia do zero a cada execução, e a suíte roda
     // `--test-concurrency=1` no MESMO banco, sem recriação entre arquivos. Na 2ª execução a chave
     // natural repete e colide em `fin_cedente_accounts_natural_key_uq`.
-    //
-    // ⚠️ E a colisão é SILENCIOSA, porque o `save` é upsert: o ODKU vira UPDATE da linha antiga, o
-    // id novo nunca é inserido, e o sintoma só aparece adiante como `findById` devolvendo `null` —
-    // mandando quem depura para o adapter, que está certo.
     //
     // Por TABELA, não por PK: limpar `where id in (…)` não alcança resíduo gravado com OUTRO id que
     // colide na UNIQUE de negócio, que é exatamente o resíduo em questão. A tabela não tem seed de
@@ -176,11 +172,11 @@ if (!process.env['MYSQL_INTEGRATION']) {
       const b = create({ id: CedenteAccountId.generate(), ...naturalKey });
       assert.equal(b.ok, true);
       if (!b.ok) return;
-      await store.save(b.value);
+      assert.deepEqual(await store.save(b.value), {
+        ok: false,
+        error: 'cedente-account-duplicate',
+      });
 
-      // Com o UNIQUE INDEX, a 2ª conta (id diferente, mesma chave natural) NÃO gera linha nova:
-      // o ON DUPLICATE KEY UPDATE colide na chave natural e atualiza a linha de A; o id de B nunca
-      // é inserido. Sem o índice (estado atual) a linha de B existe → este assert falha (RED).
       const foundB = await store.findById(b.value.id);
       assert.equal(foundB.ok, true);
       if (foundB.ok) {

@@ -10,6 +10,7 @@ import {
 import { checkCedenteConvenio } from '#src/modules/financial/domain/cedente/remittance-eligibility.ts';
 // W0 RED (019): o use-case editCedenteAccount ainda não existe.
 import { editCedenteAccount } from '#src/modules/financial/application/use-cases/edit-cedente-account.ts';
+import { createInMemoryCedenteAccountStore } from '#src/modules/financial/adapters/persistence/repos/cedente-account-store.in-memory.ts';
 
 // ⚠️ O default `'9999999'` tem SETE dígitos e é `cedente-convenio-too-long` para a régua da remessa
 // (máximo 6 — `remittance-eligibility.ts`). Os casos que precisam de um convênio VÁLIDO passam o
@@ -32,6 +33,7 @@ const buildAccount = (convenio = '9999999') => {
 const deps = (account: unknown, hasHistory: boolean) => ({
   cedenteStore: {
     findById: (): Promise<Result<unknown, never>> => Promise.resolve(ok(account)),
+    findByNaturalKey: (): Promise<Result<null, never>> => Promise.resolve(ok(null)),
     save: (): Promise<Result<void, never>> => Promise.resolve(ok(undefined)),
   },
   accountHistory: {
@@ -373,5 +375,86 @@ describe('edit-cedente-account — o DV da agência (#856)', () => {
     const r = await editAgencyDigit(account, '   ');
     assert.equal(r.ok, true);
     if (r.ok) assert.equal(r.value.agencyDigit, undefined);
+  });
+});
+
+describe('edit-cedente-account — a chave natural na edição', () => {
+  const depsWithHolder = (account: unknown, holder: unknown) => {
+    const saved: unknown[] = [];
+    return {
+      saved,
+      deps: {
+        cedenteStore: {
+          findById: (): Promise<Result<unknown, never>> => Promise.resolve(ok(account)),
+          findByNaturalKey: (): Promise<Result<unknown, never>> => Promise.resolve(ok(holder)),
+          save: (a: unknown): Promise<Result<void, never>> => {
+            saved.push(a);
+            return Promise.resolve(ok(undefined));
+          },
+        },
+        accountHistory: {
+          hasActivity: (): Promise<Result<boolean, never>> => Promise.resolve(ok(false)),
+        },
+      },
+    };
+  };
+
+  it('trocar a conta para a chave natural de OUTRA conta viva → cedente-account-duplicate, sem gravar', async () => {
+    const account = buildAccount('123456');
+    const other = { ...buildAccount('123456'), accountNumber: '111222' };
+    const { deps: d, saved } = depsWithHolder(account, other);
+
+    const r = await editCedenteAccount(d as never)({
+      id: String(account.id),
+      accountNumber: '111222',
+    });
+
+    assert.equal(r.ok, false);
+    if (!r.ok) assert.equal(r.error, 'cedente-account-duplicate');
+    assert.equal(saved.length, 0, 'o use case chegou ao save com a chave de outra conta');
+  });
+
+  it('reescrever a PRÓPRIA chave de outro jeito não é duplicata — quem a ocupa é a própria conta', async () => {
+    const account = buildAccount('123456');
+    const { deps: d, saved } = depsWithHolder(account, account);
+
+    const r = await editCedenteAccount(d as never)({
+      id: String(account.id),
+      accountNumber: '00567890',
+    });
+
+    assert.equal(r.ok, true);
+    assert.equal(saved.length, 1);
+  });
+
+  it('a recusa do store na colisão de chave natural chega ao chamador', async () => {
+    const store = createInMemoryCedenteAccountStore();
+    const account = buildAccount('123456');
+    const other = createCedente({
+      id: CedenteAccountId.generate(),
+      bankCode: '237',
+      agency: '1234',
+      accountNumber: '111222',
+      accountDigit: '1',
+      convenio: '123456',
+      document: '12345678000190',
+    });
+    assert.ok(other.ok);
+    assert.equal((await store.save(account)).ok, true);
+    assert.equal((await store.save(other.value)).ok, true);
+    const racing = {
+      ...store,
+      findByNaturalKey: (): Promise<Result<null, never>> => Promise.resolve(ok(null)),
+    };
+
+    const r = await editCedenteAccount({
+      cedenteStore: racing,
+      accountHistory: {
+        hasActivity: (): Promise<Result<boolean, never>> => Promise.resolve(ok(false)),
+      },
+    } as never)({ id: String(account.id), accountNumber: '111222' });
+
+    assert.equal(r.ok, false);
+    if (!r.ok) assert.equal(r.error, 'cedente-account-duplicate');
   });
 });

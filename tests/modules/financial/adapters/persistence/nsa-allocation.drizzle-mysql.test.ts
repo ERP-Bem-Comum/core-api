@@ -8,8 +8,8 @@
 //   1. ATOMICIDADE — duas transações concorrentes nunca recebem o mesmo NSA. Sem o `SELECT ... FOR
 //      UPDATE`, ambas leem o mesmo valor, ambas gravam o mesmo incremento, e saem dois arquivos de
 //      remessa com NSA idêntico — que o banco trata como RETRANSMISSÃO, não como remessa nova.
-//   2. Colisão do upsert pela CHAVE NATURAL — `ON DUPLICATE KEY UPDATE` dispara em QUALQUER índice
-//      único, não só na PK. O `Map` do fake decide "existe?" por id e nunca reproduz isso.
+//   2. Colisão na CHAVE NATURAL sob concorrência — só o índice único do MySQL a recusa quando as
+//      duas criações passam juntas pelo `findByNaturalKey`.
 //
 // GATE: só roda com `MYSQL_INTEGRATION=1` (ver `package.json §test:integration:financial`).
 
@@ -26,7 +26,11 @@ import {
   finConvenioNsa,
 } from '#src/modules/financial/adapters/persistence/schemas/mysql.ts';
 import * as CedenteAccountId from '#src/modules/financial/domain/cedente/cedente-account-id.ts';
-import { create } from '#src/modules/financial/domain/cedente/cedente-account.ts';
+import {
+  create,
+  close,
+  softDelete,
+} from '#src/modules/financial/domain/cedente/cedente-account.ts';
 import { mysqlTestConnectionString } from '#tests/support/mysql-conn.ts';
 import {
   CONTRACT_AGENCY,
@@ -86,8 +90,7 @@ if (!process.env['MYSQL_INTEGRATION']) {
 
     // O contrato limpa o espaço de chave DELE (`CONTRACT_AGENCY`); os casos próprios deste arquivo
     // usam `OWN_AGENCY` e precisam do mesmo tratamento. `naturalKeySeq` reinicia a cada processo, e
-    // sem esta limpeza a 2ª execução colide em `fin_cedente_accounts_natural_key_uq` — em silêncio,
-    // porque o `save` é upsert (vira UPDATE da linha antiga e o id novo nunca entra).
+    // sem esta limpeza a 2ª execução colide em `fin_cedente_accounts_natural_key_uq`.
     // ⚠️ A SEQUÊNCIA TAMBÉM É RESÍDUO, e não tem FK para a conta (#943): apagar `fin_cedente_accounts`
     // deixa a linha de `fin_convenio_nsa` viva, com o contador onde o run anterior o deixou. A
     // segunda execução contra o mesmo MySQL veria o NSA começar em 11 em vez de 1 — a falha que
@@ -224,14 +227,7 @@ if (!process.env['MYSQL_INTEGRATION']) {
       }
     });
 
-    // O outro caminho de lost update — DETERMINÍSTICO, e por isso mais fácil de disparar que a
-    // corrida: `ON DUPLICATE KEY UPDATE` colide também na UNIQUE de chave natural (FR-016), não só na
-    // PK. `createCedenteAccount` faz check-then-insert (TOCTOU): duas criações da MESMA conta — duplo
-    // clique, ETL em paralelo — passam ambas pelo `findByNaturalKey`, e o `save` da segunda vira
-    // UPDATE da linha da primeira. Com `next_nsa` no `set`, um contador em 57 voltaria a 1 sem
-    // concorrência de leitura nenhuma. Este caso é o guarda dessa porta, e só existe contra MySQL: o
-    // fake in-memory decide "linha existe?" por id e nunca reproduz a colisão.
-    it('save de conta NOVA com chave natural já existente não zera o contador da linha existente', async () => {
+    it('save de conta NOVA com chave natural já existente é recusado e não toca a linha nem o contador existentes', async () => {
       const store = createDrizzleCedenteAccountStore(handle);
       // ⚠️ Agência e convênio DENTRO do espaço que o `beforeEach` limpa. Antes este caso usava
       // `4322`/`9999999`, fora dos dois recortes — a linha sobrevivia ao run e a segunda execução
@@ -256,22 +252,93 @@ if (!process.env['MYSQL_INTEGRATION']) {
       }
 
       // Segunda criação da MESMA conta bancária, com id novo e `nextNsa` inicial (1).
-      const second = create({ id: CedenteAccountId.generate(), ...naturalKey });
+      const second = create({ id: CedenteAccountId.generate(), ...naturalKey, nickname: 'B' });
       assert.ok(second.ok);
-      assert.equal((await store.save(second.value)).ok, true);
+      const savedSecond = await store.save(second.value);
+      assert.deepEqual(savedSecond, { ok: false, error: 'cedente-account-duplicate' });
 
-      // O id de B nunca é inserido: o upsert colidiu na chave natural e atualizou a linha de A.
       const foundB = await store.findById(second.value.id);
       assert.ok(foundB.ok);
       assert.equal(foundB.value, null);
 
-      // ⚠️ E A SEQUÊNCIA NÃO RETROCEDEU. Desde a #943 a garantia é mais forte que antes: o contador
-      // nem mora mais na linha que o upsert toca — está em `fin_convenio_nsa`, e `save` não tem
-      // caminho até lá. Conferir isso pela ALOCAÇÃO, e não pela coluna vestigial da conta, é o que
-      // mantém o caso medindo alguma coisa.
+      const foundA = await store.findById(first.value.id);
+      assert.ok(foundA.ok && foundA.value !== null);
+      assert.equal(foundA.value.nickname, undefined, 'a recusa reescreveu a linha existente');
+
       const next = await store.allocateNsa(first.value.id);
       assert.ok(next.ok);
       assert.equal(next.value, 4, 'a recriação da conta zerou a sequência do convênio');
+    });
+
+    it('duas criações CONCORRENTES da mesma chave natural: uma grava, a outra recebe cedente-account-duplicate', async () => {
+      const store = createDrizzleCedenteAccountStore(handle);
+      const naturalKey = {
+        bankCode: '237',
+        agency: OWN_AGENCY,
+        accountNumber: '880022',
+        accountDigit: '9',
+        convenio: `${OWN_CONVENIO_PREFIX}0022`,
+        document: '12345678000190',
+      };
+      const twins = [0, 1].map(() => {
+        const r = create({ id: CedenteAccountId.generate(), ...naturalKey });
+        assert.ok(r.ok);
+        return r.value;
+      });
+
+      const results = await Promise.all(twins.map(async (account) => store.save(account)));
+
+      assert.equal(results.filter((r) => r.ok).length, 1, JSON.stringify(results));
+      assert.deepEqual(
+        results.filter((r) => !r.ok).map((r) => (r.ok ? null : r.error)),
+        ['cedente-account-duplicate'],
+      );
+      const rows = await handle.db
+        .select({ id: finCedenteAccounts.id })
+        .from(finCedenteAccounts)
+        .where(eq(finCedenteAccounts.accountNumber, naturalKey.accountNumber));
+      assert.equal(rows.length, 1);
+    });
+
+    it('criações concorrentes de contas DISTINTAS gravam todas', async () => {
+      const store = createDrizzleCedenteAccountStore(handle);
+      const accounts = Array.from({ length: 8 }, () => buildAccount());
+
+      const results = await Promise.all(accounts.map(async (account) => store.save(account)));
+
+      assert.deepEqual(
+        results.map((r) => (r.ok ? 'ok' : r.error)),
+        accounts.map(() => 'ok'),
+      );
+    });
+
+    it('save grava type_label e o discriminador de chave natural no UPDATE — soft delete libera a chave', async () => {
+      const store = createDrizzleCedenteAccountStore(handle);
+      const account = buildAccount();
+      assert.ok((await store.save(account)).ok);
+
+      assert.ok((await store.save({ ...account, typeLabel: 'Rótulo editado' })).ok);
+      const labeled = await store.findById(account.id);
+      assert.ok(labeled.ok && labeled.value !== null);
+      assert.equal(labeled.value.typeLabel, 'Rótulo editado');
+
+      const closed = close(labeled.value);
+      assert.ok(closed.ok);
+      assert.ok((await store.save(closed.value)).ok);
+      const deleted = softDelete(closed.value);
+      assert.ok(deleted.ok);
+      const savedDeleted = await store.save(deleted.value);
+      assert.ok(savedDeleted.ok, JSON.stringify(savedDeleted));
+
+      const rows = await handle.db
+        .select({ status: finCedenteAccounts.status, slot: finCedenteAccounts.naturalKeySlot })
+        .from(finCedenteAccounts)
+        .where(eq(finCedenteAccounts.id, account.id));
+      assert.deepEqual(rows, [{ status: 'Deleted', slot: account.id }]);
+
+      const recreated = create({ ...account, id: CedenteAccountId.generate() });
+      assert.ok(recreated.ok);
+      assert.ok((await store.save(recreated.value)).ok);
     });
   });
 }

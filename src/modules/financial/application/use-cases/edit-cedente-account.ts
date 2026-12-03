@@ -4,9 +4,10 @@ import { checkCedenteConvenio } from '../../domain/cedente/remittance-eligibilit
 import { isActive } from '../../domain/cedente/cedente-account.ts';
 import type { AccountType, CedenteAccount } from '../../domain/cedente/types.ts';
 import type { CedenteAccountIdError } from '../../domain/cedente/cedente-account-id.ts';
+import { isSameCedenteAccount } from '../../domain/cedente/natural-key.ts';
 import type {
+  CedenteAccountSaveError,
   CedenteAccountStore,
-  CedenteAccountStoreError,
 } from '../ports/cedente-account-store.ts';
 import type {
   CedenteAccountHistory,
@@ -57,7 +58,7 @@ export type EditCedenteAccountError =
   // FR-006 — o par saldo+data é coeso, e a edição pode quebrá-lo tanto quanto a criação.
   | 'opening-balance-requires-date'
   | CedenteAccountIdError
-  | CedenteAccountStoreError
+  | CedenteAccountSaveError
   | CedenteAccountHistoryError;
 
 type Deps = Readonly<{
@@ -184,6 +185,14 @@ export const editCedenteAccount =
       (updated.openingBalanceDate === undefined)
     ) {
       return err('opening-balance-requires-date');
+    }
+
+    if (!isSameCedenteAccount(found.value, updated)) {
+      const holder = await deps.cedenteStore.findByNaturalKey(updated);
+      if (!holder.ok) return holder;
+      if (holder.value !== null && holder.value.id !== updated.id) {
+        return err('cedente-account-duplicate');
+      }
     }
 
     const saved = await deps.cedenteStore.save(updated);

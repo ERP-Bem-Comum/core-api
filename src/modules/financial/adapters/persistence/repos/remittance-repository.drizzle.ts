@@ -184,8 +184,9 @@ export const createDrizzleRemittanceRepository = (
     // e é justamente o vínculo que impede a segunda inclusão. Meia gravação aqui reabre o caminho
     // para pagamento em dobro.
     //
-    // SELECT ... FOR UPDATE + UPDATE-ou-INSERT, NUNCA `ON DUPLICATE KEY UPDATE` (ADR-0020
-    // §"Padrão de upsert"). O ODKU dispara em QUALQUER UNIQUE violada, não só na PK: uma remessa
+    // SELECT ... FOR UPDATE + UPDATE-ou-INSERT, NUNCA `ON DUPLICATE KEY UPDATE`: a tabela tem mais de
+    // um índice único, caso em que o Refman 8.4 §15.2.7.2 recomenda evitá-lo. O ODKU dispara em
+    // QUALQUER UNIQUE violada, não só na PK: uma remessa
     // NOVA com NSA já usado na conta cairia no ramo de update e SOBRESCREVERIA o status da remessa
     // existente — que pode estar `Transmitted`. O UNIQUE deixaria de recusar, e uma remessa já
     // enviada passaria a constar com o desfecho de outra. Foi exatamente esse defeito que o teste
