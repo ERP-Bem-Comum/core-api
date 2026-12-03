@@ -49,7 +49,6 @@ export const buildPartnersPoolOptions = (
 const validateConnectionString = (s: string): Result<true, PartnersMysqlDriverError> =>
   CONNECTION_STRING_RE.test(s) ? ok(true) : err('partners-mysql-driver-connection-string-invalid');
 
-// eslint-disable-next-line @typescript-eslint/prefer-readonly-parameter-types
 const smokeCheck = async (pool: Pool): Promise<Result<true, PartnersMysqlDriverError>> => {
   try {
     await pool.query('SELECT 1');
@@ -61,7 +60,7 @@ const smokeCheck = async (pool: Pool): Promise<Result<true, PartnersMysqlDriverE
 };
 
 const applyMigrationsTo = async (
-  db: MySql2Database<typeof schema>, // eslint-disable-line @typescript-eslint/prefer-readonly-parameter-types
+  db: MySql2Database<typeof schema>,
 ): Promise<Result<true, PartnersMysqlDriverError>> => {
   try {
     await migrate(db, {
@@ -91,14 +90,10 @@ const createPoolSafe = (
   }
 };
 
-export const openPartnersMysqlOnPool = (
-  // eslint-disable-next-line @typescript-eslint/prefer-readonly-parameter-types
-  pool: Pool,
-): PartnersMysqlHandle => ({
+export const openPartnersMysqlOnPool = (pool: Pool): PartnersMysqlHandle => ({
   db: drizzle(pool, { schema, mode: 'default' }),
   schema,
-  // eslint-disable-next-line @typescript-eslint/promise-function-async
-  close: () => Promise.resolve(),
+  close: async () => undefined,
 });
 
 export const openPartnersMysql = async (

@@ -26,7 +26,7 @@ const safe = async <T>(
 };
 
 export const createDrizzleCollaboratorInviteTokenStore = (
-  handle: PartnersMysqlHandle, // eslint-disable-line @typescript-eslint/prefer-readonly-parameter-types
+  handle: PartnersMysqlHandle,
 ): Readonly<{ repository: CollaboratorInviteTokenRepository }> => {
   const { db, schema } = handle;
 

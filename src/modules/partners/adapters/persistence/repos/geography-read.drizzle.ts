@@ -53,7 +53,7 @@ export const mapMunicipalityRows = (
 };
 
 export const createDrizzleGeographyReadStore = (
-  handle: PartnersMysqlHandle, // eslint-disable-line @typescript-eslint/prefer-readonly-parameter-types
+  handle: PartnersMysqlHandle,
 ): PartnerGeographyReadPort => {
   const { db, schema } = handle;
 

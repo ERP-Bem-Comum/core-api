@@ -75,9 +75,7 @@ const isDupEntry = (e: unknown): boolean => {
 };
 
 export const appendOutboxInTx = async (
-  // eslint-disable-next-line @typescript-eslint/prefer-readonly-parameter-types
-  tx: { insert: PartnersMysqlHandle['db']['insert'] },
-  // eslint-disable-next-line @typescript-eslint/prefer-readonly-parameter-types
+  tx: Readonly<{ insert: PartnersMysqlHandle['db']['insert'] }>,
   schemaArg: typeof schema,
   messages: readonly OutboxMessage[],
 ): Promise<void> => {
@@ -110,7 +108,7 @@ const safe = async <T>(ctx: string, op: () => Promise<T>): Promise<Result<T, Out
  *   - `moveToDeadLetter(eventId, now, errorMessage)` — INSERT DLQ + DELETE outbox (transação).
  */
 export const createDrizzleOutboxRepository = (
-  handle: PartnersMysqlHandle, // eslint-disable-line @typescript-eslint/prefer-readonly-parameter-types
+  handle: PartnersMysqlHandle,
 ): OutboxPort & WorkerOutboxOps => {
   const { db } = handle;
 

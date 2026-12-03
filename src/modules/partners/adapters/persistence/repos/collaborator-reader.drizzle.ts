@@ -12,7 +12,7 @@ import { collaboratorFromRow } from '../mappers/collaborator.mapper.ts';
 import type { PartnersMysqlHandle } from '../drivers/mysql-driver.ts';
 
 export const createDrizzleCollaboratorReader = (
-  handle: PartnersMysqlHandle, // eslint-disable-line @typescript-eslint/prefer-readonly-parameter-types
+  handle: PartnersMysqlHandle,
 ): CollaboratorReader => {
   const { db, schema } = handle;
 

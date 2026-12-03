@@ -13,7 +13,7 @@ import type {
 import type { PartnersMysqlHandle } from '../drivers/mysql-driver.ts';
 
 export const createDrizzleCollaboratorHistory = (
-  handle: PartnersMysqlHandle, // eslint-disable-line @typescript-eslint/prefer-readonly-parameter-types
+  handle: PartnersMysqlHandle,
 ): CollaboratorHistoryRepository => {
   const { db, schema } = handle;
 

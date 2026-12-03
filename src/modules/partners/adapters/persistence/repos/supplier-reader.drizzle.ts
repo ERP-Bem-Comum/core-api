@@ -11,9 +11,7 @@ import type { SupplierId } from '#src/modules/partners/domain/supplier/supplier-
 import { supplierFromRow } from '../mappers/supplier.mapper.ts';
 import type { PartnersMysqlHandle } from '../drivers/mysql-driver.ts';
 
-export const createDrizzleSupplierReader = (
-  handle: PartnersMysqlHandle, // eslint-disable-line @typescript-eslint/prefer-readonly-parameter-types
-): SupplierReader => {
+export const createDrizzleSupplierReader = (handle: PartnersMysqlHandle): SupplierReader => {
   const { db, schema } = handle;
 
   const getById = async (

@@ -16,7 +16,7 @@ const logRead = (scope: string, cause: unknown): void => {
 };
 
 export const createDrizzleSuppliersBatchReader = (
-  handle: PartnersMysqlHandle, // eslint-disable-line @typescript-eslint/prefer-readonly-parameter-types
+  handle: PartnersMysqlHandle,
 ): SuppliersBatchReadPort => {
   const { db, schema } = handle;
 

@@ -28,7 +28,7 @@ const logRead = (scope: string, cause: unknown): void => {
 };
 
 export const createDrizzleContractorReadStore = (
-  handle: PartnersMysqlHandle, // eslint-disable-line @typescript-eslint/prefer-readonly-parameter-types
+  handle: PartnersMysqlHandle,
 ): ContractorReadPort => {
   const { db, schema } = handle;
 

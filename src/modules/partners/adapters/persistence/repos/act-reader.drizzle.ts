@@ -11,9 +11,7 @@ import type { ActId } from '#src/modules/partners/domain/act/act-id.ts';
 import { actFromRow } from '../mappers/act.mapper.ts';
 import type { PartnersMysqlHandle } from '../drivers/mysql-driver.ts';
 
-export const createDrizzleActReader = (
-  handle: PartnersMysqlHandle, // eslint-disable-line @typescript-eslint/prefer-readonly-parameter-types
-): ActReader => {
+export const createDrizzleActReader = (handle: PartnersMysqlHandle): ActReader => {
   const { db, schema } = handle;
 
   const getById = async (id: ActId): Promise<Result<ActReadRecord | null, ActReaderError>> => {

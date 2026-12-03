@@ -47,7 +47,7 @@ const reconstruct = (
 };
 
 export const createDrizzleCollaboratorStore = (
-  handle: PartnersMysqlHandle, // eslint-disable-line @typescript-eslint/prefer-readonly-parameter-types
+  handle: PartnersMysqlHandle,
   clock: Clock,
 ): CollaboratorRepository => {
   const { db, schema } = handle;

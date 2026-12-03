@@ -21,7 +21,7 @@ const safe = async <T>(
 };
 
 export const createDrizzleContractCountStore = (
-  handle: PartnersMysqlHandle, // eslint-disable-line @typescript-eslint/prefer-readonly-parameter-types
+  handle: PartnersMysqlHandle,
 ): ContractCountStore => {
   const { db, schema } = handle;
 

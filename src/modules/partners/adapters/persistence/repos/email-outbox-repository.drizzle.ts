@@ -73,9 +73,7 @@ const isDupEntry = (e: unknown): boolean => {
 };
 
 export const appendEmailOutboxInTx = async (
-  // eslint-disable-next-line @typescript-eslint/prefer-readonly-parameter-types
-  tx: { insert: PartnersMysqlHandle['db']['insert'] },
-  // eslint-disable-next-line @typescript-eslint/prefer-readonly-parameter-types
+  tx: Readonly<{ insert: PartnersMysqlHandle['db']['insert'] }>,
   schemaArg: typeof schema,
   messages: readonly OutboxMessage[],
 ): Promise<void> => {
@@ -103,7 +101,7 @@ const safe = async <T>(ctx: string, op: () => Promise<T>): Promise<Result<T, Out
  * `consumerId` enxerga TODOS os eventos, nunca uma fatia deles.
  */
 export const createDrizzleParEmailOutboxRepository = (
-  handle: PartnersMysqlHandle, // eslint-disable-line @typescript-eslint/prefer-readonly-parameter-types
+  handle: PartnersMysqlHandle,
 ): EmailOutboxPort & WorkerOutboxOps => {
   const { db } = handle;
 

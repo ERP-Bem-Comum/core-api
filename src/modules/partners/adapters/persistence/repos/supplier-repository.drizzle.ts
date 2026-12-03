@@ -51,7 +51,7 @@ const reconstruct = (row: Readonly<SupplierRow>): Result<Supplier, SupplierRepos
 };
 
 export const createDrizzleSupplierStore = (
-  handle: PartnersMysqlHandle, // eslint-disable-line @typescript-eslint/prefer-readonly-parameter-types
+  handle: PartnersMysqlHandle,
   clock: Clock,
 ): SupplierRepository => {
   const { db, schema } = handle;

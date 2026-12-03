@@ -39,7 +39,7 @@ const reconstructMunicipality = (
 };
 
 export const createDrizzlePartnerGeographyStore = (
-  handle: PartnersMysqlHandle, // eslint-disable-line @typescript-eslint/prefer-readonly-parameter-types
+  handle: PartnersMysqlHandle,
   clock: Clock,
 ): PartnerGeographyRepository => {
   const { db, schema } = handle;

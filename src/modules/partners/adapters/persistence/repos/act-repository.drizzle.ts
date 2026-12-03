@@ -39,10 +39,7 @@ const reconstruct = (row: Readonly<ActRow>): Result<Act, ActRepositoryError> => 
   return err('act-repo-unavailable');
 };
 
-export const createDrizzleActStore = (
-  handle: PartnersMysqlHandle, // eslint-disable-line @typescript-eslint/prefer-readonly-parameter-types
-  clock: Clock,
-): ActRepository => {
+export const createDrizzleActStore = (handle: PartnersMysqlHandle, clock: Clock): ActRepository => {
   const { db, schema } = handle;
   const table = schema.parActs;
 

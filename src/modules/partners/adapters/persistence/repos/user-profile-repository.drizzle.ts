@@ -50,7 +50,7 @@ const reconstruct = (
 };
 
 export const createDrizzleUserProfileStore = (
-  handle: PartnersMysqlHandle, // eslint-disable-line @typescript-eslint/prefer-readonly-parameter-types
+  handle: PartnersMysqlHandle,
   clock: Clock,
 ): UserProfileRepository => {
   const { db, schema } = handle;
