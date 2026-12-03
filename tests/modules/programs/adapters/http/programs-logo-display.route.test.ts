@@ -1,13 +1,3 @@
-/**
- * W0 (RED) - GET /api/v1/programs/:id/logo (PRG-LOGO-CONTENT).
- *
- * DEVE FALHAR em W0 - a rota GET de bytes do logo nao existe (so POST /programs/:id/logo de upload).
- * Serve os bytes do logo, espelho do GET /me/photo e do documents/:id/content:
- * 200 com Content-Type real + bytes identicos ao upload; 404 sem logo (program-logo-not-found);
- * 404 programa inexistente; 403 sem program:read; 400 id malformado; 401 sem token.
- * Driver memory. fastify.inject. ASCII puro. Harness espelha programs-logo.routes.test.ts.
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 import { randomUUID } from 'node:crypto';
@@ -28,7 +18,6 @@ const STRONG = 'Str0ng-Passphrase-2026!';
 const READER_EMAIL = 'programs.reader@example.com';
 const NOPERM_EMAIL = 'sem.permissao.display@example.com';
 
-// PNG minimo: assinatura + corpo arbitrario.
 const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0xaa, 0xbb, 0xcc, 0xdd]);
 
 type AppHandle = Awaited<ReturnType<typeof buildApp>>;
@@ -43,7 +32,6 @@ const makeApp = async (): Promise<{ app: AppHandle; teardown: () => Promise<void
           password: STRONG,
           permissions: [PROGRAM_PERMISSION.read, PROGRAM_PERMISSION.write],
         },
-        // Sem program:read (so write) -> 403 na leitura de bytes.
         { email: NOPERM_EMAIL, password: STRONG, permissions: [PROGRAM_PERMISSION.write] },
       ],
     },
@@ -132,7 +120,6 @@ describe('PRG-LOGO-CONTENT — GET /api/v1/programs/:id/logo', () => {
 
     const res = await getLogo(app, token, id);
     assert.equal(res.statusCode, 200);
-    // `no-store` vem do hook onSend global do buildApp (toda rota /api/*), nao do handler.
     const cache = res.headers['cache-control'] ?? '';
     assert.ok(cache.includes('no-store'), `cache-control sem no-store: "${cache}"`);
     await teardown();

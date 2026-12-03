@@ -1,7 +1,3 @@
-// Listagem read-only de TODOS os programas (projeção ProgramView), ordenada por programNumber.
-// Consumida cross-módulo pelo financeiro (020 · US3) via public-api (ADR-0006) — complementa o
-// `program-read.drizzle.ts` (batch por ids) sem alterá-lo. Boundary try/catch → Result.
-
 import { asc } from 'drizzle-orm';
 import process from 'node:process';
 

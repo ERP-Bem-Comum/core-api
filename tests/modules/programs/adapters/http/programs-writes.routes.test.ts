@@ -1,13 +1,3 @@
-/**
- * PROGRAMS-HTTP-WRITES (fatia 4) — W0 (RED) — POST /programs + PUT /programs/:id.
- *
- * DEVE FALHAR: a borda HTTP do módulo programs (public-api/http.ts, plugin, composition)
- * ainda não existe. GREEN quando o W1 entregar `programsHttpPlugin` + `buildProgramsHttpDeps`.
- *
- * Decisões herdadas (000-request fatia 4): escritas retornam o recurso no corpo (POST 201 +
- * Location + programa; PUT 200 + programa). Optimistic-lock (`version`) só no PUT.
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 

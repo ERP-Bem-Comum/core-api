@@ -111,8 +111,6 @@ export const createDrizzleProgramRepository = (handle: ProgramsMysqlHandle): Pro
 
     nextProgramNumber: async () =>
       safe('nextProgramNumber', async () => {
-        // MAX+1 gerado pela aplicação (ADR-0020: sem AUTO_INCREMENT em domínio).
-        // UNIQUE em program_number é a rede de segurança final contra corrida.
         const rows = await db
           .select({ max: sql<number | null>`max(${schema.programs.programNumber})` })
           .from(schema.programs);

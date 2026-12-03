@@ -11,23 +11,22 @@ export type ProgramRepositoryError =
   | OutboxAppendError;
 
 export type ListProgramsQuery = Readonly<{
-  page: number; // 1-based (validado na borda)
-  limit: number; // teto aplicado na borda
+  page: number;
+  limit: number;
   order: 'ASC' | 'DESC';
-  search?: string; // substring case-insensitive em name OU sigla
+  search?: string;
   status?: ProgramStatus;
 }>;
 
 export type ProgramPage = Readonly<{
   items: readonly Program[];
-  total: number; // total pós-filtro (meta.totalPages calculado no use case)
+  total: number;
 }>;
 
 export type ProgramRepository = Readonly<{
   findById: (id: ProgramId) => Promise<Result<Program | null, ProgramRepositoryError>>;
   findBySigla: (siglaNormalized: string) => Promise<Result<Program | null, ProgramRepositoryError>>;
   listPaged: (query: ListProgramsQuery) => Promise<Result<ProgramPage, ProgramRepositoryError>>;
-  // Próximo número sequencial de exibição. InMemory: MAX+1; Drizzle: MAX+1 sob FOR UPDATE.
   nextProgramNumber: () => Promise<Result<number, ProgramRepositoryError>>;
   save: (
     program: Program,

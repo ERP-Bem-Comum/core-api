@@ -1,7 +1,3 @@
-// Integração Drizzle/MySQL do ProgramRepository. Roda a MESMA suite de contrato
-// (program-repository.suite.ts) contra MySQL real. Opt-in MYSQL_INTEGRATION=1
-// (padrão do projeto) — no `pnpm test` puro só o teste estrutural roda.
-
 import { describe, it, before, after } from 'node:test';
 import { strict as assert } from 'node:assert';
 
@@ -15,7 +11,6 @@ const VALID_CONN = mysqlTestConnectionString();
 
 const integrationEnabled = (): boolean => process.env.MYSQL_INTEGRATION === '1';
 
-// Estrutural — sempre roda (mesmo sem DB).
 describe('createDrizzleProgramRepository — shape', () => {
   it('é uma função', () => {
     assert.equal(typeof createDrizzleProgramRepository, 'function');

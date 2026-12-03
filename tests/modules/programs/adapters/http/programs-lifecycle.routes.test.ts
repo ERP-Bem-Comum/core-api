@@ -1,13 +1,3 @@
-/**
- * PROGRAMS-HTTP-LIFECYCLE (fatia 4) — W0 (RED) — POST /:id/deactivate + /:id/reactivate.
- *
- * DEVE FALHAR: a borda HTTP do módulo programs ainda não existe. GREEN no W1.
- *
- * Permissão `program:deactivate` (contrato). Sem `version` no corpo — guarda de estado
- * (`program-not-active`/`program-not-inactive`) serializa concorrência. Escritas retornam
- * o programa atualizado no corpo (status INATIVO/ATIVO).
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 

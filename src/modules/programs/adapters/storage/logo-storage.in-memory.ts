@@ -1,6 +1,3 @@
-// Adapter in-memory do LogoStorage (testes + driver memory). Map indexado pela key;
-// `remove` idempotente. Helpers (size/get) para asserts de teste.
-
 import { type Result, ok, err } from '#src/shared/primitives/result.ts';
 import type {
   DownloadedLogo,

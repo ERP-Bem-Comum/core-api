@@ -1,12 +1,3 @@
-/**
- * W0 (RED) - getProgramLogo (PRG-LOGO-CONTENT).
- *
- * Use case de leitura dos bytes do logo do programa (servir a imagem que o upload-program-logo
- * so faz upload). DEVE FALHAR em W0 - get-program-logo.ts e `download` no port LogoStorage nao
- * existem. Espelha getProfilePhoto: validar id -> fetch program -> sem logoKey? program-logo-not-found
- * -> storage.download. ASCII puro.
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 
@@ -27,7 +18,6 @@ const ABSENT_ID = '00000000-0000-4000-8000-000000000000';
 
 type StorageBehavior = 'found' | 'missing' | 'unavailable';
 
-// Fake controlavel do LogoStorage: registra as keys baixadas e simula cada ramo do download.
 const makeStorage = (behavior: StorageBehavior = 'found') => {
   const downloads: string[] = [];
   const storage: LogoStorage = {
@@ -46,8 +36,6 @@ const makeStorage = (behavior: StorageBehavior = 'found') => {
 
 const makeProgramRepo = (): ProgramRepository => InMemoryProgramRepository().repo;
 
-// Cria um programa e (opcionalmente) sobe um logo, devolvendo o id. O upload escreve no proprio
-// storage in-memory do repo helper; o get-program-logo usa um storage separado (fake) de proposito.
 const seedProgram = async (
   programRepo: ProgramRepository,
   opts: Readonly<{ withLogo: boolean }>,

@@ -1,13 +1,3 @@
-/**
- * Composition root do módulo programs para a borda HTTP (ADR-0006/0019/0033).
- *
- * Monta os adapters por driver (memory|mysql) e instancia os use cases. `ProgramsHttpDeps`
- * expõe os use cases prontos — o plugin só os invoca. Espelha `partners/adapters/http/composition.ts`.
- *
- * Logo storage (FR-021/ADR-0019): InMemory por padrão; S3/MinIO quando `logo` é fornecido
- * (driver mysql/prod). O programs não tem reader port separado — pool writer único.
- */
-
 import { ClockReal } from '#src/shared/adapters/clock-real.ts';
 
 import { InMemoryProgramRepository } from '../persistence/repos/program-repository.in-memory.ts';
@@ -70,7 +60,6 @@ const buildMemoryPools = (config: ProgramsCompositionConfig): Pools => ({
 
 const buildMysqlPools = async (config: ProgramsCompositionConfig): Promise<Pools> => {
   const writerUrl = config.writerUrl ?? '';
-  // Boot NÃO migra (CORE-MIGRATE-BOOT-INVERT): schema vem do job `migrate` (deploy-safe, M5).
   const handleR = await openProgramsMysql({ connectionString: writerUrl, applyMigrations: false });
   if (!handleR.ok) {
     throw new Error(`programs-composition: falha ao abrir writer (${handleR.error})`);

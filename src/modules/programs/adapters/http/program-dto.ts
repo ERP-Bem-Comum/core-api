@@ -1,8 +1,3 @@
-/**
- * Mapeadores Program (domínio) -> DTO HTTP. A casca da borda serializa os branded types
- * (`ProgramId`, `Sigla`) como string e as datas como ISO-8601.
- */
-
 import type { Program } from '#src/modules/programs/domain/program/types.ts';
 import type { ProgramItemDto, ProgramDetailDto } from './schemas.ts';
 

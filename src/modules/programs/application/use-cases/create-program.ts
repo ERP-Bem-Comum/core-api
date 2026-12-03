@@ -24,9 +24,6 @@ export type CreateProgramOutput = Readonly<{ program: ProgramAggregate; event: P
 
 type Deps = Readonly<{ programRepo: ProgramRepository; clock: Clock }>;
 
-// validar (Program.create) → fetch (duplicidade) → persist (state + outbox). A sigla é
-// normalizada pelo domínio; a duplicidade compara o valor já normalizado (case-insensitive).
-// UNIQUE no schema é a rede de segurança final.
 export const createProgram =
   (deps: Deps) =>
   async (cmd: CreateProgramCommand): Promise<Result<CreateProgramOutput, CreateProgramError>> => {
