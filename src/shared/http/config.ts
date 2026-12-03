@@ -1,9 +1,3 @@
-/**
- * HTTP server configuration — lê do env, aplica defaults seguros.
- * Sem I/O, sem deps externas. Parse defensivo: env malformado cai no default
- * (resiliência operacional), nunca NaN silencioso nem boot derrubado.
- */
-
 /** trustProxy: false (não confiar), true (atrás de proxy), ou CIDR/CSV de hops confiáveis. */
 export type TrustProxy = boolean | string;
 
@@ -46,7 +40,7 @@ const parseTrustProxy = (raw: string | undefined): TrustProxy => {
   const v = raw.trim();
   if (v === 'true') return true;
   if (v === 'false') return false;
-  return v; // CIDR ou CSV de hops confiáveis (ex.: '10.0.0.0/8')
+  return v;
 };
 
 export const readHttpConfig = (env: Readonly<Record<string, string | undefined>>): HttpConfig => {

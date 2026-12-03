@@ -1,9 +1,3 @@
-/**
- * Mensagem pública de erro: o texto PT-BR que vai no `message` do envelope 4xx/5xx no lugar do
- * código interno. Cada módulo mantém a SUA tabela código → frase; o mecanismo de consulta, as
- * frases genéricas por classe de status e as frases dos erros do shared kernel vivem aqui.
- */
-
 import type { Result } from '../primitives/result.ts';
 import type { MoneyError } from '../kernel/money.ts';
 import type { UserRefError } from '../kernel/user-ref.ts';

@@ -99,7 +99,7 @@ describe('ErrorCodeOf / UseCaseErrorOf', () => {
   it('tag não literal não colapsa a união: a tabela sem a entrada sentinela deixa de compilar', () => {
     const table = {
       'a-code': 'Mensagem A.',
-      // @ts-expect-error -- a união carrega 'non-literal-error-code', que a tabela não tem.
+      // @ts-expect-error
     } satisfies Readonly<Record<ErrorCodeOf<'a-code' | Readonly<{ tag: string }>>, string>>;
     assert.equal(table['a-code'], 'Mensagem A.');
   });

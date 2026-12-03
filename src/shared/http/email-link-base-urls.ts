@@ -1,13 +1,3 @@
-/**
- * Base URLs dos links de e-mail transacional (reset / ativacao / autocadastro).
- *
- * Issues #331/#332: base ausente vazava o default localhost das composicoes para
- * producao, e base sem protocolo (ex.: "erp.abemcomum.org") virava link relativo
- * que o SPA descarta. Regra: presente -> URL absoluta http(s); em producao
- * (NODE_ENV=production) as tres sao obrigatorias — boot falha em vez de enviar
- * e-mail com link quebrado.
- */
-
 import { err, ok, type Result } from '#src/shared/primitives/result.ts';
 import { isProductionEnv } from '#src/shared/runtime/node-env.ts';
 import { echoEnvValue } from '#src/shared/runtime/env-echo.ts';
@@ -46,14 +36,6 @@ export const readEmailLinkBaseUrls = (
       continue;
     }
     if (!isAbsoluteHttpUrl(value)) {
-      // `echoEnvValue` e nao interpolacao crua (CWE-117): o valor vem do ambiente, e esta mensagem
-      // sai como UMA linha em stderr no boot — um `\n` nela forjaria uma linha de diagnostico.
-      //
-      // Sanitizar BASTA aqui, e a escolha e deliberada (issue #918). O campo e uma base URL que vai
-      // no corpo de um e-mail, entao o valor e publico por proposito; e ele so e ecoado no ramo em
-      // que NAO passou por `isAbsoluteHttpUrl`, logo nao ha `user:pass@host` estruturado a vazar.
-      // Onde o valor PODE ser o segredo, a regra e outra — ecoar so o que tem FORMA esperada, como
-      // `echoableDriverValue` faz na guarda dos drivers. Ver o docblock de `env-echo.ts`.
       errors.push(`${name} deve ser URL absoluta http(s), valor atual: "${echoEnvValue(value)}"`);
       continue;
     }

@@ -1,14 +1,3 @@
-/**
- * CORE-DB-POOL-CONFIG-INVARIANT — W0 (RED) — invariante de config de pool mysql2.
- *
- * Origem: handbook/incidents/0001-prod-rds-connection-exhaustion-2026-07-10.md
- * Lição-mãe: "config presente ≠ config com efeito". CA-8 é o teste de EFEITO (a conexão
- * ociosa fecha de fato) que o CTR-DB-DRIVER-POOL-TUNING NÃO tinha.
- *
- * DEVE FALHAR: `src/shared/persistence/mysql-pool-config.ts` (buildPoolOptions compartilhado
- * que retorna Result e garante `maxIdle < connectionLimit` por construção) ainda não existe.
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 import { createPool } from 'mysql2/promise';
@@ -59,7 +48,6 @@ describe('buildPoolOptions — invariante estrutural (CORE-DB-POOL-CONFIG-INVARI
     assert.equal(r.value.idleTimeout, 270_000);
     assert.equal(r.value.enableKeepAlive, true);
     assert.equal(r.value.waitForConnections, true);
-    // Invariante mesmo no default: reaper sempre arma.
     assert.ok(r.value.maxIdle! < r.value.connectionLimit!);
   });
 
@@ -78,9 +66,6 @@ describe('buildPoolOptions — invariante estrutural (CORE-DB-POOL-CONFIG-INVARI
   });
 });
 
-// CA-8 — teste de EFEITO: prova que uma conexão ociosa é DE FATO fechada após idleTimeout
-// (a contagem viva converge para maxIdle). É o que faltava no ticket original — presença de
-// campo nunca provou reciclagem. Opt-in MYSQL_INTEGRATION=1, validar no x99 (nunca Docker no Mac).
 const integrationEnabled = (): boolean => process.env['MYSQL_INTEGRATION'] === '1';
 const EFFECT_CONN = mysqlTestUrl();
 
@@ -97,16 +82,13 @@ describe('buildPoolOptions — EFEITO de reaping (CA-8)', { skip: !integrationEn
 
     const pool = createPool(built.value);
     try {
-      // Adquire 4 conexões concorrentes (sobe o pool ao connectionLimit) e libera todas.
       const conns = await Promise.all([0, 1, 2, 3].map(() => pool.getConnection()));
       for (const c of conns) c.release();
 
-      // Aguarda além do idleTimeout — o reaper deve fechar as ociosas acima de maxIdle.
       await new Promise((resolve) => {
         setTimeout(resolve, 3500);
       });
 
-      // Internals do mysql2: conexões vivas convergem para maxIdle (1).
       const core = (
         pool as unknown as { pool: { _allConnections: { toArray: () => readonly unknown[] } } }
       ).pool;

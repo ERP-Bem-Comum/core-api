@@ -1,28 +1,9 @@
-/**
- * CSV genérico — RFC 4180 + hardening anti-fórmula. Agnóstico de domínio (ADR-0002 da feature
- * partners-http-gaps: serialização/parsing é borda, util puro, não porta genérica).
- *
- * Cada módulo achata seu próprio agregado em `readonly string[]` (a projeção conhece o domínio);
- * este util só conhece a mecânica de formato.
- *
- * Serialização (`toCsv`): entrada já é `string`, sem `Result`.
- *  - Anti-fórmula (CSV injection — OWASP): célula iniciando em `= + - @`, tab/CR/LF ou as
- *    variantes full-width `＝ ＋ － ＠` recebe prefixo `'` — senão Excel/Sheets executam a
- *    fórmula (security MUST).
- *  - RFC 4180: célula com `,` `"` `\n` `\r` é envolta em aspas; `"` interno vira `""`.
- *
- * Parsing (`parseCsv`/`tokenizeCsv`): texto → `Table`. Retorna `Result` (entrada externa pode
- * estar vazia/malformada).
- */
-
 import { type Result, ok, err } from '#src/shared/primitives/result.ts';
 
 export const BOM = '﻿';
 export const SEPARATOR = ',';
 export const LINE_TERMINATOR = '\r\n';
 
-// Gatilhos de fórmula (OWASP CSV Injection): ASCII `= + - @`, tab/CR/LF, e as variantes
-// full-width `＝ ＋ － ＠` (interpretadas por Excel/Sheets em alguns locales).
 const FORMULA_TRIGGERS: ReadonlySet<string> = new Set([
   '=',
   '+',
@@ -43,8 +24,6 @@ const neutralizeFormula = (value: string): string => {
   return first !== undefined && FORMULA_TRIGGERS.has(first) ? `'${value}` : value;
 };
 
-// `separator` parametrizável (default `,`) — o legado de histórico (US4) usa `;`. Uma célula é
-// quotada se contém aspas/quebra OU o separador em uso, então `;` é tratado corretamente.
 export const escapeCsvCell = (raw: string, separator: string = SEPARATOR): string => {
   const neutralized = neutralizeFormula(raw);
   const needsQuote = RFC4180_QUOTE.test(neutralized) || neutralized.includes(separator);
@@ -62,8 +41,6 @@ export const toCsv = (
   const lines = [toCsvLine(headers, separator), ...rows.map((r) => toCsvLine(r, separator))];
   return BOM + lines.join(LINE_TERMINATOR) + LINE_TERMINATOR;
 };
-
-// ─── Parsing (RFC 4180) ──────────────────────────────────────────────────────
 
 /** Tabela plana: cabeçalho + linhas de dados (cada célula já desescapada). */
 export type Table = Readonly<{
@@ -107,14 +84,12 @@ const tokenize = (content: string): TokenizeResult => {
     } else if (ch === SEPARATOR) {
       record.push(field);
       field = '';
-    } else if (ch === '\r') {
-      // ignora CR — quebra de linha tratada no \n (CRLF/LF)
     } else if (ch === '\n') {
       record.push(field);
       records.push(record);
       field = '';
       record = [];
-    } else {
+    } else if (ch !== '\r') {
       field += ch;
     }
   }

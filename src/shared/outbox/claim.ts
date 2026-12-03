@@ -1,11 +1,3 @@
-/**
- * Peças do claim por consumidor que os adapters Drizzle compartilham (#800, #824).
- *
- * `contracts` e `partners` implementam o MESMO claim sobre tabelas diferentes (`ctr_outbox`,
- * `par_outbox`). O que não pode divergir entre eles mora aqui: o isolamento da transação e a
- * composição do contador de tentativas. O predicado de elegibilidade vive em
- * `consumer-progress.ts` — os dois arquivos são a fonte única que o SQL de cada adapter espelha.
- */
 import type { ConsumerProgress } from './consumer-progress.ts';
 
 /**

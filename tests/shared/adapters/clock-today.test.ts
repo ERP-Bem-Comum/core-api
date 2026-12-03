@@ -1,9 +1,3 @@
-/**
- * CTR-VO-PLAIN-DATE — W0 (RED) — Clock.today()
- *
- * Cobre CA5. RED até `today` existir no port e nos adapters.
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 

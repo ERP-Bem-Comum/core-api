@@ -1,29 +1,4 @@
 /**
- * Progresso de UM consumidor sobre UM evento do outbox — a unidade que faltava (#800, #824).
- *
- * ## O defeito que este arquivo existe para fechar
- *
- * O claim do outbox era `WHERE processed_at IS NULL … FOR UPDATE SKIP LOCKED` + `UPDATE
- * processed_at` na própria linha do outbox. Isso é o padrão de **fila de trabalho**: N workers
- * DIVIDEM a carga e o `SKIP LOCKED` existe justamente para que dois nunca peguem o mesmo item.
- * Só que o requisito aqui é **fanout** — o logger e a projeção precisam, cada um, de TODOS os
- * eventos. Resultado medido em ambiente de simulação: 11 fornecedores cadastrados, 1 na
- * `fin_supplier_view`, `pendentes = 0` no outbox. Perda silenciosa nas duas pontas.
- *
- * Com o progresso por consumidor, a pergunta "este evento está pendente?" deixa de ter uma
- * resposta global e passa a ter uma resposta POR CONSUMIDOR — que é a semântica que o
- * ADR-0015:54-55 já descrevia ("consumidor marca event_id como visto" é um passo distinto de
- * "worker atualiza processed_at na origem") e que a implementação fundiu num campo só.
- *
- * ## Por que a regra vive aqui, e não só no SQL
- *
- * Ela é aplicada em DOIS lugares que precisam concordar: o `WHERE` do claim no adapter Drizzle e
- * o filtro do adapter in-memory que os testes de unidade usam. Se divergirem, a suíte fica verde
- * descrevendo um comportamento que produção não tem — que é o modo de falha mais caro deste
- * repositório. A função abaixo é a fonte única; o predicado SQL a espelha e cita esta linha.
- */
-
-/**
  * Progresso registrado em `eventos_processados` para o par (consumidor, evento).
  * `undefined` — no lugar de uma linha — significa que este consumidor nunca tocou este evento.
  */
@@ -77,11 +52,6 @@ export type ConsumerProgress = Readonly<{
  * não por reentrega automática.
  */
 export const isPendingForConsumer = (progress: ConsumerProgress | undefined): boolean => {
-  // Nunca visto por este consumidor — o caso dominante sob fanout, e o que o desenho antigo
-  // tornava impossível: lá, o evento que o OUTRO consumidor reivindicasse já nascia invisível.
   if (progress === undefined) return true;
-  // Visto: só segue pendente enquanto não houve nem sucesso nem desistência. Note que `attempts`
-  // NÃO entra aqui — `maxAttempts` é config de worker (`WorkerConfig`), e a desistência é decidida
-  // em `runOnce`. Repetir o teto neste predicado criaria duas regras para a mesma coisa.
   return progress.processedAt === null && progress.deadLetteredAt === null;
 };

@@ -1,18 +1,5 @@
-/**
- * Tipos canônicos do outbox compartilhados entre módulos (CORE-OUTBOX-WORKER-GENERIC).
- *
- * Antes duplicados em `contracts/application/ports/outbox.ts` e `partners/.../outbox.ts`
- * (shapes idênticos). Vivem aqui para que o worker genérico (`outbox-worker.ts`) e os
- * adapters de cada módulo dependam de UM contrato. Cada módulo re-exporta estes tipos
- * dos seus ports, preservando os imports existentes (ADR-0015, ADR-0006).
- *
- * `EventDelivery<P>` é genérico no envelope `P` (o "processed event"): `contracts`
- * desserializa o payload (`P` carrega o evento de domínio); `partners` usa payload opaco.
- */
 import type { Result } from '#src/shared/primitives/result.ts';
 import type { Clock } from '#src/shared/ports/clock.ts';
-
-// ─── OutboxRow (linha canônica — visão do consumidor) ─────────────────────────
 
 export type OutboxRow = Readonly<{
   eventId: string;
@@ -34,8 +21,6 @@ export type OutboxRow = Readonly<{
   payload: string;
 }>;
 
-// ─── Erros de consumo (worker) ────────────────────────────────────────────────
-
 export type OutboxQueryUnavailable = Readonly<{ tag: 'OutboxQueryUnavailable'; cause: string }>;
 export type OutboxEventNotFound = Readonly<{ tag: 'OutboxEventNotFound'; eventId: string }>;
 export type OutboxQueryError = OutboxQueryUnavailable | OutboxEventNotFound;
@@ -48,8 +33,6 @@ export const outboxEventNotFound = (eventId: string): OutboxEventNotFound => ({
   tag: 'OutboxEventNotFound',
   eventId,
 });
-
-// ─── Contrato de consumo do outbox (worker) ───────────────────────────────────
 
 /**
  * Dados de uma entrega malsucedida, agrupados.
@@ -113,8 +96,6 @@ export type WorkerOutboxOps = Readonly<{
   ) => Promise<Result<void, OutboxQueryError>>;
 }>;
 
-// ─── Delivery (genérico no envelope P) ────────────────────────────────────────
-
 export type DeliveryUnavailable = Readonly<{ tag: 'DeliveryUnavailable'; cause: string }>;
 export type DeliveryRejectedByConsumer = Readonly<{
   tag: 'DeliveryRejectedByConsumer';
@@ -145,8 +126,6 @@ export type EventDelivery<P> = Readonly<{
   consumerId: string;
   deliver: (event: P) => Promise<Result<void, DeliveryError>>;
 }>;
-
-// ─── Worker (config, stats, deps genéricas) ───────────────────────────────────
 
 export type WorkerConfig = Readonly<{
   batchSize: number;

@@ -1,12 +1,3 @@
-/**
- * Worker de outbox genérico (CORE-OUTBOX-WORKER-GENERIC).
- *
- * `runOnce<P>`/`runLoop<P>` — antes duplicados em contracts/partners (lógica idêntica).
- * O único ponto de variação é `rowToProcessed` (desserializar vs payload opaco), injetado
- * via `SharedWorkerDeps`. Claim com `FOR UPDATE SKIP LOCKED` (via `withPendingBatch`),
- * delivery + marcação na MESMA transação, retry com `attempts`, DLQ ao atingir `maxAttempts`,
- * backoff inteligente, graceful shutdown via `AbortSignal`. (ADR-0015, ADR-0041.)
- */
 import process from 'node:process';
 
 import { type Result, err } from '#src/shared/primitives/result.ts';
@@ -15,14 +6,10 @@ import { sleep } from '#src/shared/runtime/sleep.ts';
 import { deliveryUnavailable } from './types.ts';
 import type { SharedWorkerDeps, WorkerConfig, WorkerStats, OutboxQueryError } from './types.ts';
 
-// ─── log tag (anexa correlation-id quando há escopo ativo) ─────────────────────
-
 const taggedLog = (baseTag: string): string => {
   const id = currentCorrelationId();
   return id === undefined ? baseTag : `${baseTag}(${id}) `;
 };
-
-// ─── runOnce ──────────────────────────────────────────────────────────────────
 
 /**
  * runOnce — uma iteração: claim batch (SKIP LOCKED) → para cada row:
@@ -37,9 +24,6 @@ export const runOnce = async <P>(
   deps: SharedWorkerDeps<P>,
   config: WorkerConfig,
 ): Promise<Result<WorkerStats, OutboxQueryError>> => {
-  // O consumidor do claim é quem entrega — `EventDelivery.consumerId` já existia e já vinha
-  // preenchido corretamente por cada delivery ('financial-supplier-view', 'partners-contract-count'
-  // …), mas só era usado em log. É ele que separa fanout de fila (#800, #824).
   return deps.outbox.withPendingBatch(
     deps.delivery.consumerId,
     config.batchSize,
@@ -73,7 +57,6 @@ export const runOnce = async <P>(
         });
 
         if (deliveryResult.ok) {
-          // Observabilidade: 1 linha por evento entregue (o resto do worker só loga erros).
           process.stderr.write(
             `${taggedLog(deps.tag)}delivered eventId=${row.eventId} (${row.eventType})\n`,
           );
@@ -118,8 +101,6 @@ export const runOnce = async <P>(
     },
   );
 };
-
-// ─── runLoop ──────────────────────────────────────────────────────────────────
 
 /**
  * runLoop — chama `runOnce` até `abortSignal.aborted`. Backoff: idle → `idleSleepMs`;

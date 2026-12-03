@@ -1,11 +1,3 @@
-/**
- * Helper Result → HTTP.
- *
- * sendResult(reply, ok(value), { ok: 200 }) → 200 com value serializado
- * sendResult(reply, err('x-not-found'), { errors: { 'x-not-found': 404 } })
- *   → 404 com envelope { error: { code, message, requestId } }
- */
-
 import type { FastifyReply } from 'fastify';
 import type { Result } from '#src/shared/primitives/result.ts';
 import { toErrorEnvelope } from '#src/shared/http/errors.ts';
@@ -38,9 +30,6 @@ export const sendResult = <T, E extends string>(
   const status = opts.errors?.[errorCode] ?? 500;
   const requestId = currentCorrelationId() ?? reply.request.id;
 
-  // 5xx nao revela o componente interno (ex.: 'invite-mail-failed', 'user-query-unavailable'):
-  // envelope generico ao cliente, code real apenas no log do servidor (correlacao por requestId).
-  // 4xx mantem o code (erro do cliente, informativo e seguro). Alinha com o handler central (errors.ts).
   if (status >= 500) {
     reply.request.log.error({ errorCode, status, requestId }, 'sendResult-server-error');
     const message = opts.publicMessage?.(errorCode, status) ?? 'An internal error occurred';

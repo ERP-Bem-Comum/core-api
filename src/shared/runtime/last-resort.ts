@@ -59,8 +59,6 @@ export const installLastResortHandlers = (
       deps.write(`❌ ${label}: ${String(cause)}\n`);
       void shutdown()
         .catch((reason: unknown) => {
-          // Falha de drenagem é reportada, nunca propagada: já estamos no caminho fatal, e
-          // transformar isto em `unhandledRejection` re-entraria no próprio handler.
           deps.write(`❌ ${label}: shutdown falhou: ${String(reason)}\n`);
         })
         .finally(() => {
