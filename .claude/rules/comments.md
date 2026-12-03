@@ -33,7 +33,7 @@ Proibido: `//`, `/* */`, e `/** */` solto — cabeçalho de arquivo, entre state
 | `@param` para cada parâmetro (nome igual ao da assinatura) | `@remarks`, `@privateRemarks`, `@todo` |
 | `@typeParam` para cada parâmetro de tipo | histórico, alternativa descartada, alerta ao futuro |
 | `@returns`, incluindo as variantes de erro do `Result` (as strings kebab-case) | número de ADR, issue, ticket ou PR |
-| `@throws` | datas, "medido em", narrativa |
+| `@throws` | datas, relato de medição, narrativa |
 | no máximo **um** `@example` | um segundo `@example` |
 | `@defaultValue`, `@deprecated` | tag fora desta coluna |
 | `@see {@link Simbolo}` ou `@see {@link Simbolo \| rótulo}` — para declaração do código; `@see tests/…/x.test.ts` — para o teste que prova a frase. O alvo é o conteúdo inteiro da tag | `@see` para documento, URL ou pessoa; texto depois do alvo |
