@@ -114,15 +114,8 @@ export type DocumentEvent =
   | ApproverEscalated;
 
 /**
- * Fonte única dos literais de `DocumentEvent['type']` (anti-drift) — consumida pelos
- * adapters (schema HTTP do `z.enum`, guard de reidratação do timeline mapper).
- *
- * `exhaustiveStringUnion` força cobertura EXATA da union em tempo de compilação:
- *   - no extra: um literal fora de `DocumentEvent['type']` não compila;
- *   - no missing: adicionar um novo membro à union sem listá-lo aqui QUEBRA `pnpm run typecheck`.
- *
- * O tipo preserva os literais (`as const`), portanto serve direto a `z.enum([...])`,
- * que exige `readonly [string, ...string[]]`.
+ * Fonte única dos literais de `DocumentEvent['type']` (anti-drift) — consumida pelos adapters
+ * (schema HTTP do `z.enum`, guard de reidratação do timeline mapper).
  */
 export const DOCUMENT_EVENT_TYPES = exhaustiveStringUnion<DocumentEvent['type']>()([
   'DocumentSaved',
@@ -138,24 +131,8 @@ export const DOCUMENT_EVENT_TYPES = exhaustiveStringUnion<DocumentEvent['type']>
 ] as const);
 
 /**
- * Subconjunto dos tipos que aparecem NA TRILHA (#56b): exclui `DocumentCancelled`, inalcançável
- * na leitura — cancelar faz hard-delete + cascade, a trilha some junto. Exclui também
- * `ApproverEscalated` (#289/CASCADE) — não é marco de estado do Document, vai só pro outbox
- * (sem migration nova: o CHECK `ck_fin_tl_event_type` permanece intocado). Consumido pelo response
- * schema (`z.enum`) e pelo CHECK da tabela de trilha. `Exclude<...>` preserva a exaustividade:
- * adicionar um evento novo à union sem listá-lo aqui QUEBRA `pnpm run typecheck`.
- *
- * #823 (ADR-0065 §2): `PayableTransmitted` entra — "em qual remessa o título foi", com NSA e o
- * `your_number`. Não passa pelo `projectEntry`: quem o grava é o `saveAll` da remessa, na transação
- * da transição (`projectTransmission`).
- *
- * #406: `PayableReconciled` e `ReconciliationUndone` vêm do domínio da CONCILIAÇÃO, não do documento
- * — por isso entram por `Extract` em vez de pela union de `DocumentEvent`. Quem os grava é o
- * repositório da conciliação, que é onde o status anterior e o seguinte do título são conhecidos
- * (`projectReconciliationStatus`).
- *
- * `PayableTransmissionDiscarded` segue FORA: o descarte de remessa (ADR-0065 §4) está pendente de
- * decisão da P.O. sobre existir no produto.
+ * Subconjunto dos tipos que aparecem NA TRILHA (#56b): exclui `DocumentCancelled`, inalcançável na
+ * leitura — cancelar faz hard-delete + cascade, a trilha some junto.
  */
 export type TimelineEventType =
   | Exclude<

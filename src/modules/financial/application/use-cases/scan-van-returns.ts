@@ -27,7 +27,7 @@ export type ScanVanReturnsOutput = Readonly<{
   quarantined: readonly QuarantinedReturn[];
   missingObjects: readonly string[];
   unlogged: readonly string[];
-  /** Listado no prefixo e ilegível na hora de ler. Não é quarentena: não houve o que triar. */
+  /** Listado no prefixo e ilegível na hora de ler. */
   unreadable: readonly string[];
 }>;
 
@@ -44,12 +44,7 @@ type QuarantineWrites = Readonly<{
   release: readonly string[];
 }>;
 
-/**
- * A política de ESCRITA da varredura — o que a triagem manda gravar e o que manda soltar.
- *
- * Vive separada do I/O de propósito: é a única parte com decisão dentro, e função pura é o que
- * permite exercitá-la sem bucket. O resto do use case é encanamento.
- */
+/** A política de ESCRITA da varredura — o que a triagem manda gravar e o que manda soltar. */
 const planQuarantineWrites = (
   triage: VanReturnTriage,
   observed: ReadonlyMap<string, string>,
@@ -70,17 +65,7 @@ const planQuarantineWrites = (
   return { record, release };
 };
 
-/**
- * A VARREDURA do prefixo de retorno (#753).
- *
- * Lê o que está no bucket, confere a proveniência contra os envelopes de recepção e grava a
- * quarentena. NÃO interpreta o conteúdo do arquivo — isso é a #690, e depende do layout de retorno,
- * que ninguém abriu ainda. Separar as duas é o que impede o erro que a #690 nomeia: um parser que
- * trata referência desconhecida como fatal falha o lote inteiro no primeiro dia de produção.
- *
- * Idempotente por desenho, como a irmã `confirmRemittance`: o agente não apaga nada, então o mesmo
- * objeto é relido a cada ciclo. Os baldes contam o que a passagem OBSERVOU, não o delta.
- */
+/** A VARREDURA do prefixo de retorno. */
 export const scanVanReturns =
   (deps: ScanVanReturnsDeps) =>
   async (): Promise<Result<ScanVanReturnsOutput, ScanVanReturnsError>> => {

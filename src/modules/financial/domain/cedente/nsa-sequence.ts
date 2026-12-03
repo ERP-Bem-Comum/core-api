@@ -14,17 +14,7 @@ export type NsaAllocation = Readonly<{
   sequence: ConvenioNsaSequence;
 }>;
 
-/**
- * Consome o número corrente e devolve a sequência já apontando para o próximo.
- *
- * Não persiste nada: a ATOMICIDADE entre ler e gravar é do adapter (lock da linha do convênio), e
- * não pode ser simulada aqui. Duas gerações concorrentes que leiam o mesmo número produzem arquivos
- * com NSA repetido — e repetição, para o banco, é retransmissão.
- *
- * A sequência pode terminar apontando para fora da faixa, e isso é deliberado: o último número é
- * entregue normalmente e só a alocação SEGUINTE falha, em vez de recusar uma remessa legítima por
- * antecipação. Mesmo desenho do `allocateNsa` da conta, que este substitui.
- */
+/** Consome o número corrente e devolve a sequência já apontando para o próximo. */
 export const allocate = (
   sequence: ConvenioNsaSequence,
 ): Result<NsaAllocation, NsaSequenceError> => {
@@ -39,13 +29,6 @@ export const allocate = (
   );
 };
 
-/**
- * A sequência de um convênio que ainda não tem linha.
- *
- * ⚠️ SÓ para convênio genuinamente novo. Uma sequência que já emitiu números NUNCA nasce daqui — o
- * backfill da migration parte do `MAX(next_nsa)` das contas daquele convênio, e reiniciar em `MIN`
- * reemitiria a faixa inteira. Reemissão é exatamente o que esta issue existe para impedir, e o
- * `your_number` já gravado colidiria no UNIQUE mesmo que o banco não reclamasse.
- */
+/** A sequência de um convênio que ainda não tem linha. */
 export const start = (convenio: string): ConvenioNsaSequence =>
   immutable<ConvenioNsaSequence>({ convenio, nextNsa: Nsa.MIN });

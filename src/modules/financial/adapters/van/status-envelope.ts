@@ -50,17 +50,7 @@ const parseJson = (raw: string): Result<Record<string, unknown>, VanStatusError>
   }
 };
 
-/**
- * Proveniência da recepção (`recepcao`), quando o envelope a traz.
- *
- * Devolve `undefined` — e não erro — em duas situações que são a mesma coisa para quem consome:
- * o envelope não é de recepção, ou é de uma versão do agente anterior ao PR #12. Nos dois casos
- * **não há proveniência**, e a #753 já sabe o que fazer com isso: quarentena, não processamento.
- *
- * ⚠️ Campo pela metade é DESCARTADO, não aproveitado. Um `sha256` ausente com `chave` presente
- * passaria na conferência de integridade do CA4 por vacuidade — e integridade presumida é
- * exatamente o que aquele critério existe para impedir.
- */
+/** Proveniência da recepção (`recepcao`), quando o envelope a traz. */
 const parseReception = (raw: unknown): VanReceptionProvenance | undefined => {
   if (typeof raw !== 'object' || raw === null) return undefined;
   const r = raw as Record<string, unknown>;
@@ -94,28 +84,10 @@ const parseReception = (raw: unknown): VanReceptionProvenance | undefined => {
   };
 };
 
-/**
- * Marca do corte. Nunca truncar em silêncio: um diagnóstico cortado sem aviso **parece completo**, e
- * quem o lê conclui que o erro terminou ali. Ausente é melhor que falso.
- */
+/** Marca do corte. */
 const TRUNCATION_MARK = '… [truncado]';
 
-/**
- * Corta o `detalhe` ao teto do contrato, preservando o começo.
- *
- * Preserva o COMEÇO porque é onde mora o texto fixo — a frase que diz ao operador o que fazer. O que
- * se perde é a cauda: caminho e mensagem localizada do sistema operacional, a parte de menor
- * densidade da frase.
- *
- * ⚠️ Conta e fatia por PONTO DE CÓDIGO (`Array.from`), não por `String.prototype.slice`. O `slice`
- * conta unidades UTF-16, e o teto do MySQL conta caracteres: num texto com par substituto, cortar
- * por `slice` pode partir o par ao meio e ainda estourar a coluna. O texto é PT-BR e hoje as duas
- * contas coincidem — o que muda é o dia em que não coincidirem.
- *
- * E é ponto de código de propósito, não **grafema**: `Intl.Segmenter` agruparia a família de emoji
- * num "caractere" só, e o MySQL não faz isso. Contar diferente da coluna é justamente o defeito que
- * este código existe para fechar.
- */
+/** Corta o `detalhe` ao teto do contrato, preservando o começo. */
 const capDetail = (detail: string): string => {
   const points = Array.from(detail);
   if (points.length <= VAN_STATUS_DETAIL_MAX_LENGTH) return detail;

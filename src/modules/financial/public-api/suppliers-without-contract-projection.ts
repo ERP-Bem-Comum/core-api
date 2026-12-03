@@ -30,10 +30,7 @@ export type SuppliersWithoutContractReader = Readonly<{
     filter?: SuppliersWithoutContractFilter,
   ) => Promise<Result<readonly SupplierWithoutContractPlanRow[], string>>;
   /**
-   * Top-N por total decrescente — widget "Fornecedores sem Contrato" do Dashboard (DASH-F5 · #242).
-   * Corte no SQL (`ORDER BY sum DESC, supplier_ref ASC LIMIT ?`), nunca em memória: `supplier_ref ASC`
-   * é o desempate ESTÁVEL (resultado determinístico sob empate de total). Reusa a MESMA agregação/
-   * WHERE/JOIN do `list()` (que segue intocado — contrato do `reports`/REP-2).
+   * Top-N por total decrescente — widget "Fornecedores sem Contrato" do Dashboard.
    */
   listTop: (limit: number) => Promise<Result<readonly SupplierWithoutContractRow[], string>>;
   close: () => Promise<void>;

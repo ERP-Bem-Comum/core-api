@@ -6,23 +6,7 @@ import type { PayableTransmissionDiscarded } from '../../domain/document/events.
 import type { RemittanceRepository, RemittanceSaveEvent } from '../ports/remittance-repository.ts';
 import type { VanStoragePort } from '../ports/van-storage.ts';
 
-/**
- * Descarta uma remessa e DEVOLVE os títulos dela à fila (ADR-0065 §4, #792).
- *
- * É a via de saída que a P.O. descreveu na #792 sem saber o nome dela: *"o usuário retorna o status
- * para aprovado e realiza o pagamento de forma manual, fora da VAN, pois o banco pode bloquear o
- * arquivo por duplicidade"*. Depois de uma transmissão que falhou, ninguém sabe com certeza o que o
- * banco recebeu — reemitir o mesmo pagamento noutro arquivo é oferecer um duplicado. Por isso o que
- * se constrói aqui **não é reenvio**: é a saída.
- *
- * O fluxo completo tem cinco passos, e só o terceiro faltava: (1) a remessa falha; (2) o operador
- * confere o banco; (3) **ele devolve o título** — este use case; (4) paga no internet banking; (5)
- * dá baixa manual com a data real (#224, já existia, e desde a §6 aceita título `Transmitted`).
- *
- * ⚠️ A decisão de PODE ou NÃO descartar é do domínio. Este use case apura um fato que o domínio não
- * pode alcançar — se o objeto existe em algum prefixo do bucket — e o entrega como dado. A regra
- * (`Failed` sempre; `Queued` só sem arquivo) vive em `discard`, não aqui.
- */
+/** Descarta uma remessa e DEVOLVE os títulos dela à fila. */
 export type DiscardRemittanceDeps = Readonly<{
   remittances: RemittanceRepository;
   storage: VanStoragePort;
@@ -49,20 +33,7 @@ export type DiscardRemittanceError =
   | 'remittance-persist-failed'
   | 'van-storage-unavailable';
 
-/**
- * O objeto desta remessa está em ALGUM prefixo do bucket?
- *
- * `object-not-found` é a única resposta que significa "não está em lugar nenhum" — e é ela que
- * habilita o descarte de uma `Queued`. Os demais desfechos são tratados como **presença**, e o viés
- * é deliberado: na dúvida sobre onde o arquivo está, não se libera título. Erra-se para o lado de
- * manter preso, que é visível e recuperável, nunca para o de liberar um pagamento que pode estar a
- * caminho do banco.
- *
- * `prefix-drift` (#785) merece nota: ele diz que o bucket tem prefixo fora do combinado, e **não**
- * que o arquivo está lá. Tratá-lo como presença é o mesmo princípio — a fronteira com o agente
- * mudou, e liberar título enquanto ninguém entendeu o quê seria decidir sob informação que sabemos
- * incompleta.
- */
+/** O objeto desta remessa está em ALGUM prefixo do bucket? */
 const isFileInBucket = async (
   storage: VanStoragePort,
   fileName: string,

@@ -254,9 +254,7 @@ const ingestDuplicateQuery = async (
 };
 
 /**
- * Erro de escrita de documento. Na duplicidade, o 409 leva `duplicateReason` e, quando a consulta
- * acha o documento já lançado, `existingDocumentId`; os demais erros saem no envelope comum.
- *
+ * Erro de escrita de documento.
  * @param deps - dependências HTTP do módulo
  * @param reply - resposta Fastify
  * @param error - slug interno do erro

@@ -14,14 +14,7 @@ export type ProcessableReturn = Readonly<{
 export type QuarantinedReturn = Readonly<{
   key: string;
   reason: ReturnQuarantineReason;
-  /**
-   * O hash que o ENVELOPE declarava — presente só em `hash-mismatch`.
-   *
-   * O hash observado quem tem é o chamador (está no `ReturnObject` que ele passou); o esperado
-   * morre aqui se não for devolvido. Sem os dois lados, o registro diz "divergiu" e não permite
-   * decidir se o arquivo mudou, se o envelope é de outro objeto, ou se o produtor trocou de
-   * algoritmo — que é a distinção pela qual o operador age.
-   */
+  /** O hash que o ENVELOPE declarava — presente só em `hash-mismatch`. */
   expectedSha256?: string;
 }>;
 
@@ -30,48 +23,22 @@ export type VanReturnTriage = Readonly<{
   processable: readonly ProcessableReturn[];
   /** Nem processado, nem descartado em silêncio — com motivo nomeado (CA2). */
   quarantined: readonly QuarantinedReturn[];
-  /** CA3 — envelope que reivindica um objeto que não está lá. Ausência é informação. */
+  /** CA3 — envelope que reivindica um objeto que não está lá. */
   missingObjects: readonly string[];
   /**
    * Processados, porém com aviso: o agente NÃO conseguiu ler o log daquele ciclo, então não sabe
-   * dizer se o arquivo estava lá. Ver `unloggedCyclePolicy` abaixo.
+   * dizer se o arquivo estava lá.
    */
   unlogged: readonly string[];
 }>;
 
-/**
- * A POLÍTICA que decide entre quarentena e processamento quando não há correlação.
- *
- * `correlated: false` sozinho **não decide**, e essa foi a correção mais importante que o van-agent
- * trouxe (PR #12): o campo misturava dois casos com ações OPOSTAS.
- *
- *   cycleLogRead: true  + correlated: false → o log foi lido e não tinha a linha.
- *                                             A origem não está registrada → QUARENTENA.
- *   cycleLogRead: false                     → o log não foi lido. O agente NÃO SABE.
- *                                             É sinal sobre a configuração do log na instalação,
- *                                             não sobre o arquivo → PROCESSA e alarma.
- *
- * ⚠️ Quarentenar por `correlated: false` sozinho manda **100% dos retornos** para uma fila que
- * ninguém olha assim que o glob do log estiver mal configurado — e o gatilho é banal: o nome do log
- * começa por data, então no primeiro ciclo do dia o padrão casa o log de ONTEM. Represar pagamento
- * confirmado por causa de um padrão de log é o mais caro dos dois erros.
- *
- * ⚠️ Divergência declarada com a #753: o CA5 da issue, escrito antes do PR #12, manda quarentenar
- * sempre que não houver correlação. Esta implementação segue o contrato ATUAL do envelope; o CA5
- * precisa ser atualizado lá. Registrado em vez de resolvido escolhendo o texto mais conveniente.
- */
+/** A POLÍTICA que decide entre quarentena e processamento quando não há correlação. */
 const unloggedCyclePolicy = (p: VanReceptionProvenance): 'process' | 'quarantine' | 'alert' => {
   if (p.correlated) return 'process';
   return p.cycleLogRead ? 'quarantine' : 'alert';
 };
 
-/**
- * Índice das recepções POR CHAVE, nunca por nome.
- *
- * O nome do objeto é opaco (P3): colisão gera chave desempatada, então casar por nome perde objeto.
- * Envelope sem proveniência não entra no índice — para quem consome, "não é de recepção", "é de
- * versão anterior do agente" e "veio malformado" são a mesma coisa: **não há prova de origem**.
- */
+/** Índice das recepções POR CHAVE, nunca por nome. */
 const byKey = (receptions: readonly VanStatus[]): ReadonlyMap<string, VanReceptionProvenance> => {
   const out = new Map<string, VanReceptionProvenance>();
   for (const status of receptions) {

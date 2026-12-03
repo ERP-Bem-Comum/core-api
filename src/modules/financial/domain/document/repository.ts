@@ -14,11 +14,7 @@ export type StoredDocument = Readonly<{
 
 export type LoadedDocument = StoredDocument & Readonly<{ version: number }>;
 
-/**
- * Falhas do repositório de documentos. `document-duplicate-access-key` e
- * `document-duplicate-number`: o `save` recusou porque outro documento já reserva a mesma
- * identidade fiscal.
- */
+/** Falhas do repositório de documentos. */
 export type DocumentRepositoryError =
   | 'document-not-found'
   | 'document-repository-failure'

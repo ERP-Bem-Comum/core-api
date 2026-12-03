@@ -346,10 +346,7 @@ export type UndoManualPaymentInput = Readonly<{
   document: ApprovedDocument;
   payables: Payables;
   payableId: PayableId.PayableId;
-  /**
-   * O status em que o título estava ANTES da baixa. O domínio não o deduz — a origem está na trilha
-   * (ou, para baixa antiga, na remessa), e quem a lê é o use case. Aqui só se aplica.
-   */
+  /** O status em que o título estava ANTES da baixa. */
   restoreTo: PaymentOrigin;
   by: UserRef;
   reason: string;

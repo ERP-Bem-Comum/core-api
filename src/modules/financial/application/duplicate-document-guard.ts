@@ -11,9 +11,7 @@ import type {
 } from './ports/document-identity-reader.ts';
 
 /**
- * Procura um documento já lançado com a mesma identidade fiscal do candidato. Candidato sem
- * identidade não consulta o leitor.
- *
+ * Procura um documento já lançado com a mesma identidade fiscal do candidato.
  * @param reader - leitura dos documentos já lançados
  * @param candidate - documento que se quer lançar
  * @returns a duplicidade encontrada, `null` quando não há, ou `document-identity-read-failure`

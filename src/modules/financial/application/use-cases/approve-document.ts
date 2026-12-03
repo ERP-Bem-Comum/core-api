@@ -19,15 +19,8 @@ export type ApproveDocumentDeps = Readonly<{
   repo: DocumentRepository;
   clock: Clock;
   /**
-   * #609: alçada enforçada no ATO de aprovar, contra o USUÁRIO AUTENTICADO que chama — não contra o
+   * Alçada enforçada no ATO de aprovar, contra o USUÁRIO AUTENTICADO que chama — não contra o
    * `approverRef` indicado no documento (essa é a diferença em relação ao `submitDraft`).
-   *
-   * Antes, `checkApprover` rodava só na indicação/escalação (`submit-draft.ts`, `save-document.ts`):
-   * a alçada era roteamento, não controle de acesso, e qualquer um com `payable:approve` aprovava
-   * qualquer valor.
-   *
-   * Opcional pelo mesmo gate opt-in do `submitDraft`: sem reader injetado, o comportamento anterior
-   * é preservado (a composição HTTP injeta).
    */
   approverAuthorityReader?: ApproverAuthorityReader;
 }>;

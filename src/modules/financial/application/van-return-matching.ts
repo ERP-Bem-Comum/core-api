@@ -14,9 +14,9 @@ export type SegregatedReturn = Readonly<{
   reason: SegregationReason;
   /** 1-indexed — como o operador conta linha ao abrir o arquivo. */
   line: number;
-  /** A referência lida, quando houve alguma. Vazia em `no-reference` e `unreadable`. */
+  /** A referência lida, quando houve alguma. */
   yourNumber: string;
-  /** A referência do BANCO. É o que permite falar do registro quando a nossa falta. */
+  /** A referência do BANCO. */
   bankNumber: string;
 }>;
 
@@ -25,27 +25,11 @@ export type ReturnMatching = Readonly<{
   matched: readonly MatchedReturn[];
   /** Não casaram — cada um com o motivo que distingue a ação. */
   segregated: readonly SegregatedReturn[];
-  /**
-   * O lote FALHOU? Sempre `false`, e o campo existe para dizer isso explicitamente.
-   *
-   * Não é adorno: a issue nasceu de um modo de falha em que "nenhum casou" era tratado como erro do
-   * lote. Um campo que sempre responde `false` é mais difícil de reintroduzir por engano do que uma
-   * ausência — quem for mudar isso tem de apagar uma linha que declara o contrário.
-   */
+  /** O lote FALHOU? */
   batchFailed: false;
 }>;
 
-/**
- * A chave de negócio de um registro do retorno.
- *
- * Preferimos o `yourNumber` (nosso, único por construção — `fin_remittance_documents` tem UNIQUE
- * nele). Sem ele, cai para a referência do banco, que também identifica o registro. Sem as duas,
- * usa a linha: pior chave das três, mas melhor que colapsar registros distintos num só.
- *
- * ⚠️ É o que sustenta a idempotência do CA6 no nível desta função: reprocessar o MESMO arquivo
- * produz exatamente os mesmos baldes, com as mesmas chaves. A idempotência do EFEITO — não pagar
- * duas vezes um título já baixado — depende de persistir essa chave, e é a fatia seguinte.
- */
+/** A chave de negócio de um registro do retorno. */
 export const returnPaymentKey = (payment: ReturnPayment): string =>
   payment.yourNumber !== ''
     ? `your:${payment.yourNumber}`
@@ -61,14 +45,7 @@ const segregate = (payment: ReturnPayment, reason: SegregationReason): Segregate
     bankNumber: payment.bankNumber,
   });
 
-/**
- * Casa os pagamentos lidos com os vínculos conhecidos.
- *
- * `known` é o que o `VanReturnMatchReader` devolveu para as chaves pedidas — ausência ali significa
- * "não é nossa", nunca "falhou a consulta". Quem distingue as duas coisas é o chamador, antes de
- * chegar aqui: uma consulta que falhou não pode virar duzentos registros segregados como
- * desconhecidos, porque isso pareceria um incidente do banco quando é indisponibilidade nossa.
- */
+/** Casa os pagamentos lidos com os vínculos conhecidos. */
 export const matchReturnPayments = (
   payments: readonly ReturnPayment[],
   known: readonly RemittanceDocumentRef[],

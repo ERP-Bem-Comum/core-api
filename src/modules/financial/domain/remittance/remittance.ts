@@ -10,14 +10,7 @@ export const documentIdsOf = (remittance: Remittance): readonly string[] => [
   ...new Set(remittance.payables.map((p) => p.documentId)),
 ];
 
-/**
- * O que uma transição devolve: o agregado no estado novo mais o que houve de contar ao mundo.
- *
- * `events` vem VAZIO no caminho idempotente, e essa é a propriedade que sustenta a varredura. O
- * agente não apaga objeto de status, então o mesmo envelope é relido a cada 5 minutos; se confirmar
- * de novo reemitisse `RemittanceTransmitted`, o outbox cresceria sem teto e qualquer consumidor
- * (notificação, projeção) anunciaria o mesmo pagamento para sempre.
- */
+/** O que uma transição devolve: o agregado no estado novo mais o que houve de contar ao mundo. */
 export type RemittanceOutcome = Readonly<{
   remittance: Remittance;
   events: readonly RemittanceEvent[];
@@ -117,40 +110,12 @@ export const markFailed = (
   return ok({ remittance: failed, events: [settled(failed, 'RemittanceFailed', at, detail)] });
 };
 
-/**
- * Único caminho que devolve os títulos para a fila (ADR-0065 §4).
- *
- * Exige motivo porque libera valor para nova transmissão: sem registro do porquê, ninguém audita
- * depois por que um pagamento saiu duas vezes.
- *
- * **Duas portas de entrada, e a segunda é a novidade do #792:**
- *
- *  - **`Failed`** — o `status/` disse que o transporte não entregou. Os títulos ficaram
- *    `Transmitted` (§4: "sem confirmação" não é "não transmitiu"), e é o operador, tendo conferido o
- *    site do banco, quem decide tirá-los da VAN.
- *  - **`Queued` SEM arquivo em prefixo nenhum** — a remessa que ficou registrada quando o upload
- *    falhou depois da transação (§2). É a via que faltava para o "produtor 1" da #787: sem ela, o
- *    título fica preso para sempre por uma remessa que nunca existiu no bucket.
- *
- * ⚠️ `Queued` **com** arquivo continua recusado, e é a guarda que importa: o objeto está em `saida/`
- * significa que o agente ainda pode transmiti-lo. Devolver o título ali abriria a porta para ele
- * entrar noutra remessa enquanto a primeira segue a caminho do banco — pagamento em dobro, que é
- * exatamente o que a #789 fechou.
- *
- * O fato "o arquivo está no bucket" chega como DADO, apurado pelo use case
- * (`storage.findRemittance`). O domínio não conhece transporte (ADR-0006), e enterrar a consulta
- * aqui tornaria a regra impossível de testar sem infra — mas quem DECIDE com base nela é este
- * módulo, não o use case, que só apura e encaminha.
- */
+/** Único caminho que devolve os títulos para a fila. */
 export type DiscardInput = Readonly<{
   remittance: Remittance;
   at: string;
   reason: string;
-  /**
-   * O objeto existe em ALGUM prefixo do bucket (`saida/`, `processados/`, `falhas/`)? Só consultado
-   * quando a remessa está `Queued` — em `Failed` o transporte já se pronunciou, e onde o arquivo
-   * está deixou de decidir qualquer coisa.
-   */
+  /** O objeto existe em ALGUM prefixo do bucket (`saida/`, `processados/`, `falhas/`)? */
   fileInBucket: boolean;
 }>;
 

@@ -116,7 +116,7 @@ const UNAVAILABLE_CODES: ReadonlySet<string> = new Set([
   'document-identity-read-failure',
 ]);
 
-/** Status HTTP para um slug interno de erro. Default 422 (regra de negócio inválida). */
+/** Status HTTP para um slug interno de erro. */
 export const writeErrorStatus = (code: string): number => {
   if (NOT_FOUND_CODES.has(code)) return 404;
   if (CONFLICT_CODES.has(code)) return 409;
@@ -301,6 +301,6 @@ const SLUG_MESSAGES: Readonly<Record<string, string>> = {
 
 const resolvePublicMessage = publicMessageResolver(SLUG_MESSAGES);
 
-/** Mensagem PT-BR ao humano para um slug; fallback por `code` público. Nunca retorna o slug. */
+/** Mensagem PT-BR ao humano para um slug; fallback por `code` público. */
 export const toPublicMessage = (code: string): string =>
   resolvePublicMessage(code, writeErrorStatus(code));

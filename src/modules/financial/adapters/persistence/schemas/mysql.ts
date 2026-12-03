@@ -751,21 +751,7 @@ export const finCostCenters = mysqlTable(
 export type CostCenterRow = typeof finCostCenters.$inferSelect;
 export type NewCostCenterRow = typeof finCostCenters.$inferInsert;
 
-/**
- * FONTE ÚNICA dos agregados que podem publicar no outbox do Financeiro.
- *
- * Existe porque a lista viver escrita à mão em dois CHECKs custou um CI vermelho: `RemittanceEvent`
- * entrou na union de eventos, o TypeScript aprovou, e todo `save` de remessa passou a reverter em
- * runtime contra a constraint. O `Result` do repo devolvia erro de persistência sem dizer que a
- * causa era um valor não previsto pelo banco.
- *
- * Consumida pelos dois CHECKs (tabela e DLQ) e pelo `extractAggregateInfo` do helper, que a usa
- * como TIPO — então um agregado novo que não esteja aqui **não compila**. O que o compilador não
- * alcança é "esqueci de rodar `db:generate`"; disso cuida
- * `tests/cleanup/outbox-aggregate-types-in-check.test.ts`.
- *
- * ⚠️ Acrescentar valor aqui EXIGE `pnpm run db:generate:financial` — a constraint vive no banco.
- */
+/** FONTE ÚNICA dos agregados que podem publicar no outbox do Financeiro. */
 export const FIN_OUTBOX_AGGREGATE_TYPES = [
   'Document',
   'Reconciliation',

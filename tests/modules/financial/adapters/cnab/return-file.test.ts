@@ -11,7 +11,7 @@ import type { RemittanceDocumentRef } from '#src/modules/financial/application/p
 
 const LENGTH = 240;
 
-/** G043 ocupa 20 posições (135-154). Exatamente 20 aqui, para a fixture não mentir sobre a largura. */
+/** G043 ocupa 20 posições (135-154). */
 const BANK_NUMBER = 'BANCO000000000000001';
 
 /** Uma linha de 240 brancos — o ponto de partida de todo registro. */
@@ -67,7 +67,7 @@ type SegmentAFields = Readonly<{
   occurrences?: string;
 }>;
 
-/** Segmento A de RETORNO, nas posições do manual (p. 24). */
+/** Segmento A de RETORNO, nas posições do manual (p. */
 const segmentA = (fields: SegmentAFields = {}): string =>
   record([
     [1, '237'],

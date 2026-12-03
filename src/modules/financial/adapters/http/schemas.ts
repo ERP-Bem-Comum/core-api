@@ -5,13 +5,7 @@ import { TIMELINE_EVENT_TYPES } from '../../domain/document/events.ts';
 
 const CONTROL_CHARS_MESSAGE = 'caracteres de controle não são permitidos';
 
-/**
- * Centavos serializados como string decimal de inteiro não-negativo.
- *
- * Bounds de segurança (ADR-0027 — validação na borda): `.max(16)` barra string longa antes do `Number()`
- * (DoS/amplificação) e o `refine` garante inteiro seguro — `Number("9".repeat(30))` === 1e30 passaria pelo regex
- * mas não é safe integer. MAX_SAFE_INTEGER (9007199254740991) tem 16 dígitos → margem suficiente p/ valor real.
- */
+/** Centavos serializados como string decimal de inteiro não-negativo. */
 const centsStringSchema = z
   .string()
   .regex(/^\d+$/, 'deve ser string de dígitos representando centavos')
@@ -71,10 +65,7 @@ const paymentDetailInput = z
   .max(255)
   .refine((s) => !hasAsciiControl(s), CONTROL_CHARS_MESSAGE);
 
-/**
- * Body de criação de documento fiscal. `asDraft: false` (default) → Open com títulos;
- * `asDraft: true` → Draft (campos opcionais, sem geração de títulos).
- */
+/** Body de criação de documento fiscal. */
 const createDocumentBodyBaseSchema = z.object({
   type: documentTypeSchema.optional(),
   documentNumber: z.string().min(1).max(60).optional(),
@@ -138,14 +129,7 @@ export const submitDraftBodySchema = createDocumentBodyBaseSchema.extend({
 
 export type SubmitDraftBody = z.infer<typeof submitDraftBodySchema>;
 
-/**
- * Body do ajuste de documento. `version` = optimistic lock. Campos são todos opcionais
- * (PATCH semântico), mas ao menos um deve ser informado além do `version`.
- *
- * - **Aberto:** ajuste completo — o domínio recalcula o líquido e regenera os filhos.
- * - **Aprovado (#1057):** só `description`, `dueDate`, `paymentMethod` + `paymentDetail` (do título
- *   PAI) e `taxonomy` (cascateia aos impostos). O documento continua Aprovado.
- */
+/** Body do ajuste de documento. */
 export const adjustDocumentBodySchema = z
   .object({
     version: z.number().int().min(0).max(Number.MAX_SAFE_INTEGER),
@@ -427,10 +411,7 @@ export const documentTimelineResponseSchema = z
 
 export type DocumentTimelineResponseDto = z.infer<typeof documentTimelineResponseSchema>;
 
-/**
- * Body de importação de extrato. `content` é o arquivo bruto (OFX/CSV) como texto; o `.max` barra
- * payload gigante antes do parse (DoS). `fileName` é opcional (rótulo de origem).
- */
+/** Body de importação de extrato. */
 export const importBankStatementBodySchema = z.object({
   debitAccountRef: uuidV4(),
   format: z.enum(['OFX', 'CSV', 'PDF']),
@@ -444,7 +425,7 @@ export const bankStatementIdParamSchema = z.object({
   id: uuidV4().meta({ description: 'UUID do extrato bancário' }),
 });
 
-/** Response da importação (201). `duplicatesDiscarded` = transações já conhecidas (descarte silencioso). */
+/** Response da importação (201). */
 export const importBankStatementResponseSchema = z.object({
   statementId: uuidV4(),
   imported: z.number().int().min(0),
@@ -862,11 +843,7 @@ export const duplicateReasonSchema = z.enum(['access-key', 'number']);
 
 export type DuplicateReason = z.infer<typeof duplicateReasonSchema>;
 
-/**
- * Envelope de erro 409 das rotas de escrita de documento. Na recusa por documento duplicado, traz
- * `duplicateReason` e, quando encontrado, `existingDocumentId`; nos demais conflitos (versão,
- * transição de estado), só os campos comuns.
- */
+/** Envelope de erro 409 das rotas de escrita de documento. */
 export const writeConflictResponseSchema = z.object({
   error: z.object({
     code: z.string(),
@@ -1465,12 +1442,8 @@ export const remittanceListResponseSchema = z
 export type RemittanceListResponseDto = z.infer<typeof remittanceListResponseSchema>;
 
 /**
- * ⚠️ `z.coerce.boolean()` NÃO serve aqui, e o erro seria silencioso: a coerção é `Boolean(valor)`,
- * então `?includeReleased=false` — string não-vazia — vira `true`. O filtro faria o oposto do que o
- * cliente pediu e devolveria o histórico inteiro onde ele queria só o que está preso.
- *
- * O enum das duas grafias válidas recusa qualquer outra coisa com 400 antes do use case, que é o
- * que a dupla validação do ADR-0027 existe para dar.
+ * `z.coerce.boolean()` NÃO serve aqui, e o erro seria silencioso: a coerção é `Boolean(valor)`,
+ * então `?includeReleased=false` — string não-vazia — vira `true`.
  */
 export const vanReturnQuarantineQuerySchema = z.object({
   includeReleased: z.enum(['true', 'false']).optional(),

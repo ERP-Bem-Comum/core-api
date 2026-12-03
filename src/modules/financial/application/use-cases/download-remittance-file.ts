@@ -3,19 +3,7 @@ import * as RemittanceId from '../../domain/remittance/remittance-id.ts';
 import type { RemittanceRepository } from '../ports/remittance-repository.ts';
 import type { VanObjectKey, VanStoragePort } from '../ports/van-storage.ts';
 
-/**
- * Baixa o arquivo que FOI ao banco — o objeto do bucket, nunca uma regeração.
- *
- * A distinção não é purismo. Regerar produziria outro NSA (o contador não volta) e outro carimbo de
- * tempo, então o arquivo "equivalente" teria bytes diferentes dos que o banco recebeu. Para conferir
- * uma divergência com o banco, um arquivo parecido não serve para nada: ou é o mesmo, ou não é
- * evidência.
- *
- * ⚠️ Rota de HOMOLOGAÇÃO. Quem decide isso é a borda, que não registra a rota em produção — ver o
- * comentário do registro em `adapters/http/plugin.ts`. Este use case não conhece ambiente, e é
- * deliberado: gate de ambiente é decisão de exposição, não de negócio, e enterrá-lo aqui o
- * espalharia por uma camada que não tem como testá-lo.
- */
+/** Baixa o arquivo que FOI ao banco — o objeto do bucket, nunca uma regeração. */
 export type DownloadRemittanceFileDeps = Readonly<{
   remittances: RemittanceRepository;
   storage: VanStoragePort;
@@ -25,7 +13,7 @@ export type DownloadRemittanceFileDeps = Readonly<{
 
 export type DownloadRemittanceFileOutput = Readonly<{
   fileName: string;
-  /** Onde o objeto estava. `falhas/` é diagnóstico: o envio não completou. */
+  /** Onde o objeto estava. */
   key: VanObjectKey;
   bytes: Uint8Array;
 }>;

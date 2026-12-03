@@ -17,26 +17,13 @@ export type ConfirmRemittanceOutput = Readonly<{
   unmatched: readonly string[];
   unreadable: readonly string[];
   conflicted: readonly string[];
-  /**
-   * Chaves que a varredura leu e não conseguiu persistir (#782).
-   *
-   * Carrega a CHAVE, não o nome do arquivo: é a chave que identifica o objeto no bucket, e é por ela
-   * que se investiga. Carrega o erro junto porque, sem ele, o diagnóstico vira adivinhação — o
-   * sintoma anterior era uma linha a cada 5 minutos dizendo que "a varredura falhou", sem dizer onde.
-   */
+  /** Chaves que a varredura leu e não conseguiu persistir. */
   persistFailed: readonly VanStatusPersistFailure[];
 }>;
 
 export type VanStatusPersistFailure = Readonly<{ key: string; error: string }>;
 
-/**
- * O ÚNICO erro que aborta a varredura — e a restrição é a correção (#782).
- *
- * `van-status-unavailable` significa "não consegui listar o prefixo": não há o que percorrer, e
- * insistir por chave não faria sentido. Falha ao persistir UMA chave é outra categoria e não sobe
- * mais para cá; vai para `persistFailed` e a varredura continua. A distinção precisa sobreviver a
- * qualquer refatoração: fundir as duas devolve o bloqueio que esta issue removeu.
- */
+/** O ÚNICO erro que aborta a varredura — e a restrição é a correção. */
 export type ConfirmRemittanceError = 'van-status-unavailable';
 
 export const confirmRemittance =

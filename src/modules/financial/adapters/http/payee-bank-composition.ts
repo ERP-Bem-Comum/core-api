@@ -53,13 +53,7 @@ const readByKind = (
 
 export type PayeeBankReadError = 'contractor-read-unavailable';
 
-/**
- * O favorecido como o ARQUIVO precisa dele: identidade mais destino de pagamento.
- *
- * O Segmento A grava nome e inscrição do favorecido, além da conta — dados que o bloco bancário
- * sozinho não carrega. Em vez de uma segunda leitura ao `partners` para buscar o nome, a mesma
- * View entrega tudo, e `readPayeeBank` passa a ser uma projeção desta.
- */
+/** O favorecido como o ARQUIVO precisa dele: identidade mais destino de pagamento. */
 export type PayeeContractor = Readonly<{
   name: string;
   document: string;
@@ -92,20 +86,7 @@ export const readPayeeContractor = async (
   });
 };
 
-/**
- * A leitura que PRESERVA a distinção entre "não achei" e "não consegui perguntar".
- *
- * `null` significa favorecido sem referência ou inexistente; o erro significa que o `partners` não
- * respondeu — timeout, IO ou port ausente.
- *
- * Existe porque há dois consumidores com necessidades opostas. A tela do documento prefere
- * degradar: um bloco bancário faltando não deve derrubar a leitura do documento (ADR-0032). O
- * pré-voo da remessa NÃO pode degradar: se ele tratar indisponibilidade como cadastro vazio, dirá
- * ao operador que dezenas de títulos estão sem dados bancários e o mandará corrigir cadastro que
- * está correto — e é justamente o pré-voo que existe para dizer o que falta.
- *
- * Uma leitura, dois desfechos declarados. `composePayeeBank` é esta função com o erro achatado.
- */
+/** A leitura que PRESERVA a distinção entre "não achei" e "não consegui perguntar". */
 export const readPayeeBank = async (
   port: ContractorReadPort | null,
   ref: { kind: PayeeKind | null; id: string | null },
@@ -122,12 +103,7 @@ export const readPayeeBank = async (
   });
 };
 
-/**
- * Variante que DEGRADA — o contrato que a borda do documento já consumia (ADR-0032).
- *
- * Não-encontrado, indisponibilidade, timeout e port nulo colapsam em `null`, porque nenhum deles
- * deve derrubar a leitura do documento. Quem precisa distinguir usa `readPayeeBank`.
- */
+/** Variante que DEGRADA — o contrato que a borda do documento já consumia. */
 export const composePayeeBank = async (
   port: ContractorReadPort | null,
   ref: { kind: PayeeKind | null; id: string | null },

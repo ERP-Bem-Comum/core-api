@@ -35,8 +35,7 @@ export type RemittanceEvent = RemittanceTransmitted | RemittanceFailed | Remitta
 
 /**
  * Fonte única dos literais de `RemittanceEvent['type']` (anti-drift), no mesmo molde de
- * `DOCUMENT_EVENT_TYPES`. `exhaustiveStringUnion` força cobertura EXATA em tempo de compilação:
- * acrescentar um membro à union sem listá-lo aqui QUEBRA `pnpm run typecheck`.
+ * `DOCUMENT_EVENT_TYPES`.
  */
 export const REMITTANCE_EVENT_TYPES = exhaustiveStringUnion<RemittanceEvent['type']>()([
   'RemittanceTransmitted',

@@ -63,7 +63,7 @@ import { calculateVariation, calculatePercentage } from '../../domain/dashboard/
 /** Serializa Money (branded { cents: number }) como string de centavos. */
 const moneyToCentsString = (cents: number): string => String(cents);
 
-/** Categorias de referência (020 · US1) → DTO lean `{ id, name, group, parentId }`. Nunca expõe o row cru. */
+/** Categorias de referência (020 · US1) → DTO lean `{ id, name, group, parentId }`. */
 export const categoriesToDto = (categories: readonly Category[]): CategoryResponseDto[] =>
   categories.map((c) => ({
     id: String(c.id),
@@ -81,10 +81,7 @@ export const costCentersToDto = (costCenters: readonly CostCenter[]): CostCenter
 export const programsToDto = (programs: readonly ProgramView[]): ProgramResponseDto[] =>
   programs.map((p) => ({ id: p.id, name: p.name }));
 
-/**
- * Catálogo de metadados por tipo de documento (#292) → DTO. Identidade tipada: os campos do
- * domínio puro (`DocumentTypeMetadata`) já são serializáveis (strings/boolean/array/null).
- */
+/** Catálogo de metadados por tipo de documento → DTO. */
 export const documentTypeMetadataToDto = (
   list: readonly DocumentTypeMetadata[],
 ): DocumentTypeMetadataResponseDto[] =>
@@ -95,9 +92,10 @@ export const documentTypeMetadataToDto = (
     suggestedPaymentMethod: m.suggestedPaymentMethod,
   }));
 
-/** Widget "Últimos pagamentos" (#239) → DTO lean Top-N pagos `{payableId, documentId, supplierRef,
- * debitAccountRef, valueCents, paidAt}`. Nunca expõe o resto da linha do read-model (kind, status,
- * category/costCenter/programRef, dueDate — não pedidos pelo widget). */
+/**
+ * Widget "Últimos pagamentos" → DTO lean Top-N pagos `{payableId, documentId, supplierRef,
+ * debitAccountRef, valueCents, paidAt}`.
+ */
 export const recentPaymentsToDto = (views: readonly PayableView[]): RecentPaymentDto[] =>
   views.map((v) => ({
     payableId: v.payableId,
@@ -108,9 +106,7 @@ export const recentPaymentsToDto = (views: readonly PayableView[]): RecentPaymen
     paidAt: v.paidAt,
   }));
 
-/** Widget "Fornecedores sem Contrato" (DASH-F5 · #242) → DTO envelope `{ suppliers: [...] }`. Top-5
- * já ordenado/cortado no SQL (reader.listTop). DTO lean `{ supplierRef, name, totalCents }` — descarta
- * `payableCount` da linha do REP-2 (não pedido pelo widget). `totalCents` em centavos (number). */
+/** Widget "Fornecedores sem Contrato" → DTO envelope `{ suppliers: [...] }`. */
 export const noContractSuppliersToDto = (
   rows: readonly SupplierWithoutContractRow[],
 ): NoContractSuppliersResponseDto => ({
@@ -121,16 +117,7 @@ export const noContractSuppliersToDto = (
   })),
 });
 
-/**
- * KPI "Despesas por Centro de Custo" (DASH-F1 · #241) — assembler PURO agregado→DTO. Recebe o agregado
- * bruto por CC (m1/m2 por Centro de Custo) e monta os 4 blocos:
- *  - totalExpenses = Σ m1 de todos os CCs (base "Despesas Pagas no período" = M-1);
- *  - variation = calculateVariation(totalM1, totalM2) + calculatePercentage(totalM1, totalM2) (#237);
- *  - topCostCenter = o CC com maior m1 (null se não houver despesa em M-1);
- *  - distribution = por CC com m1 > 0, ordenado por totalCents desc (desempate estável por ref), com
- *    percentage = totalCents*100/totalExpenses (0 quando totalExpenses=0 — guarda divisão por zero).
- * A união `Percentage` é serializada COMO ESTÁ (a borda não formata "12,5%" — isso é do BFF #352).
- */
+/** KPI "Despesas por Centro de Custo" — assembler PURO agregado→DTO. */
 export const dashboardCostCentersToDto = (
   rows: readonly DashboardCostCenterRow[],
 ): DashboardCostCentersResponseDto => {
@@ -169,8 +156,10 @@ export const dashboardCostCentersToDto = (
   };
 };
 
-/** #357: item de POST /financial/payables:batch — resumo de título p/ o match card da Conciliação
- * (#172), sem N+1. `ref` = payableId (o BFF casa a resposta por `ref`, não por posição no array). */
+/**
+ * Item de POST /financial/payables:batch — resumo de título p/ o match card da Conciliação
+ *, sem N+1.
+ */
 export const payableBatchItemToDto = (row: PayableSummaryRow): PayableBatchItemDto => ({
   ref: row.payableId,
   documentId: row.documentId,
@@ -185,9 +174,10 @@ export const payableBatchItemToDto = (row: PayableSummaryRow): PayableBatchItemD
   supplierDocument: row.supplierDocument,
 });
 
-/** #358: item de POST /financial/documents:batch — resumo do documento p/ refs auxiliares do drawer
- * de Detalhe (#95), sem N+1. `ref` = documentId (o BFF casa por `ref`, não por posição). netValueCents
- * e dueDate nullable (Draft). */
+/**
+ * Item de POST /financial/documents:batch — resumo do documento p/ refs auxiliares do drawer
+ * de Detalhe, sem N+1.
+ */
 export const documentBatchItemToDto = (row: DocumentSummaryRow): DocumentBatchItemDto => ({
   ref: row.documentId,
   documentNumber: row.documentNumber,
@@ -200,12 +190,7 @@ export const documentBatchItemToDto = (row: DocumentSummaryRow): DocumentBatchIt
   dueDate: row.dueDate !== null ? row.dueDate.toISOString().slice(0, 10) : null,
 });
 
-/**
- * Mapeia um StoredDocument (Document + Payables | null) para o DTO de resposta completo.
- * `payables` é null apenas em Draft — nesse caso devolve array vazio.
- * `version` (FR-009/optimistic lock): lido de `LoadedDocument.version` e incluído na resposta
- * para que o cliente reenvie no próximo PATCH/approve/undo-approval.
- */
+/** Mapeia um StoredDocument (Document + Payables | null) para o DTO de resposta completo. */
 export const documentToDto = (
   document: Document,
   payables: Payables | null,
@@ -326,11 +311,7 @@ export const parseResultToDto = (output: ParseDocumentOutput): ParseDocumentResp
   };
 };
 
-/**
- * Mapeia o read-model leve `DocumentListItem` (findPaged) para o item da listagem.
- * Usado pelo GET /documents — sem payables (payload enxuto, FR-004).
- * `version` (FR-009): exposto para ações inline no grid do front sem findById extra.
- */
+/** Mapeia o read-model leve `DocumentListItem` (findPaged) para o item da listagem. */
 export const listItemToSummaryDto = (item: DocumentListItem): DocumentSummaryDto => ({
   id: item.id,
   status: item.status,
@@ -349,10 +330,7 @@ export const listItemToSummaryDto = (item: DocumentListItem): DocumentSummaryDto
   supplierDocument: item.supplierDocument,
 });
 
-/**
- * Serializa a trilha por-campo (Time Travel) para o DTO de resposta.
- * IDs branded são coercidos para string; Date → ISO 8601; actor null preservado.
- */
+/** Serializa a trilha por-campo (Time Travel) para o DTO de resposta. */
 export const timelineToDto = (
   entries: readonly FinancialTimelineEntry[],
 ): DocumentTimelineResponseDto => ({
@@ -373,10 +351,7 @@ export const timelineToDto = (
   })),
 });
 
-/**
- * Serializa as transações de um extrato (US1 conciliação) para o DTO de resposta.
- * IDs/FITID branded → string; Date → ISO 8601; valores em string de centavos (assinado tolerado).
- */
+/** Serializa as transações de um extrato (US1 conciliação) para o DTO de resposta. */
 export const statementTransactionsToDto = (
   transactions: readonly StatementTransaction[],
 ): StatementTransactionsResponseDto => ({
@@ -435,7 +410,7 @@ export const suggestionsToDto = (
   })),
 });
 
-/** Serializa as sugestões de contrapartida (US2 · #269). Money em string; data em ISO (convenção). */
+/** Serializa as sugestões de contrapartida. */
 export const counterpartSuggestionsToDto = (
   suggestions: readonly CounterpartSuggestion[],
 ): CounterpartSuggestionsResponseDto => ({
@@ -448,7 +423,7 @@ export const counterpartSuggestionsToDto = (
   })),
 });
 
-/** Serializa o read-model do extrato (#139). Money em string (convenção); datas em ISO. */
+/** Serializa o read-model do extrato. */
 export const accountStatementToDto = (view: StatementView): AccountStatementResponseDto => ({
   openingBalanceCents: String(view.openingBalanceCents),
   closingBalanceCents: String(view.closingBalanceCents),
@@ -478,10 +453,7 @@ export const accountStatementToDto = (view: StatementView): AccountStatementResp
   })),
 });
 
-/**
- * Serializa o detalhe da conciliação ativa de uma transação (#175). Money em string; data ISO.
- * `reconciledByName` (#207) é composto server-side na borda (ADR-0032); `null` = não-resolvido.
- */
+/** Serializa o detalhe da conciliação ativa de uma transação. */
 export const transactionReconciliationToDto = (
   r: Reconciliation,
   reconciledByName: string | null = null,
@@ -504,11 +476,7 @@ export const transactionReconciliationToDto = (
   taxonomy,
 });
 
-/**
- * Serializa os períodos de conciliação de uma conta (#173). Datas do intervalo em YYYY-MM-DD.
- * `closedByName` (#207) é composto server-side na borda (ADR-0032) via `names` (closedBy → nome);
- * `null` = sem closer ou não-resolvido.
- */
+/** Serializa os períodos de conciliação de uma conta. */
 export const reconciliationPeriodsToDto = (
   periods: readonly ReconciliationPeriod[],
   names: ReadonlyMap<string, string | null> = new Map(),
@@ -524,7 +492,7 @@ export const reconciliationPeriodsToDto = (
     closedByName: p.closedBy !== null ? (names.get(p.closedBy) ?? null) : null,
   }));
 
-/** Serializa os palpites de topo por transação de um extrato (#174). */
+/** Serializa os palpites de topo por transação de um extrato. */
 export const statementSuggestionsToDto = (
   out: GetStatementSuggestionsOutput,
 ): StatementSuggestionsResponseDto => ({
@@ -535,21 +503,7 @@ export const statementSuggestionsToDto = (
   })),
 });
 
-/**
- * Rótulo legível da forma de lançamento (G029), para a tela de confirmação (#804, CA7).
- *
- * Vive na BORDA, e não no adapter CNAB, porque é string ao humano — a tabela de idioma do
- * `CLAUDE.md` põe PT-BR aqui e EN no código. O adapter devolve o código; quem o traduz é esta
- * camada, exatamente como `error-mapping.ts` faz com os erros de domínio.
- *
- * O código cru viaja JUNTO na resposta, e não é redundância: é o que o operador confere contra o
- * arquivo transmitido. Um rótulo sozinho impede a conferência; um código sozinho não significa nada
- * na tela.
- *
- * Forma desconhecida cai no próprio código em vez de "—": a tela mostrando `43` é honesta sobre não
- * saber traduzir, enquanto um traço esconderia que o emissor ganhou uma rota que a borda não
- * acompanhou.
- */
+/** Rótulo legível da forma de lançamento (G029), para a tela de confirmação. */
 const LAUNCH_FORM_LABEL: Readonly<Record<string, string>> = {
   '01': 'Crédito em conta corrente',
   '30': 'Boleto do próprio banco',
@@ -590,17 +544,7 @@ export const remittancePreviewToDto = (
   unplannedTotalCents: String(preview.unplannedTotalCents),
 });
 
-/**
- * Serializa o resultado da geração (#720, e a partição multi-arquivo da CA4 da #838).
- *
- * O NSA vai no corpo de propósito: é o número que identifica a remessa junto ao banco e o que o
- * operador cita ao abrir chamado. Sem ele, a única forma de descobri-lo seria abrir o arquivo. Com
- * N arquivos, cada um tem o SEU — e é por isso que ele vive dentro de cada item, não no topo.
- *
- * ⚠️ `files` é lista mesmo quando tem um elemento só, e a uniformidade é deliberada: um corpo que
- * mudasse de forma conforme a seleção obrigaria o consumidor a tratar dois contratos, e o caso de um
- * arquivo é o comum — seria o testado, enquanto o de dois seria o quebrado.
- */
+/** Serializa o resultado da geração. */
 export const generatedRemittanceToDto = (
   out: GenerateRemittanceOutput,
 ): GenerateRemittanceResponseDto => ({
@@ -614,14 +558,7 @@ export const generatedRemittanceToDto = (
   })),
 });
 
-/**
- * Serializa o resultado do descarte (#792, ADR-0065 §4).
- *
- * `releasedPayableIds` sai no corpo pelo mesmo motivo que o NSA sai no da geração: é o dado com que
- * o operador continua o trabalho. Descartar não fecha nada — é o passo 3 de cinco (falha → confere o
- * banco → **devolve o título** → paga no internet banking → baixa manual), e ele precisa saber quais
- * títulos acabou de liberar para seguir aos dois últimos.
- */
+/** Serializa o resultado do descarte. */
 export const discardedRemittanceToDto = (
   out: DiscardRemittanceOutput,
 ): DiscardRemittanceResponseDto => ({
@@ -629,15 +566,7 @@ export const discardedRemittanceToDto = (
   releasedPayableIds: [...out.releasedPayableIds],
 });
 
-/**
- * Serializa uma remessa para item de lista (#728 — tela de acompanhamento).
- *
- * `settledAt`/`detail` são opcionais no agregado (ausentes enquanto não há desfecho): saem como
- * `null` no contrato, nunca omitidos. `documentCount` = quantidade de documentos presos.
- *
- * #728: totalCents/lineCount NÃO são persistidos hoje em `fin_remittances` — exigiriam colunas +
- * mudança no generate; fora deste PR read-only. Por isso o item carrega apenas `documentCount`.
- */
+/** Serializa uma remessa para item de lista. */
 export const remittanceToListItemDto = (
   r: Remittance,
 ): RemittanceListResponseDto['remittances'][number] => ({
@@ -652,13 +581,7 @@ export const remittanceToListItemDto = (
   payableCount: r.payables.length,
 });
 
-/**
- * Serializa uma remessa para o detalhe (#728): o item + a lista de `documentIds` presos.
- *
- * A referência de G064 (#752) NÃO é exposta aqui. O contrato do detalhe responde "quais documentos
- * esta remessa prende", e a referência pertence ao casamento do retorno — expô-la agora publicaria
- * um campo antes de existir tela que o use, e contrato publicado não se recolhe.
- */
+/** Serializa uma remessa para o detalhe: o item + a lista de `documentIds` presos. */
 export const remittanceToDetailDto = (r: Remittance): RemittanceDetailResponseDto => ({
   ...remittanceToListItemDto(r),
   payableIds: [...payableIdsOf(r)],

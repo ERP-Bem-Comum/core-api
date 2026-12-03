@@ -13,10 +13,7 @@ export type ApprovalError =
   | 'approver-limit-exceeded'
   | 'no-approver-with-sufficient-limit';
 
-/**
- * Valida o aprovador indicado contra o valor líquido do documento (US1). Função pura.
- * `escalate`/cascata (próximo aprovador com alçada suficiente) é o ticket CASCADE.
- */
+/** Valida o aprovador indicado contra o valor líquido do documento (US1). */
 export const checkApprover = (
   netValue: Money.Money,
   authority: ApproverAuthority | null,
@@ -30,11 +27,8 @@ export const checkApprover = (
 };
 
 /**
- * US3 (cascata): escolhe o próximo aprovador com alçada suficiente — o de **menor** limite ≥ líquido
- * (empate estável por ordem de entrada). Função pura. Dois erros (decisão 2 do solicitante):
- * sem candidato suficiente e `candidates.length <= 1` (só o indicado / vazio) ⇒ `approver-limit-exceeded`
- * (sem cascata possível, preserva o comportamento do POLICY); `> 1` candidato e nenhum suficiente ⇒
- * `no-approver-with-sufficient-limit`.
+ * US3 (cascata): escolhe o próximo aprovador com alçada suficiente — o de **menor** limite ≥
+ * líquido (empate estável por ordem de entrada).
  */
 export const escalate = (
   netValue: Money.Money,

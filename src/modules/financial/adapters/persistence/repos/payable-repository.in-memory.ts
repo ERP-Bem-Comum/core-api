@@ -16,7 +16,7 @@ import { createInMemoryOutbox } from '#src/modules/financial/adapters/outbox/out
 import type { DocumentStore, StoreEntry } from './document-repository.in-memory.ts';
 import type { TimelineStore } from './timeline-repository.in-memory.ts';
 
-/** Localiza o título e o documento que o contém. `null` quando nenhum documento o guarda. */
+/** Localiza o título e o documento que o contém. */
 const locate = (
   store: DocumentStore,
   payableId: string,

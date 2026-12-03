@@ -234,7 +234,7 @@ describe('status/ — a cópia do golden é verificável', () => {
   });
 });
 
-/** Arquivos com mais de uma chave de remessa. Função pura — testável sem tocar o golden. */
+/** Arquivos com mais de uma chave de remessa. */
 const arquivosComChaveAmbigua = (
   casos: readonly Pick<GoldenCase, 'tipo' | 'chave' | 'envelope'>[],
 ): readonly string[] => {

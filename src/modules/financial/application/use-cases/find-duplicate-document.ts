@@ -29,12 +29,10 @@ export type FindDuplicateDocumentError =
   | DocumentIdentityReadError;
 
 /**
- * Diz se os dados informados já pertencem a um documento lançado, e qual. O documento em edição,
- * informado em `documentId`, não conta.
- *
+ * Diz se os dados informados já pertencem a um documento lançado, e qual.
  * @param deps - leitura dos documentos já lançados
  * @returns a duplicidade com o id do documento existente, `null` quando não há, ou
- * `partner-ref-invalid`, `document-id-invalid`, `document-identity-read-failure`
+ *   `partner-ref-invalid`, `document-id-invalid`, `document-identity-read-failure`
  * @see tests/modules/financial/application/use-cases/find-duplicate-document.test.ts
  */
 export const findDuplicateDocument =

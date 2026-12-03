@@ -14,18 +14,7 @@ import {
 } from '#src/modules/financial/domain/cedente/cedente-account.ts';
 import type { CedenteAccount } from '#src/modules/financial/domain/cedente/types.ts';
 
-/**
- * A MÁQUINA DE ESTADOS da conta-cedente (#995, B1/B3).
- *
- * `Active` ⇄ `Closed` → `Deleted`. A assimetria é o desenho, não descuido (P.O., 06/09):
- *
- *   · **encerrar é reversível** — o operador erra, ou quer tirar do fluxo e manter a linha no grid;
- *   · **excluir não é** — e por isso exige o passo deliberado de encerrar antes.
- *
- * Não existir a volta foi o que transformou um encerramento por engano num beco em produção: a conta
- * não reabria, e o recadastro batia em `cedente-account-duplicate` porque a linha encerrada continua
- * ocupando a chave natural.
- */
+/** A MÁQUINA DE ESTADOS da conta-cedente. */
 const account = (): CedenteAccount => {
   const r = create({
     id: CedenteAccountId.generate(),

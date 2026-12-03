@@ -32,20 +32,14 @@ const SEGMENT_A = 'A';
 
 export type { ParsedReturnFile, ReturnFileError, ReturnPayment };
 
-/** `DDMMAAAA` → `AAAA-MM-DD`. Zerada ou não-numérica vira `null` — data inventada é pior que ausente. */
+/** `DDMMAAAA` → `AAAA-MM-DD`. */
 const readDate = (raw: string): string | null => {
   const digits = raw.trim();
   if (digits.length !== 8 || !/^\d{8}$/.test(digits) || digits === '00000000') return null;
   return `${digits.slice(4, 8)}-${digits.slice(2, 4)}-${digits.slice(0, 2)}`;
 };
 
-/**
- * Campo `Num` com 2 decimais → centavos.
- *
- * O valor JÁ ESTÁ em centavos quando lido como inteiro: as duas últimas posições são os decimais, e
- * o layout não traz separador. Dividir por 100 aqui reintroduziria ponto flutuante num valor
- * monetário, que é o que o `Money` do kernel existe para impedir.
- */
+/** Campo `Num` com 2 decimais → centavos. */
 const readCents = (raw: string): number => {
   const digits = raw.trim();
   return /^\d+$/.test(digits) ? Number(digits) : 0;
@@ -66,12 +60,7 @@ const readPayment = (line: string, lineNumber: number): ReturnPayment => {
   });
 };
 
-/**
- * Lê um arquivo de retorno inteiro.
- *
- * Tolerante por desenho — ver o cabeçalho. O `Result` de erro cobre só o que torna a leitura sem
- * sentido: arquivo vazio, ou sem um único registro legível.
- */
+/** Lê um arquivo de retorno inteiro. */
 export const parseReturnFile = (content: string): Result<ParsedReturnFile, ReturnFileError> => {
   if (content.trim() === '') return err('return-file-empty');
 

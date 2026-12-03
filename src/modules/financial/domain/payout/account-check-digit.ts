@@ -56,22 +56,7 @@ export const verifyAgencyCheckDigit = (
 
 const AGENCY_FIELD_WIDTH = 5;
 
-/**
- * O campo de agência traz o DV embutido, PROVADO por aritmética?
- *
- * Responde `true` só quando o campo ocupa a largura inteira **e** o último dígito é exatamente o DV
- * módulo 11 dos anteriores. Nesse ponto a leitura deixa de ser palpite: `12343` é `1234` + DV `3`,
- * e a chance de um campo legítimo cair aí por acaso é de 1 em 11 — contra a certeza de que, quando
- * cai, o operador tem algo a conferir.
- *
- * ⚠️ Isto NÃO decompõe, e a recusa em decompor é a regra que atravessa `payee-account.ts`: **nada é
- * inventado**. Saber que `12343` provavelmente é `1234-3` não autoriza escrever `01234` na posição
- * 024-028 — um dígito errado ali não falha o arquivo, paga a conta de outra pessoa. A função existe
- * para produzir uma lacuna que devolve a decisão a quem tem a informação, o operador.
- *
- * Fora do 237 devolve `false` sempre: o algoritmo é do Bradesco, e aplicá-lo a outro banco
- * fabricaria suspeita a partir de aritmética que não vale ali.
- */
+/** O campo de agência traz o DV embutido, PROVADO por aritmética? */
 export const agencyHasEmbeddedCheckDigit = (bankCode: string, agencyDigits: string): boolean => {
   if (bankCode !== BANK_BRADESCO) return false;
   if (agencyDigits.length !== AGENCY_FIELD_WIDTH) return false;

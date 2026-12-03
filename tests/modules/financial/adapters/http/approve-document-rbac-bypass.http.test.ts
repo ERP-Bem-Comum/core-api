@@ -77,7 +77,7 @@ const login = async (app: AppHandle): Promise<string> => {
   return (res.json() as { accessToken: string }).accessToken;
 };
 
-/** Boleto sem retenções: líquido = bruto = 100000 (R$ 1.000,00). `approverRef` opcional. */
+/** Boleto sem retenções: líquido = bruto = 100000 (R$ 1.000,00). */
 const createDocument = (app: AppHandle, token: string, numero: string, approverRef?: string) =>
   app.inject({
     method: 'POST',

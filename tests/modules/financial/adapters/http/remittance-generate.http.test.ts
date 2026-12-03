@@ -118,9 +118,9 @@ let handle: AppHandle;
 let cedenteAccountId = ACCOUNT_ID;
 
 /**
- * `authorizeHook` parametrizável para o bloco da guarda (#634): ele precisa de um app cujo
- * `authorize` SIMULE o bypass — no-op salvo `{ strict: true }` —, e o fake do topo cobra a permissão
- * sempre. Default preserva o comportamento de todos os outros casos deste arquivo.
+ * `authorizeHook` parametrizável para o bloco da guarda: ele precisa de um app cujo
+ * `authorize` SIMULE o bypass — no-op salvo `{ strict: true }` —, e o fake do topo cobra a
+ * permissão sempre.
  */
 const buildHandle = async (
   authorizeHook: (permissionName: string) => preHandlerAsyncHookHandler = authorize,

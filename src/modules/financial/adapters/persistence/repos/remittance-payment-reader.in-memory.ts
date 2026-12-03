@@ -10,12 +10,7 @@ export type InMemoryRemittancePaymentReader = RemittancePaymentReader &
     seed: (payment: RemittancePaymentData) => void;
     /** Simula o `partners` fora do ar — distinto de título incompleto, e o operador age diferente. */
     setUnavailable: (unavailable: boolean) => void;
-    /**
-     * Marca documentos como NÃO aprovados (#736). O adapter real deriva do `status` da linha; aqui,
-     * como `RemittancePaymentData` é dado de emissão e não carrega status, a recusa é um conjunto
-     * explícito — o fake precisa poder produzir `document-not-approved`, senão a barreira ficaria
-     * sem cobertura de unidade e verde descrevendo produção errado.
-     */
+    /** Marca documentos como NÃO aprovados. */
     setNotApproved: (documentIds: readonly string[]) => void;
   }>;
 

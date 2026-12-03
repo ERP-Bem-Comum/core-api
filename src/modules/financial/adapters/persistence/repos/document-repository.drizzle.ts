@@ -72,8 +72,7 @@ const duplicateIdentityKindOf = (cause: unknown): DocumentIdentityKind | null =>
 export type DrizzleDocumentRepositoryOptions = Readonly<{
   /**
    * `enforce`: o `save` grava as reservas de identidade fiscal do documento e recusa a que outro
-   * documento já ocupa. `skip`: o `save` não toca as reservas.
-   *
+   * documento já ocupa.
    * @defaultValue 'enforce'
    */
   identityReservation?: 'enforce' | 'skip';

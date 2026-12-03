@@ -61,13 +61,7 @@ const buildConfig = (env: Env, sandboxPrefix: string): VanS3Config | undefined =
   };
 };
 
-/**
- * `undefined` = a rota não deve existir neste processo.
- *
- * Duas condições independentes, e as duas avisam ao recusar: token presente e forte
- * (`van-sandbox-auth.ts`), e storage configurado. Nenhuma delas derruba o boot — a rota é
- * acessório, e um typo na env não pode custar a API inteira.
- */
+/** `undefined` = a rota não deve existir neste processo. */
 export const buildVanSandboxPlugin = (
   env: Env,
 ): ReturnType<typeof vanSandboxPlugin> | undefined => {

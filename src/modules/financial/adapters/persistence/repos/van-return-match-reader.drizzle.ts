@@ -14,14 +14,7 @@ const logReader = (op: string, cause: unknown): void => {
   process.stderr.write(`[fin-van-return-match] ${op} failed: ${String(cause)}\n`);
 };
 
-/**
- * Teto de chaves por consulta.
- *
- * Um retorno de dia cheio traz centenas de registros, e um `IN` com todas elas de uma vez cresce o
- * texto do statement sem teto — o `max_allowed_packet` do MySQL é um limite real, e estourá-lo
- * falha a consulta inteira em vez de degradar. Fatiar é mais barato que descobrir esse limite em
- * produção, num dia de movimento.
- */
+/** Teto de chaves por consulta. */
 const CHUNK = 500;
 
 const chunked = <T>(items: readonly T[], size: number): readonly (readonly T[])[] => {

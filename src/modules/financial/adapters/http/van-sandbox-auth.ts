@@ -16,14 +16,7 @@ const warn = (reason: string): void => {
   );
 };
 
-/**
- * `undefined` = a rota não deve existir neste processo.
- *
- * Token curto NÃO derruba o boot, e a assimetria com o `PROGRAMS_LOGO_S3_*` é deliberada: aquele
- * guarda dado do usuário que se perderia em silêncio, este é acessório de exercício. Um typo na env
- * derrubando a API inteira em produção seria um estrago maior que o problema que evita. Mas também
- * não degrada calado — o aviso nomeia o motivo, que é o que faltava no #516.
- */
+/** `undefined` = a rota não deve existir neste processo. */
 export const readVanSandboxAuth = (env: Env): VanSandboxAuth | undefined => {
   const token = env['VAN_SANDBOX_TOKEN'];
 
@@ -39,11 +32,11 @@ export const readVanSandboxAuth = (env: Env): VanSandboxAuth | undefined => {
 
 const digest = (value: string): Buffer => createHash('sha256').update(value, 'utf8').digest();
 
-/** Extrai o token do header. `undefined` quando o header falta ou não é `Bearer`. */
+/** Extrai o token do header. */
 export const extractBearerToken = (header: string | undefined): string | undefined =>
   header === undefined ? undefined : (BEARER_PATTERN.exec(header)?.groups?.['token'] ?? undefined);
 
-/** Comparação em tempo constante. `===` vazaria o token byte a byte pelo tempo de resposta. */
+/** Comparação em tempo constante. */
 export const tokenMatches = (given: string, expected: string): boolean =>
   timingSafeEqual(digest(given), digest(expected));
 

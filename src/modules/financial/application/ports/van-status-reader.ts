@@ -2,21 +2,7 @@ import type { Result } from '../../../../shared/primitives/result.ts';
 
 /**
  * Teto do `detalhe`, em CARACTERES — cláusula do contrato do envelope, acordada com o produtor
- * (#781).
- *
- * Não é detalhe de persistência que vazou para cá: é o número que as duas metades da fronteira
- * respeitam, no mesmo regime do golden. O produtor trunca preservando o texto fixo e marcando o
- * corte; este lado defende, garantindo que exceder **nunca** derrube o desfecho. As duas metades
- * protegem coisas diferentes — a de lá protege a informação, a daqui protege o registro do
- * pagamento — e uma sem a outra deixa o sistema frágil pelo lado oposto.
- *
- * ⚠️ CARACTERES, não bytes. `varchar(512)` do MySQL conta caracteres; o texto é PT-BR e acentuado,
- * então medir em bytes reprovaria frases que cabem. A coluna importa esta constante
- * (`schemas/mysql.ts`) para que o número exista num lugar só.
- *
- * A medição que fixou o número, feita pelo produtor em 20/08/2026: o desfecho de evidência física
- * ilegível interpola DOIS erros de sistema operacional, cada um com o caminho completo, e vai de 363
- * a 829 caracteres — **um caminho de pasta de 102 caracteres já produz 513**.
+ *.
  */
 export const VAN_STATUS_DETAIL_MAX_LENGTH = 512;
 
@@ -24,44 +10,19 @@ export type VanStatusSituation = 'transmitido' | 'falha' | 'revisao' | 'recepcao
 
 export type VanStatusKind = 'remittance' | 'duplicate' | 'reception';
 
-/**
- * Proveniência de um arquivo RECEBIDO — presente apenas quando `kind === 'reception'`.
- *
- * É o que a #753 exige para decidir o que tem direito de entrar: sem envelope, o objeto do prefixo
- * de retorno vai para quarentena em vez de ser processado.
- *
- * ⚠️ `key` é a referência canônica do objeto, e o NOME dele é opaco. O agente confirmou (P3, carta
- * de 19/08): colisão de nome gera chave desempatada, então casar por nome PERDE objeto. Quem
- * consumir o retorno resolve por `key`, nunca reconstruindo o caminho a partir de `fileName`.
- */
+/** Proveniência de um arquivo RECEBIDO — presente apenas quando `kind === 'reception'`. */
 export type VanReceptionProvenance = Readonly<{
-  /** SHA-256 do CONTEÚDO, hex minúsculo. Permite decidir sem reabrir o objeto (#753 CA4). */
+  /** SHA-256 do CONTEÚDO, hex minúsculo. */
   sha256: string;
-  /** Onde o objeto foi depositado. A referência canônica — ver o aviso acima. */
+  /** Onde o objeto foi depositado. */
   key: string;
-  /**
-   * O arquivo casou com linha de recepção do log daquele ciclo.
-   *
-   * `false` NÃO significa "não confiável": significa que o agente não conseguiu provar a origem
-   * pelo log e depositou assim mesmo. Só decide alguma coisa junto com `cycleLogRead`.
-   */
+  /** O arquivo casou com linha de recepção do log daquele ciclo. */
   correlated: boolean;
-  /**
-   * O log do ciclo foi lido.
-   *
-   * Separa "sei que não" de "não sei", e as duas pedem ações OPOSTAS (van-agent PR #12):
-   *   `cycleLogRead: true`  + `correlated: false` → origem não registrada: quarentena
-   *   `cycleLogRead: false`                       → o agente NÃO SABE; é sinal sobre a configuração
-   *                                                 do log, não sobre o arquivo: processar e alarmar
-   *
-   * Quarentenar por `correlated: false` sozinho manda 100% dos retornos para uma fila que ninguém
-   * olha quando o glob do log está mal configurado — e o gatilho é banal: o log é diário, então no
-   * primeiro ciclo do dia o padrão casa o log de ontem.
-   */
+  /** O log do ciclo foi lido. */
   cycleLogRead: boolean;
-  /** Conteúdo já recebido antes. Omitido quando falso. */
+  /** Conteúdo já recebido antes. */
   duplicate?: boolean;
-  /** Chave da recepção anterior com o mesmo conteúdo. Omitido quando vazio. */
+  /** Chave da recepção anterior com o mesmo conteúdo. */
   duplicateOf?: string;
 }>;
 

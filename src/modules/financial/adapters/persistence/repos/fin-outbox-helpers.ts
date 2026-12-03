@@ -39,11 +39,7 @@ export const finEventToOutboxInsert = (
   };
 };
 
-/**
- * Insere os eventos no `fin_outbox` na transação `tx`. No-op se `events` for vazio. Lança em falha
- * de I/O/constraint — o repo pai captura no `safe()` e converte para o slug de erro de persistência
- * (a transação inteira reverte: estado + outbox, tudo-ou-nada — ADR-0015).
- */
+/** Insere os eventos no `fin_outbox` na transação `tx`. */
 export const appendFinOutboxInTx = async (
   tx: Readonly<{ insert: FinancialMysqlHandle['db']['insert'] }>,
   events: readonly FinancialAppendableEvent[],

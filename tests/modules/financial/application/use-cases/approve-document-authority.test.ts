@@ -35,7 +35,7 @@ const ret = (type: 'ISS' | 'IRRF' | 'INSS', valueCents: number): Retention.Reten
   return r.value;
 };
 
-/** Documento Open, líquido > 0. Valores exatos não importam: as alçadas de teste são extremas. */
+/** Documento Open, líquido > 0. */
 const seedOpen = async (repo: DocumentRepository): Promise<string> => {
   const c = Document.create({
     id: DocumentId.generate(),

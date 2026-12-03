@@ -236,55 +236,36 @@ export type FinancialCompositionConfig = Readonly<{
   driver: FinancialDriver;
   /** URL de conexão MySQL (obrigatório para driver mysql). */
   writerUrl?: string;
-  /** Port de leitura de parceiros (ADR-0032 — composição síncrona do bancário do favorecido).
-   *  Injetado em testes; driver mysql constrói automaticamente se ausente. */
+  /** Port de leitura de parceiros. */
   contractorReadPort?: ContractorReadPort;
-  /** Port de leitura do NOME de usuário + alçada do aprovador (#207/#289 — ADR-0032).
-   *  Injetado em testes; driver mysql constrói automaticamente se ausente. */
+  /** Port de leitura do NOME de usuário + alçada do aprovador. */
   authUserReadPort?: AuthUserReadPort & ApproverAuthorityReadPort;
-  /** `AUTH_RBAC_MODE=bypass` (ADR-0052) — o processo roda com a autorização por permissão desligada.
-   *  Ausente/`false` → a alçada é enforçada normalmente (#609). `true` → `canApprove` deixa de barrar
-   *  (`withRbacBypass`), porque o `/me` já anuncia o catálogo inteiro e recusar aqui contradiz o que
-   *  o sistema acabou de prometer ao usuário. O TETO continua valendo — mas quem não tem papel
-   *  aprovador tem teto `null`, que é SEM TETO: sob bypass, todo autenticado aprova qualquer valor.
-   *  Alcança SÓ o ato de aprovar — a validação do `approverRef` indicado (`saveDocument`/
-   *  `submitDraft`) é roteamento e segue enforçada; ver `depsForApprove` em `makeDeps`.
-   *  O financial não conhece `RbacMode` (vocabulário do `auth`); recebe o booleano já resolvido. */
+  /**
+   * `AUTH_RBAC_MODE=bypass` — o processo roda com a autorização por permissão desligada.
+   */
   rbacBypass?: boolean;
-  /** M2 · RN-M2-09/10 — read-port do `budget-plans` (ADR-0051): valida o CAMINHO da taxonomia no
-   *  confirm da conciliação. Injetado em testes; driver mysql constrói automaticamente se ausente. */
+  /** Read-port do `budget-plans` que valida o CAMINHO da taxonomia no confirm da conciliação. */
   budgetPlansReadPort?: BudgetPlansReadPort;
-  /** M2 — atalho para os testes (memory): os caminhos de taxonomia aceitos como válidos. Ausente →
-   *  nenhum caminho é válido, e toda reclassificação é recusada (default seguro). */
+  /** Atalho para os testes (memory): os caminhos de taxonomia aceitos como válidos. */
   taxonomyPaths?: readonly TaxonomyPath[];
-  /** Read-model de payables (#239 — widget "Últimos pagamentos"). Em produção é alimentado de forma
-   *  ASSÍNCRONA pelo worker `payable-view-projection` (ADR-0022) — não pelas rotas de escrita deste
-   *  composition root. Injetado em testes HTTP para semear dados determinísticos via `applyPayableEvent`;
-   *  ambos os drivers constroem uma store vazia automaticamente se ausente. */
+  /** Read-model de payables. */
   payableViewStore?: PayableViewStore;
-  /** #242 · DASH-F5 — reader da agregação "Fornecedores sem Contrato" (REP-2/#240), reusado para o
-   *  Top-5 do Dashboard. Injetado em testes HTTP (memory) com dados determinísticos; ambos os drivers
-   *  constroem um reader por padrão se ausente (memory: fake vazio; mysql: reader Drizzle boot-scoped). */
+  /**
+   * Reader da agregação "Fornecedores sem Contrato", reusado para o
+   * Top-5 do Dashboard.
+   */
   suppliersWithoutContractReader?: SuppliersWithoutContractReader;
-  /** #241 · DASH-F1 — reader do KPI "Despesas por Centro de Custo". Injetado em testes HTTP (memory)
-   *  com dados determinísticos; ambos os drivers constroem um reader por padrão se ausente
-   *  (memory: fake vazio; mysql: reader Drizzle boot-scoped). */
+  /** Reader do KPI "Despesas por Centro de Custo". */
   dashboardCostCentersReader?: DashboardCostCentersReader;
-  /** #241 · DASH-F1 — fonte da referência de "agora" (M-1/M-2). Injetável em testes (ClockFixed) para
-   *  asserir as janelas de forma determinística; default `ClockReal()`. */
+  /** Fonte da referência de "agora". */
   clock?: Clock;
-  /** #720 · Pré-voo da remessa — leitura crua do documento + destino de pagamento. Injetável em
-   *  testes HTTP (memory) com linhas determinísticas; no driver mysql o reader Drizzle é montado
-   *  com a leitura de `partners` que preserva indisponibilidade. */
+  /** Pré-voo da remessa — leitura crua do documento + destino de pagamento. */
   remittancePreviewReader?: RemittancePreviewReader;
-  /** #720 · Títulos prontos para emitir. Injetável em testes HTTP (memory); no driver mysql o
-   *  reader Drizzle converte o cadastro pela mesma régua que o pré-voo usa para diagnosticar. */
+  /** Títulos prontos para emitir. */
   remittancePaymentReader?: RemittancePaymentReader;
-  /** #728 · Registro de remessa (acompanhamento — GET /financial/remittances[/:id]). Injetável em
-   *  testes HTTP (memory) para semear remessas determinísticas; ambos os drivers constroem o repo
-   *  por padrão se ausente (memory: in-memory vazio; mysql: adapter Drizzle). */
+  /** Registro de remessa (acompanhamento — GET /financial/remittances[/:id]). */
   remittanceRepo?: RemittanceRepository;
-  /** #753 · Quarentena do retorno da VAN. Injetável para semear objetos presos no teste HTTP. */
+  /** Quarentena do retorno da VAN. */
   vanReturnQuarantine?: VanReturnQuarantineStore;
 }>;
 
@@ -297,26 +278,26 @@ export type FinancialHttpDeps = Readonly<{
   adjustDocument: ReturnType<typeof adjustDocument>;
   bulkUpdateDueDate: ReturnType<typeof bulkUpdateDueDate>;
   approveDocument: ReturnType<typeof approveDocument>;
-  /** Baixa manual de título (#219/#224) — POST /documents/:id/payables/:payableId/manual-payment. */
+  /** Baixa manual de título — POST /documents/:id/payables/:payableId/manual-payment. */
   registerManualPayment: ReturnType<typeof registerManualPayment>;
-  /** Vencimento de título isolado (#270) — PATCH /documents/:id/payables/:payableId. */
+  /** Vencimento de título isolado — PATCH /documents/:id/payables/:payableId. */
   updatePayableDueDate: ReturnType<typeof updatePayableDueDate>;
   undoApproval: ReturnType<typeof undoApproval>;
-  /** #61 — POST /documents/:id/payables/:payableId/undo-manual-payment (Pago → status anterior). */
+  /** POST /documents/:id/payables/:payableId/undo-manual-payment (Pago → status anterior). */
   undoManualPayment: ReturnType<typeof undoManualPayment>;
   cancelDocument: ReturnType<typeof cancelDocument>;
   submitDraft: ReturnType<typeof submitDraft>;
   /** Leitura direta do repositório — usado pelo GET /documents/:id. */
   findDocumentById: DocumentRepository['findById'];
-  /** #62/Feature 2: serve os bytes do comprovante-fonte INLINE — GET /documents/:id/source-file. */
+  /** Serve os bytes do comprovante-fonte INLINE — GET /documents/:id/source-file. */
   downloadSourceFile: SourceFileStoragePort['download'];
-  /** #577: sobe o comprovante no create atômico — POST /documents/with-source-file. */
+  /** Sobe o comprovante no create atômico — POST /documents/with-source-file. */
   uploadSourceFile: SourceFileStoragePort['upload'];
-  /** #577: compensação (F4) — remove o comprovante órfão se o save falhar após o upload. */
+  /** Compensação (F4) — remove o comprovante órfão se o save falhar após o upload. */
   removeSourceFile: SourceFileStoragePort['remove'];
-  /** Listagem paginada (US1 — read path no writer pool; split reader/writer diferido — ADR-0003). */
+  /** Listagem paginada. */
   listDocuments: DocumentRepository['findPaged'];
-  /** Listagem payable-centric (#201/#222) — GET /financial/payable-titles (pai+filhos como linhas). */
+  /** Listagem payable-centric — GET /financial/payable-titles (pai+filhos como linhas). */
   listPayables: PayableListView['findPaged'];
   countPayableTitles: PayableListView['countByStatus'];
   /** Trilha por-campo (Time Travel) de um documento — consumido pelo GET /documents/:id/timeline. */
@@ -334,9 +315,9 @@ export type FinancialHttpDeps = Readonly<{
   searchPaidPayables: ReturnType<typeof searchPaidPayables>;
   /** Sugestões de match (US2, read-model) — GET /statement-transactions/:id/suggestions. */
   suggestMatches: ReturnType<typeof suggestMatches>;
-  /** Sugestões de contrapartida (#269/US2) — GET /statement-transactions/:id/counterpart-suggestions. */
+  /** Sugestões de contrapartida — GET /statement-transactions/:id/counterpart-suggestions. */
   suggestCounterpartMatches: ReturnType<typeof suggestCounterpartMatches>;
-  /** Confirma casamento de contrapartida (#269/US2) — POST /reconciliations/counterpart. */
+  /** Confirma casamento de contrapartida — POST /reconciliations/counterpart. */
   confirmCounterpartMatch: ReturnType<typeof confirmCounterpartMatch>;
   /** Rejeita uma sugestão (US2) — POST /statement-transactions/:id/reject-suggestion. */
   rejectSuggestion: ReturnType<typeof rejectSuggestion>;
@@ -346,11 +327,11 @@ export type FinancialHttpDeps = Readonly<{
   confirmBatch: ReturnType<typeof confirmBatch>;
   /** Fecha período (US6) — POST /reconciliation-periods/close. */
   closeReconciliationPeriod: ReturnType<typeof closeReconciliationPeriod>;
-  /** Reabre período (#203) — POST /reconciliation-periods/:id/reopen. */
+  /** Reabre período — POST /reconciliation-periods/:id/reopen. */
   reopenReconciliationPeriod: ReturnType<typeof reopenReconciliationPeriod>;
   /** Exporta conciliação OFX/CSV (US6) — GET /reconciliation-periods/:id/export. */
   exportReconciliation: ReturnType<typeof exportReconciliation>;
-  /** Exporta conciliação no layout Nibo CSV (#146) — GET /reconciliation-periods/:id/export/nibo. */
+  /** Exporta conciliação no layout Nibo CSV — GET /reconciliation-periods/:id/export/nibo. */
   exportReconciliationNibo: ReturnType<typeof exportReconciliationNibo>;
   /** Conta-cedente (019) — POST /cedente-accounts. */
   createCedenteAccount: ReturnType<typeof createCedenteAccount>;
@@ -366,13 +347,13 @@ export type FinancialHttpDeps = Readonly<{
   deleteCedenteAccount: ReturnType<typeof deleteCedenteAccount>;
   /** Conta-cedente (019) — PATCH /cedente-accounts/:id. */
   editCedenteAccount: ReturnType<typeof editCedenteAccount>;
-  /** Read-model do extrato (#139) — GET /cedente-accounts/:id/statement. */
+  /** Read-model do extrato — GET /cedente-accounts/:id/statement. */
   getAccountStatement: ReturnType<typeof getAccountStatement>;
-  /** Lookup da conciliação ativa por transação (#175) — GET /statement-transactions/:id/reconciliation. */
+  /** Lookup da conciliação ativa por transação — GET /statement-transactions/:id/reconciliation. */
   getTransactionReconciliation: ReturnType<typeof getTransactionReconciliation>;
-  /** Lista períodos de conciliação por conta (#173) — GET /reconciliation-periods. */
+  /** Lista períodos de conciliação por conta — GET /reconciliation-periods. */
   listReconciliationPeriods: ReturnType<typeof listReconciliationPeriods>;
-  /** Sugestões de match em lote por extrato (#174) — GET /bank-statements/:id/suggestions. */
+  /** Sugestões de match em lote por extrato — GET /bank-statements/:id/suggestions. */
   getStatementSuggestions: ReturnType<typeof getStatementSuggestions>;
   /** Categorias de referência (020 · US1) — GET /financial/categories. */
   listCategories: CategoryReadPort['list'];
@@ -380,63 +361,41 @@ export type FinancialHttpDeps = Readonly<{
   listCostCenters: CostCenterReadPort['list'];
   /** Programas (020 · US3) — GET /financial/programs (passthrough cross-módulo). */
   listPrograms: ProgramReadPort['list'];
-  /** #239 · Últimos pagamentos — GET /financial/dashboard/recent-payments. */
+  /** Últimos pagamentos — GET /financial/dashboard/recent-payments. */
   listRecentPaid: PayableViewStore['listRecentPaid'];
-  /** #242 · Fornecedores sem contrato (Top-5) — GET /financial/dashboard/no-contract-suppliers. */
+  /** Fornecedores sem contrato (Top-5) — GET /financial/dashboard/no-contract-suppliers. */
   listTopSuppliersWithoutContract: SuppliersWithoutContractReader['listTop'];
-  /** #241 · KPI Despesas por Centro de Custo — GET /financial/dashboard/cost-centers. Zero-arg: a
-   *  borda computa as janelas M-1/M-2 de `clock.now()` (motor #237) e chama o reader. Devolve o
-   *  agregado bruto por CC (o assembler puro monta total/top/distribuição). */
+  /** KPI Despesas por Centro de Custo — GET /financial/dashboard/cost-centers. */
   listDashboardCostCenters: () => ReturnType<DashboardCostCentersReader['list']>;
-  /** #357 · Resolução em lote de payableId[] — POST /financial/payables:batch (ADR-0049). */
+  /** Resolução em lote de payableId[] — POST /financial/payables:batch. */
   getPayablesSummaryByIds: PayableSummaryByIdsView['getPayablesSummaryByIds'];
-  /** #358 · Resolução em lote de documentId[] — POST /financial/documents:batch (ADR-0049). */
+  /** Resolução em lote de documentId[] — POST /financial/documents:batch. */
   getDocumentsSummaryByIds: DocumentSummaryByIdsView['getDocumentsSummaryByIds'];
-  /** Composição síncrona do bancário do favorecido (#255 — ADR-0032). */
+  /** Composição síncrona do bancário do favorecido. */
   resolvePayeeBank: (ref: {
     kind: PayeeKind | null;
     id: string | null;
   }) => Promise<PayeeBankBlock | null>;
-  /**
-   * #720 · Pré-voo da remessa — POST /financial/remittances:preview.
-   *
-   * Leitura pura: não consome NSA, não prende documento e não toca no bucket. É o que o operador
-   * consulta antes de decidir gerar, e o que responde "o que não sai, e por quê" por título.
-   */
+  /** Pré-voo da remessa — POST /financial/remittances:preview. */
   previewRemittance: ReturnType<typeof previewRemittance>;
-  /**
-   * #720 · Geração da remessa — POST /financial/remittances.
-   *
-   * Consome NSA, prende os documentos e grava em `saida/`. Gravar ali É enfileirar pagamento
-   * (ADR-0060), então esta é a única rota do módulo cuja chamada move dinheiro.
-   */
+  /** Geração da remessa — POST /financial/remittances. */
   generateRemittance: ReturnType<typeof generateRemittance>;
   discardRemittance: ReturnType<typeof discardRemittance>;
   /**
-   * #728 · Acompanhamento — GET /financial/remittances (lista paginada) e
-   * GET /financial/remittances/:id (detalhe). Read-only: leem o registro que o generate/worker já
-   * mantém, sem consumir NSA nem tocar no bucket.
+   * Acompanhamento — GET /financial/remittances (lista paginada) e GET
+   * /financial/remittances/:id (detalhe).
    */
   listRemittances: ReturnType<typeof listRemittances>;
   getRemittance: ReturnType<typeof getRemittance>;
-  /**
-   * GET /financial/remittances/:id/file — o arquivo que foi ao banco. **A rota só é registrada fora
-   * de produção**; a dep existe sempre, porque montá-la condicionalmente faria o composition root
-   * ter dois formatos e o teste de um deles nunca rodaria.
-   */
+  /** GET /financial/remittances/:id/file — o arquivo que foi ao banco. */
   downloadRemittanceFile: ReturnType<typeof downloadRemittanceFile>;
-  /**
-   * #753 · Quarentena do retorno — GET /financial/van-returns/quarantine. Read-only sobre o que o
-   * worker `van-return-scan` gravou; a borda nunca escreve na quarentena.
-   */
+  /** Quarentena do retorno — GET /financial/van-returns/quarantine. */
   listVanReturnQuarantine: ReturnType<typeof listVanReturnQuarantine>;
-  /** Composição síncrona do NOME de usuário (#207 — ADR-0032). null = não-resolvido (graceful). */
+  /** Composição síncrona do NOME de usuário. null = não-resolvido (graceful). */
   resolveUserName: (id: string | null) => Promise<string | null>;
   /** Resolve categoryRef → nome (detalhe da conciliação). null = sem ref ou não-resolvido (graceful). */
   resolveCategoryName: (ref: string | null) => Promise<string | null>;
-  /** #268: os 5 refs do documento conciliado (payableId → doc). null = sem doc (graceful). Substitui o
-   *  `resolveTitleCategoryRef` da fatia 2 — a categoria era o único nível devolvido, e a tela precisa
-   *  do caminho inteiro para reabrir o "Editar" na classificação vigente (M2-2). */
+  /** Os 5 refs do documento conciliado (payableId → doc). null = sem doc (graceful). */
   resolveTitleTaxonomy: (payableId: string) => Promise<TitleTaxonomyDto | null>;
   shutdown: () => Promise<void>;
 }>;

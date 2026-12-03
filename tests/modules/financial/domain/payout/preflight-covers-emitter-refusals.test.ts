@@ -31,19 +31,7 @@ const candidate = (over: Partial<PayoutCandidate>): PayoutCandidate => ({
 const readinessOf = (over: Partial<PayoutCandidate>): PayoutReadiness =>
   checkPayoutReadiness(candidate(over));
 
-/**
- * O que o pré-voo faz com o título que o emissor recusaria.
- *
- * `preflight`   — barra o título antes do NSA. `probe` demonstra, executando.
- * `file-scope`  — a recusa não é do TÍTULO, é do arquivo ou do cedente. O pré-voo é por título e não
- *                 tem onde vê-la; anteciparia perguntando outra coisa, em outro lugar.
- * `schema`      — a guarda existe no emissor, mas o estado NÃO é alcançável por dado: a coluna que o
- *                 alimenta é `NOT NULL` e a borda recusa vazio. É defesa em profundidade, não dívida.
- *                 Exige a citação da coluna, porque a afirmação tem prazo — ela deixa de valer no dia
- *                 em que alguém afrouxar o schema.
- * `gap`         — o emissor recusa e o pré-voo aprova, com dado ALCANÇÁVEL. Declarado, com issue: é
- *                 dívida conhecida, não omissão. Entrada nova aqui exige issue ABERTA.
- */
+/** O que o pré-voo faz com o título que o emissor recusaria. */
 type Coverage =
   | Readonly<{ kind: 'preflight'; probe: () => void }>
   | Readonly<{ kind: 'file-scope'; why: string }>

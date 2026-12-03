@@ -6,12 +6,7 @@ import {
   isSameCedenteAccount,
 } from '#src/modules/financial/domain/cedente/natural-key.ts';
 
-/**
- * A CHAVE NATURAL CANÔNICA (#995, bloco A).
- *
- * O defeito: a duplicata comparava as quatro colunas como string CRUA. A mesma conta bancária,
- * escrita de outro jeito, entrava de novo — e entrou, em produção, em 06/09.
- */
+/** A CHAVE NATURAL CANÔNICA. */
 const legacy = {
   bankCode: '7',
   agency: '1234-1',

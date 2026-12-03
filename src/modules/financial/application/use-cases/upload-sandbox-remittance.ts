@@ -11,14 +11,7 @@ import type { VanObjectKey, VanStorageError, VanStoragePort } from '../ports/van
 
 export type UploadSandboxRemittanceDeps = Readonly<{
   translator: CnabRemittanceTranslator;
-  /**
-   * Só `putSandbox`, e não o `VanStoragePort` inteiro.
-   *
-   * Receber o port completo daria a este use case acesso a `putRemittance` — o método que enfileira
-   * pagamento no banco. Nada no código de hoje o chamaria, mas a próxima pessoa a editar este
-   * arquivo teria a porta ao alcance, e o compilador não teria nada a dizer. Recebendo uma função
-   * só, gravar em `saida/` deixa de ser algo que este código *pode* fazer.
-   */
+  /** Só `putSandbox`, e não o `VanStoragePort` inteiro. */
   putSandbox: VanStoragePort['putSandbox'];
   now: () => Date;
 }>;
@@ -62,12 +55,7 @@ const SANDBOX_PAYEE: RemittancePayeeData = {
   accountDigit: '4',
 };
 
-/**
- * Os pagamentos do arquivo de exercício.
- *
- * `at` é a data de geração — a mesma que carimba o nome do arquivo —, e serve de base para a data de
- * pagamento de cada título.
- */
+/** Os pagamentos do arquivo de exercício. */
 const buildSandboxPayments = (at: Date): readonly RemittancePaymentInput[] => [
   {
     route: 'transfer',

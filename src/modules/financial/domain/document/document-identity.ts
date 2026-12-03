@@ -2,10 +2,7 @@ import type { SupplierRef } from '#src/modules/partners/public-api/refs.ts';
 import type { DocumentId } from '../shared/document-id.ts';
 import type { DocumentStatus, DocumentType } from './types.ts';
 
-/**
- * Os campos de um documento que decidem se ele é o mesmo documento fiscal que outro.
- * Rascunho, aberto e aprovado cabem aqui sem conversão.
- */
+/** Os campos de um documento que decidem se ele é o mesmo documento fiscal que outro. */
 export type DocumentIdentityInput = Readonly<{
   id: DocumentId;
   status: DocumentStatus;
@@ -80,10 +77,7 @@ const supplierNumberIdentity = (doc: DocumentIdentityInput): DocumentIdentity | 
 };
 
 /**
- * As identidades fiscais do documento, a da chave primeiro. DANFE com chave tem a chave de acesso e
- * o quarteto fornecedor + tipo + número + série; os demais tipos, só o quarteto. Número e série
- * entram normalizados por {@link normalizeFiscalText}. Documento em `Refused` não tem identidade.
- *
+ * As identidades fiscais do documento, a da chave primeiro.
  * @param doc - documento a identificar
  * @returns as identidades; vazio quando faltam fornecedor, tipo ou número e não há chave
  * @see tests/modules/financial/domain/document/document-identity.test.ts
@@ -100,8 +94,7 @@ const escapeKeyPart = (part: string): string => part.replace(/[\\|]/g, (c) => `\
 /**
  * A chave canônica de uma identidade: `access-key:<dígitos>` ou
  * `supplier-number:<fornecedor>|<tipo>|<número>|<série>`, com `\` e `|` de número e série escapados
- * por `\`. Duas identidades são a mesma se e só se as chaves são iguais.
- *
+ * por `\`.
  * @param identity - identidade fiscal
  * @returns a chave canônica
  * @see tests/modules/financial/domain/document/document-identity.test.ts
@@ -135,9 +128,7 @@ export const duplicateErrorOf = (kind: DocumentIdentityKind): DuplicateDocumentE
 
 /**
  * Procura, entre os documentos já lançados, um que seja o mesmo documento fiscal do candidato:
- * basta uma identidade em comum. O próprio candidato (mesmo id) e os documentos em `Refused` não
- * contam. Quando a chave de acesso e o quarteto casam com documentos diferentes, vale a chave.
- *
+ * basta uma identidade em comum.
  * @param candidate - documento que se quer lançar ou editar
  * @param existing - documentos já lançados
  * @returns a duplicidade com o id do documento existente, ou `null` quando não há
