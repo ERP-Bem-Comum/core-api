@@ -30,11 +30,10 @@ const safe = async <T>(
 };
 
 /**
- * Repositório de lançamentos sobre o `db` do handle. Com lista de ids vazia, `sumByBudgetIds` e
- * `listByBudgetIds` devolvem vazio sem consultar o banco.
- *
+ * Repositório de lançamentos sobre o `db` do handle.
  * @param handle - Conexão MySQL do módulo.
- * @see tests/modules/budget-plans/adapters/persistence/repos/budget-result-repository.drizzle.test.ts
+ * @see
+ *   tests/modules/budget-plans/adapters/persistence/repos/budget-result-repository.drizzle.test.ts
  */
 export const createDrizzleBudgetResultRepository = (
   handle: BudgetPlansMysqlHandle,

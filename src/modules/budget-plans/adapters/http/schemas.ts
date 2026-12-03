@@ -192,7 +192,6 @@ const yearTotalSchema = z.object({
 
 /**
  * Resposta do GET /budget-plans/:id/insights: Planejado × Realizado do plano vs. anos anteriores,
- * + `networksCount` (nº de Redes do plano — o front calcula a média por Estado).
  */
 export const budgetPlanInsightsResponseSchema = z.object({
   current: yearTotalSchema,
@@ -237,13 +236,7 @@ export const addSubcategoryBodySchema = z.object({
 export type AddSubcategoryBody = z.infer<typeof addSubcategoryBodySchema>;
 
 /**
- * Body do PATCH .../cost-structure/{cost-centers,categories,subcategories}/:nodeId (#454 gap 3).
- *
- * Ambos opcionais (é PATCH), mas **não** ambos ausentes: `{}` é pedido malformado, não no-op de
- * sucesso — o use case devolve `cost-node-patch-empty` → 400.
- *
- * `name` usa a MESMA regra do add (min 1, teto NODE_NAME_MAX): editar não pode aceitar o que criar
- * recusa. `active: false` desativa; `true` reativa (o front tem switch, não botão).
+ * Body do PATCH .../cost-structure/{cost-centers,categories,subcategories}/:nodeId.
  */
 export const patchCostNodeBodySchema = z.object({
   name: z.string().min(1).max(NODE_NAME_MAX).optional(),
@@ -252,7 +245,7 @@ export const patchCostNodeBodySchema = z.object({
 
 export type PatchCostNodeBody = z.infer<typeof patchCostNodeBodySchema>;
 
-/** Params do PATCH: o plano e o nó. O NÍVEL vem do path da rota, não do body. */
+/** Params do PATCH: o plano e o nó. */
 export const costNodeParamSchema = z.object({
   id: uuidV4().meta({ description: 'UUID v4 do plano orçamentário' }),
   nodeId: uuidV4().meta({ description: 'UUID v4 do nó (centro, categoria ou subcategoria)' }),
@@ -367,14 +360,7 @@ export const budgetResultByBudgetParamSchema = z.object({
   budgetId: uuidV4().meta({ description: 'UUID v4 do orçamento (Rede)' }),
 });
 
-/**
- * Query do GET por orçamento (#413). `month` é OPCIONAL: ausente = ano inteiro — o grid carrega os
- * 12 meses numa ida e o passador de mês é client-side (research §D4; ~1.9k itens no pior caso).
- *
- * `z.coerce` AQUI (query é string), ao contrário do body dos POSTs, que é JSON e usa `z.int()`.
- * A coerção roda ANTES da validação: "banana" → NaN e "3.5" → 3.5 são ambos barrados pelo
- * int/min/max — nenhum vira mês silenciosamente.
- */
+/** Query do GET por orçamento. */
 export const budgetResultByBudgetQuerySchema = z.object({
   month: z.coerce
     .number()
@@ -406,12 +392,7 @@ const partnerKindSchema = z
   .enum(['state', 'municipality'])
   .meta({ description: 'Rede: estado (state) XOR município (municipality)' });
 
-/**
- * POST /budget-plans/:id/budgets — adiciona um orçamento por Rede ao plano.
- * #458 — criar orçamento é plano + Rede, NADA MAIS: o `valueInCents` informado saiu (era uma segunda
- * fonte de verdade que a P.O. decidiu não existir — o legado nunca o teve). O total por Rede é
- * derivado dos lançamentos.
- */
+/** POST /budget-plans/:id/budgets — adiciona um orçamento por Rede ao plano. */
 export const addBudgetBodySchema = z.object({
   partnerKind: partnerKindSchema,
   partnerRef: networkRefSchema.meta({
@@ -419,7 +400,7 @@ export const addBudgetBodySchema = z.object({
   }),
 });
 
-/** Response 201 do POST budget. `valueInCents` = soma dos lançamentos da Rede (0 no nascimento). */
+/** Response 201 do POST budget. */
 export const budgetResponseSchema = z.object({
   id: uuidV4(),
   partner: z.object({ kind: partnerKindSchema, ref: networkRefSchema }),

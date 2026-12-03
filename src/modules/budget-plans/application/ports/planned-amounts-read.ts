@@ -1,6 +1,6 @@
 import type { Result } from '../../../../shared/primitives/result.ts';
 
-/** Linha plana do orçado. Só `string`/`number` — nunca VO, Money ou agregado (ADR-0006). */
+/** Linha plana do orçado. */
 export type PlannedAmountRow = Readonly<{
   budgetPlanId: string;
   costCenterId: string;
@@ -11,16 +11,11 @@ export type PlannedAmountRow = Readonly<{
   subcategoryName: string;
   /** Mês do exercício, 1..12. */
   month: number;
-  /** Soma das Redes (`bgp_budgets`) que o filtro deixou entrar. 0 quando não há lançamento. */
+  /** Soma das Redes (`bgp_budgets`) que o filtro deixou entrar. */
   plannedCents: number;
 }>;
 
-/**
- * Filtros combináveis em **AND**. Todos opcionais; ausente = sem restrição.
- * `partnerStateRef`/`partnerMunicipalityRef` são refs OPACOS (o módulo não resolve nome).
- * Não há filtro por status de plano nem escolha de "versão vigente" — quem escolhe o plano é
- * o consumidor, via `budgetPlanId`.
- */
+/** Filtros combináveis em **AND**. */
 export type PlannedAmountsFilter = Readonly<{
   programRef?: string;
   budgetPlanId?: string;

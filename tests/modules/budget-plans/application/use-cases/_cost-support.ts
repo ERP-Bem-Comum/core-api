@@ -16,9 +16,6 @@ const STATUS: Readonly<Record<string, BudgetPlanStatus>> = {
   [String(APROVADO_PLAN)]: 'APROVADO',
 };
 
-/**
- * Repo de estrutura de custo com status semeado. Persiste entre chamadas (mutate encadeado):
- * um teste pode adicionar cost-center e, na sequência, categoria filha na MESMA instância.
- */
+/** Repo de estrutura de custo com status semeado. */
 export const makeCostStructureRepo = (): CostStructureRepository =>
   InMemoryCostStructureRepository((id) => Promise.resolve(STATUS[String(id)] ?? null)).repo;

@@ -32,11 +32,9 @@ export type BudgetResultRepository = Readonly<{
   ) => Promise<Result<readonly BudgetResult[], BudgetResultRepositoryError>>;
   /**
    * Soma os lançamentos de cada orçamento pedido, de todos os meses.
-   *
    * @param budgetIds - Orçamentos a somar.
    * @returns Mapa id do orçamento → soma; orçamento sem lançamento não aparece no mapa, e lista
-   *   vazia devolve mapa vazio. `'budget-result-sum-exceeds-safe-integer'` quando a soma de um
-   *   orçamento passa de `Number.MAX_SAFE_INTEGER`.
+   *   vazia devolve mapa vazio.
    */
   sumByBudgetIds: (
     budgetIds: readonly BudgetId[],

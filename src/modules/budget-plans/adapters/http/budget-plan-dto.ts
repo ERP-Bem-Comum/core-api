@@ -10,11 +10,7 @@ import type {
   LifecyclePlanResponseDto,
 } from './schemas.ts';
 
-/**
- * Resposta das transições de ciclo de vida (US4): plano resultante + total.
- * #458 — `totalInCents` é DERIVADO dos lançamentos e vem computado do use case (calibração/cenário
- * nascem vazios → 0; aprovar preserva os orçamentos → a soma real). O DTO não recalcula.
- */
+/** Resposta das transições de ciclo de vida (US4): plano resultante + total. */
 export const lifecyclePlanToDto = (
   plan: BudgetPlanEntity,
   totalInCents: number,

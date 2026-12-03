@@ -8,8 +8,6 @@ export type PlanTotalError = 'budget-plan-total-exceeds-safe-integer';
 
 /**
  * Total do plano: soma, pelos orçamentos do plano, das entradas do mapa id do orçamento → soma.
- * Orçamento sem entrada no mapa conta zero; entrada de orçamento de outro plano é ignorada.
- *
  * @param plan - Plano cujos orçamentos são somados.
  * @param sumsByBudget - Soma dos lançamentos por id de orçamento.
  * @returns O total; `'budget-plan-total-exceeds-safe-integer'` quando ele passa de

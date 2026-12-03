@@ -119,7 +119,7 @@ const seedPlans = async (
 export type BudgetPlansCompositionConfig =
   | Readonly<{
       driver: 'memory';
-      /** Seed do driver memory (testes/dev). Ausente -> catálogos/repo vazios. */
+      /** Seed do driver memory (testes/dev). */
       seed?: BudgetPlansSeed;
     }>
   | Readonly<{ driver: 'mysql'; connectionString: string }>;
