@@ -7,16 +7,7 @@ import type { EmailSender } from '../../application/ports/email-sender.ts';
 import type { EmailError, EmailMessage, EmailReceipt } from '../../domain/email/types.ts';
 import type { SmtpConfig } from './nodemailer-config.ts';
 
-/**
- * mapNodemailerError - heuristica regex sobre mensagens do Nodemailer.
- *
- * Buckets:
- *   - invalid-recipient: EENVELOPE, "invalid recipient", "no recipients"
- *   - smtp-rejected:     EAUTH, codigos 5xx (550, 554)
- *   - transport-failed:  catch-all (rede, DNS, timeout, etc.)
- *
- * Heuristica fragil - tests CA-T8/T9 validam contra erros reais do Ethereal.
- */
+/** mapNodemailerError - heuristica regex sobre mensagens do Nodemailer. */
 const mapNodemailerError = (caught: unknown): EmailError => {
   if (!(caught instanceof Error)) {
     return { tag: 'transport-failed', reason: 'unknown non-Error throw' };

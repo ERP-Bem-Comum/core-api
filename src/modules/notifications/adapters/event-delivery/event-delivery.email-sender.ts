@@ -4,10 +4,7 @@ import { deliveryUnavailable } from '#src/shared/outbox/index.ts';
 import type { EmailMessage } from '../../domain/email/types.ts';
 import type { EmailSender } from '../../application/ports/email-sender.ts';
 
-/**
- * EmailSenderDelivery — entrega cada e-mail desserializado via EmailSender.send.
- * `consumerId` identifica o consumer nos logs/correlação do worker.
- */
+/** EmailSenderDelivery — entrega cada e-mail desserializado via EmailSender.send. */
 export const EmailSenderDelivery = (
   sender: EmailSender,
   consumerId: string,

@@ -272,13 +272,7 @@ const decodeEmailEvent = (row: OutboxRow): Result<EmailEvent, DeliveryError> => 
   return ok(decoded.value);
 };
 
-/**
- * createEmailEventDelivery — EventDelivery<OutboxRow> do consumidor de e-mail.
- *
- * Decodifica a row (auth/public-api), monta a EmailMessage do template e envia via EmailSender.
- * Erro de decode (payload corrupto / eventType desconhecido / versao) -> err -> worker -> DLQ.
- * Erro de envio (EmailError) -> err -> worker -> retry/DLQ pelos attempts.
- */
+/** createEmailEventDelivery — EventDelivery<OutboxRow> do consumidor de e-mail. */
 export const createEmailEventDelivery = (
   deps: Readonly<{ emailSender: EmailSender; from: EmailAddress }>,
 ): EventDelivery<OutboxRow> => ({

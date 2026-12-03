@@ -5,18 +5,7 @@ import type { EmailSender } from '../../application/ports/email-sender.ts';
 import type { EmailError, EmailMessage, EmailReceipt } from '../../domain/email/types.ts';
 import type { ResendConfig } from './resend-config.ts';
 
-/**
- * mapResendError - traduz o ErrorResponse estruturado do Resend em EmailError tagged.
- *
- * Buckets:
- *   - invalid-recipient: erro de validacao que aponta o campo `to`/recipient
- *     (e nao o `from`).
- *   - smtp-rejected:     qualquer outra rejeicao estruturada do provider (auth,
- *     rate-limit, quota, validacao de outros campos). O nome do union diz 'smtp'
- *     mas semanticamente significa "o provider rejeitou a requisicao".
- *
- * O parametro aceita { message, name } - subtipo do ErrorResponse do SDK.
- */
+/** mapResendError - traduz o ErrorResponse estruturado do Resend em EmailError tagged. */
 export const mapResendError = (error: Readonly<{ message: string; name: string }>): EmailError => {
   const { message, name } = error;
   const isValidation =
