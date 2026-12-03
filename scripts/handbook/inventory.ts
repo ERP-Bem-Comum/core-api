@@ -11,25 +11,13 @@ import { buildBacklinks, SOURCE_DIRS } from './tombstone.ts';
 /**
  * Caminho do repositório citado em PROSA — `handbook/research/x.md` escrito no texto, geralmente
  * entre crases, sem ser link clicável.
- *
- * DUAS PERGUNTAS DIFERENTES, e confundi-las condenou material vivo na primeira aplicação deste
- * inventário:
- *
- *   tombstone  — "alguém QUEBRA se eu apagar?"  → só link clicável quebra. Menção em prosa não.
- *   inventário — "alguém REFERENCIA isto?"      → menção em prosa referencia, e conta como alcance.
- *
- * Por isso `buildBacklinks` (tombstone) segue ignorando código inline, e esta função existe
- * separada em vez de afrouxar aquela. O caso real: `handbook/research/feture_propose/` aparecia com
- * ZERO citadores e é a fonte canônica declarada de quatro specs — 4 das 6 citações estavam em
- * crase, e as outras 2 vinham por um caminho que só resolve via `redirects.json`.
  */
 const MENTION =
   /(?:handbook|\.claude|context|scripts|src|tests|db)\/[A-Za-z0-9._-]+(?:\/[A-Za-z0-9._-]+)*/g;
 
 /**
  * Diretório específico o bastante para creditar o conteúdo: raiz conhecida + ao menos DOIS
- * segmentos abaixo dela. `handbook/research` é listagem; `handbook/research/feture_propose` é
- * referência ao material.
+ * segmentos abaixo dela.
  */
 const DIR_CREDIT = /^(?:handbook|\.claude|context)\/[^/]+\/[^/]+/;
 
@@ -53,7 +41,7 @@ export interface DirStat {
 const daysSince = (iso: string): number =>
   Math.floor((Date.now() - Date.parse(iso)) / 86_400_000);
 
-/** Data do último commit que tocou o caminho. `null` quando o git não conhece. */
+/** Data do último commit que tocou o caminho. */
 export function lastTouched(root: string, path: string): string | null {
   try {
     const out = execFileSync('git', ['log', '-1', '--format=%cs', '--', path], {
@@ -85,13 +73,7 @@ export function topLevelDirs(root: string, base: string): readonly string[] {
     .sort();
 }
 
-/**
- * alvo → quem o referencia, por LINK ou por MENÇÃO em prosa, com os redirects resolvidos.
- *
- * Resolver o redirect importa: uma citação escrita com prefixo errado (`handbook/handbook/…`)
- * aponta para um caminho que não existe, mas referencia um documento que existe — e ignorá-la faz
- * o documento parecer órfão.
- */
+/** alvo → quem o referencia, por LINK ou por MENÇÃO em prosa, com os redirects resolvidos. */
 export function buildReferences(
   root: string,
   dirs: readonly string[],

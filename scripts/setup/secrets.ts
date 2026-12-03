@@ -84,11 +84,8 @@ const fileExists = async (path: string): Promise<boolean> => {
 };
 
 /**
- * Escrita atômica: grava em arquivo temporário com o modo desejado, depois
- * `rename()` (atômico no mesmo filesystem). Garante que readers nunca veem
- * conteúdo parcial nem o arquivo sem o `chmod` aplicado.
- *
- * Padrão da skill `nodejs-fs-scripter` §"Atomic write".
+ * Escrita atômica: grava em arquivo temporário com o modo desejado, depois `rename()` (atômico no
+ * mesmo filesystem).
  */
 const writeAtomic = async (path: string, data: string, mode: number): Promise<void> => {
   const tmp = `${path}.${randomUUID()}.tmp`;
@@ -97,14 +94,7 @@ const writeAtomic = async (path: string, data: string, mode: number): Promise<vo
   await rename(tmp, path);
 };
 
-/**
- * Prompt silencioso via raw mode + listener de stdin. Sem hack
- * `_writeToOutput`. Suporta Enter (resolve), Ctrl+C (reject), Backspace
- * (pop) e demais chars vão pro buffer SEM eco.
- *
- * Restaura `setRawMode` ao estado anterior em qualquer caminho de saída
- * (resolve, reject) — defesa para casos em que o caller já estava em raw.
- */
+/** Prompt silencioso via raw mode + listener de stdin. */
 const promptSilent = async (label: string): Promise<string> =>
   new Promise<string>((resolveOuter, rejectOuter) => {
     stderr.write(`Senha para ${label}: `);
@@ -159,10 +149,7 @@ type PasswordResult =
   | Readonly<{ ok: true; password: string }>
   | Readonly<{ ok: false; error: string }>;
 
-/**
- * Encapsula a obtenção da senha (random ou prompt) num único Result. Permite
- * que `writeSecret` use `const` em vez de `let password` (init-declarations).
- */
+/** Encapsula a obtenção da senha (random ou prompt) num único Result. */
 const tryGetPassword = async (
   label: string,
   effectiveMode: EffectiveMode,
@@ -200,13 +187,7 @@ const writeSecret = async (
   return { ok: true, action: 'created' };
 };
 
-/**
- * Grava um connection-string secret (`<module>_database_url.txt`). Difere de
- * `writeSecret` em dois pontos: o valor é a URL pronta (não uma senha gerada) e o
- * modo é 0600 (só dono). A restrição de 0644 dos secrets de senha vem do initdb do
- * MySQL (lido pelo uid 999 via gosu — ver `writeSecret`); aqui o único consumidor é
- * o container via `/run/secrets`, montado 0444 pelo Compose, então 0600 no host basta.
- */
+/** Grava um connection-string secret (`<module>_database_url.txt`). */
 const writeDatabaseUrlSecret = async (
   name: string,
   connectionUrl: string,
@@ -233,12 +214,7 @@ type ConnectionUrlResult =
   | Readonly<{ ok: true; url: string }>
   | Readonly<{ ok: false; error: string }>;
 
-/**
- * Compõe a connection string a partir de `mysql_app_password.txt` (já gravado).
- * Mesma URL para todos os módulos: database único `core` (ADR-0014), escritor
- * `core_app`, host `mysql` (nome do serviço no compose). Encapsulada num Result
- * para o caller usar `const` (init-declarations).
- */
+/** Compõe a connection string a partir de `mysql_app_password.txt` (já gravado). */
 const tryComposeConnectionUrl = async (): Promise<ConnectionUrlResult> => {
   const appPwdFile = resolve(SECRETS_DIR, 'mysql_app_password.txt');
   try {

@@ -28,14 +28,7 @@ const CODE_WITH_NAME = /^([GP]\d{3})\s+(\S.*)$/;
 
 const OCCURRENCE = /^(?:G059\s+)?['‘]([A-Z0-9]{2})['’]\s*[=–-]\s*(\S.*)$/;
 
-/**
- * Distingue DEFINIÇÃO de MENÇÃO — e a distinção é o índice inteiro.
- *
- * Buscar `G007` no PDF acusa as páginas 15, 23 e 31, porque a coluna "Desc." de toda tabela de
- * layout referencia o código do campo. Só a seção de descrição o abre no início da linha. Um índice
- * construído sobre menção manda o agente para a tabela que cita o campo em vez da norma que o
- * define — e ele não teria como perceber.
- */
+/** Distingue DEFINIÇÃO de MENÇÃO — e a distinção é o índice inteiro. */
 export function parseIndex(pages: readonly string[]): ManualIndex {
   const fields: FieldEntry[] = [];
   const seenField = new Set<string>();
@@ -64,18 +57,7 @@ export function parseIndex(pages: readonly string[]): ManualIndex {
   return { fields, occurrences: parseOccurrences(pages, fields) };
 }
 
-/**
- * Ocorrências G059, e SÓ as do G059 — a delimitação por faixa é o ponto desta função.
- *
- * A sintaxe `'01' = Nome` não é exclusiva do G059: a tabela de códigos de movimento de COBRANÇA
- * usa a mesma forma, e uma varredura do PDF inteiro devolve `'01' = Entrada de Títulos` ao lado de
- * `'01' = Insuficiência de Fundos`. Os dois são reais, significam coisas opostas, e o segundo é o
- * único que responde por que uma remessa de PAGAMENTO foi recusada.
- *
- * É o defeito registrado neste repositório como "o handbook propagou segmento de cobrança em
- * pagamento", cometido de novo por um regex sem noção de seção. A faixa fecha isso: a seção do
- * G059 vai da página onde ele é definido até a página do PRÓXIMO campo definido depois dele.
- */
+/** Ocorrências G059, e SÓ as do G059 — a delimitação por faixa é o ponto desta função. */
 export function parseOccurrences(
   pages: readonly string[],
   fields: readonly FieldEntry[],
@@ -163,26 +145,8 @@ export function extractPages(pdfPath: string): readonly string[] {
 
 /**
  * O que fazer quando o PDF não está no disco — que é o caso NORMAL fora da máquina de quem tem a
- * documentação Bradesco: `handbook/guidelines/` está no `.gitignore`, então CI, clone novo e
- * `git archive` não têm a fonte, embora tenham o `00-indice-campos.md` commitado.
- *
- * Em `--check`, ausência da fonte não é falha: um gate que exige arquivo que o ambiente não pode
- * ter fica vermelho por motivo alheio ao diff, e vermelho crônico é vermelho que se aprende a
- * ignorar. Devolve exit 0 com aviso explícito — a ausência aparece no log, não no status.
- *
- * Na REGENERAÇÃO, exit 1 — e a assimetria com o `--check` é o ponto.
- *
- * Ali a ausência do PDF é o estado esperado do ambiente; aqui é a frustração de uma intenção
- * declarada: alguém digitou `pnpm run cnab:index` e não há fonte para indexar. Exit code não é
- * lido por humanos, é lido por `&&`, `set -e` e CI — devolver 0 faz o script afirmar "índice
- * atualizado" sobre algo que não aconteceu, e a próxima etapa de qualquer cadeia continua sobre
- * essa afirmação falsa. O `00-indice-campos.md` fica com o conteúdo antigo enquanto todo mundo
- * acredita que ele foi regerado — que é exatamente o defeito que este script existe para não
- * cometer.
- *
- * O preço aceito é quem rodar o comando por engano num clone sem a documentação levar um exit 1.
- * Comando que falha com mensagem clara custa uma leitura; comando que mente custa uma remessa
- * ancorada na edição errada do manual.
+ * documentação Bradesco: `handbook/guidelines/` está no `.gitignore`, então CI, clone novo e `git
+ * archive` não têm a fonte, embora tenham o `00-indice-campos.md` commitado.
  */
 export function handleMissingManual(pdfPath: string, check: boolean): number {
   process.stderr.write(

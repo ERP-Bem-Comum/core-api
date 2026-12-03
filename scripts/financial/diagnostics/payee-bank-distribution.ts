@@ -63,13 +63,7 @@ const write = (line: string): void => {
   process.stdout.write(`${line}\n`);
 };
 
-/**
- * Conta uma tabela inteira pela régua do emissor.
- *
- * O filtro de bloco preenchido usa `<> ''` além de `IS NOT NULL` porque o cadastro incompleto entrou
- * como STRING VAZIA: o CHECK do banco exige as quatro colunas juntas nulas ou juntas preenchidas,
- * então quem tinha o bloco pela metade gravou `''` para satisfazê-lo (ver `payout/types.ts`).
- */
+/** Conta uma tabela inteira pela régua do emissor. */
 const tallyTable = async (
   connection: Awaited<ReturnType<typeof createConnection>>,
   table: string,

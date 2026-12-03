@@ -11,7 +11,7 @@ export interface LinkRef {
   readonly from: string;
   /** O destino exatamente como escrito no markdown. */
   readonly raw: string;
-  /** Destino resolvido, relativo à raiz. Começa com `..` quando escapa do repositório. */
+  /** Destino resolvido, relativo à raiz. */
   readonly target: string;
 }
 
@@ -27,39 +27,22 @@ export type LinkClass =
 
 export interface ClassifyInput {
   readonly link: LinkRef;
-  /**
-   * O alvo está NO REPOSITÓRIO — não "existe neste disco".
-   *
-   * A distinção custou um vermelho de CI: medindo por `existsSync`, o `handbook/guidelines/`
-   * (gitignored) contava como vivo na máquina de quem tem os PDFs e como link morto no runner.
-   * Gate cuja resposta depende de qual máquina o roda não verifica nada — é a mesma razão pela
-   * qual `tests/cleanup/claude-md-links.test.ts` já usava `git ls-files` em vez do disco.
-   */
+  /** O alvo está NO REPOSITÓRIO — não "existe neste disco". */
   readonly targetTracked: boolean;
   /** O `.gitignore` exclui o alvo de propósito. */
   readonly targetIgnored: boolean;
   /** Prefixo do material de terceiro espelhado. */
   readonly mirrorPrefix: string;
-  /** Prefixos de aparato expurgado. Vazio na Fase 0; a Fase 4 os pina. */
+  /** Prefixos de aparato expurgado. */
   readonly historicalPrefixes: readonly string[];
-  /** `from` morto → destino, ou `null` para "declarado perdido". Vazio até a Fase 3. */
+  /** `from` morto → destino, ou `null` para "declarado perdido". */
   readonly redirects: ReadonlyMap<string, string | null>;
 }
 
 /** Destinos que não são caminho de arquivo e não interessam a esta varredura. */
 const EXTERNAL = /^(https?:|mailto:|data:|tel:|#)/;
 
-/**
- * 🔒 Allowlist PINADA — aparato de processo expurgado pelas specs 038 e 039, cujas referências o
- * [ADR-0057](../../handbook/architecture/adr/0057-claude-md-as-canonical-agent-doc.md) §5 declara
- * invariante: "são registro do que era verdade na data em que foram escritas" e **MUST NOT** ser
- * atualizadas. Não é dívida a pagar — é decisão a respeitar.
- *
- * O pin por `deepEqual` em `tests/cleanup/handbook-links.test.ts` existe para que a lista não
- * cresça em silêncio: acrescentar prefixo aqui é como afrouxar o gate, e tem de aparecer em diff de
- * PR com justificativa. O mesmo teste também exige que cada prefixo esteja MESMO ausente do disco —
- * ressuscitar `.specify/` e manter a entrada transformaria a allowlist em desculpa.
- */
+/** Allowlist pinada das referências ao aparato de processo expurgado, que não se atualizam. */
 export const HISTORICAL_PREFIXES: readonly string[] = [
   '.claude/.pipeline/',
   '.claude/.planning/',
@@ -71,22 +54,12 @@ export const HISTORICAL_PREFIXES: readonly string[] = [
   'ERP-CONTRACTS/',
 ];
 
-/**
- * Remove o que é AMOSTRA de sintaxe, não citação: blocos cercados e código inline.
- * Sem isto, o `plan.md` que explica o defeito é acusado de cometê-lo.
- */
+/** Remove o que é AMOSTRA de sintaxe, não citação: blocos cercados e código inline. */
 export function stripCode(markdown: string): string {
   return markdown.replace(/```[\s\S]*?```/g, '').replace(/`[^`\n]*`/g, '');
 }
 
-/**
- * Extrai os destinos de link markdown que são caminho relativo. Âncora é cortada — este scanner
- * verifica existência de ARQUIVO; validar âncora é outro problema e outro gate.
- *
- * Limitação declarada: só a forma inline `[texto](destino)`. Link de referência (`[texto][ref]`
- * com `[ref]: destino` embaixo) não é usado no handbook hoje; se passar a ser, esta função fica
- * cega para ele — e cegueira silenciosa é o defeito que o plano inteiro combate.
- */
+/** Extrai os destinos de link markdown que são caminho relativo. */
 export function extractRelativeLinks(markdown: string): readonly string[] {
   const out: string[] = [];
   for (const m of stripCode(markdown).matchAll(/\]\(([^)\s]+)(?:\s+"[^"]*")?\)/g)) {
@@ -99,11 +72,7 @@ export function extractRelativeLinks(markdown: string): readonly string[] {
   return out;
 }
 
-/**
- * A ordem é a definição. `live` vem ANTES de `mirror` de propósito: um link de terceiro que resolve
- * é simplesmente vivo, e `mirror` fica significando exatamente uma coisa — link QUEBRADO em material
- * espelhado, que não é nosso para consertar. Classe que mistura vivo e morto não mede nada.
- */
+/** A ordem é a definição. */
 export function classifyLink(input: ClassifyInput): LinkClass {
   const { link, targetTracked, targetIgnored, mirrorPrefix, historicalPrefixes, redirects } = input;
   if (link.target.startsWith('..')) return 'escapes-repo';
@@ -141,10 +110,7 @@ export function trackedPaths(root: string): ReadonlySet<string> {
   return new Set(raw.split('\n').filter(Boolean));
 }
 
-/**
- * Quais dos candidatos o `.gitignore` exclui. Uma chamada só, via `--stdin`: um processo por link
- * tornaria a varredura de 1288 arquivos inviável no gate.
- */
+/** Quais dos candidatos o `.gitignore` exclui. */
 export function ignoredPaths(root: string, candidates: readonly string[]): ReadonlySet<string> {
   if (candidates.length === 0) return new Set();
   const probes = candidates.flatMap((c) => [c, `${c}/`]);
@@ -162,13 +128,12 @@ export function ignoredPaths(root: string, candidates: readonly string[]): Reado
 }
 
 export interface RepoPaths {
-  /** O caminho está versionado. Diretório conta quando algum rastreado vive dentro dele. */
+  /** O caminho está versionado. */
   readonly isTracked: (target: string) => boolean;
   /** O `.gitignore` exclui o caminho de propósito. */
   readonly isIgnored: (target: string) => boolean;
   /**
    * "Está no repositório" — a única pergunta que um gate estrutural deve fazer sobre existência.
-   * Rastreado **ou** deliberadamente ignorado: nos dois casos a ausência no disco não é defeito.
    */
   readonly exists: (target: string) => boolean;
 }
@@ -176,10 +141,6 @@ export interface RepoPaths {
 /**
  * Resolve existência pelo git, nunca pelo disco — ver `.claude/rules/testing.md` §"Gate estrutural
  * pergunta ao git".
- *
- * Recebe TODOS os candidatos de uma vez porque `check-ignore` é consultado em lote: um processo por
- * caminho inviabiliza um gate que varre milhares de arquivos. Quem só precisa de alguns caminhos
- * passa esses caminhos; quem varre tudo passa tudo.
  */
 export function repoPaths(
   root: string,
@@ -244,7 +205,7 @@ export function scanHandbook(root: string, opts: ScanOptions = {}): ScanResult {
   return out;
 }
 
-/** Lê `handbook/redirects.json` se existir. A Fase 3 o cria; até lá, mapa vazio. */
+/** Lê `handbook/redirects.json` se existir. */
 export function loadRedirects(root: string): ReadonlyMap<string, string | null> {
   const file = join(root, 'handbook/redirects.json');
   if (!existsSync(file)) return new Map();

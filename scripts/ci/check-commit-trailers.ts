@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 export interface CommitTrailers {
   readonly sha: string;
   readonly assistedBy: readonly string[];
-  /** Nº de pais. >1 é merge commit. Ausente = commit comum (1). */
+  /** Nº de pais. */
   readonly parentCount?: number;
 }
 

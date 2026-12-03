@@ -32,26 +32,12 @@ const SQUASH_PR = /\(#(\d+)\)\s*$/;
 const CONVENTIONAL = /^(?<type>[a-z]+)(?:\((?<scope>[^)]+)\))?(?<bang>!)?:\s*(?<description>.+)$/;
 /**
  * A mesma forma, precedida do marcador de lista — como a entrega consolidada escreve cada mudança
- * no corpo do merge. O marcador é OBRIGATÓRIO aqui: sem ele o padrão casaria as mesmas linhas que
- * o `CONVENTIONAL`, e cada merge comum renderia a entrada duas vezes.
+ * no corpo do merge.
  */
 const BULLET_CONVENTIONAL =
   /^[-*]\s+(?<type>[a-z]+)(?:\((?<scope>[^)]+)\))?(?<bang>!)?:\s*(?<description>.+)$/;
 
-/**
- * Extrai uma entrada do par (assunto, corpo) de um merge commit.
- *
- * O assunto do merge do GitHub carrega o nº do PR; o CORPO carrega a mensagem convencional real
- * (`fix(cnab): P013 (225-226) sai da forma do lote`). Por isso os dois são necessários — ler só o
- * assunto devolveria "Merge pull request #872 from …", que não descreve nada ao leitor.
- *
- * A varredura percorre TODAS as linhas do corpo, não só a primeira. Entrega consolidada abre com
- * prosa e só depois traz o cabeçalho convencional — o PR #835 ("Entrega consolidada das frentes
- * abertas") é exatamente esse formato, e lendo só a linha 1 ele sumiria do CHANGELOG em silêncio.
- *
- * Devolve `null` quando nenhuma linha é convencional: entrada sem tipo não tem seção, e chutar uma
- * seria inventar informação que o histórico não deu. Quem descarta REPORTA — ver `main()`.
- */
+/** Extrai uma entrada do par (assunto, corpo) de um merge commit. */
 export function parseEntry(sha: string, subject: string, body: string): readonly ReleaseEntry[] {
   const mergeCommitPr = MERGE_PR.exec(subject);
 
@@ -93,24 +79,11 @@ export function parseEntry(sha: string, subject: string, body: string): readonly
 
 /**
  * Tipos convencionais que, por declaração do próprio autor, não alteram comportamento observável —
- * qualquer que seja o escopo. `docs(financial)` e `test(financial)` existem neste range e mexem em
- * módulo de negócio sem mudar nada do que a API faz.
+ * qualquer que seja o escopo.
  */
 const NEVER_USER_FACING: ReadonlySet<string> = new Set(['docs', 'test', 'ci', 'style', 'refactor']);
 
-/**
- * Escopos que descrevem PROCESSO — harness, acervo, CI, tooling, infraestrutura de teste.
- *
- * A lista enumera os escopos de PROCESSO, e não os de NEGÓCIO, de propósito. As duas envelhecem, mas
- * erram para lados opostos: módulo novo ausente de uma lista de negócio faria seu `chore` cair em
- * "Interno" e a release **esconderia** a mudança; escopo de processo novo ausente desta lista cai em
- * "Alterado" e a release apenas **mostra ruído**. Entre esconder e mostrar demais, um CHANGELOG de
- * release erra para mostrar — a mesma disciplina fail-secure de `resolveRbacMode`.
- *
- * Medida em `origin/main..HEAD` (2026-08-25) e ajustável: acrescentar escopo aqui é ato deliberado,
- * visível em diff de PR. Dos escopos de `chore` do range, só `auth` (2) e `financial` (1) são de
- * negócio — todo o resto é processo, com `pipeline` (11) e `harness` (9) à frente.
- */
+/** Escopos que descrevem PROCESSO — harness, acervo, CI, tooling, infraestrutura de teste. */
 const PROCESS_SCOPES: ReadonlySet<string> = new Set([
   'adr',
   'ci',
@@ -135,15 +108,7 @@ const PROCESS_SCOPES: ReadonlySet<string> = new Set([
   'ts',
 ]);
 
-/**
- * Decide em qual seção do CHANGELOG uma entrada aparece.
- *
- * O prefixo do commit NÃO é confiável sozinho, e o escopo tampouco: `chore(financial)` do PR #855
- * ligou a rota de download da remessa em produção — tipo diz "interno", escopo diz "negócio" — e
- * `docs(financial)` do mesmo range não muda nada. A regra usa os dois, nessa ordem: o tipo primeiro,
- * porque só ele distingue novidade de correção; o escopo depois, como desempate para os tipos cuja
- * declaração é ambígua neste repositório (`chore` acima de tudo).
- */
+/** Decide em qual seção do CHANGELOG uma entrada aparece. */
 export function sectionFor(entry: ReleaseEntry): ChangelogSection {
   if (entry.breaking) return 'Alterado';
 
@@ -180,8 +145,6 @@ const FALLBACK_REPO_URL = 'https://github.com/ERP-Bem-Comum/core-api';
 /**
  * Normaliza o `repository.url` do `package.json` para a forma navegável:
  * `git+https://github.com/org/repo.git` → `https://github.com/org/repo`.
- *
- * O prefixo `git+` e o sufixo `.git` são convenção de clone e quebram o link no Markdown.
  */
 export function repoUrlFrom(raw: unknown): string {
   const url = typeof raw === 'string' ? raw : undefined;
@@ -199,9 +162,9 @@ function renderEntry(entry: ReleaseEntry, repoUrl: string): string {
 }
 
 export interface RenderOptions {
-  /** Merges que nenhuma linha convencional descreveu. Saem nomeados no documento. */
+  /** Merges que nenhuma linha convencional descreveu. */
   readonly skipped?: readonly { readonly sha: string; readonly subject: string }[];
-  /** Base dos links de PR. Vem do `repository` do manifesto — ver `repoUrlFrom`. */
+  /** Base dos links de PR. */
   readonly repoUrl?: string;
 }
 
@@ -272,13 +235,7 @@ export interface ReadResult {
   readonly skipped: readonly { readonly sha: string; readonly subject: string }[];
 }
 
-/**
- * Lê os merges do range. Cada registro: sha, assunto, corpo — separados por 0x1f, terminados em 0x1e.
- *
- * O que não vira entrada sai em `skipped` porque um gerador que descarta em silêncio produz um
- * CHANGELOG que se lê como "cobriu tudo" sem ter coberto — e essa é a forma mais cara de registro
- * mentiroso, já que ninguém tem como suspeitar dela olhando o resultado.
- */
+/** Lê os merges do range. */
 export function readEntries(range: string): ReadResult {
   const raw = git([
     'log',

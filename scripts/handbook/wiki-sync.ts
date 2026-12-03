@@ -16,9 +16,9 @@ const stderrOf = (e: unknown): string => {
 };
 
 /**
- * ⚠️ Um `catch` nu classificaria TODO erro como "wiki não inicializada" — falha de rede, 403 de
- * permissão e proxy corporativo viriam com a mesma mensagem, mandando o usuário criar uma página que
- * já existe. Diagnóstico errado com autoridade é pior que erro cru: manda consertar o que não quebrou.
+ * Um `catch` nu classificaria TODO erro como "wiki não inicializada" — falha de rede, 403 de
+ * permissão e proxy corporativo viriam com a mesma mensagem, mandando o usuário criar uma página
+ * que já existe.
  */
 const main = (): void => {
   if (existsSync(WIKI_DIR)) {

@@ -15,7 +15,7 @@ export interface SessionSummary {
   readonly session: string;
   readonly start: string;
   readonly last: string;
-  /** `false` = não emitiu SessionEnd. É o sinal de queda. */
+  /** `false` = não emitiu SessionEnd. */
   readonly closed: boolean;
   readonly turns: number;
   readonly compactions: number;

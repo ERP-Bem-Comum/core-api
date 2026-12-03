@@ -16,14 +16,14 @@ const DOC = 'handbook/infrastructure/14-environment-variables.md';
 
 type Category = 'required' | 'withDefault' | 'productionOnly' | 'constraintOnly' | 'adapter';
 
-/** A entrada do catálogo. Nome fora dele é defeito de programação, não estado de entrada. */
+/** A entrada do catálogo. */
 const docOf = (name: string): EnvDoc => {
   const found = envDoc(name);
   if (found === undefined) throw new Error(`variável sem entrada no catálogo: ${name}`);
   return found;
 };
 
-/** A variável aparece nesta lista do manifesto? Comparação, não `includes` — ver `unitsOf`. */
+/** A variável aparece nesta lista do manifesto? */
 const inList = (list: readonly string[], name: string): boolean => list.some((e) => e === name);
 
 /**

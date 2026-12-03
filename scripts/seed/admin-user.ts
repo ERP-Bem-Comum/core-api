@@ -38,13 +38,7 @@ type EnvError =
   | 'env-missing-ADMIN_CPF'
   | 'env-missing-ADMIN_PHONE';
 
-/**
- * Valida e coleta as env vars obrigatorias.
- * Retorna { ok: true, value } ou { ok: false, errors } com TODAS as ausentes de uma vez.
- *
- * Coleta TODOS os erros antes de retornar (fail-all, nao fail-first) para que o operador
- * veja de uma vez quais variaveis estao faltando.
- */
+/** Valida e coleta as env vars obrigatorias. */
 export const readEnvConfig = ():
   | { ok: true; value: EnvConfig }
   | { ok: false; errors: readonly EnvError[] } => {

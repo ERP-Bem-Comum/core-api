@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { extractRelativeLinks, markdownFiles, loadRedirects } from './link-scan.ts';
 
 
-/** Onde procurar por quem cita. Documentação do handbook é citada de fora dele. */
+/** Onde procurar por quem cita. */
 export const SOURCE_DIRS: readonly string[] = ['handbook', '.claude', 'docs'];
 
 export interface TombstoneViolation {
@@ -22,14 +22,11 @@ export interface TombstoneInput {
   readonly removed: readonly string[];
   /** alvo → arquivos que o citam. */
   readonly backlinks: ReadonlyMap<string, readonly string[]>;
-  /** Entradas de `redirects.json`. `null` é lápide declarada — e passa. */
+  /** Entradas de `redirects.json`. */
   readonly redirects: ReadonlyMap<string, string | null>;
 }
 
-/**
- * Um arquivo removido só é violação se alguém ainda o cita E não há declaração a respeito dele.
- * Arquivo órfão sai sem cerimônia: ninguém quebra.
- */
+/** Um arquivo removido só é violação se alguém ainda o cita E não há declaração a respeito dele. */
 export function checkTombstones(input: TombstoneInput): readonly TombstoneViolation[] {
   const violations: TombstoneViolation[] = [];
   for (const path of input.removed) {
@@ -40,13 +37,7 @@ export function checkTombstones(input: TombstoneInput): readonly TombstoneViolat
   return violations;
 }
 
-/**
- * Constrói o mapa alvo → quem cita, varrendo os diretórios de documentação.
- *
- * Usa o mesmo extrator do `link-scan` — logo herda a regra de menção × uso de graça: um documento
- * que menciona `caminho/arquivo.md` dentro de crase não conta como citação, e não deve mesmo
- * impedir a remoção.
- */
+/** Constrói o mapa alvo → quem cita, varrendo os diretórios de documentação. */
 export function buildBacklinks(
   root: string,
   dirs: readonly string[] = SOURCE_DIRS,
@@ -69,16 +60,7 @@ export function buildBacklinks(
   return out;
 }
 
-/**
- * `.md` que DEIXARAM de existir no caminho antigo — deletados (D) ou renomeados (R).
- *
- * `--name-status`, e não `--name-only`, porque num rename o `--name-only` devolve o caminho de
- * DESTINO: o gate lia o arquivo recém-criado como removido e recusava toda reorganização, inclusive
- * a que preserva os links. Foi o que aconteceu na primeira movimentação real de pasta.
- *
- * Formato: `D<TAB>caminho` para deleção, `R100<TAB>antigo<TAB>novo` para rename. O que interessa
- * nos dois casos é o PRIMEIRO caminho — o endereço que deixou de responder.
- */
+/** `.md` que DEIXARAM de existir no caminho antigo — deletados (D) ou renomeados (R). */
 export function stagedRemovedMarkdown(root: string): readonly string[] {
   const raw = execFileSync('git', ['diff', '--cached', '--diff-filter=DR', '--name-status'], {
     cwd: root,

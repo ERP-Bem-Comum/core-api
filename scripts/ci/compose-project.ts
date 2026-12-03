@@ -66,7 +66,7 @@ export const composeLogsArgs = (): readonly string[] => [
   '200',
 ];
 
-/** CA3 da #1103: separa "a infra não subiu" de "um teste falhou" no log do CI. */
+/** Separa "a infra não subiu" de "um teste falhou" no log do CI. */
 export const infraFailureMessage = (services: readonly string[], status: number): string =>
   `\n✖ INFRA NÃO SUBIU: \`docker compose up --wait\` falhou (exit ${String(status)}) para ` +
   `[${services.join(', ')}]. Nenhum teste foi executado — a falha é de infraestrutura, não da suíte.\n`;

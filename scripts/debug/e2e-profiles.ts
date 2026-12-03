@@ -55,7 +55,7 @@ const of = (...prefixes: readonly string[]): readonly string[] =>
 
 const PASSWORD = 'E2eLocal!2026';
 
-/** Perfil → permissões. A chave é o nome usado em `_vars.env` (`<perfil>Email`/`<perfil>Token`). */
+/** Perfil → permissões. */
 const PROFILES: Readonly<Record<string, readonly string[]>> = {
   admin: ALL,
   bare: [],

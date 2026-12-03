@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { markdownFiles, stripCode } from './link-scan.ts';
 
 
-/** `adr-0017`, `inquiry-0011`, `spec-041`. Minúsculas, hífen único, 3 ou 4 dígitos. */
+/** `adr-0017`, `inquiry-0011`, `spec-041`. */
 export const REF_PATTERN = /\[\[([a-z]+-\d{3,4})\]\]/g;
 
 export interface RefSource {
@@ -24,11 +24,7 @@ export const REF_SOURCES: readonly RefSource[] = [
   { kind: 'spec', dir: 'handbook/specs', directories: true },
 ];
 
-/**
- * Constrói o registro id → caminho. O número vem do PREFIXO do nome, que já é convenção cobrada
- * por `tests/cleanup/handbook-numbering.test.ts` — este registro não inventa identidade nova, só
- * torna endereçável a que já existe.
- */
+/** Constrói o registro id → caminho. */
 export function buildRegistry(
   root: string,
   sources: readonly RefSource[] = REF_SOURCES,

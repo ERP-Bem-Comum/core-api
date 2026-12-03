@@ -19,7 +19,7 @@ interface StateView {
   readonly unblockedBy: string;
 }
 
-/** Ordem de apresentação = ordem de urgência. `superseded` fecha a lista. */
+/** Ordem de apresentação = ordem de urgência. */
 const STATE_ORDER = ['open', 'blocked', 'decided', 'deferred', 'superseded'] as const;
 
 const STATES: Readonly<Record<string, StateView>> = {
@@ -30,7 +30,7 @@ const STATES: Readonly<Record<string, StateView>> = {
   superseded: { heading: '♻️ Revisadas', unblockedBy: '—' },
 };
 
-/** Lê o primeiro bloco de frontmatter. Valor entre aspas é desembrulhado; comentário inline cai. */
+/** Lê o primeiro bloco de frontmatter. */
 export function parseFrontmatter(raw: string): Readonly<Record<string, string>> {
   const m = /^---\n([\s\S]*?)\n---/.exec(raw);
   if (m === null) return {};
@@ -113,11 +113,7 @@ ${sections}
 const BEGIN = '<!-- BEGIN:generated -->';
 const END = '<!-- END:generated -->';
 
-/**
- * A região derivada do checklist executivo: contagens e cobertura. As colunas "Aguardando" e
- * "Bloqueia" da visão geral são PROSA e ficam fora daqui — o plano previu esta falsificação
- * ("se a prosa não se separar limpo do gerado, só o INDEX.md é gerado"), e é o que se observou.
- */
+/** A região derivada do checklist executivo: contagens e cobertura. */
 export function renderCounts(inquiries: readonly Inquiry[], openQuestions: number): string {
   const awaiting = inquiries.filter((i) => i.state === 'open' || i.state === 'blocked');
   const ids = awaiting.map((i) => `[${i.id}](./${i.file})`).join(' · ');
@@ -134,7 +130,7 @@ espera resposta de alguém. Ver [\`INDEX.md\`](./INDEX.md).
 ${END}`;
 }
 
-/** Substitui a região marcada, preservando tudo fora dela. Sem marcadores, devolve o original. */
+/** Substitui a região marcada, preservando tudo fora dela. */
 export function applyGeneratedRegion(current: string, generated: string): string {
   const start = current.indexOf(BEGIN);
   const end = current.indexOf(END);
