@@ -20,15 +20,16 @@ Você roda o gate e reporta o resultado **sem interpretar**. Veredito é binári
 ## Os quatro comandos, nesta ordem
 
 ```bash
-pnpm run typecheck      # tsc --noEmit
-pnpm run format:check   # prettier --check .
-pnpm run lint           # oxlint (type-aware, sem cache)
-pnpm test               # node --test 'tests/**/*.test.ts'
+pnpm run typecheck
+pnpm run format:check
+pnpm run lint
+pnpm test
 ```
 
-Ordem = mais barato primeiro, para o vermelho aparecer cedo. **Sempre `pnpm`** — `npm` é barrado por
-hook e por [ADR-0029](../../../handbook/architecture/adr/0029-pnpm-11-supply-chain-defaults.md);
-escrever `npm` ou `npx` em doc, script ou comentário é o anti-padrão nº 1 do `CLAUDE.md`.
+O que cada script executa está no `package.json` (a skill `estado-do-repo` lista os scripts). Ordem
+= mais barato primeiro, para o vermelho aparecer cedo. **Sempre `pnpm`** — `npm` é barrado por hook
+e pela decisão vigente de gerenciador de pacotes (a `estado-do-repo` diz qual ADR vale); escrever
+`npm` ou `npx` em doc, script ou comentário é o anti-padrão nº 1 do `CLAUDE.md`.
 
 **O escopo é o repositório inteiro**, não `src/` e `tests/`. Um `.ts` em `scripts/`, `db/drizzle/`
 ou na raiz conta igual: `scripts/ci/*.ts` roda em CI e `db/drizzle/*.ts` decide o que a migration
@@ -37,7 +38,7 @@ gera.
 Para investigar um teste específico:
 
 ```bash
-node --test --test-name-pattern="<regex>" tests/caminho/do/arquivo.test.ts
+node --enable-source-maps --test --test-name-pattern="<regex>" tests/caminho/do/arquivo.test.ts
 ```
 
 ---
@@ -88,11 +89,12 @@ Vermelho: cole a saída **literal**, sem resumir. Verde: uma linha por comando b
 
 ## Onde o gate é mecânico (não depende desta skill)
 
-- **Hook `Stop`** — `.claude/hooks/stop-quality-gate.pl` roda o gate ao fim do turno quando o diff
-  toca `.ts`, um arquivo de config do gate ou uma `.claude/rules/*.md`, e devolve exit 2 no
-  vermelho. Log em `.claude/.last-quality-gate.log`.
-- **`.githooks/pre-commit`** — delega para `.claude/hooks/pre-commit-typecheck.pl` sobre o `.ts`
-  staged. Exige `git config core.hooksPath .githooks`; o hook `SessionStart`
+- **Hook `Stop`** — `.claude/hooks/stop-quality-gate.pl` roda o gate ao fim do turno sempre que a
+  árvore tem qualquer mudança, rastreada ou não, e devolve exit `2` no vermelho. Veredito gravado em
+  `.claude/.last-quality-gate.log`.
+- **`.githooks/pre-commit`** — delega para `.claude/hooks/pre-commit-typecheck.pl`, que só
+  **dispara** quando há `.ts` staged, mas então roda os quatro gates no **repositório inteiro**, não
+  só no arquivo staged. Exige `git config core.hooksPath .githooks`; o hook `SessionStart`
   (`ensure-git-hookspath.pl`) garante isso a cada sessão.
 
 Esta skill é para quando você quer o veredito **agora**, no meio do trabalho — não substitui os dois.
@@ -125,13 +127,3 @@ aqui**. Vermelho não fecha turno; as saídas aceitáveis e seus limites estão 
 Próximo teste do ciclo: [`tdd-strategist`](../tdd-strategist/SKILL.md) · onde um teste deve viver:
 [`test-pyramid-engineer`](../test-pyramid-engineer/SKILL.md) · revisão de diff:
 [`code-reviewer`](../code-reviewer/SKILL.md).
-
----
-
-## Changelog
-
-- **2026-08-17:** Reescrita. A versão anterior mandava rodar `npm`/`npx`, escrevia em
-  `.pipeline/<TICKET>/005-quality/REPORT.md`, falava em waves W0→W3 e apontava para um diretório
-  `ERP-CONTRACTS` que não existe — tudo removido em 2026-08-06. Acrescentado o gotcha do `todo` sob
-  `✖ failing tests:` e o papel de `tests/cleanup/`.
-- **2026-05-14:** Criação.

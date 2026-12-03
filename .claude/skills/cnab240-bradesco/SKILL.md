@@ -1,7 +1,7 @@
 ---
 name: cnab240-bradesco
-description: Norma do CNAB 240 Multipag Bradesco (banco 237) — como localizar e citar o layout no manual oficial, a regra de precedência entre a tabela de layout e a tabela de ocorrências G059, e as armadilhas verificadas do dialeto. Use sempre que a tarefa envolver arquivo remessa .REM, CNAB 240, FEBRABAN 240 posições, Multipag, PAGFOR, segmento A/B/C/J/O/N/Z, header ou trailer de lote, pagamento a fornecedor, TED, DOC, Pix por arquivo, ou quando um validador bancário recusar um arquivo de pagamento.
-when_to_use: Ao montar, editar, revisar ou diagnosticar qualquer registro CNAB 240 do Bradesco. Também antes de afirmar que um campo é opcional — a tabela de layout e a de ocorrências discordam, e só uma delas é implementada pelo validador.
+description: Norma do CNAB 240 Multipag Bradesco — achar e citar o layout no manual, precedência do G059 sobre a tabela de layout, armadilhas do dialeto. Use com remessa .REM, segmento, header/trailer de lote, TED/Pix por arquivo ou recusa do validador.
+when_to_use: Ao montar, revisar ou diagnosticar registro CNAB 240 do Bradesco, e antes de afirmar que um campo é opcional.
 argument-hint: '[caminho-do-arquivo.REM]'
 ---
 
@@ -25,8 +25,8 @@ não ajuste**.
 
 ## Como achar a página: o índice derivado
 
-[`referencias/00-indice-campos.md`](./referencias/00-indice-campos.md) mapeia **115 campos** (`G001`…
-`P016`) e **136 ocorrências G059** para a página do PDF. É gerado por `pnpm run cnab:index` a partir
+[`referencias/00-indice-campos.md`](./referencias/00-indice-campos.md) mapeia cada campo (`G001`…
+`P016`) e cada ocorrência G059 para a página do PDF. É gerado por `pnpm run cnab:index` a partir
 do próprio PDF — não editar à mão.
 
 **O índice localiza; o PDF normatiza.** Abra a página antes de afirmar posição, domínio ou
@@ -58,8 +58,8 @@ não escolha o texto mais bonito.
 | 4 | **Tabela de layout** do manual | largura, formato, obrigatoriedade nominal |
 | 5 | Referências deste diretório | onde procurar no manual — **mapa, nunca território** |
 
-**Os goldens valem como verdade** — decisão do dono do repositório em 01/09/2026, sobre os arquivos
-que a P.O. forneceu em 29/08. Onde um golden e o manual divergem, a lacuna é do manual: a câmara
+**Os goldens valem como verdade** — decisão do dono do repositório sobre os arquivos que a P.O.
+forneceu. Onde um golden e o manual divergem, a lacuna é do manual: a câmara
 `009` da forma `45` (Pix) está no golden e **não ocorre uma única vez** no PDF.
 
 ⚠️ **Mas o golden é norma sobre a FORMA, não sobre a ESCOLHA.** Ele diz que forma o banco espera;
@@ -85,13 +85,12 @@ Nenhuma delas dispensa o PDF. São mapa, não território.
 
 ⚠️ **Antes de diagnosticar offset, abra o [`06`](./referencias/06-preenchimento-e-offset.md).** Contar
 caractere dentro de uma corrida de zeros ou brancos não mede nada — a fronteira só existe na borda,
-onde a classe de caractere muda. É o falso positivo mais caro deste domínio, e já produziu um laudo
-confiante e errado sobre um Segmento B que estava correto.
+onde a classe de caractere muda. É o falso positivo mais caro deste domínio.
 
 ## Tabela de Domínio do SPB — consulta local
 
-⚠️ **Não é o Multipag, e confundir os dois já custou caro neste repositório.** É o *Dicionário de
-Domínios* do **SPB/Bacen** — 9.474 domínios em 476 tipos, de `tabela_de_dominio_20260724.xls`. Ele
+⚠️ **Não é o Multipag.** É o *Dicionário de Domínios* do **SPB/Bacen**, extraído de
+`tabela_de_dominio_20260724.xls` (edição e contagens: `--meta` e `--tipos`). Ele
 normatiza a mensageria do SPB (STR/SILOC), não o layout CNAB. **Nenhum domínio daqui é posição do
 manual Bradesco**; citá-lo como se fosse repete o erro de propagar tabela de um universo para outro.
 
@@ -117,7 +116,7 @@ bun .claude/skills/cnab240-bradesco/dominios/dominio.ts FinlddIF 1
 | `--meta` | proveniência da edição — cite daqui, não de memória |
 | `--em aaaa-mm-dd` | avalia a vigência numa data específica |
 
-⚠️ **Leia o `vig` antes de usar o código.** `4.043 dos 9.474 (43%) já foram desativados`, e há
+⚠️ **Leia o `vig` antes de usar o código.** Boa parte dos domínios já foi desativada, e há
 domínios que só entram em produção adiante — `FinlddTES/254` só vale a partir de `2026-10-24`. Só
 `vig: "vigente"` pode ir num arquivo: um código extinto produz arquivo bem formado que o banco
 recusa, e o `remittance-inspector.ts` não pega, porque não é defeito de forma.
@@ -155,7 +154,7 @@ não transita por câmara alguma. E lotes Pix vão em **arquivo separado** das d
 
 1. **Fatie por posição com script**, imprimindo `[conteúdo]` entre colchetes — brancos precisam ser
    visíveis. Nunca a olho.
-2. Confira os fundamentos: 240 caracteres, `CRLF`, ASCII, caixa alta, bytes totais.
+2. Confira os fundamentos: `240` caracteres, `CRLF`, ASCII, caixa alta, bytes totais.
 3. Identifique a modalidade real pelo trio acima.
 4. Percorra a tabela G059 inteira e liste **todos** os códigos que o arquivo dispararia — não pare
    no primeiro.

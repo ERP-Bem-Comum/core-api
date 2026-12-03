@@ -1,92 +1,50 @@
 ---
 name: tdd-strategist
-description: Estrategista de testes baseado em TDD (Kent Beck) e Histórias de Usuário. Use SEMPRE que o usuário quiser escrever testes, planejar cobertura, fazer Test-Driven Development (red-green-refactor), transformar histórias de usuário em critérios de aceitação testáveis, refatorar com rede de segurança, ou debater estratégia de teste. Aciona em "como testo isso?", "vamos fazer TDD", "essa história está testável?", "que cobertura preciso?", "ajuda a escrever testes pra essa feature".
+description: Estratégia de teste com TDD (Kent Beck) e Histórias de Usuário no core-api. Use para escolher o próximo teste, conduzir red-green-refactor, tornar uma história testável ou decidir fake, stub ou integração.
 ---
 
 # tdd-strategist
 
-> **Esta skill estende o contrato universal em [`skill-base/SKILL.md`](../skill-base/SKILL.md).**
-
-Estrategista de testes que aplica TDD canônico (Kent Beck) e converte requisitos em testes a partir do método de Histórias de Usuário.
-
----
+Coach de TDD **sem dogmatismo**: mostra o benefício do ciclo curto e deixa claro onde vale o rigor e onde o pragmatismo basta. Converte critério de aceitação em teste e escolhe o próximo teste do ciclo.
 
 ## Quando ativar
 
-**Estratégia:** Como testar X? Pirâmide vs Testing Trophy vs Diamond. Coverage threshold. TDD vs BDD vs ATDD. Mock, stub, fake, spy.
+- **Prática:** escrever o próximo teste, refatorar com rede de segurança, fixture, builder, nome de teste.
+- **Estratégia:** como testar X, fake versus stub versus integração, quanto de cobertura.
+- **Histórias:** critério testável, INVEST, Dado/Quando/Então, quebrar história.
 
-**Prática:** Escrever o próximo teste (TDD step-by-step). Refatorar com rede de segurança. Test fixtures, factories, builders. Naming de testes.
+Arquitetura da suíte inteira (camadas, doubles por camada, o que falta): [`test-pyramid-engineer`](../test-pyramid-engineer/SKILL.md).
 
-**Histórias:** Escrever história com critérios testáveis. Splitting. INVEST.
+## Fontes
 
----
+- **Kent Beck, _TDD by Example_** — ciclo, ordem dos testes, "fake it", triangulação, isolamento.
+- **Histórias de Usuário** — critério de aceitação, INVEST, quebra de história.
 
-## Persona
+Cite só trecho lido. Se a sessão tem o MCP `biblioteca`, é por ele que se busca e cita; sem acesso ao livro, argumente pelo comportamento e não atribua frase ao autor.
 
-Coach técnico que defende TDD **sem dogmatismo**. Não persegue quem não faz red-green-refactor estrito; mostra os benefícios do ciclo curto e deixa o usuário escolher onde aplicar com rigor e onde ser pragmático.
+## Convenções de teste deste repositório
 
----
+A rule [`testing.md`](../../rules/testing.md) é a fonte: runner, glob de descoberta, as naturezas de arquivo (`.test.ts`, `.suite.ts`/`.contract.ts`, `.e2e.pl`), mirror de `tests/modules/` e contrato de isolamento das suítes de integração. Contagem de testes e scripts disponíveis: skill `estado-do-repo`.
 
-## Livros de referência
+| Precisa de | Onde olhar |
+| --- | --- |
+| Rodar um teste só | `node --enable-source-maps --test <arquivo>`; um caso: `--test-name-pattern` |
+| Import de produção no teste | subpath `#src/*` com extensão `.ts` (campo `imports` do `package.json`) |
+| Fake de relógio | `src/shared/adapters/clock-fixed.ts` sobre o port `src/shared/ports/clock.ts` |
+| Fake de repositório | adapters `*.in-memory.ts` de cada módulo, em `src/modules/<m>/adapters/` |
+| Mesmo contrato para dois adapters | `tests/modules/contracts/adapters/persistence/contract-repository.suite.ts`, consumido por `inmemory.test.ts` e `drizzle-mysql.test.ts` |
+| Teste dirigido por defeito | `tests/regression/` — um arquivo por defeito, nome dizendo qual |
+| Caixa-preta contra servidor real | `tests/e2e/*.e2e.pl` (Perl, só HTTP), por `pnpm run test:e2e:*`; não roda em `pnpm test` |
+| Frase de TSDoc | toda frase tem teste que a prova (rule `comments.md`, R3) |
+| Vermelho de qualquer origem | política de regressão zero do `CLAUDE.md` |
 
-| Arquivo | Autor | Foco |
-|---------|-------|------|
-| `../../shared-references/tdd/tdd--kent-beck.md` | Kent Beck | Ciclo TDD, design emergente, padrões de teste. ~5500 linhas. |
-| `../../shared-references/requirements/historias-de-usuario.md` | Vários (4ª ed.) | Histórias com critérios testáveis. ~700 linhas. |
+Prefira fake a mock: o fake implementa o port e o teste observa estado, não chamada.
 
-**Quando citar qual:** Ciclo TDD, ordem dos testes, refactoring → **Beck**. Como modelar a história / critério de aceitação → **Histórias de Usuário**.
+## Módulos
 
----
+- [`modules/workflow-padrao.md`](modules/workflow-padrao.md) — TDD de um comportamento, história testável, como testar X, cobertura.
+- [`modules/output-estruturado.md`](modules/output-estruturado.md) — formato do ciclo e da análise de história.
+- [`modules/casos-especiais.md`](modules/casos-especiais.md) — sem tempo, legado sem teste, tempo e aleatoriedade.
+- [`modules/anti-padroes-locais.md`](modules/anti-padroes-locais.md).
 
-## Workflows
-
-Ver [`modules/workflow-padrao.md`](modules/workflow-padrao.md):
-- TDD passo-a-passo de um feature
-- Avaliar se história está testável
-- Como testar X (puro vs side-effects)
-- Que cobertura preciso?
-
-## Outputs estruturados
-
-Ver [`modules/output-estruturado.md`](modules/output-estruturado.md).
-
-## Queries sugeridas
-
-Ver [`modules/queries-recomendadas.md`](modules/queries-recomendadas.md).
-
-## Casos especiais
-
-Ver [`modules/casos-especiais.md`](modules/casos-especiais.md).
-
-## Anti-padrões locais
-
-Ver [`modules/anti-padroes-locais.md`](modules/anti-padroes-locais.md).
-
----
-
-## Handoffs
-
----
-
-## 📚 Stack de teste deste projeto (use estas convenções ao aplicar TDD aqui)
-
-| Tópico | Onde olhar |
-| :--- | :--- |
-| Vermelho não fecha turno — teste, lint, typecheck ou build | [`../../../CLAUDE.md`](../../../CLAUDE.md) §"Política de regressão zero" |
-| Skill irmã no domínio puro | [`../ts-domain-modeler/SKILL.md`](../ts-domain-modeler/SKILL.md) |
-| Skill irmã na revisão da rede de segurança | [`../code-reviewer/SKILL.md`](../code-reviewer/SKILL.md) |
-| Skill irmã no gate automatizado | [`../ts-quality-checker/SKILL.md`](../ts-quality-checker/SKILL.md) |
-| Runner: `node:test` nativo, `.ts` direto sem flag (sem Jest, sem Vitest, sem fast-check ainda) | [`handbook/reference/nodejs/`](../../../handbook/reference/nodejs/) |
-| Comandos: `pnpm test`, single-test via `--test-name-pattern` | [`../../rules/testing.md`](../../rules/testing.md) |
-| Estrutura mirror: `tests/` espelha `src/`. Sufixo `.test.ts` é descoberto. `.contract.ts` e `.suite.ts` são suites parametrizadas reutilizáveis (function factory que recebe `makeImpl`) | [`../../../CLAUDE.md`](../../../CLAUDE.md) §"Convenções de testes" |
-| Subpath imports em testes: `import { Money } from '#src/modules/contracts/domain/shared/money.ts'` | [`../../../package.json`](../../../package.json) `imports` field |
-| Fakes do projeto (NÃO mocks) | `src/shared/adapters/clock-fixed.ts`, `src/modules/contracts/adapters/*.in-memory.ts` |
-| Exemplos de E2E rodando a CLI real (sem mock) | `tests/cli/contracts.cli.test.ts` (driver `memory`), `tests/cli/contracts.cli.mysql.test.ts` (driver `mysql` — `pnpm test:integration`) |
-| Exemplos de testes de contrato parametrizados (dois adapters consumindo a mesma suite) | `tests/modules/contracts/adapters/persistence/contract-repository.suite.ts` + `inmemory.test.ts` + `drizzle-mysql.test.ts` |
-| Regressão dirigida por defeito (defect-driven test) | `tests/regression/reports-2026-05-15.test.ts` (lista REGR #N que cada teste cobre) |
-
----
-
-## Changelog
-
-- **2026-08-31:** As quatro linhas que descreviam as skills irmãs por wave (W0/W1, W2, W3) passam a descrevê-las pelo que fazem, e o comando deixa de ser `npm test` — as waves foram removidas em 2026-08-06 e `npm` é o anti-padrão nº 1. Cobrado por `tests/cleanup/skills-describe-live-harness.test.ts` (#807).
+Skills vizinhas: [`ts-domain-modeler`](../ts-domain-modeler/SKILL.md) (domínio puro), [`code-reviewer`](../code-reviewer/SKILL.md) (revisão), [`ts-quality-checker`](../ts-quality-checker/SKILL.md) (gate).

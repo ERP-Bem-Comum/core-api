@@ -29,9 +29,8 @@ binlog-expire-logs-seconds    = 604800
 binlog-row-image              = FULL
 
 # D7 — ACID FULL em todos ambientes. ADR-0020 §"Princípio condutor":
-# "MySQL local roda como prod roda". Skill database-engineer §anti-padrões #16:
-# "aceitar 'mas funciona' como justificativa" foi a regra que ganhou — paridade
-# comportamental dev↔prod vale os ms extras por commit.
+# "MySQL local roda como prod roda": paridade comportamental dev↔prod vale os ms
+# extras por commit.
 innodb-flush-log-at-trx-commit = 1
 sync-binlog                   = 1
 

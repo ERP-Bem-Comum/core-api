@@ -43,5 +43,5 @@ unit: N · integration: N · contract: N · e2e: N
 - ⚠️ Gate: [teste Y toca MySQL mas roda em `pnpm test`] → mover p/ `*_INTEGRATION=1`
 - ✅ [o que está saudável]
 
-[citação Vocke :1003 sobre duplicação, quando aplicável]
+[citação de Vocke, "Avoid Test Duplication", quando aplicável]
 ```

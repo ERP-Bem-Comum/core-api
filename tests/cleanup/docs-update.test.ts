@@ -91,19 +91,12 @@ describe('CTR-DOCS-UPDATE — CA-5..6: handbook', () => {
 });
 
 describe('CTR-DOCS-UPDATE — CA-7..10: SKILLs', () => {
-  it('CA-7: database-engineer SKILL — refs operacionais atualizadas', () => {
-    const content = read('.claude/skills/database-engineer/SKILL.md');
+  it('CA-7: drizzle-schema-author SKILL — sem caminho operacional SQLite', () => {
+    const content = read('.claude/skills/drizzle-schema-author/SKILL.md');
     assert.doesNotMatch(content, /db:generate:sqlite/, 'menciona db:generate:sqlite');
-    assert.doesNotMatch(
-      content,
-      /schemas\/sqlite\.ts.*Comando/,
-      'cita schemas/sqlite.ts em contexto operacional ("Comando:")',
-    );
-    assert.doesNotMatch(
-      content,
-      /\| \*\*Dual-dialect/,
-      'tabela "Decisões adotadas" ainda lista Dual-dialect como vigente',
-    );
+    assert.doesNotMatch(content, /schemas\/sqlite\.ts/, 'cita schemas/sqlite.ts');
+    assert.doesNotMatch(content, /better-sqlite3/, 'cita better-sqlite3');
+    assert.doesNotMatch(content, /\| \*\*Dual-dialect/, 'lista Dual-dialect como vigente');
   });
 
   it('CA-9: tdd-strategist — sem refs a tests SQLite deletados', () => {

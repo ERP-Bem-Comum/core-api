@@ -13,4 +13,4 @@ Anti-pattern. O teste vira tautologia. Cite Beck sobre isolar sem perder o **com
 Beck não cobre. Comente fora de escopo, alerte sobre falsa segurança (snapshots viram aprovação automática).
 
 ## Critério temporal/aleatório
-Cite Beck sobre injeção de tempo/random como dependência; teste com fake clock/seed.
+Tempo e aleatoriedade são dependência injetada (Beck). Aqui o tempo entra pelo port `src/shared/ports/clock.ts`, e o teste usa `src/shared/adapters/clock-fixed.ts`; `tests/cleanup/domain-clock-injection.test.ts` cobra que o domínio não lê o relógio direto.
