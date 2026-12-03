@@ -1,15 +1,3 @@
-/**
- * Adapter Drizzle do `CollaboratorReader` (módulo partners) — LEITURA read-only.
- *
- *   - SELECT por id (limit 1) → reconstrói o agregado via `collaboratorFromRow` e projeta
- *     o read-record injetando `createdAt`/`updatedAt` da row.
- *   - id inexistente → ok(null). Mapper-error (dado corrompido) → tratado como infra →
- *     err('collaborator-read-unavailable'). Boundary: try/catch → Result.
- *
- * ADR-0014: só lê `par_*` (nunca expõe row cru — devolve o read-record). ADR-0020: SELECT.
- * Zero escrita. Zero throw cruzando a borda.
- */
-
 import { eq } from 'drizzle-orm';
 import process from 'node:process';
 

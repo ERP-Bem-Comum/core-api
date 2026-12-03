@@ -1,14 +1,3 @@
-/**
- * Entity `PartnerState` — parceria territorial por UF (soft-delete, ADR-0001 da feature).
- *
- * Identidade: `StateAbbreviation` (reusa o VO de `state.ts`). Ciclo de vida:
- *   - `activate(rawUf)` — smart constructor; valida via `State.parse`.
- *   - `deactivate(state, at)` — Active → Inactive; idempotente (Inactive permanece Inactive).
- *   - `reactivate(state)` — Inactive → Active; idempotente.
- *
- * Sem `class`, sem `throw`, sem ID gerado aqui — UF é a identidade natural.
- */
-
 import { type Result, ok } from '#src/shared/primitives/result.ts';
 import { immutable } from '#src/shared/primitives/immutable.ts';
 import * as State from './state.ts';

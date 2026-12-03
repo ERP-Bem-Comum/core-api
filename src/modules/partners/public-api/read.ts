@@ -1,13 +1,3 @@
-/**
- * Public-API de LEITURA do contratado do módulo partners (PARTNERS-CONTRACTOR-READ-PORT).
- *
- * Único ponto pelo qual outro módulo (Contratos — rota gorda ADR-0032) lê o
- * contratado (supplier/financier/collaborator) com bancário/PIX read-only, SEM
- * tocar os internos de persistência nem `par_*` cru (ADR-0006/ADR-0014). Devolve
- * a PROJEÇÃO plana (`*View`). Monta o store a partir de uma connection-string, sem
- * subir Fastify. Read-only (zero escrita).
- */
-
 import { type Result, ok, err } from '../../../shared/primitives/result.ts';
 import {
   openPartnersMysql,
@@ -36,9 +26,6 @@ export type {
   PartnerMunicipalityView,
 } from '../application/ports/geography-read.ts';
 
-// Extensão ADITIVA (precedente: AuthUserReadPort #207) — ContractorReadPort intacto,
-// PartnerGeographyReadPort somado via intersecção. Consumidores existentes (financial)
-// não quebram; quem precisa das "redes" (budget-plans) usa os métodos novos.
 export type PartnersReadPort = ContractorReadPort &
   PartnerGeographyReadPort &
   Readonly<{
@@ -52,7 +39,6 @@ export type BuildPartnersReadPortError = PartnersMysqlDriverError;
 export const buildPartnersReadPort = async (
   opts: BuildPartnersReadPortOptions,
 ): Promise<Result<PartnersReadPort, BuildPartnersReadPortError>> => {
-  // Leitura: as par_* já existem (provisionadas pela ETL). Sem applyMigrations.
   const handleR = await openPartnersMysql({
     connectionString: opts.connectionString,
     applyMigrations: false,

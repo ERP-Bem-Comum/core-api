@@ -1,12 +1,3 @@
-/**
- * Use case `registerSupplier` — cria um fornecedor (nasce Active).
- *
- * Sequência: `Supplier.register` (valida campos texto, email, documento CPF/CNPJ com a
- * identidade PF × PJ, serviceCategory e a invariante de payment target) → guard de
- * documento duplicado via `findByDocument` →
- * `save`. Tempo injetado via `Clock`. Curried `(deps) => (cmd)` (padrão `approvePayable`).
- */
-
 import { type Result, ok, err } from '#src/shared/index.ts';
 import type { Clock } from '#src/shared/ports/clock.ts';
 import * as SupplierId from '#src/modules/partners/domain/supplier/supplier-id.ts';

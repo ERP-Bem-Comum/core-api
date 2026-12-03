@@ -1,16 +1,3 @@
-// Adapter Drizzle do PartnerGeographyReadPort (módulo partners) — LEITURA read-only.
-//
-//   - listStates/listMunicipalities: SELECT `par_states`/`par_municipalities` WHERE
-//     active = true, hidrata `name` do catálogo estático IBGE (sem persistência —
-//     `domain/geography/{state,municipality}.ts`).
-//   - Linha órfã (uf/ibgeCode fora do catálogo estático — drift de catálogo, não deveria
-//     ocorrer) → DEGRADA POR LINHA, nunca aborta a lista (uma órfã não pode zerar o
-//     dropdown inteiro): estado cai no fallback de sigla (name = uf, paridade com o
-//     legado); município é omitido (não há nome para exibir). Sempre logado.
-//   - `err('partner-geography-read-unavailable')` fica reservado à FALHA REAL de query (catch).
-//
-// ADR-0014: só lê `par_*`. ADR-0020: SELECT. Zero escrita. Zero throw cruzando a borda.
-
 import { eq } from 'drizzle-orm';
 import process from 'node:process';
 
@@ -30,8 +17,6 @@ const logRead = (scope: string, cause: unknown): void => {
   process.stderr.write(`[partners-geography-read:${scope}] ${String(cause)}\n`);
 };
 
-// Estado órfão (uf fora do catálogo) → fallback de sigla (name = uf), paridade com o legado.
-// Nunca aborta: uma linha inconsistente não pode zerar a lista.
 const stateToView = (row: Readonly<StateRow>): PartnerStateView => {
   const found = State.findStateByAbbreviation(row.uf);
   if (!found.ok) {
@@ -41,8 +26,6 @@ const stateToView = (row: Readonly<StateRow>): PartnerStateView => {
   return { ref: row.uf, name: found.value.name, uf: row.uf };
 };
 
-// Município órfão (ibgeCode fora do catálogo) → omitido (não há nome para exibir; `par_municipalities`
-// não guarda nome). `null` sinaliza omissão ao mapeador de lista. Nunca aborta.
 const municipalityToView = (row: Readonly<MunicipalityRow>): PartnerMunicipalityView | null => {
   const found = Municipality.findMunicipalityByCod(row.ibgeCode);
   if (!found.ok) {
@@ -55,7 +38,6 @@ const municipalityToView = (row: Readonly<MunicipalityRow>): PartnerMunicipality
   return { ref: row.ibgeCode, name: found.value.name, uf: row.uf };
 };
 
-// Mappers de lista puros (testáveis sem banco): degradam por linha, nunca abortam.
 export const mapStateRows = (rows: readonly Readonly<StateRow>[]): PartnerStateView[] =>
   rows.map(stateToView);
 

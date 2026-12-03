@@ -1,11 +1,3 @@
-/**
- * Schemas Zod das rotas de Fornecedores (ADR-0027). Zod só na borda. Espelha o schema
- * `Supplier`/`PaginatedSuppliers` do legado (handbook/legacy_docs/openapi.yaml:2549).
- *
- * S1 (reads): query da lista (search/active/categories) + detalhe + envelope paginado + id param.
- * `serviceCategory`/`categories` como `z.string()` (39 categorias legadas; o domínio valida o valor).
- */
-
 import * as z from 'zod/v4';
 
 import { uuidV4 } from '#src/shared/http/uuid-schema.ts';
@@ -125,8 +117,6 @@ export const supplierPaginatedSchema = z.object({
 
 export type SupplierPaginatedDto = z.infer<typeof supplierPaginatedSchema>;
 
-// ─── S2 — escrita ────────────────────────────────────────────────────────────
-
 const bankAccountInputSchema = z.object({
   bank: z.string(),
   agency: z.string(),
@@ -139,11 +129,6 @@ const pixKeyInputSchema = z.object({
   key: z.string(),
 });
 
-// Shape do documento na borda: 11 (CPF) ou 14 (CNPJ) caracteres alfanuméricos — SEM máscara. O
-// alfanumérico não é enfeite: só com o tamanho, um CPF mascarado (`123.456.789-09`, 14 caracteres)
-// passava como se fosse CNPJ sem máscara, enquanto um CNPJ mascarado (18) caía em 400 — máscara
-// aceita para um documento e recusada para o outro. O DV e a escolha CPF × CNPJ são do domínio
-// (`SupplierDocument.parse` → 422 `invalid-supplier-document`).
 const supplierDocumentInputSchema = z
   .string()
   .refine(
@@ -180,7 +165,6 @@ export const createSupplierBodySchema = z
     serviceCategory: z.string().min(1),
     bankAccount: bankAccountInputSchema.nullable().default(null),
     pixKey: pixKeyInputSchema.nullable().default(null),
-    // Avaliação opcional. Domínio é autoridade do conjunto (rating inválido → 422).
     serviceRating: z.string().nullable().default(null),
     ratingComment: z.string().nullable().default(null),
   })
@@ -203,8 +187,6 @@ export const createSupplierBodySchema = z
       });
     }
   })
-  // Resolve o alias: daqui para dentro só existe `document`. O `?? ''` é inalcançável (o
-  // superRefine acima exige um dos dois) e, se um dia não for, o domínio o recusa com 422.
   .transform(({ cnpj, document, ...rest }) => ({ ...rest, document: document ?? cnpj ?? '' }));
 
 export type CreateSupplierBody = z.infer<typeof createSupplierBodySchema>;
@@ -213,8 +195,6 @@ export type CreateSupplierBody = z.infer<typeof createSupplierBodySchema>;
 export const updateSupplierBodySchema = createSupplierBodySchema;
 
 export type UpdateSupplierBody = z.infer<typeof updateSupplierBodySchema>;
-
-// ─── #356 — resolução em lote (BFF batch-by-id, ADR-0049 §3 / #350) ───────────
 
 /**
  * Body do POST /partners/suppliers:batch. Teto 200 refs/chamada (< 500 do batch de

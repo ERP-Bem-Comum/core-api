@@ -1,11 +1,3 @@
-/**
- * #1029 — `editCollaborator`: banco/PIX editáveis depois do cadastro + autor no histórico.
- *
- * Os migrados do legado vieram sem dados bancários (o legado não tinha o campo); a edição é o
- * caminho para incluir e para trocar. A troca fica no histórico com quem a fez (id + nome do
- * momento). `null` em banco/PIX MANTÉM o gravado — é o que o front em produção envia.
- */
-
 import { describe, it, beforeEach } from 'node:test';
 import { strict as assert } from 'node:assert';
 

@@ -1,12 +1,3 @@
-/**
- * Operações do agregado `Supplier` (Fornecedor). Consumir via
- * `import * as Supplier from './supplier.ts'`. IDs/instantes injetados.
- *
- *   - `register` — smart constructor: nasce Active. Invariantes "identidade PF × PJ"
- *     (`identityFrom`) e "destino de pagamento" (bankAccount OU pixKey).
- *   - `deactivate`/`reactivate` — ciclo de vida (soft-delete).
- */
-
 import { type Result, ok, err } from '#src/shared/primitives/result.ts';
 import { immutable } from '#src/shared/primitives/immutable.ts';
 import * as SupplierDocument from './supplier-document.ts';
@@ -27,21 +18,16 @@ import type {
 import type { SupplierEvent } from './events.ts';
 import type { SupplierError } from './errors.ts';
 
-// Formato pragmático (não RFC 5322 completo): algo@algo.tld. VO Email no kernel
-// (ADR-0031 §D4) substitui esta checagem quando existir.
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 const isBlank = (s: string): boolean => s.trim().length === 0;
 
-// Avaliação opcional. `null` → não avaliado. String → parseia via VO (Standard Type).
 const parseRating = (raw: string | null): Result<ServiceRatingValue | null, SupplierError> => {
   if (raw === null) return ok(null);
   const r = ServiceRating.parse(raw);
   return r.ok ? ok(r.value) : err('invalid-service-rating');
 };
 
-// Texto opcional da entrada: trim; ausente (`null`) ou só espaços → `null` ("não informado",
-// sem ruído no banco). Vale para o comentário da avaliação e para razão social/nome fantasia.
 const presentText = (raw: string | null): string | null => {
   if (raw === null) return null;
   const trimmed = raw.trim();
@@ -274,8 +260,6 @@ export const reactivate = (
   });
 };
 
-// Reconstrói o agregado a partir de dados persistidos (sem emitir evento). Reaplica
-// as invariantes: identidade PF × PJ; ao menos um destino de pagamento; Inactive exige deactivatedAt.
 export const rehydrate = (input: RehydrateSupplierInput): Result<Supplier, SupplierError> => {
   const identity = persistedIdentity(input.document, input.corporateName, input.fantasyName);
   if (!identity.ok) return identity;

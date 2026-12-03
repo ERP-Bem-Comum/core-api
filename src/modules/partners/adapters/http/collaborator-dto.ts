@@ -1,8 +1,3 @@
-/**
- * Mappers read-record → DTO HTTP. Serialização pura (sem I/O). Detalhe e item de lista
- * compartilham o mesmo shape (schema legado `Collaborator`).
- */
-
 import type { CollaboratorReadRecord } from '#src/modules/partners/application/ports/collaborator-reader.ts';
 import type { CollaboratorDetailDto } from './schemas.ts';
 

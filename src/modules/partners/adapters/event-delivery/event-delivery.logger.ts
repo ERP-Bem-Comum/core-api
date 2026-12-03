@@ -1,9 +1,3 @@
-// Adapter default para EventDelivery (partners) — escreve JSONL em stdout e,
-// opcionalmente, em arquivo. Replica `contracts/.../event-delivery.logger.ts`.
-//
-// Default antes de o consumer financial existir (US2 da #47). Auditoria em dev/staging.
-// Erros de I/O no arquivo são silenciados (best-effort) — o log não pode bloquear o worker.
-
 import { writeFile, appendFile } from 'node:fs/promises';
 import process from 'node:process';
 
@@ -34,11 +28,7 @@ export const LoggerEventDelivery = (consumerId: string, logPath?: string): Event
     process.stdout.write(jsonl);
 
     if (logPath !== undefined) {
-      try {
-        await appendFile(logPath, jsonl, 'utf8');
-      } catch {
-        // I/O de log não pode derrubar a entrega — silenciamos a falha.
-      }
+      await appendFile(logPath, jsonl, 'utf8').catch(() => undefined);
     }
 
     return ok(undefined);

@@ -1,12 +1,3 @@
-/**
- * Adapter Drizzle do `CollaboratorHistoryRepository` (US4) — audit trail em `par_collaborator_history`.
- *
- *   - `record`: materializa o diff (buildHistoryEntries) e INSERE as linhas. Diff vazio → no-op.
- *   - `listByCollaborator`: SELECT por colaborador, ordenado por `occurred_at` (índice cobre).
- *
- * ADR-0014: só `par_*`. ADR-0020: INSERT/SELECT. Boundary: try/catch → Result; zero throw cruzando.
- */
-
 import { asc, eq } from 'drizzle-orm';
 import process from 'node:process';
 

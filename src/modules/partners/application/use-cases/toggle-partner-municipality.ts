@@ -1,13 +1,3 @@
-/**
- * Use case `togglePartnerMunicipality` — marca/desmarca município como parceiro (idempotente).
- *
- * `action: 'activate'` → Active (cria ou reativa).
- * `action: 'deactivate'` → Inactive (desativa; idempotente se já Inactive).
- *
- * Sequência: valida código IBGE via `PartnerMunicipality.activate` → busca registro →
- * aplica transição → persiste.
- */
-
 import { type Result, ok } from '#src/shared/primitives/result.ts';
 import type { Clock } from '#src/shared/ports/clock.ts';
 import * as PartnerMunicipality from '#src/modules/partners/domain/geography/partner-municipality.ts';
@@ -42,11 +32,9 @@ export const togglePartnerMunicipality =
   async (
     cmd: TogglePartnerMunicipalityCommand,
   ): Promise<Result<TogglePartnerMunicipalityView, TogglePartnerMunicipalityError>> => {
-    // Validate IBGE code via catalog
     const parsed = PartnerMunicipality.activate(cmd.rawIbgeCode);
     if (!parsed.ok) return parsed;
 
-    // Fetch existing record
     const existing = await deps.geographyRepo.findMunicipalityByCode(cmd.rawIbgeCode);
     if (!existing.ok) return existing;
 
@@ -55,8 +43,7 @@ export const togglePartnerMunicipality =
         ? existing.value === null
           ? parsed.value
           : PartnerMunicipality.reactivate(existing.value)
-        : // action === 'deactivate'
-          existing.value === null
+        : existing.value === null
           ? PartnerMunicipality.deactivate(parsed.value, deps.clock.now())
           : PartnerMunicipality.deactivate(existing.value, deps.clock.now());
 

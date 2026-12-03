@@ -1,10 +1,3 @@
-/**
- * PAR-COLLABORATOR-PROFILE-FIELDS (US2). Campos de perfil na borda (complete-registration + detalhe).
- *
- * register/complete usam o MESMO writer (POST→PATCH no mesmo id sem seed). O detalhe (reader,
- * store distinto em memory) é verificado por um seed completo.
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 
@@ -178,7 +171,6 @@ describe('COLLABORATORS — campos de perfil (US2)', () => {
     assert.equal(b.maritalStatus, 'married');
     assert.deepEqual(b.childrenAges, [5, 8]);
     assert.equal(b.publicSectorExperienceDuration, '4 anos');
-    // #1054: "Outra identidade de gênero" + texto livre voltam no detalhe.
     assert.equal(b.genderIdentity, 'OUTRO');
     assert.equal(b.genderIdentityDescription, 'Pessoa agênero');
     await teardown();

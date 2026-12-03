@@ -1,11 +1,3 @@
-/**
- * Use case `registerFinancier` — cria um financiador (nasce Active).
- *
- * Sequência: `Financier.register` (valida campos + CNPJ) → guard de CNPJ
- * duplicado via `findByCnpj` → `save`. Tempo injetado via `Clock`.
- * Curried `(deps) => (cmd)` (padrão `approvePayable`).
- */
-
 import { type Result, ok, err } from '#src/shared/index.ts';
 import type { Clock } from '#src/shared/ports/clock.ts';
 import * as FinancierId from '#src/modules/partners/domain/financier/financier-id.ts';

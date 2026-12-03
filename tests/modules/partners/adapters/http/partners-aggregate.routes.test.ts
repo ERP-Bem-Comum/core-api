@@ -1,13 +1,3 @@
-/**
- * PARTNERS-AGGREGATOR-HTTP — W0 (RED) — GET /api/v1/partners (agregador).
- *
- * DEVE FALHAR: `partnersHttpPlugin` (rota agregadora) ainda não existe na public-api/http.
- * GREEN quando o W1 entregar o plugin + `partner-aggregate-query.ts` + schemas.
- *
- * Cobre: 200 com os 4 tipos; filtro type/search; type inválido → 400; AND das 4 reads
- * (faltando uma → 403); sem sessão → 401.
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 
@@ -17,7 +7,6 @@ import {
   buildAuthHttpDeps,
   makeRequireAuth,
 } from '#src/modules/auth/public-api/http.ts';
-// RED: `partnersHttpPlugin` ainda não é exportado — W1 cria o agregador.
 import {
   partnersHttpPlugin,
   buildPartnersHttpDeps,
@@ -40,7 +29,7 @@ import * as ActId from '#src/modules/partners/domain/act/act-id.ts';
 const STRONG = 'Str0ng-Passphrase-2026!';
 const NOW = new Date('2026-01-10T08:00:00.000Z');
 const FULL_EMAIL = 'leitor.total@example.com';
-const PARTIAL_EMAIL = 'leitor.parcial@example.com'; // sem act:read
+const PARTIAL_EMAIL = 'leitor.parcial@example.com';
 const ALL_READS = [
   SUPPLIER_PERMISSION.read,
   FINANCIER_PERMISSION.read,

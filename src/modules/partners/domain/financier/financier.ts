@@ -1,17 +1,3 @@
-/**
- * Operações do agregado `Financier` (Financiador).
- *
- * Agregado exportado como funções soltas, consumidas via
- * `import * as Financier from './financier.ts'` (pattern de `payable.ts`).
- * Transições constroem novo subtipo refinado via `immutable(...)`. IDs e
- * instantes são injetados pelo caller (sem `new Date()`/geração no domínio).
- *
- * Operações:
- *   - `register` — smart constructor: nasce `Active`.
- *   - `deactivate` — Active → Inactive (soft-delete do módulo partners).
- *   - `reactivate` — Inactive → Active.
- */
-
 import { type Result, ok, err } from '#src/shared/primitives/result.ts';
 import { immutable } from '#src/shared/primitives/immutable.ts';
 import * as Cnpj from '#src/shared/kernel/cnpj.ts';
@@ -36,7 +22,6 @@ import type { FinancierError } from './errors.ts';
 
 const isBlank = (s: string): boolean => s.trim().length === 0;
 
-// Banco/PIX opcionais (sem invariante "ao menos um"). Parseia os blocos presentes; null permanece null.
 const parsePaymentTargets = (
   bankAccount: BankAccountInput | null,
   pixKey: PixKeyInput | null,

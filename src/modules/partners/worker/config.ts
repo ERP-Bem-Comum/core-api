@@ -1,8 +1,3 @@
-// Config do worker de outbox (partners) lida do AMBIENTE (12-factor).
-// Replica `contracts/worker/config.ts`, trocando a env do writer:
-//   CONTRACTS_DATABASE_URL → PARTNERS_DATABASE_URL (writer do módulo partners — ADR-0026).
-// Função pura (recebe o env como argumento) → testável sem tocar process.env.
-
 import { type Result, ok, err } from '#src/shared/primitives/result.ts';
 import type { WorkerConfig } from './outbox-worker.ts';
 

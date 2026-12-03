@@ -1,13 +1,3 @@
-/**
- * Operações do agregado `Collaborator`. Consumir via `import * as Collaborator`.
- * IDs/instantes injetados. Duas dimensões de estado (registro + soft-delete).
- *
- *   - `register` — nasce Active + PreRegistration (campos pessoais vazios).
- *   - `completeRegistration` — PreRegistration→Complete + merge dos pessoais.
- *   - `deactivate`/`reactivate` — soft-delete (Inactive carrega `disableBy`).
- *   - `rehydrate` — reconstrói estado persistido, sem evento.
- */
-
 import { type Result, ok, err } from '#src/shared/primitives/result.ts';
 import { immutable } from '#src/shared/primitives/immutable.ts';
 import * as Cpf from '#src/shared/kernel/cpf.ts';
@@ -44,7 +34,6 @@ import type {
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const isBlank = (s: string): boolean => s.trim().length === 0;
 
-// Banco/PIX opcionais (sem invariante "ao menos um"). Parseia os blocos presentes; null permanece null.
 const parsePaymentTargets = (
   bankAccount: BankAccountInput | null,
   pixKey: PixKeyInput | null,
@@ -64,7 +53,6 @@ const parsePaymentTargets = (
   return ok({ bankAccount: bank, pixKey: pix });
 };
 
-// Edição (#1029): ausente/null mantém o VO atual; objeto valida (mesma regra da criação) e substitui.
 const keepOrParse = <I, V>(
   current: V | null,
   input: I | null | undefined,
@@ -72,13 +60,6 @@ const keepOrParse = <I, V>(
 ): Result<V | null, PaymentTargetError> =>
   input === undefined || input === null ? ok(current) : parse(input);
 
-// Edição do território (#1053) — território pode ser SUBSTITUÍDO, nunca APAGADO (decisão da P.O.):
-//   - ausente/`null`                              → MANTÉM o gravado.
-//   - objeto com ao menos um campo preenchido     → valida (mesma regra da criação) e SUBSTITUI;
-//                                                    substituição parcial é permitida (ex.: trocar a
-//                                                    UF e zerar o município).
-//   - os dois vazios/brancos com território gravado → RECUSA (apagar não é suportado).
-//   - os dois vazios/brancos sem território gravado → "mantém" (segue `null`).
 const resolveTerritoryEdit = (
   current: Territory.Territory | null,
   input: Territory.TerritoryInput | null | undefined,
@@ -91,10 +72,6 @@ const resolveTerritoryEdit = (
   }
   return Territory.createTerritory(input);
 };
-
-// RG, nascimento e raça (decisão da P.O., 19/10/2026: o gravado não muda, o que falta pode ser
-// preenchido) e a normalização do dado pessoal vivem num ponto único — `personal-data.ts` (#1072).
-// Todo comando que escreve esses campos passa por `resolveImmutablePersonalData`.
 
 export const register = (
   input: RegisterCollaboratorInput,
@@ -220,7 +197,6 @@ export const edit = (
   const pwd = Pwd.resolvePwdFill(collaborator.pwd, input.pwd);
   if (!pwd.ok) return pwd;
 
-  // Spread preserva os demais pessoais + registrationStatus + estado (Active/Inactive + disableBy/deactivatedAt).
   const edited: Collaborator = immutable({
     ...collaborator,
     name: input.name.trim(),
@@ -256,10 +232,6 @@ export const completeRegistration = (
     input.genderIdentity === null ? ok(null) : GenderIdentity.parse(input.genderIdentity);
   if (!genderIdentity.ok) return genderIdentity;
 
-  // #1054: o texto livre de "Outra identidade de gênero" só é coerente com genderIdentity = OUTRO.
-  // O foodCategory não guarda o caso análogo (grava sem validar); a issue decidiu RECUSAR aqui,
-  // alinhado ao ethos fail-fast do repo. OUTRO SEM descrição continua válido (o texto é opcional).
-  // #1072: a guarda e a gravação enxergam o MESMO valor normalizado (trim, branco → null, limite).
   const genderIdentityDescription = PersonalData.parseGenderIdentityDescription(
     input.genderIdentityDescription,
   );
@@ -268,12 +240,9 @@ export const completeRegistration = (
     return err('gender-identity-description-requires-other');
   }
 
-  // #1072: RG, nascimento e raça passam pelo mesmo "preenche uma vez" do `edit` — o PUT pode tê-los
-  // gravado ainda em PreRegistration, e o autocadastro não pode apagá-los nem trocá-los.
   const fixed = PersonalData.resolveImmutablePersonalData(collaborator, input, at);
   if (!fixed.ok) return fixed;
 
-  // Spec 131: mesma regra do `edit` — o PUT pode ter preenchido o PcD ainda em PreRegistration.
   const pwd = Pwd.resolvePwdFill(collaborator.pwd, input.pwd);
   if (!pwd.ok) return pwd;
 
@@ -292,7 +261,6 @@ export const completeRegistration = (
   const maritalStatus = maritalRaw === null ? ok(null) : MaritalStatus.parse(maritalRaw);
   if (!maritalStatus.ok) return maritalStatus;
 
-  // Coerência (US2): sem filhos ⇒ contagem/idades vazias.
   if (input.hasChildren === false) {
     const count = input.childrenCount ?? 0;
     const ages = input.childrenAges ?? [];

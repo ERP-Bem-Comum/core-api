@@ -1,13 +1,3 @@
-/**
- * FINANCIERS-HTTP-V1 — W0 (RED) — CRUD de Financiadores em /api/v1 (fatia única).
- *
- * DEVE FALHAR: `financiersHttpPlugin`, `FINANCIER_PERMISSION`, o FinancierReader/writer no
- * composition (seed.financiers, getFinancierById/listFinancierRecords/registerFinancier/
- * deactivateFinancier/reactivateFinancier) e os schemas/DTO ainda não existem. GREEN no W1.
- *
- * Espelha o épico de Fornecedores (mais simples — sem payment target/categoria).
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 
@@ -166,7 +156,6 @@ describe('FINANCIERS-HTTP-V1 — reads', () => {
   });
 
   it('CA: GET /financiers lista (meta legado, filtro search) e GET /:id retorna detalhe', async () => {
-    // Seed no reader (read-after-write em memory é store distinto; reflexão real só no smoke MySQL).
     const { id, record } = seedRecord();
     const { app, teardown } = await makeApp([record]);
     const rToken = await login(app, READER_EMAIL);

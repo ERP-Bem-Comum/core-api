@@ -1,14 +1,3 @@
-/**
- * Composição de leitura do agregador `GET /api/v1/partners` na borda (003-partners-aggregator-export).
- * Projeta os 4 tipos de parceiro (`*ReadRecord`) numa lista plana homogênea `PartnerListItem`,
- * filtra (`search`/`type`), faz merge, ordena `(name, type, id)` e pagina — tudo IN-MEMORY,
- * espelhando `supplier-list-query.ts`. Composição read-side (CQRS, Vernon p.193); não expõe o
- * agregado interno (ADR-0014). Funções puras, sem IO.
- *
- * Safety cap `MAX_TOTAL`: a soma dos 4 readers acima do teto vira `err('partners-aggregate-too-large')`
- * (→ 503 na borda) — evita OOM até a paginação no DB ser justificada por volume/SLO.
- */
-
 import { ok, err, type Result } from '#src/shared/primitives/result.ts';
 import { documentOf } from '#src/modules/partners/domain/supplier/supplier.ts';
 import type { SupplierReadRecord } from '#src/modules/partners/application/ports/supplier-reader.ts';
@@ -54,8 +43,6 @@ export type PartnersAggregateQuery = Readonly<{
 
 const MAX_TOTAL_DEFAULT = 10_000;
 
-// Projeções: extraem id/name/document/active do agregado dentro de cada ReadRecord.
-// `as unknown as string` desbranda id/cnpj/cpf (mesmo padrão de `contractor-view.mapper.ts`).
 const supplierItem = (r: SupplierReadRecord): PartnerListItem => ({
   type: 'supplier',
   id: r.supplier.id as unknown as string,
@@ -82,7 +69,6 @@ const collaboratorItem = (r: CollaboratorReadRecord): PartnerListItem => ({
 
 const actItem = (r: ActReadRecord): PartnerListItem => ({
   type: 'act',
-  // ACT identifica-se pela razão social (corporateName) — não pelo objeto do acordo (name).
   name: r.act.corporateName,
   id: r.act.id as unknown as string,
   document: r.act.cnpj as unknown as string,

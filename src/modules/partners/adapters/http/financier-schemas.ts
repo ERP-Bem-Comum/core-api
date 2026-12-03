@@ -1,8 +1,3 @@
-/**
- * Schemas Zod das rotas de Financiadores (ADR-0027). Espelha o schema `Financier`/
- * `PaginatedFinanciers` legado. Mais simples que supplier (sem payment-target/categoria).
- */
-
 import * as z from 'zod/v4';
 
 import { uuidV4 } from '#src/shared/http/uuid-schema.ts';
@@ -26,7 +21,6 @@ export const financierIdParamSchema = z.object({
   id: uuidV4().meta({ description: 'UUID do financiador (core-api)' }),
 });
 
-// Payment target (US1 feature 015) — espelha o molde de Supplier/Act. `agency` valida no domínio.
 const bankAccountSchema = z.object({
   bank: z.string(),
   agency: z.string(),

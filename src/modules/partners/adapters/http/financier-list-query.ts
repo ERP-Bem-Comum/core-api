@@ -1,9 +1,3 @@
-/**
- * Composição de leitura da lista de financiadores na borda (ADR-0032, transitório).
- * Mapeia query → `FinancierListFilter`, filtra (reusa `financierMatchesFilter`), ordena por
- * `name` e pagina. Espelha `supplier-list-query.ts`.
- */
-
 import type { FinancierReadRecord } from '#src/modules/partners/application/ports/financier-reader.ts';
 import type { Financier } from '#src/modules/partners/domain/financier/types.ts';
 import {

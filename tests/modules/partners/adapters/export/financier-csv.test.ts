@@ -1,10 +1,3 @@
-/**
- * PARTNERS-EXPORT-PARITY-HTTP — W0 (RED) — serializer CSV de Financiadores.
- *
- * RED por inexistência: `financiersToCsv` (`financier-csv.ts`) ainda não existe.
- * Espelha `supplier-csv.ts`/`collaborator-csv.ts` (BOM + header + CRLF + escape anti-injection via util).
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 
@@ -89,7 +82,6 @@ describe('financiersToCsv — anti CSV-injection', () => {
   it('nome iniciando com "=" é escapado (não inicia célula com fórmula ativa)', () => {
     const f = makeActive({ name: '=SUM(A1:A9)', corporateName: '=SUM(A1:A9) LTDA' });
     const line = dataLines(financiersToCsv([f]))[0] ?? '';
-    // O util prefixa aspa simples / envolve em aspas — a célula NÃO começa com '='.
     assert.equal(/(^|,)=SUM/.test(line), false);
   });
 });

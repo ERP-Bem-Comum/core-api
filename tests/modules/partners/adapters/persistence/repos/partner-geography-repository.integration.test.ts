@@ -1,13 +1,3 @@
-/**
- * GEOGRAPHY-PERSISTENCE-INTEGRATION — DrizzlePartnerGeographyRepository vs MySQL real.
- *
- * Gateado: roda SOMENTE quando `MYSQL_INTEGRATION=1`. NÃO aparece em `pnpm test`.
- * Usar `pnpm run test:integration` (docker compose --wait).
- *
- * Cobre: saveState (insert/update), findStateByUf, listStates,
- *        saveMunicipality (insert/update), findMunicipalityByCode, listMunicipalities.
- */
-
 import { describe, it, before, after, beforeEach } from 'node:test';
 import { strict as assert } from 'node:assert';
 
@@ -24,8 +14,8 @@ const VALID_CONN = `mysql://root:rootpw-migration-test-only@127.0.0.1:${process.
 const integrationEnabled = (): boolean => process.env['MYSQL_INTEGRATION'] === '1';
 const clock = ClockFixed(new Date('2026-06-01T12:00:00.000Z'));
 
-const SP_IBGE = '3550308'; // São Paulo/SP
-const RJ_IBGE = '3304557'; // Rio de Janeiro/RJ
+const SP_IBGE = '3550308';
+const RJ_IBGE = '3304557';
 
 if (integrationEnabled()) {
   let handle: PartnersMysqlHandle | null = null;

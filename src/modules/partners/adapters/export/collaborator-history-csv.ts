@@ -1,20 +1,3 @@
-/**
- * Export CSV do histórico de alterações do Colaborador (#126) — FORMATO LEGADO de 9 colunas + a
- * 10ª `alterado_por` (#1029), acrescentada NO FIM para não deslocar as 9 legadas.
- *
- * Cabeçalho literal:
- *   nome;email;cpf;programa;inicio_contrato;tipo_alteracao;historico_antes;historico_depois;data_alteracao;alterado_por
- *
- * `alterado_por` = nome do autor no momento da alteração; vazio nas linhas sem autor (anteriores à
- * #1029, inativação/reativação — #1040) ou quando o nome não pôde ser resolvido.
- *
- * A identidade (nome/email/cpf/programa/inicio_contrato) é repetida em cada linha de alteração;
- * `programa` = área de atuação. Serve tanto o export da LISTA (vários colaboradores) quanto o do
- * DETALHE (um). Separador `;`, datas `dd/MM/aaaa` (UTC). Escape/anti-fórmula via util compartilhado.
- *
- * Adapter de apresentação puro (sem port, sem IO).
- */
-
 import { toCsv } from '#src/shared/utils/csv.ts';
 import type { CollaboratorHistoryEntry } from '#src/modules/partners/application/ports/collaborator-history.ts';
 
@@ -23,7 +6,7 @@ export type CollaboratorHistoryIdentity = Readonly<{
   name: string;
   email: string;
   cpf: string;
-  programa: string; // = área de atuação (occupationArea)
+  programa: string;
   startOfContract: Date;
 }>;
 

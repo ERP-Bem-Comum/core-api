@@ -1,15 +1,3 @@
-/**
- * Composition root do módulo partners para a borda HTTP (ADR-0006/0026/0028/0033).
- *
- * Monta os adapters por driver (memory|mysql) com RW split (ADR-0026): abre um pool
- * writer e um reader; `readerUrl` ausente reusa o writer (single-node). Reads
- * (`listCollaborators`, `getCollaboratorById`) roteiam ao reader. `PartnersHttpDeps` expõe
- * os use cases/readers prontos — o plugin só os invoca. Espelha `contracts/adapters/http/composition.ts`.
- *
- * P1a: read-model enriquecido (`CollaboratorReader`) para o detalhe (agregado + timestamps).
- * `seed` (memory, dev/test) popula o reader.
- */
-
 import { ok, type Result } from '#src/shared/primitives/result.ts';
 import { ClockReal } from '#src/shared/adapters/clock-real.ts';
 import * as CollaboratorId from '#src/modules/partners/domain/collaborator/collaborator-id.ts';
@@ -160,10 +148,6 @@ export type PartnersCompositionConfig = Readonly<{
 const DEFAULT_AUTOCADASTRO_BASE_URL = 'http://localhost/api/v1/collaborators/autocadastro';
 const DEFAULT_INVITE_TTL_DAYS = 7;
 
-// ADR-0047 (fatia 02b — NOTIF-EMAIL-OUTBOX-RETIRE): o builder sincrono de mailer de convite foi
-// REMOVIDO. O envio e do consumidor (worker `email-dispatch`); o produtor (partners) apenas EMITE
-// o evento na tx (par_email_outbox via InMemoryParEmailOutbox).
-
 export type PartnersHttpDeps = Readonly<{
   listCollaborators: ReturnType<typeof listCollaborators>;
   /** Detalhe enriquecido por UUID (read-model: agregado + timestamps). */
@@ -246,9 +230,6 @@ type Pools = Readonly<{
   collaboratorHistory: CollaboratorHistoryRepository;
   userNameReader: UserNameReader;
   inviteRepo: CollaboratorInviteTokenRepository;
-  // PARTNERS-INVITE-DOMAIN-EVENT (ADR-0047): o convite vira evento no par_email_outbox; nao ha mais
-  // mailer sincrono no fluxo. `getSentInvites` (driver memory/test) le os eventos emitidos e extrai
-  // `{ to, token }` do payload para os seams de teste. Ausente em mysql.
   getSentInvites?: () => readonly SentInviteCapture[];
   supplierReader: SupplierReader;
   supplierWriterRepo: SupplierRepository;
@@ -267,11 +248,8 @@ type Pools = Readonly<{
 export type SentInviteCapture = Readonly<{ to: string; token: string }>;
 
 const buildMemoryPools = (config: PartnersCompositionConfig): Pools => {
-  // RW split sem efeito físico em memory: reader = writer = mesmo store de agregados.
   const { repository } = makeInMemoryCollaboratorStore();
   const { repository: actRepository } = makeInMemoryActStore();
-  // PARTNERS-INVITE-DOMAIN-EVENT (ADR-0047): o invite-token store emite CollaboratorInvited no
-  // outbox de e-mail InMemory (injetado). `getSentInvites` deriva `{ to, token }` do payload.
   const emailOutbox = InMemoryParEmailOutbox();
   const inviteStore = makeInMemoryCollaboratorInviteTokenStore(emailOutbox.port);
   const getSentInvites = (): readonly SentInviteCapture[] =>
@@ -283,8 +261,6 @@ const buildMemoryPools = (config: PartnersCompositionConfig): Pools => {
         const url = new URL(payload.autocadastroUrl ?? 'http://invalid/');
         return { to: payload.email ?? '', token: url.searchParams.get('token') ?? '' };
       });
-  // ActReader in-memory: usa seed explícito se fornecido, caso contrário deriva do repositório
-  // writer (RW split em memória — sem reader pool separado, conforme padrão do colaborador).
   const actReader =
     config.seed?.acts !== undefined && config.seed.acts.length > 0
       ? makeInMemoryActReader(config.seed.acts)
@@ -299,7 +275,6 @@ const buildMemoryPools = (config: PartnersCompositionConfig): Pools => {
     getSentInvites,
     supplierReader: makeInMemorySupplierReader(config.seed?.suppliers ?? []),
     supplierWriterRepo: makeInMemorySupplierStore().repository,
-    // #356 — resolução em lote (memory driver, testes/dev): filtra o mesmo seed de suppliers.
     suppliersBatchReader: makeInMemorySuppliersBatchReader(config.seed?.suppliers ?? []),
     financierReader: makeInMemoryFinancierReader(config.seed?.financiers ?? []),
     financierWriterRepo: makeInMemoryFinancierStore().repository,
@@ -314,7 +289,6 @@ const buildMemoryPools = (config: PartnersCompositionConfig): Pools => {
 const buildMysqlPools = async (config: PartnersCompositionConfig): Promise<Pools> => {
   const writerUrl = config.writerUrl ?? '';
   const clock = ClockReal();
-  // Boot NÃO migra (CORE-MIGRATE-BOOT-INVERT): schema vem do job `migrate` (deploy-safe, M5).
   const writerR = await openPartnersMysql({ connectionString: writerUrl, applyMigrations: false });
   if (!writerR.ok) {
     throw new Error(`partners-composition: falha ao abrir writer (${writerR.error})`);
@@ -342,21 +316,15 @@ const buildMysqlPools = async (config: PartnersCompositionConfig): Promise<Pools
     collaboratorReader: createDrizzleCollaboratorReader(readerHandle),
     collaboratorHistory: createDrizzleCollaboratorHistory(writerHandle),
     userNameReader: makeAuthUserNameReader(config.authUserReadPort ?? null),
-    // Invite (PARTNERS-INVITE-DOMAIN-EVENT / ADR-0047): repo Drizzle no writer pool; o saveWithEvents
-    // emite CollaboratorInvited no par_email_outbox na MESMA tx. O e-mail e enviado pelo worker
-    // email-dispatch (multi-fonte). Nao ha mais mailer sincrono no fluxo.
     inviteRepo: createDrizzleCollaboratorInviteTokenStore(writerHandle).repository,
     supplierReader: createDrizzleSupplierReader(readerHandle),
     supplierWriterRepo: createDrizzleSupplierStore(writerHandle, clock),
-    // #356 — resolução em lote (reader pool, 1 query anti-N+1) — port dedicado.
     suppliersBatchReader: createDrizzleSuppliersBatchReader(readerHandle),
     financierReader: createDrizzleFinancierReader(readerHandle),
     financierWriterRepo: createDrizzleFinancierStore(writerHandle, clock),
-    // Geography usa writer para writes; reads são leves (catálogo estático + par_states/par_municipalities).
     geographyRepo: createDrizzlePartnerGeographyStore(writerHandle, clock),
     actWriterRepo: createDrizzleActStore(writerHandle, clock),
     actReader: createDrizzleActReader(readerHandle),
-    // Read-model de contagem (US6b): lê do reader pool (par_contract_count_view).
     contractCountStore: createDrizzleContractCountStore(readerHandle),
     shutdown: async () => {
       await writerHandle.close();
@@ -373,7 +341,6 @@ const makeDeps = (pools: Pools, config: PartnersCompositionConfig): PartnersHttp
   const deps: PartnersHttpDeps = {
     listCollaborators: listCollaborators({ collaboratorRepo: pools.collaboratorReaderRepo }),
     getCollaboratorById: async (rawId) => {
-      // Zod já valida o formato UUID na rota; rehydrate defensivo → id desconhecido = ok(null).
       const idR = CollaboratorId.rehydrate(rawId);
       if (!idR.ok) return ok(null);
       return pools.collaboratorReader.getById(idR.value);
@@ -475,8 +442,6 @@ const makeDeps = (pools: Pools, config: PartnersCompositionConfig): PartnersHttp
     shutdown: pools.shutdown,
   };
 
-  // `sentInvites` (driver memory/test): getter LIVE sobre o par_email_outbox InMemory — reflete os
-  // convites emitidos ate o momento da leitura (apos o POST /collaborators). Ausente em mysql.
   const { getSentInvites } = pools;
   if (getSentInvites !== undefined) {
     Object.defineProperty(deps, 'sentInvites', {

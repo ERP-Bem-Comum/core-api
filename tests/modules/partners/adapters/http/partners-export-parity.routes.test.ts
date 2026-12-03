@@ -1,10 +1,3 @@
-/**
- * PARTNERS-EXPORT-PARITY-HTTP — W0 (RED) — GET /collaborators|financiers|acts/export.
- *
- * DEVE FALHAR: as 3 rotas de export ainda não existem (404). GREEN quando o W1 as adicionar
- * aos respectivos plugins, reusando os serializers CSV. Espelha `suppliers-reads.routes.test.ts`.
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 

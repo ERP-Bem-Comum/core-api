@@ -1,8 +1,3 @@
-/**
- * PAR-COLLABORATOR-PROFILE-FIELDS (US2). VO `MaritalStatus`.
- * DEVE FALHAR no W0: `domain/collaborator/civil-status.ts` ainda não existe. GREEN no W1.
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 

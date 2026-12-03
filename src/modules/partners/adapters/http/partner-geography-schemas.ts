@@ -1,11 +1,4 @@
-/**
- * Schemas Zod das rotas de parceria territorial (US-002 — ADR-0001 da feature).
- * Rotas: GET/POST/DELETE partner-states e partner-municipalities.
- */
-
 import * as z from 'zod/v4';
-
-// ─── Partner States ───────────────────────────────────────────────────────────
 
 /** Param `:uf` — 2 chars maiúsculos. Validação do catálogo ocorre no use case. */
 export const ufParamSchema = z.object({
@@ -24,8 +17,6 @@ export type PartnerStateDto = z.infer<typeof partnerStateDtoSchema>;
 
 /** Resposta do GET /partner-states — 27 UFs. */
 export const partnerStatesListSchema = z.array(partnerStateDtoSchema);
-
-// ─── Partner Municipalities ───────────────────────────────────────────────────
 
 /** Query do GET /partner-municipalities?uf= */
 export const partnerMunicipalitiesQuerySchema = z.object({
@@ -62,8 +53,6 @@ export type PartnerMunicipalityDto = z.infer<typeof partnerMunicipalityDtoSchema
 
 /** Resposta do GET /partner-municipalities */
 export const partnerMunicipalitiesListSchema = z.array(partnerMunicipalityDtoSchema);
-
-// ─── Added (cross-state) ──────────────────────────────────────────────────────
 
 /** Query do GET /partner-municipalities/added — busca por nome + paginação. */
 export const addedMunicipalitiesQuerySchema = z.object({

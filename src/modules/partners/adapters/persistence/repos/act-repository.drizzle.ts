@@ -1,11 +1,3 @@
-// Adapter Drizzle de ActRepository (Acordo de Cooperação Técnica, módulo partners).
-//
-//   - findById/findByActNumber/list: SELECT + mapper.
-//   - save: SELECT-then-UPDATE-or-INSERT (ADR-0020 — sem ON DUPLICATE KEY).
-//     UNIQUE `par_acts_act_number_idx` → act-number-duplicate.
-//
-// ADR-0020: sem ODKU. ADR-0014: só par_*. Boundary: try/catch → Result (zero throw).
-
 import { eq } from 'drizzle-orm';
 import process from 'node:process';
 
@@ -22,7 +14,6 @@ import type { PartnersMysqlHandle } from '../drivers/mysql-driver.ts';
 import { actToInsert, actFromRow, type ActMapperError } from '../mappers/act.mapper.ts';
 import type { ActRow } from '../schemas/mysql.ts';
 
-// Discrimina ER_DUP_ENTRY (1062) pelo nome do índice presente no sqlMessage.
 const dupEntryIndex = (e: unknown): string | null => {
   const candidates: unknown[] = [e];
   if (e instanceof Error && e.cause !== undefined) candidates.push(e.cause);
@@ -41,7 +32,6 @@ const logRepo = (scope: string, cause: unknown): void => {
   process.stderr.write(`[partners-act-repo:${scope}] ${String(cause)}\n`);
 };
 
-// Mapper error em leitura = dado persistido corrompido → tratamos como infra.
 const reconstruct = (row: Readonly<ActRow>): Result<Act, ActRepositoryError> => {
   const mapped = actFromRow(row);
   if (mapped.ok) return mapped;

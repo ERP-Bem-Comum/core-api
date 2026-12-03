@@ -1,13 +1,3 @@
-/**
- * Operações do agregado `UserProfile`. Consumir via `import * as UserProfile`.
- * IDs/instantes injetados; `cpf` imutável após `create`.
- *
- *   - `create` — valida name/telephone/cpf; nasce sem vínculo de colaborador.
- *   - `updateContact` — altera name/telephone/avatarUrl (cpf/userRef preservados).
- *   - `linkCollaborator` — seta o vínculo ao colaborador.
- *   - `rehydrate` — reconstrói estado persistido, sem evento.
- */
-
 import { type Result, ok, err } from '#src/shared/primitives/result.ts';
 import { immutable } from '#src/shared/primitives/immutable.ts';
 import * as Cpf from '#src/shared/kernel/cpf.ts';

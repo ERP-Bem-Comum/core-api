@@ -1,9 +1,3 @@
-/**
- * Schemas Zod das rotas de Acts — Acordo de Cooperação Técnica (ADR-0027). Zod só na borda.
- * Espelha o schema de Suppliers (cnpj/corporateName/fantasyName/payment target) + vigência
- * (`startDate`/`endDate`) + `actNumber` + `legalRepresentative` + `hasFinancialTransfer`.
- */
-
 import * as z from 'zod/v4';
 
 import { uuidV4 } from '#src/shared/http/uuid-schema.ts';
@@ -88,8 +82,6 @@ export const actPaginatedSchema = z.object({
 });
 
 export type ActPaginatedDto = z.infer<typeof actPaginatedSchema>;
-
-// ─── Escrita ────────────────────────────────────────────────────────────────
 
 const bankAccountInputSchema = z.object({
   bank: z.string(),

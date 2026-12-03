@@ -1,12 +1,3 @@
-/**
- * #126 — Export do histórico no formato legado de 9 colunas: DETALHE (/:id) e LISTA (combinado).
- *
- * A identidade (nome/email/cpf/programa/inicio_contrato) vem do read-model (reader), que em prod
- * single-node reflete o writer. No driver memory o reader é seed-only → seedamos os colaboradores
- * e injetamos o histórico via override de `listCollaboratorHistory` (a captura PUT→diff é coberta
- * pelo teste de domínio `collaborator-history.test.ts`).
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 
@@ -237,18 +228,14 @@ describe('COLLABORATORS — export de histórico 9 colunas (#126)', () => {
   });
 });
 
-// #1053 — a alteração de Território aparece no CSV (detalhe e grid) com tipo_alteracao=Território e
-// alterado_por. `historico_antes` vazio no caso sem→com território. Linha de histórico de território
-// (fieldLabel 'Território', valores UF/Município) injetada via override, como no bloco #126 acima.
 describe('COLLABORATORS — Território no export de histórico (#1053)', () => {
   const territoryEntry = entry(String(ID_A), {
     fieldName: 'territory',
     fieldLabel: 'Território',
-    valueBefore: null, // sem → com território: historico_antes vazio
+    valueBefore: null,
     valueAfter: 'SP/Campinas',
     changedByName: 'Ana Revisora',
   });
-  // linha esperada do colaborador A: ...;DCE;03/06/2026;Território;<vazio>;SP/Campinas;18/06/2026;Ana Revisora
   const EXPECTED_ROW = ';DCE;03/06/2026;Território;;SP/Campinas;18/06/2026;Ana Revisora';
 
   it('detalhe: GET /:id/export?type=history → linha Território + alterado_por, antes vazio', async () => {

@@ -1,11 +1,3 @@
-// Adapter Drizzle de FinancierRepository (módulo partners).
-//
-//   - findById/findByCnpj/list: SELECT + mapper.
-//   - save: SELECT-then-UPDATE-or-INSERT (ADR-0020 — sem ON DUPLICATE KEY).
-//     UNIQUE `par_financiers_cnpj_idx` → ER_DUP_ENTRY (1062) → financier-cnpj-duplicate.
-//
-// ADR-0020: sem ODKU. ADR-0014: só par_*. Boundary: try/catch → Result (zero throw).
-
 import { eq } from 'drizzle-orm';
 import process from 'node:process';
 
@@ -48,7 +40,6 @@ const logRepo = (scope: string, cause: unknown): void => {
   process.stderr.write(`[partners-financier-repo:${scope}] ${String(cause)}\n`);
 };
 
-// Mapper error em leitura = dado persistido corrompido → tratamos como infra.
 const reconstruct = (row: Readonly<FinancierRow>): Result<Financier, FinancierRepositoryError> => {
   const mapped = financierFromRow(row);
   if (mapped.ok) return mapped;

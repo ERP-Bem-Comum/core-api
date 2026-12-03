@@ -1,12 +1,3 @@
-/**
- * PAR-SUPPLIER-AVALIACAO — W0 (RED) — borda HTTP da avaliação de fornecedor.
- *
- * DEVE FALHAR: catálogo de ratings e os campos no detail/body ainda não existem. GREEN no W1.
- *
- * Cobre: catálogo `GET /suppliers/service-ratings` (popular o select — CA2); detail expõe
- * `serviceRating`/`ratingComment` (CA1); POST com rating inválido → 422 (domínio é autoridade).
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 

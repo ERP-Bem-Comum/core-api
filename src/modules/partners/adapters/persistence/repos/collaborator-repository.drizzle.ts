@@ -1,12 +1,3 @@
-// Adapter Drizzle de CollaboratorRepository (módulo partners).
-//
-//   - findById/findByCpf/findByEmail/list: SELECT + mapper.
-//   - save: SELECT-then-UPDATE-or-INSERT (ADR-0020 — sem ON DUPLICATE KEY).
-//     UNIQUE `par_collaborators_cpf_idx` → collaborator-cpf-duplicate;
-//     UNIQUE `par_collaborators_email_idx` → collaborator-email-duplicate.
-//
-// ADR-0020: sem ODKU. ADR-0014: só par_*. Boundary: try/catch → Result (zero throw).
-
 import { eq } from 'drizzle-orm';
 import process from 'node:process';
 
@@ -27,7 +18,6 @@ import {
 } from '../mappers/collaborator.mapper.ts';
 import type { CollaboratorRow } from '../schemas/mysql.ts';
 
-// Discrimina ER_DUP_ENTRY (1062) pelo nome do índice presente no sqlMessage.
 const dupEntryIndex = (e: unknown): string | null => {
   const candidates: unknown[] = [e];
   if (e instanceof Error && e.cause !== undefined) candidates.push(e.cause);
@@ -47,7 +37,6 @@ const logRepo = (scope: string, cause: unknown): void => {
   process.stderr.write(`[partners-collaborator-repo:${scope}] ${String(cause)}\n`);
 };
 
-// Mapper error em leitura = dado persistido corrompido → tratamos como infra.
 const reconstruct = (
   row: Readonly<CollaboratorRow>,
 ): Result<Collaborator, CollaboratorRepositoryError> => {

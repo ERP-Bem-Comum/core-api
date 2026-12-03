@@ -1,8 +1,3 @@
-/**
- * Adapter Drizzle do `FinancierReader` — LEITURA read-only. SELECT → `financierFromRow` +
- * projeta createdAt/updatedAt. Espelha `supplier-reader.drizzle.ts`. ADR-0014/0020.
- */
-
 import { eq } from 'drizzle-orm';
 import process from 'node:process';
 

@@ -1,9 +1,3 @@
-/**
- * Adapter Drizzle do `ActReader` (módulo partners) — LEITURA read-only.
- * SELECT → `actFromRow` + projeta createdAt/updatedAt. Espelha
- * `supplier-reader.drizzle.ts`. ADR-0014 (só `par_*`). ADR-0020 (SELECT). Zero throw na borda.
- */
-
 import { eq } from 'drizzle-orm';
 import process from 'node:process';
 

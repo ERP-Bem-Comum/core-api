@@ -113,8 +113,8 @@ describe('importCollaborators', () => {
     });
     assert.equal(isOk(r), true);
     if (r.ok) {
-      assert.equal(r.value.importedCount, 2); // row() e ana()
-      assert.equal(r.value.failed.length, 1); // a duplicata no meio
+      assert.equal(r.value.importedCount, 2);
+      assert.equal(r.value.failed.length, 1);
       assert.equal(r.value.failed[0]?.index, 1);
     }
   });

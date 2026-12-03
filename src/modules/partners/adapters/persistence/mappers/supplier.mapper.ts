@@ -1,16 +1,3 @@
-// Mapper Supplier: row MySQL ↔ agregado Supplier (módulo partners).
-//
-//   - supplierToInsert(supplier, now): NewSupplierRow — payment target achatado em
-//     colunas (bank_account_*/pix_*); active/deactivated_at derivados; `now` injetado.
-//   - supplierFromRow(row): Result<Supplier, SupplierMapperError> — reidrata id/documento
-//     (CPF ou CNPJ)/serviceCategory e reconstrói os VOs de payment target na borda, delega a
-//     Supplier.rehydrate (reaplica invariantes, inclusive a identidade PF × PJ).
-//
-// Identidade (#1022): o agregado não tem razão social/nome fantasia na PF — o campo não existe.
-// Na coluna, essa ausência é NULL; o `switch` abaixo é o único ponto que traduz um no outro.
-//
-// ADR-0020: sem JSON (payment target achatado em colunas). ADR-0014: só par_*. Zero throw na borda.
-
 import { type Result, ok, err } from '#src/shared/primitives/result.ts';
 import * as SupplierDocument from '#src/modules/partners/domain/supplier/supplier-document.ts';
 import * as SupplierId from '#src/modules/partners/domain/supplier/supplier-id.ts';
@@ -68,7 +55,6 @@ export const supplierToInsert = (supplier: SupplierEntity, now: Date): NewSuppli
   };
 };
 
-// Reconstrói BankAccount da row (4 colunas). Ausência total → ok(null). Erro de VO → err.
 const bankFromRow = (
   row: Readonly<SupplierRow>,
 ): Result<BankAccount | null, 'supplier-mapper-invalid-payment-target'> => {

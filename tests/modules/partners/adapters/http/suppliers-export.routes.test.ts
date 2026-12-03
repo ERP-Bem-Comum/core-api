@@ -1,11 +1,3 @@
-/**
- * PARTNERS-SUPPLIER-EXPORT-HTTP — W0 (RED) — GET /api/v1/suppliers/export (CSV).
- *
- * DEVE FALHAR: a rota não existe (404). GREEN quando o W1 entregar a rota que filtra
- * (search/active/categories), serializa via `suppliersToCsv` (util compartilhado, escape
- * anti-fórmula) e responde text/csv + Content-Disposition attachment. `supplier:read`.
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 
@@ -167,7 +159,6 @@ describe('PARTNERS-SUPPLIER-EXPORT-HTTP — GET /api/v1/suppliers/export', () =>
       headers: { authorization: `Bearer ${token}` },
     });
     assert.equal(res.statusCode, 200);
-    // escape anti-fórmula do shared/utils/csv.ts: prefixo aspa simples → '=SUM... (entre aspas por conter vírgula)
     assert.match(res.body, /'=SUM/);
     await teardown();
   });

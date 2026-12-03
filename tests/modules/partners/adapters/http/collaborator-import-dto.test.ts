@@ -1,9 +1,3 @@
-/**
- * PARTNERS-COLLAB-IMPORT-HTTP — W0 (RED) — mapeamento CSV → RegisterCollaboratorCommand.
- *
- * DEVE FALHAR: `parseCollaboratorImportCsv` ainda não existe.
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 
@@ -23,7 +17,7 @@ describe('parseCollaboratorImportCsv', () => {
     assert.equal(cmd.name, 'Maria Silva');
     assert.equal(cmd.cpf, '11144477735');
     assert.ok(cmd.startOfContract instanceof Date);
-    assert.deepEqual(r.value.lineOf, [2]); // header = linha 1
+    assert.deepEqual(r.value.lineOf, [2]);
     assert.equal(r.value.mappingFailures.length, 0);
   });
 

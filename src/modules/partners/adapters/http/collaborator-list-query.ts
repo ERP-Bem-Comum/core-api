@@ -1,14 +1,3 @@
-/**
- * Composição de leitura da lista de colaboradores na borda (ADR-0032, transitório até o BFF).
- *
- * Mapeia a query HTTP → `CollaboratorListFilter` do domínio (reuso de `collaboratorMatchesFilter`),
- * filtra os read-records, ordena por `name` e pagina (slice). Funções puras — sem I/O.
- *
- * Mapeamento legado: `status` (query) = `registrationStatus`; `active` (0|1) = soft-delete
- * (`Inactive`|`Active`). Volume modesto sanciona a varredura em memória (ADR-0031); quando
- * crescer, migrar para WHERE/paginação no repositório.
- */
-
 import type { CollaboratorReadRecord } from '#src/modules/partners/application/ports/collaborator-reader.ts';
 import type { Collaborator } from '#src/modules/partners/domain/collaborator/types.ts';
 import {

@@ -1,12 +1,3 @@
-/**
- * Use case `applyContractCountEvent` (US6b) — aplica um evento de ciclo de vida do `contracts`
- * (lido do `ctr_outbox`) no read-model de contagem do `partners`.
- *
- * Decodifica via `contracts/public-api` (`decodeContractContractorRefV1`, US6a) — NUNCA lê as
- * tabelas do `contracts` (ADR-0006). `ContractCreated → +1`, `ContractEnded`/`ContractCancelled →
- * −1`; sem contraparte (ex.: amendment/document) → no-op. Idempotência por `eventId` no store.
- */
-
 import { type Result, ok, err } from '#src/shared/primitives/result.ts';
 import { decodeContractContractorRefV1 } from '#src/modules/contracts/public-api/events.ts';
 import type { ContractCountStore, ContractCountStoreError } from '../ports/contract-count-store.ts';
@@ -38,7 +29,7 @@ export const applyContractCountEvent =
   async (message: ContractCountMessage): Promise<Result<void, ApplyContractCountEventError>> => {
     const decoded = decodeContractContractorRefV1(message);
     if (!decoded.ok) return err('contract-count-decode-failed');
-    if (decoded.value === null) return ok(undefined); // evento sem contraparte → no-op
+    if (decoded.value === null) return ok(undefined);
     const delta = deltaFor(message.eventType);
     if (delta === 0) return ok(undefined);
     return deps.store.applyDelta({

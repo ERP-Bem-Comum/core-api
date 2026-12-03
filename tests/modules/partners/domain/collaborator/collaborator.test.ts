@@ -186,7 +186,6 @@ describe('Collaborator.deactivate / reactivate', () => {
   });
 });
 
-// #1029 — banco/PIX editáveis depois do cadastro (os migrados do legado vieram sem).
 describe('Collaborator.edit — banco/PIX (#1029)', () => {
   const BANK = { bank: '237', agency: '1234', accountNumber: '56789', checkDigit: '0' };
   const PIX = { keyType: 'email', key: 'maria@bemcomum.org' };
@@ -280,7 +279,6 @@ describe('Collaborator.edit — banco/PIX (#1029)', () => {
   });
 });
 
-// #1053 — território editável depois do cadastro: SUBSTITUI, nunca APAGA (decisão da P.O.).
 describe('Collaborator.edit — território (#1053)', () => {
   const CE = { uf: 'CE', municipality: 'Fortaleza' };
 
@@ -360,7 +358,6 @@ describe('Collaborator.edit — RG, nascimento e raça preenchidos uma vez (P.O.
     const { id: _id, registeredAt: _at, ...cadastrais } = baseRegister();
     return { ...cadastrais, ...over };
   };
-  // Cadastro completado SEM os três — o caso real: a operadora completou e deixou em branco.
   const completeWithout = () => {
     const r = Collaborator.completeRegistration(
       registerActive(),
@@ -418,7 +415,6 @@ describe('Collaborator.edit — RG, nascimento e raça preenchidos uma vez (P.O.
       completeWith(),
       editInput({
         rg: '12.345.678-9',
-        // Mesmo dia civil, instante diferente — não pode virar recusa.
         dateOfBirth: new Date('1990-05-20T15:30:00.000Z'),
         race: 'PARDO',
       }),

@@ -1,22 +1,3 @@
-/**
- * Dado pessoal do colaborador (#1072) — o ponto ÚNICO do agregado que normaliza e aplica o
- * "preenche uma vez" a todo comando que escreve dado pessoal (`edit`, `completeRegistration`).
- *
- * A invariante é do agregado, não do comando: quando ela vivia só no `edit`, o
- * `completeRegistration` (segundo comando que escreve os mesmos campos) apagava ou trocava
- * RG, nascimento e raça sem 409 e sem histórico.
- *
- * Normalização (vale para o valor recebido E para o gravado):
- *   - texto: `trim`; branco vira `null`; `''` nunca é gravado e, quando já existe (ETL do legado),
- *     conta como vazio;
- *   - limite de tamanho com erro nomeado (422) — sem ele o MySQL recusa (1406) e o repositório
- *     traduz para `collaborator-repo-unavailable`, um 503 falso;
- *   - nascimento é DIA CIVIL: meia-noite UTC do dia, sem data futura, dentro da faixa do DATETIME.
- *
- * O Zod da borda repete os limites de propósito (ADR-0027): a borda dá o 400 cedo, o domínio
- * garante a invariante para os chamadores que não passam pela borda.
- */
-
 import { type Result, ok, err } from '#src/shared/primitives/result.ts';
 import * as Race from './race.ts';
 import type { CollaboratorError } from './errors.ts';
@@ -28,8 +9,6 @@ export const RG_MAX_LENGTH = 20;
 /** Contrato de borda do #1054 (a coluna é varchar(255); o produto fixou 120). */
 export const GENDER_IDENTITY_DESCRIPTION_MAX_LENGTH = 120;
 
-// Piso do DATETIME do MySQL (`1000-01-01`). Abaixo dele o banco recusa (1292) e a recusa vira 503.
-// É piso TÉCNICO, não regra de produto: um piso plausível de nascimento (ex.: 1900) é decisão aberta.
 const MIN_BIRTH_YEAR = 1000;
 
 /** `trim`; `null`/ausente/branco → `null`. */
@@ -103,12 +82,6 @@ export const parseDateOfBirth = (
   return ok(day);
 };
 
-// "Preenche uma vez" (decisão da P.O., 19/10/2026) — dado gravado não muda, o que FALTA pode ser
-// preenchido. `current` e `next` chegam JÁ normalizados (branco = `null`):
-//   - `next` vazio      → MANTÉM o gravado.
-//   - nada gravado      → GRAVA o recebido.
-//   - igual ao gravado  → mantém (o PUT é total e reenvia o que leu).
-//   - diferente         → RECUSA.
 const fillOnce = <V>(
   current: V | null,
   next: V | null,

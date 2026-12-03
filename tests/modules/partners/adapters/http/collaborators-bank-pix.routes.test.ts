@@ -1,10 +1,3 @@
-/**
- * PAR-PARTNER-BANK-PIX (US1). Banco/PIX (opcionais) no Colaborador.
- *
- * Em driver memory o reader e o writer são stores distintos; o POST testa a escrita (201/422)
- * e o detalhe é verificado por um seed no reader.
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 

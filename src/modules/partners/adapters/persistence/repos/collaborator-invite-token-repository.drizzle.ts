@@ -1,15 +1,3 @@
-/**
- * Adapter Drizzle de `CollaboratorInviteTokenRepository` (US5). Espelha o repo de token do auth.
- *
- *  1. `save`: INSERT (token recém-emitido; sem upsert — id sempre novo).
- *  2. `findByTokenHash`: WHERE token_hash=? (par_invite_tokens_token_hash_idx UNIQUE).
- *  3. `markUsed`: **UPDATE atômico** `SET used_at=? WHERE id=? AND used_at IS NULL` — o
- *     `affectedRows > 0` indica se ESTA chamada venceu a corrida (anti-replay). O `auth`
- *     (find→save sem essa guarda) NÃO tem essa atomicidade.
- *
- * ADR-0020: sem ON DUPLICATE KEY. ADR-0014: só par_*. Boundary: try/catch → Result.
- */
-
 import { and, eq, isNull } from 'drizzle-orm';
 import process from 'node:process';
 
@@ -49,10 +37,6 @@ export const createDrizzleCollaboratorInviteTokenStore = (
       await db.insert(schema.parInviteTokens).values(inviteTokenToInsert(token));
     });
 
-  // PARTNERS-INVITE-DOMAIN-EVENT (ADR-0047): salva o invite-token E grava os eventos no
-  // par_email_outbox na MESMA transacao (atomicidade — ADR-0015). Se qualquer passo lancar, o
-  // Drizzle faz rollback de tudo — token e evento somem juntos (sem token orfao sem evento, nem
-  // evento orfao sem token).
   const saveWithEvents = async (
     token: CollaboratorInviteToken,
     events: readonly CollaboratorInviteOutboxMessage[],

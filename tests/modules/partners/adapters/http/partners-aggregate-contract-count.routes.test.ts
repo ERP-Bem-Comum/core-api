@@ -1,15 +1,3 @@
-/**
- * PARTNERS-AGGREGATE-CONTRACT-COUNT (PAR-AGG-CONTRACT-COUNT, issue #107) — W0 (RED).
- *
- * DEVE FALHAR: o grid agregado `GET /api/v1/partners` ainda não expõe `contractCount` em cada
- * linha (`PartnerListItem`). GREEN quando o W1 enriquecer a página com `getContractCounts(ids)`
- * (batch já existente em PartnersHttpDeps, #105) e adicionar `contractCount` ao schema/projeção.
- *
- * CA1 — contraparte com N contratos → linha traz `contractCount = N`.
- * CA2 — contraparte sem contratos → `contractCount = 0`.
- * CA3 — valor vem só do read-model (sem módulo contracts montado; ADR-0006).
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 
@@ -172,7 +160,6 @@ const login = async (app: Awaited<ReturnType<typeof buildApp>>): Promise<string>
 describe('PARTNERS-AGGREGATE-CONTRACT-COUNT — GET /api/v1/partners', () => {
   it('CA1+CA2+CA3: contractCount por contraparte (N / 0) vindo só do read-model', async () => {
     const s = seed();
-    // Contagem só para supplier (3) e collaborator (5) — financier e act ficam sem (→ 0).
     const { app, teardown } = await makeApp(s.records, [
       { contractorRef: s.supplierId, activeCount: 3 },
       { contractorRef: s.collaboratorId, activeCount: 5 },
@@ -187,10 +174,10 @@ describe('PARTNERS-AGGREGATE-CONTRACT-COUNT — GET /api/v1/partners', () => {
     const items = (res.json() as { items: readonly Record<string, unknown>[] }).items;
     const byId = (id: string) => items.find((i) => i['id'] === id);
 
-    assert.equal(byId(s.supplierId)?.['contractCount'], 3); // CA1
-    assert.equal(byId(s.collaboratorId)?.['contractCount'], 5); // CA1 (valor mágico → CA3)
-    assert.equal(byId(s.financierId)?.['contractCount'], 0); // CA2
-    assert.equal(byId(s.actId)?.['contractCount'], 0); // CA2
+    assert.equal(byId(s.supplierId)?.['contractCount'], 3);
+    assert.equal(byId(s.collaboratorId)?.['contractCount'], 5);
+    assert.equal(byId(s.financierId)?.['contractCount'], 0);
+    assert.equal(byId(s.actId)?.['contractCount'], 0);
     await teardown();
   });
 });

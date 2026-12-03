@@ -1,11 +1,3 @@
-// Adapter Drizzle de UserProfileRepository (módulo partners).
-//
-//   - findByUserRef/findByCpf: SELECT + mapper.
-//   - save: SELECT-then-UPDATE-or-INSERT por user_ref (ADR-0020 — sem ON DUPLICATE KEY).
-//     UNIQUE `par_user_profiles_cpf_idx` → ER_DUP_ENTRY (1062) → user-profile-cpf-duplicate.
-//
-// ADR-0020: sem ODKU. ADR-0014: só par_*. Boundary: try/catch → Result (zero throw).
-
 import { eq } from 'drizzle-orm';
 import process from 'node:process';
 

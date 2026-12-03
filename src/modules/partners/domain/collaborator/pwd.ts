@@ -1,20 +1,3 @@
-/**
- * Pessoa com Deficiência (PcD) do colaborador — spec 131 do web-app (P.O., 23/10/2026), no texto do
- * cliente:
- *
- *   Pergunta 1 (obrigatória no autocadastro): Sim · Não · Prefiro não responder.
- *   Pergunta 2 (só com "Sim", várias): Física · Visual · Auditiva · Intelectual ou Mental · TEA ·
- *   Múltipla · Outra (com texto).
- *
- * Substitui o par `isPwd` (boolean) + `pwdDescription` (texto "Qual?"). Códigos em PT, como os demais
- * enums do colaborador (ADR-0031 §D2), opacos para o domínio.
- *
- * "Sim" sem tipo e "Outra" sem texto são REPRESENTÁVEIS: é como chega o dado anterior a esta mudança
- * (o "Sim" antigo não tinha tipo). Esse estado é INCOMPLETO, e incompleto fica aberto para
- * preenchimento; completo trava (`resolvePwdFill`). O que se GRAVA a partir de agora, porém, tem de
- * chegar completo (`parsePwd`).
- */
-
 import { type Result, ok, err } from '#src/shared/primitives/result.ts';
 import { blankToNull } from './personal-data.ts';
 
@@ -63,12 +46,9 @@ export type PwdInput = Readonly<{
 export type PwdError =
   | 'invalid-pwd-answer'
   | 'invalid-pwd-type'
-  // Tipos e texto só existem com "Sim".
   | 'collaborator-pwd-details-require-yes'
-  // "Sim" pede ao menos um tipo; "Outra" pede o texto.
   | 'collaborator-pwd-type-required'
   | 'collaborator-pwd-other-description-required'
-  // Texto sem "Outra" marcada.
   | 'collaborator-pwd-description-requires-other'
   | 'collaborator-pwd-other-description-too-long';
 
@@ -148,8 +128,6 @@ export const resolvePwdFill = (
     ? ok(current)
     : err('collaborator-personal-data-immutable');
 };
-
-// ─── Persistência (ADR-0020: sem ENUM nativo nem JSON — tipos como CSV, como `children_ages`) ────
 
 export type PwdColumns = Readonly<{
   pwdAnswer: string | null;

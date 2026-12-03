@@ -1,13 +1,3 @@
-/**
- * PAR-SUPPLIER-AVALIACAO — W0 (RED) — VO ServiceRating (Standard Type, Vernon p.307).
- *
- * DEVE FALHAR: `service-rating.ts` ainda não existe. GREEN no W1.
- *
- * Conjunto fechado de níveis de avaliação (RUIM/REGULAR/BOM/OTIMO). Smart constructor
- * normaliza (trim + uppercase) e rejeita valor fora do conjunto → 'invalid-service-rating'
- * (impede estado inválido — o argumento "doolars" de Vernon).
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 

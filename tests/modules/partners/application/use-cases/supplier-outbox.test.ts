@@ -1,16 +1,3 @@
-/**
- * PAR-SUPPLIER-EVENTS · W0 — use case publica eventos de fornecedor no outbox.
- *
- * `registerSupplier` → 1 `SupplierRegistered` no outbox com supplierRef/name/document.
- * `editSupplier` (qualquer edição) → 1 `SupplierEdited` com snapshot pós-edição.
- * `deactivate`/`reactivate` → nada publicado (filtrados — ADR-0043).
- *
- * Repo in-memory com outbox in-memory injetado (espelha o padrão do financial
- * `createInMemoryDocumentRepository(timelineStore?)`).
- *
- * DEVE FALHAR em W0 (assinatura `save(supplier, events)` + outbox injetável inexistentes).
- */
-
 import { describe, it, beforeEach } from 'node:test';
 import { strict as assert } from 'node:assert';
 

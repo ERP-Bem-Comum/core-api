@@ -1,13 +1,3 @@
-// Adapter Drizzle do ContractorReadPort (módulo partners) — LEITURA read-only.
-//
-//   - SELECT por id (limit 1) → reconstrói o agregado via `*FromRow` (reuso dos
-//     mappers de leitura) + projeta para `*View` injetando `row.updatedAt`.
-//   - id inexistente → ok(null). Mapper-error (dado corrompido) → tratado como
-//     infra → err('contractor-read-unavailable'). Boundary: try/catch → Result.
-//
-// ADR-0014: só lê `par_*` (nunca expõe row cru — devolve a View). ADR-0020: SELECT.
-// Zero escrita (CA2). Zero throw cruzando a borda (CA3).
-
 import { eq } from 'drizzle-orm';
 import process from 'node:process';
 
@@ -128,8 +118,6 @@ export const createDrizzleContractorReadStore = (
     }
   };
 
-  // #FIN-OCR-AUTOFILL-SUPPLIER: normaliza o documento (CPF ou CNPJ — #1022) e resolve pelo índice
-  // único `par_suppliers_document_idx`. Documento inválido → ok(null) (não é erro de infra). Sem match → ok(null).
   const findSupplierIdByDocument = async (
     document: string,
   ): Promise<Result<string | null, ContractorReadError>> => {

@@ -1,8 +1,3 @@
-/**
- * Serializer CSV de Acordos de Cooperação Técnica (`act-csv.ts`). Cobre header, lista vazia,
- * células (Active/Inactive) e anti-CSV-injection. Espelha `supplier-csv.test.ts`.
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 

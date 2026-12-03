@@ -1,11 +1,3 @@
-/**
- * Adapter InMemory do `FinancierRepository` (módulo partners). Para teste/CLI.
- *
- * `Map<FinancierId, Financier>`. `save` recusa CNPJ duplicado com id diferente
- * (espelha o UNIQUE de `par_financiers.cnpj` que o adapter Drizzle terá).
- * `findByCnpj` por varredura (cardinalidade modesta — ADR-0031).
- */
-
 import { ok, err } from '#src/shared/primitives/result.ts';
 import type { FinancierRepository } from '#src/modules/partners/domain/financier/repository.ts';
 import type { FinancierId } from '#src/modules/partners/domain/financier/financier-id.ts';

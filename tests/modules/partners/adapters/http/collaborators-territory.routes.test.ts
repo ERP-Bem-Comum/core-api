@@ -1,8 +1,3 @@
-/**
- * PAR-COLLABORATOR-TERRITORY (US3). Território (uf/municipality) na borda.
- * POST testa a escrita (201/422); o detalhe é verificado por seed (reader distinto em memory).
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 

@@ -1,13 +1,3 @@
-// Mapper Act: row MySQL ↔ agregado Act (Acordo de Cooperação Técnica, módulo partners).
-//
-//   - actToInsert(a, now): NewActRow — vigência (Period Fixed) decomposta em duas colunas
-//     `date` (PlainDate → meia-noite UTC); payment target achatado; `now` injetado.
-//   - actFromRow(row): Result<Act, ActMapperError> — reidrata id/actNumber/cnpj/occupationArea,
-//     reconstrói Period e os VOs de payment target na borda, delega a Act.rehydrate.
-//
-// ADR-0020: sem JSON (payment target/validity achatados em colunas). ADR-0014: só par_*.
-// Zero throw na borda.
-
 import { type Result, ok, err } from '#src/shared/primitives/result.ts';
 import * as Cnpj from '#src/shared/kernel/cnpj.ts';
 import * as Period from '#src/shared/kernel/period.ts';
@@ -21,8 +11,6 @@ import type { BankAccount, PixKey } from '#src/modules/partners/domain/shared/pa
 import type { Act as ActEntity } from '#src/modules/partners/domain/act/types.ts';
 import type { ActRow, NewActRow } from '../schemas/mysql.ts';
 
-// Coluna de vigência que o banco devolveu como `Date` inválido. Mesmo formato do
-// `ContractMapperInvalidDate` (tag + coluna + reason do kernel), para a causa ser filtrável igual.
 export type ActMapperInvalidDate = Readonly<{
   tag: 'ActMapperInvalidDate';
   column: 'validityStart' | 'validityEnd';
@@ -44,14 +32,11 @@ const actMapperInvalidDate = (
   reason: PlainDate.PlainDateFromDateError,
 ): ActMapperInvalidDate => ({ tag: 'ActMapperInvalidDate', column, reason });
 
-// PlainDate → `Date` à meia-noite UTC (coluna `date`). Espelha contracts/period.mapper.
 const toUTCDate = (d: PlainDate.PlainDate): Date => new Date(Date.UTC(d.year, d.month - 1, d.day));
 
 export const actToInsert = (a: ActEntity, now: Date): NewActRow => {
   const bank = a.bankAccount;
   const pix = a.pixKey;
-  // `validity` é sempre Period Fixed no agregado Act (register/edit constroem Fixed via
-  // Period.create); Indefinite é inalcançável. `start` existe em ambos os variants.
   const start = a.validity.start;
   const end = a.validity.kind === 'Fixed' ? a.validity.end : a.validity.start;
   return {
@@ -80,7 +65,6 @@ export const actToInsert = (a: ActEntity, now: Date): NewActRow => {
   };
 };
 
-// Reconstrói BankAccount da row (4 colunas). Ausência total → ok(null). Erro de VO → err.
 const bankFromRow = (
   row: Readonly<ActRow>,
 ): Result<BankAccount | null, 'act-mapper-invalid-payment-target'> => {

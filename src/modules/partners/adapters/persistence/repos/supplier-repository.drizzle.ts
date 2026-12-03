@@ -1,13 +1,3 @@
-// Adapter Drizzle de SupplierRepository (módulo partners).
-//
-//   - findById/findByDocument/list: SELECT + mapper.
-//   - save: UMA transação — SELECT-then-UPDATE-or-INSERT do supplier (ADR-0020 — sem ON
-//     DUPLICATE KEY) + appendOutboxInTx dos eventos publicáveis, na MESMA tx (atomicidade
-//     estado+outbox — ADR-0015/0043). UNIQUE `par_suppliers_document_idx` → ER_DUP_ENTRY (1062)
-//     → rollback total → supplier-document-duplicate.
-//
-// ADR-0020: sem ODKU. ADR-0014: só par_*. Boundary: try/catch → Result (zero throw).
-
 import { eq } from 'drizzle-orm';
 import process from 'node:process';
 
@@ -53,7 +43,6 @@ const logRepo = (scope: string, cause: unknown): void => {
   process.stderr.write(`[partners-supplier-repo:${scope}] ${String(cause)}\n`);
 };
 
-// Mapper error em leitura = dado persistido corrompido → tratamos como infra.
 const reconstruct = (row: Readonly<SupplierRow>): Result<Supplier, SupplierRepositoryError> => {
   const mapped = supplierFromRow(row);
   if (mapped.ok) return mapped;
@@ -118,12 +107,8 @@ export const createDrizzleSupplierStore = (
     save: async (supplier: Supplier, events: readonly SupplierEvent[]) => {
       const now = clock.now();
       const row = supplierToInsert(supplier, now);
-      // Eventos de integração montados ANTES da tx (puro): snapshot pós-operação do agregado.
       const messages = supplierEventsToOutboxMessages(events, supplier);
       try {
-        // UMA transação: persist do supplier + append do outbox. Se qualquer passo
-        // lançar (ex.: ER_DUP_ENTRY no documento), o Drizzle faz rollback de tudo —
-        // estado e outbox somem juntos (atomicidade — ADR-0015/0043).
         await db.transaction(async (tx) => {
           const existing = await tx
             .select({ id: table.id })

@@ -1,14 +1,3 @@
-/**
- * Adapter InMemory de `CollaboratorInviteTokenRepository` (US5). `Map<id, token>`.
- * `markUsed` é atômico por construção (single-thread): só transiciona `pending → used`,
- * devolvendo `false` se já consumido (replay). Serve testes/CLI e o driver memory. ASCII puro.
- *
- * PARTNERS-INVITE-DOMAIN-EVENT (ADR-0047): `saveWithEvents(token, events)` grava o token E publica
- * os eventos num `EmailOutboxPort` opcionalmente INJETADO (espelha makeInMemoryPasswordResetTokenStore
- * do auth). Atomico em memoria (token gravado, depois eventos). O invariante de atomicidade REAL
- * (rollback) e coberto pela suite Drizzle/MySQL. Sem outbox injetado: os eventos sao descartados (no-op).
- */
-
 import { ok, err } from '#src/shared/primitives/result.ts';
 import type { Result } from '#src/shared/primitives/result.ts';
 import type {

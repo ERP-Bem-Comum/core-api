@@ -1,13 +1,3 @@
-/**
- * SUPPLIERS-HTTP-READS (S1) — W0 (RED) — GET /api/v1/suppliers (lista+filtros) + GET /:id.
- *
- * DEVE FALHAR: `suppliersHttpPlugin`, `SUPPLIER_PERMISSION`, o `SupplierReader` no composition
- * (`seed.suppliers`, `getSupplierById`, `listSupplierRecords`) e os schemas/DTO de supplier ainda
- * nao existem. GREEN quando o W1 entregar o recurso suppliers (espelha P1a/P1b de colaboradores).
- *
- * Driver memory: suppliers semeados como read-records (agregado + timestamps).
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 
@@ -57,7 +47,6 @@ const record = (supplier: SupplierReadRecord['supplier']): SupplierReadRecord =>
   updatedAt: NOW,
 });
 
-// 1 ativo (INFORMATICA) + 1 inativo (AGUA). CNPJs validos distintos.
 const seedRecords = (): readonly SupplierReadRecord[] => {
   const ativoR = mk({ name: 'Alpha', cnpj: '11.222.333/0001-81', serviceCategory: 'INFORMATICA' });
   assert.ok(ativoR.ok, `fixture ativo: ${ativoR.ok ? '' : ativoR.error}`);
@@ -172,7 +161,7 @@ describe('SUPPLIERS-HTTP-READS (S1) — GET /api/v1/suppliers', () => {
     assert.ok('legacyId' in first);
     assert.ok('document' in first);
     assert.ok('personType' in first);
-    assert.ok('cnpj' in first); // alias deprecated por um ciclo (#1022)
+    assert.ok('cnpj' in first);
     assert.ok('serviceCategory' in first);
     assert.ok('active' in first);
     await teardown();

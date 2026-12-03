@@ -1,16 +1,3 @@
-/**
- * Tipos do agregado `Supplier` (Fornecedor). Estados refinados por `status`
- * (Active/Inactive), igual ao `Financier`. Invariante "destino de pagamento":
- * ao menos um entre `bankAccount`/`pixKey` (imposta no `register`).
- *
- * Identidade PF × PJ (#1022) é union discriminada por `personType`: a pessoa física
- * (CPF) NÃO TEM razão social nem nome fantasia — os campos não existem no tipo, em vez
- * de existirem vazios. Só a pessoa jurídica (CNPJ) os carrega, e obrigatórios.
- * `serviceCategory` literal (D2). Campos de texto já validados na construção.
- *
- * Origem: legado `suppliers` (database.dbml:153-176).
- */
-
 import type { SupplierId } from './supplier-id.ts';
 import type { ServiceCategory } from './service-category.ts';
 import type { ServiceRating } from './service-rating.ts';
@@ -43,8 +30,6 @@ type SupplierCore = Readonly<{
   serviceCategory: ServiceCategory;
   bankAccount: BankAccount | null;
   pixKey: PixKey | null;
-  // Avaliação do prestador (opcional, independente do cadastro). `serviceRating` é Standard
-  // Type (VO); `ratingComment` é texto livre. Ambos `null` quando não avaliado.
   serviceRating: ServiceRating | null;
   ratingComment: string | null;
 }>;
@@ -55,8 +40,6 @@ export type InactiveSupplier = SupplierCore & Readonly<{ status: 'Inactive'; dea
 
 export type Supplier = ActiveSupplier | InactiveSupplier;
 
-// Na entrada, `corporateName`/`fantasyName` chegam crus e opcionais: quem decide se podem
-// ou devem existir é o documento (PF recusa preenchidos; PJ exige). Ausência é `null`.
 export type RegisterSupplierInput = Readonly<{
   id: SupplierId;
   name: string;
@@ -86,9 +69,6 @@ export type EditSupplierInput = Readonly<{
   ratingComment?: string | null;
 }>;
 
-// Reidratação pela borda (mapper): `id`/`document`/`serviceCategory`/payment target já
-// chegam tipados (revalidados no mapper). `rehydrate` só reconstrói o estado e
-// reaplica as invariantes (identidade PF × PJ; destino de pagamento; Inactive exige deactivatedAt).
 export type RehydrateSupplierInput = Readonly<{
   id: SupplierId;
   name: string;

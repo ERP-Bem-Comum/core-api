@@ -5,8 +5,6 @@ import type { OccupationAreaError } from '../collaborator/occupation-area.ts';
 import type { PaymentTargetError } from '../shared/payment-target.ts';
 import type { ActNumberError } from './act-number.ts';
 
-// Erros do agregado `Act` (Acordo de Cooperação Técnica) — string union kebab EN.
-
 export type ActError =
   | 'act-name-required'
   | 'act-email-required'

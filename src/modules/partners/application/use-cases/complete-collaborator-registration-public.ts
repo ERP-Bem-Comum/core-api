@@ -1,11 +1,3 @@
-/**
- * Use case `completeCollaboratorRegistrationPublic` — passo 2 do fluxo público.
- *
- * rehydrate id → `findById` (not-found) → `verifyCpfPrefix` (**revalida** o prefixo do CPF:
- * defense-in-depth; o legado não revalida no POST — IDOR latente) → `Collaborator.completeRegistration`
- * → `save`. Tempo via `Clock`. Curried `(deps) => (cmd)`.
- */
-
 import { type Result, ok, err } from '#src/shared/index.ts';
 import type { Clock } from '#src/shared/ports/clock.ts';
 import * as CollaboratorId from '#src/modules/partners/domain/collaborator/collaborator-id.ts';

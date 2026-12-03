@@ -1,11 +1,3 @@
-/**
- * Schemas Zod das rotas de Colaboradores (ADR-0027) — fonte do contrato + do OpenAPI.
- * Zod fica só nesta camada de borda; o domínio valida invariantes via smart constructors.
- *
- * Lista (P1b): query paginada + multifiltro (subconjunto do legado) e envelope
- * `{ items, meta }` espelhando `PaginatedCollaborators` (openapi.yaml:2500); item = detalhe.
- */
-
 import * as z from 'zod/v4';
 
 import { uuidV4 } from '#src/shared/http/uuid-schema.ts';
@@ -16,9 +8,8 @@ import {
 import { PWD_OTHER_DESCRIPTION_MAX_LENGTH } from '../../domain/collaborator/pwd.ts';
 
 const LIST_LIMIT_MAX = 100;
-const LIST_LIMIT_DEFAULT = 5; // default do legado (PaginatedEnvelope.Limit).
+const LIST_LIMIT_DEFAULT = 5;
 
-// Querystring entrega array (param repetido) ou string (1 valor); normaliza p/ array.
 const toArray = (v: unknown): unknown => (v === undefined ? undefined : Array.isArray(v) ? v : [v]);
 
 /**
@@ -128,9 +119,6 @@ export type CollaboratorExportQuery = z.infer<typeof collaboratorExportQuerySche
  * desde que o ETL saiu (ADR-0078), mantido pelo contrato v1. `status` carrega o `registrationStatus`; `active` é o soft-delete
  * (booleano separado). Datas em ISO 8601.
  */
-// Payment target (US1 feature 015) — espelha o molde de Supplier/Act. `agency` valida no domínio.
-// `.max` = tamanho da coluna em `par_collaborators` (#1029): acima dele o UPDATE estoura no MySQL
-// estrito e o cliente recebia 503 por um erro de validação; agora é 400 na borda.
 const bankAccountSchema = z.object({
   bank: z.string().max(50),
   agency: z.string().max(20),
@@ -143,13 +131,11 @@ const pixKeySchema = z.object({
   key: z.string().max(255),
 });
 
-// Território (US3) — uf validada no domínio (catálogo geography); municipality texto livre.
 const territorySchema = z.object({
   uf: z.string().nullable(),
   municipality: z.string().nullable(),
 });
 
-// Pessoa com Deficiência (spec 131). Códigos do domínio; o rótulo PT é do front.
 const PWD_ANSWERS = ['SIM', 'NAO', 'PREFIRO_NAO_RESPONDER'] as const;
 const PWD_TYPE_CODES = [
   'FISICA',
@@ -253,12 +239,6 @@ export const collaboratorPaginatedSchema = z.object({
 
 export type CollaboratorPaginatedDto = z.infer<typeof collaboratorPaginatedSchema>;
 
-// ─── P2 — escrita ────────────────────────────────────────────────────────────
-
-// #1072: os limites de RG e da descrição de gênero vêm do domínio — fonte única. A validação nas duas
-// camadas é deliberada (ADR-0027): a borda dá o 400 cedo, o domínio cobre quem não passa por aqui
-// (ETL). O NÚMERO é um só, para que as duas nunca discordem.
-
 /**
  * Nascimento como DIA CIVIL (#1072). Aceita `YYYY-MM-DD` ou data-hora ISO (com `Z`, offset ou sem
  * fuso) e guarda o dia ESCRITO — `1990-05-10T22:00:00-03:00` é 10/05, não 11/05 em UTC. Sai como
@@ -273,8 +253,6 @@ const civilDateSchema = z
   .union([z.iso.date(), z.iso.datetime({ offset: true, local: true }), z.literal('')])
   .transform((raw): Date | null => {
     if (raw === '') return null;
-    // `setUTCFullYear`, não `Date.UTC`: este mapeia os anos 0–99 para 1900–1999 (`0050` viraria
-    // 1950 e passaria como data válida). O domínio recusa o ano abaixo do piso do DATETIME.
     const midnight = new Date(0);
     midnight.setUTCFullYear(
       Number(raw.slice(0, 4)),
@@ -364,14 +342,9 @@ export type UpdateCollaboratorBody = z.infer<typeof updateCollaboratorBodySchema
  * `CompleteRegistrationCollaborator` legado.
  */
 export const completeRegistrationBodySchema = z.object({
-  // #1072: RG, nascimento e raça seguem o "preenche uma vez" também aqui — `null` (inclusive o
-  // default de campo ausente) MANTÉM o que o PUT já gravou; valor diferente do gravado → 409.
   rg: z.string().trim().max(RG_MAX_LENGTH).nullable().default(null),
   dateOfBirth: civilDateSchema.nullable().default(null),
   genderIdentity: z.string().nullable().default(null),
-  // #1054: texto livre de "Outra identidade de gênero". O teto (120) é contrato de produto, abaixo da
-  // coluna (255); a coerência com genderIdentity = OUTRO é invariante de domínio (422). autocadastro
-  // herda via extend.
   genderIdentityDescription: z
     .string()
     .trim()
@@ -389,13 +362,11 @@ export const completeRegistrationBodySchema = z.object({
   allergies: z.string().nullable().default(null),
   biography: z.string().nullable().default(null),
   experienceInThePublicSector: z.boolean().nullable().default(null),
-  // Perfil completo (US2). sex/maritalStatus como string (enum validado no domínio).
   sex: z.string().nullable().default(null),
   maritalStatus: z.string().nullable().default(null),
   hasChildren: z.boolean().nullable().default(null),
   childrenCount: z.number().int().nonnegative().nullable().default(null),
   childrenAges: z.array(z.number().int().nonnegative()).nullable().default(null),
-  // Spec 131: `null` (inclusive o default de campo ausente) mantém o que o PUT já gravou.
   pwd: pwdInputSchema.nullable().default(null),
   isOnLeave: z.boolean().nullable().default(null),
   leaveDuration: z.string().nullable().default(null),
@@ -416,11 +387,8 @@ export const autocadastroQuerySchema = z.object({
 });
 
 export const autocadastroBodySchema = completeRegistrationBodySchema.extend({
-  // Spec 131 (P.O., 23/10/2026): no autocadastro a pergunta "Você é PcD?" é OBRIGATÓRIA. Só aqui —
-  // o RH completa o cadastro sem ela.
   pwd: pwdInputSchema,
   token: z.string().min(1),
-  // bound de input (W2/m2): o domínio exige 3 dígitos; o máximo absorve máscara legível.
   cpfPrefix: z.string().min(1).max(14),
 });
 

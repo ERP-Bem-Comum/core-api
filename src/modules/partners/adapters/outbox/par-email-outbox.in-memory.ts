@@ -1,17 +1,3 @@
-// Adapter InMemory do EmailOutboxPort do partners (PARTNERS-INVITE-DOMAIN-EVENT / ADR-0047).
-// Espelha `auth/adapters/outbox/auth-outbox.in-memory.ts`, GENERICO: `append` recebe
-// `OutboxMessage[]` ja montadas. Usado em testes (unit/contrato) e no boot HTTP sem DB.
-// Mesma semantica do adapter Drizzle (deteta eventId duplicado como a PK do banco).
-//
-// Inclui os helpers de CONSUMO do worker (withPendingBatch / findPendingForUpdate / markProcessed /
-// markFailed / moveToDeadLetter) POR CONSUMIDOR (#800, #824) — esta tabela e consumida desde ja
-// pelo email-dispatch. O progresso vive em `createInMemoryProgressStore`, o espelho em memoria de
-// `eventos_processados`, nunca na propria row do outbox. DLQ SEM tabela dedicada nesta fatia:
-// `moveToDeadLetter` marca `deadLetteredAt` no progresso DESTE consumidor (sai do pending pool
-// DELE, preserva a row para os demais e para auditoria). Ver email-outbox-repository.drizzle.ts.
-//
-// ADR-0015 (outbox), ADR-0014 (par_*). Sem `class` (factory de closures).
-
 import { ok, err } from '#src/shared/primitives/result.ts';
 import type { Result } from '#src/shared/primitives/result.ts';
 import { createInMemoryProgressStore } from '#src/shared/outbox/in-memory-progress.ts';
@@ -83,7 +69,6 @@ export const InMemoryParEmailOutbox = (): {
 } => {
   const rows: OutboxRow[] = [];
   const seenIds = new Set<string>();
-  // Espelho em memoria de `eventos_processados`: a pendencia e POR CONSUMIDOR, nao da linha.
   const progress = createInMemoryProgressStore();
 
   const port: EmailOutboxPort = {
@@ -106,7 +91,6 @@ export const InMemoryParEmailOutbox = (): {
     },
   };
 
-  /** Pendentes DESTE consumidor, com `attempts` vindos do progresso dele. */
   const pendingRowsFor = (consumerId: string, limit: number): readonly OutboxRow[] =>
     rows
       .filter((r) => progress.isPending(consumerId, r.eventId))
@@ -126,8 +110,6 @@ export const InMemoryParEmailOutbox = (): {
     eventId: string,
     now: Date = new Date(),
   ): Promise<Result<void, OutboxQueryError>> => {
-    // Marca o progresso DESTE consumidor. A row do outbox nao e tocada: marca-la resolveria o
-    // evento para todos, que e o defeito de #800/#824.
     progress.markProcessed(consumerId, eventId, now);
     return ok(undefined);
   };
@@ -135,17 +117,12 @@ export const InMemoryParEmailOutbox = (): {
   const markFailed = async (
     consumerId: string,
     eventId: string,
-    // `now` não é desestruturado: nenhuma coluna in-memory guarda "hora da última falha".
     { errorTag, attempt }: OutboxFailure,
   ): Promise<Result<void, OutboxQueryError>> => {
-    // Orcamento de retry por consumidor — antes era a coluna global da row, e a falha de um
-    // gastava as tentativas do outro.
     progress.markFailed(consumerId, eventId, errorTag, attempt);
     return ok(undefined);
   };
 
-  // SEM tabela DLQ nesta fatia: marca `deadLetteredAt` no progresso DESTE consumidor — a row do
-  // outbox segue intacta para os demais consumidores e para auditoria.
   const moveToDeadLetter = async (
     consumerId: string,
     eventId: string,
@@ -162,7 +139,6 @@ export const InMemoryParEmailOutbox = (): {
     handler: (rows: readonly OutboxRow[], ops: OutboxBatchOps) => Promise<R>,
   ): Promise<Result<R, OutboxQueryError>> => {
     const pending = pendingRowsFor(consumerId, limit);
-    // As ops nascem ligadas ao consumidor deste batch — como no Drizzle, onde ficam ligadas a tx.
     const ops: OutboxBatchOps = {
       markProcessed: async (eventId, now) => markProcessed(consumerId, eventId, now),
       markFailed: async (eventId, failure) => markFailed(consumerId, eventId, failure),

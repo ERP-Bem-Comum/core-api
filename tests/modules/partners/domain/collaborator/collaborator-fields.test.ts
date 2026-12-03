@@ -1,8 +1,3 @@
-/**
- * PAR-COLLABORATOR-PROFILE-FIELDS (US2). Campos de perfil em completeRegistration.
- * DEVE FALHAR no W0: os 12 campos + a coerência de filhos ainda não existem. GREEN no W1.
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 
@@ -27,7 +22,6 @@ const preRegistered = () => {
   return r.value.collaborator;
 };
 
-// Campos pessoais legados (mínimos, todos null) + os novos sob teste.
 const baseComplete = {
   rg: null,
   dateOfBirth: null,
@@ -181,7 +175,6 @@ describe('Collaborator.completeRegistration — "Outra identidade de gênero" (#
       NOW,
     );
     assert.ok(r.ok, `esperado ok: ${r.ok ? '' : r.error}`);
-    // #1072 CA3: "ignorada" é afirmação sobre o valor GRAVADO, não só sobre o `ok`.
     assert.equal(r.value.collaborator.genderIdentityDescription, null);
   });
 

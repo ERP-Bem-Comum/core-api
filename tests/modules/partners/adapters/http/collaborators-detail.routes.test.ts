@@ -1,16 +1,3 @@
-/**
- * COLLABORATORS-HTTP-DETAIL (P1a) — W0 (RED) — GET /api/v1/collaborators/:id.
- *
- * DEVE FALHAR: `buildPartnersHttpDeps` ainda não aceita `seed` nem expõe
- * `getCollaboratorById`; a rota `/collaborators/:id` e o DTO de detalhe não existem.
- * GREEN quando o W1 entregar o read-model enriquecido (CollaboratorReader: agregado +
- * createdAt/updatedAt), o seed em memory, a rota e o `collaboratorToDetailDto`
- * espelhando o schema legado `Collaborator` (handbook/legacy_docs/openapi.yaml:2435).
- *
- * Driver memory: o colaborador é semeado como read-record (agregado + meta de persistência).
- * Token via seed RBAC + login (espelha P0).
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 
@@ -36,7 +23,6 @@ const NOPERM_EMAIL = 'sem.permissao@example.com';
 const CREATED_AT = new Date('2026-01-10T08:00:00.000Z');
 const UPDATED_AT = new Date('2026-02-20T09:30:00.000Z');
 
-// Read-record semeado: agregado de domínio + metadados de persistência (timestamps).
 const seedRecord = () => {
   const id = CollaboratorId.generate();
   const r = Collaborator.register({
@@ -176,14 +162,13 @@ describe('COLLABORATORS-HTTP-DETAIL (P1a) — GET /api/v1/collaborators/:id', ()
     });
     assert.equal(res.statusCode, 200);
     const body = res.json() as Record<string, unknown>;
-    assert.equal(body['id'], id); // UUID do core (decisão do dono)
-    assert.equal(body['legacyId'], null); // contrato v1 mantém o campo; sem ETL, sempre null
+    assert.equal(body['id'], id);
+    assert.equal(body['legacyId'], null);
     assert.equal(body['name'], 'Maria Silva');
     assert.equal(body['email'], 'maria@bemcomum.org');
     assert.equal(body['cpf'], '11144477735');
     assert.equal(body['occupationArea'], 'PARC');
     assert.equal(body['employmentRelationship'], 'CLT');
-    // legado: `status` = registrationStatus; `active` = boolean separado.
     assert.equal(body['status'], 'PreRegistration');
     assert.equal(body['active'], true);
     assert.equal(body['disableBy'], null);

@@ -1,9 +1,3 @@
-/**
- * Adapter InMemory do `SuppliersBatchReadPort` (#356) — teste/dev. Semeia a partir do
- * mesmo `SupplierReadRecord[]` usado pelo `SupplierReader` (memory driver, `composition.ts`).
- * Espelha `supplier-reader.in-memory.ts`.
- */
-
 import { ok } from '#src/shared/primitives/result.ts';
 import { documentOf } from '#src/modules/partners/domain/supplier/supplier.ts';
 import type {

@@ -1,13 +1,3 @@
-/**
- * COLLABORATORS-HTTP-LIFECYCLE (P3) — W0 (RED) — deactivate + reactivate.
- *
- * DEVE FALHAR: as rotas POST /:id/deactivate e /:id/reactivate não existem; o composition
- * não expõe `deactivateCollaborator`/`reactivateCollaborator`. GREEN quando o W1 entregar
- * as duas rotas (writer pool) + body schema do `disableBy` + mapeamento erro→HTTP.
- *
- * Fluxo no mesmo writer repo: POST cadastro → deactivate → reactivate.
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 

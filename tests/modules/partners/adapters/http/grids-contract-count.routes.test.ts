@@ -1,19 +1,3 @@
-/**
- * GRIDS-CONTRACT-COUNT (PAR-GRID-CONTRACT-COUNT, issue #105) — W0 (RED).
- *
- * DEVE FALHAR: os grids de contraparte do partners ainda não expõem `contractCount`. O read-model
- * `par_contract_count_view` (US6b) está pronto e populado pela projeção, mas nenhum DTO/handler o
- * lê. GREEN quando o W1 injetar o `ContractCountStore` no composition (`seed.contractCounts` no
- * driver memory) e enriquecer cada linha de grid com `contractCount` (default 0).
- *
- * CA1 — contractor com N contratos → linha traz `contractCount = N`.
- * CA2 — contractor sem contratos (ausente no read-model) → `contractCount = 0` (nunca null/ausente).
- * CA3 — a contagem vem SÓ do read-model: o app de teste não monta o módulo `contracts` e o valor
- *       exibido é exatamente o semeado em `contractCounts` (ADR-0006: partners nunca consulta contracts).
- *
- * Driver memory. `seed.contractCounts: [{ contractorRef, activeCount }]` é a API de seed que o W1 entrega.
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 import type { FastifyPluginAsync } from 'fastify';
@@ -243,8 +227,8 @@ describe('GRIDS-CONTRACT-COUNT — GET /api/v1/collaborators', () => {
     const row0 = rows.find((r) => r['id'] === zero.id);
     assert.ok(rowN, 'linha com contagem presente');
     assert.ok(row0, 'linha sem contagem presente');
-    assert.equal(rowN['contractCount'], 3); // CA1
-    assert.equal(row0['contractCount'], 0); // CA2
+    assert.equal(rowN['contractCount'], 3);
+    assert.equal(row0['contractCount'], 0);
     await teardown();
   });
 
@@ -254,7 +238,6 @@ describe('GRIDS-CONTRACT-COUNT — GET /api/v1/collaborators', () => {
     const { app, teardown } = await makeApp({
       email,
       permission: COLLABORATOR_PERMISSION.read,
-      // 7 não deriva de nenhum contrato real (não existem) — só do read-model semeado.
       seed: {
         collaborators: [c.record],
         contractCounts: [{ contractorRef: c.id, activeCount: 7 }],
@@ -308,8 +291,8 @@ describe('GRIDS-CONTRACT-COUNT — GET /api/v1/suppliers', () => {
     const row0 = rows.find((r) => r['id'] === zero.id);
     assert.ok(rowN, 'linha com contagem presente');
     assert.ok(row0, 'linha sem contagem presente');
-    assert.equal(rowN['contractCount'], 2); // CA1
-    assert.equal(row0['contractCount'], 0); // CA2
+    assert.equal(rowN['contractCount'], 2);
+    assert.equal(row0['contractCount'], 0);
     await teardown();
   });
 
@@ -365,8 +348,8 @@ describe('GRIDS-CONTRACT-COUNT — GET /api/v1/financiers', () => {
     const row0 = rows.find((r) => r['id'] === zero.id);
     assert.ok(rowN, 'linha com contagem presente');
     assert.ok(row0, 'linha sem contagem presente');
-    assert.equal(rowN['contractCount'], 5); // CA1
-    assert.equal(row0['contractCount'], 0); // CA2
+    assert.equal(rowN['contractCount'], 5);
+    assert.equal(row0['contractCount'], 0);
     await teardown();
   });
 
@@ -422,8 +405,8 @@ describe('GRIDS-CONTRACT-COUNT — GET /api/v1/acts', () => {
     const row0 = rows.find((r) => r['id'] === zero.id);
     assert.ok(rowN, 'linha com contagem presente');
     assert.ok(row0, 'linha sem contagem presente');
-    assert.equal(rowN['contractCount'], 4); // CA1
-    assert.equal(row0['contractCount'], 0); // CA2
+    assert.equal(rowN['contractCount'], 4);
+    assert.equal(row0['contractCount'], 0);
     await teardown();
   });
 

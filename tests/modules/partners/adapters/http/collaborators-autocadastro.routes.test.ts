@@ -1,24 +1,3 @@
-/**
- * PAR-COLLABORATOR-SELF-REGISTRATION (US5) — W0 (RED) — autocadastro público + convite.
- *
- * DEVE FALHAR: as rotas públicas `GET`/`POST /api/v1/collaborators/autocadastro`, o
- * mint+envio de convite no `POST /collaborators` e o seam de captura `partnersDeps.sentInvites`
- * ainda não existem. GREEN quando o W1 entregar: minter (`randomBytes(32)`+`sha256`, espelho do
- * `password-reset-token-minter.node.ts`), port/repo de invite-token (`consume` atômico),
- * mailer PRÓPRIO do partners adaptando `EmailSender` (notifications/public-api — sem importar
- * `auth`) e as 3 rotas — públicas (sem `requireAuth`), `404` uniforme anti-enumeração e
- * `400` cpf-mismatch.
- *
- * Contrato canônico: `specs/015-collaborator-complete-registration/contracts/http-contracts.md:37-46`.
- * OWASP Forgot Password Cheat Sheet: token uso-único + TTL, armazenado como HASH, resposta/tempo
- * consistentes para não vazar existência (anti-enumeração).
- *
- * Driver memory: o convite é capturado por um fake invite-mailer exposto em `deps.sentInvites`
- * (espelha como o bootstrap dirigiu `buildPartnersHttpDeps` a expor `listCollaborators`). O token
- * CLARO só é conhecido via captura do e-mail — igual ao fluxo real (o store guarda só o hash).
- * Expiração (TTL) é coberta no nível de domínio (`invite-token.test.ts`, já GREEN) + use-case no W1.
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 
@@ -38,8 +17,7 @@ const STRONG = 'Str0ng-Passphrase-2026!';
 const WRITER_EMAIL = 'rh.editor@example.com';
 
 const COLLAB_EMAIL = 'maria@bemcomum.org';
-const COLLAB_CPF = '11144477735'; // DV válido; prefixo '111'
-// Spec 131: a resposta de PcD é obrigatória no autocadastro.
+const COLLAB_CPF = '11144477735';
 const PWD_NO = { answer: 'NAO' } as const;
 
 const VALID_BODY = {
@@ -52,7 +30,6 @@ const VALID_BODY = {
   employmentRelationship: 'CLT',
 };
 
-// Seam W1: o composition memory expõe os convites capturados pelo fake invite-mailer.
 type SentInvite = Readonly<{ to: string; token: string }>;
 type PartnersDepsWithInvites = Awaited<ReturnType<typeof buildPartnersHttpDeps>> & {
   readonly sentInvites: readonly SentInvite[];
@@ -159,7 +136,6 @@ describe('US5 autocadastro — CA3 token expirado/usado/desconhecido -> 404 unif
   it('CA3: token já usado -> 404 collaborator-autocadastro-token-used', async () => {
     const { app, partnersDeps, teardown } = await makeApp();
     const { token } = await preRegisterAndCaptureInvite(app, partnersDeps);
-    // Consome (CA4 happy path) e tenta reusar.
     const first = await app.inject({
       method: 'POST',
       url: '/api/v1/collaborators/autocadastro',
@@ -214,7 +190,6 @@ describe('US5 autocadastro — CA5 CPF não confere -> 400', () => {
       (res.json() as { error: { code: string } }).error.code,
       'collaborator-autocadastro-cpf-mismatch',
     );
-    // OWASP: não "queimar" o token por input inválido — segue válido após o 400.
     const stillValid = await app.inject({
       method: 'GET',
       url: `/api/v1/collaborators/autocadastro?token=${encodeURIComponent(token)}`,

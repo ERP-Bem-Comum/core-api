@@ -1,12 +1,3 @@
-/**
- * PARTNERS-COLLAB-FILTERS-DECISION — FR-012 (épico partners-http-gaps): os filtros `programa` e
- * `idade` são DESCARTADOS (fora de escopo) — o contrato de listagem NÃO os anuncia e não filtra por
- * eles. `programa` não é conceito do BC do colaborador; `idade` é derivável de `birthDate` no client.
- *
- * Teste de guarda de regressão (o schema já não declara esses campos): trava a decisão para que
- * ninguém os reintroduza sem reabrir a FR-012.
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 

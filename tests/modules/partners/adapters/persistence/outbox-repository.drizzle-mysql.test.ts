@@ -1,19 +1,3 @@
-/**
- * PAR-OUTBOX-INFRA — W0 (RED) — outbox Drizzle/MySQL (partners) — gated MYSQL_INTEGRATION=1.
- *
- * Espelha o padrão dos testes drizzle-mysql do partners (supplier-repository.drizzle.test.ts):
- *   - Guard MYSQL_INTEGRATION=1; sem o env, a suite não roda.
- *   - 1 handle compartilhado por arquivo (before/after); delete das tabelas no beforeEach.
- *
- * Cobre os CAs de US1:
- *   - append na tx é ATÔMICO: rollback da tx → 0 rows na par_outbox.
- *   - FOR UPDATE SKIP LOCKED: 2 connections retornam conjuntos disjuntos.
- *   - CHECK aggregate_type IN ('Supplier'): valor fora do catálogo é rejeitado pelo MySQL.
- *
- * Estado W0: RED — createDrizzleOutboxRepository / appendOutboxInTx (partners) e o
- *   schema parOutbox ainda não existem → ERR_MODULE_NOT_FOUND nos imports.
- */
-
 import { describe, it, before, after, beforeEach } from 'node:test';
 import { strict as assert } from 'node:assert';
 import { randomUUID } from 'node:crypto';
@@ -73,7 +57,6 @@ if (integrationEnabled()) {
       if (handle === null) throw new Error('handle não inicializado');
       const h = handle;
 
-      // appendOutboxInTx dentro de uma tx que lança DEPOIS do insert → rollback.
       await assert.rejects(async () => {
         await h.db.transaction(async (tx) => {
           await appendOutboxInTx(tx, h.schema, [mkMessage()]);
@@ -141,9 +124,6 @@ if (integrationEnabled()) {
           set1 = locked.map((r) => r.eventId);
           assert.equal(set1.length, 2);
 
-          // consumidor fresco: nada em `eventos_processados` ainda para ele, então os 4 eventos
-          // seguem pendentes — o universo elegível não muda em relação ao antigo `processed_at
-          // IS NULL` (#800/#824).
           const pending2 = await repo2.findPendingForUpdate('worker-2', 2);
           assert.equal(isOk(pending2), true);
           if (!pending2.ok) return;
@@ -165,8 +145,6 @@ if (integrationEnabled()) {
       if (handle === null) throw new Error('handle não inicializado');
       const h = handle;
 
-      // O CHECK aggregate_type IN ('Supplier') deve rejeitar 'Financier'.
-      // `append` captura o throw e devolve err (outbox-unavailable) — não ok.
       const bad = mkMessage({ aggregateType: 'Financier' });
       const repo = createDrizzleOutboxRepository(h);
       const r = await repo.append([bad]);
@@ -187,10 +165,6 @@ if (integrationEnabled()) {
       const moved = await repo.moveToDeadLetter('worker-dlq', msg.eventId, failedAt, 'max-retries');
       assert.equal(isOk(moved), true);
 
-      // A row de origem PERMANECE em `par_outbox` (#800/#824, ADR-0022:27-29: "o outbox retém as
-      // entradas após a entrega… não deleta") — outros consumidores ainda precisam vê-la. Antes
-      // do fanout, `moveToDeadLetter` fazia DELETE e este teste afirmava 0 rows; era o próprio
-      // defeito que a mudança corrige.
       assert.equal((await h.db.select().from(h.schema.parOutbox)).length, 1);
       const dlq = await h.db.select().from(h.schema.parOutboxDeadLetter);
       assert.equal(dlq.length, 1);

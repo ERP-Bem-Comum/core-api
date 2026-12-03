@@ -1,14 +1,3 @@
-/**
- * #1022 — Fornecedor pessoa física pela borda HTTP: os critérios de aceite da issue.
- *
- * POST/PUT aceitam `document` (CPF ou CNPJ) e o alias deprecated `cnpj`; GET devolve `document`,
- * `personType` e o alias `cnpj`; na PF, `corporateName`/`fantasyName` são `null`. Documentos
- * sintéticos (DV calculado), nunca dado real de cadastro.
- *
- * No driver memory o leitor (GET) só vê o `seed` — não as escritas do POST. Por isso as escritas
- * são verificadas pelo status, e as leituras (detalhe, busca) partem de fornecedores semeados.
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 
@@ -57,8 +46,6 @@ const NOW = new Date('2026-10-01T12:00:00.000Z');
 
 type RegisterInput = Parameters<typeof Supplier.register>[0];
 
-// Mesmo payload do POST, passado direto ao domínio: os bodies acima são `Record<string, unknown>`
-// (aceitam campos inválidos de propósito), daí a conversão explícita para o input do `register`.
 const seedRecord = (body: Record<string, unknown>): SupplierReadRecord => {
   const input = {
     corporateName: null,
@@ -310,8 +297,6 @@ describe('#1022 — fornecedor pessoa física (POST/GET/PUT /api/v1/suppliers)',
   });
 
   it('POST com documento mascarado → 400 para CPF e para CNPJ (a borda é sem máscara)', async () => {
-    // Um CPF mascarado tem 14 caracteres — o mesmo tamanho de um CNPJ sem máscara. Só o tamanho
-    // aceitaria a máscara para um documento e a recusaria para o outro.
     const { app, login, teardown } = await makeApp();
     try {
       const token = await login(WRITER_EMAIL);

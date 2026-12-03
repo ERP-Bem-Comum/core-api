@@ -1,7 +1,3 @@
-/**
- * Adapter InMemory do `FinancierReader` — teste/CLI. Store semeável. Espelha `supplier-reader.in-memory.ts`.
- */
-
 import { ok } from '#src/shared/primitives/result.ts';
 import type {
   FinancierReader,

@@ -1,11 +1,3 @@
-/**
- * COLLABORATORS-HTTP-LIST-FILTERS-PARITY (P1c) — W0 (RED) — filtros novos via rota.
- *
- * DEVE FALHAR: `collaboratorListQuerySchema` ainda não conhece `roles`/`yearOfContract`
- * (Zod faz strip dos params desconhecidos), então o filtro não restringe e a contagem
- * diverge. GREEN quando o W1 adicionar os params + o mapeamento em queryToFilter.
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 

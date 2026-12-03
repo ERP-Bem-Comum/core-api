@@ -4,15 +4,6 @@ import * as State from './state.ts';
 import type { StateAbbreviation, StateError } from './state.ts';
 import { MUNICIPALITIES } from './municipalities.data.ts';
 
-// Padrão D (entrevista 0001 §B DO§8): module-as-namespace.
-// Consumir com `import * as Municipality from '#src/modules/partners/domain/geography/municipality.ts'`.
-//
-// Catálogo read-only dos municípios IBGE (ADR-0031 §3 + decisão D7: seed estático).
-// Dados em `municipalities.data.ts` (gerado de fonte IBGE em build-time). A `uf` de
-// cada município reusa o VO `StateAbbreviation` — integridade garantida na carga.
-//
-// NÃO expõe `generate` — município não é gerado, é selecionado do catálogo.
-
 export type IbgeCode = Brand<string, 'IbgeCode'>;
 export type MunicipalityError = 'invalid-ibge-code';
 

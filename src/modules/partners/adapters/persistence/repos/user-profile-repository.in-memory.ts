@@ -1,10 +1,3 @@
-/**
- * Adapter InMemory do `UserProfileRepository` (módulo partners). Para teste/CLI.
- *
- * `Map<UserRef, UserProfile>` (userRef é a identidade 1:1). `save` recusa cpf
- * duplicado com userRef diferente (espelha o UNIQUE de `par_user_profiles.cpf`).
- */
-
 import { ok, err } from '#src/shared/primitives/result.ts';
 import type { UserRef } from '#src/shared/kernel/user-ref.ts';
 import type { UserProfileRepository } from '#src/modules/partners/domain/user-profile/repository.ts';

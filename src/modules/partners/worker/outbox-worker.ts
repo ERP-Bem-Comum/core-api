@@ -1,10 +1,3 @@
-/**
- * Worker de outbox do `partners` — wrapper fino sobre o worker genérico
- * (`src/shared/outbox`, CORE-OUTBOX-WORKER-GENERIC). Específico do módulo: `rowToProcessed`
- * monta o `ProcessedEvent` direto da row (payload OPACO — sem desserialização; nunca falha).
- *
- * ADR-0015 (outbox). Graceful shutdown via AbortSignal (Node 24).
- */
 import { type Result, ok } from '#src/shared/primitives/result.ts';
 import { runOnce as genericRunOnce, runLoop as genericRunLoop } from '#src/shared/outbox/index.ts';
 import type {
@@ -29,7 +22,6 @@ export type WorkerDeps = Readonly<{
 
 const TAG = '[partners-outbox-worker] ';
 
-// Específico do partners: payload opaco — monta o ProcessedEvent direto da row (sempre ok).
 const rowToProcessed: RowToProcessed<ProcessedEvent> = (row) =>
   ok({
     eventId: row.eventId,

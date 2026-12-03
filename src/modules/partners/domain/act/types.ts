@@ -1,13 +1,3 @@
-/**
- * Tipos do agregado `Act` — **Acordo de Cooperação Técnica** firmado com uma
- * instituição parceira (CNPJ). Reescreve o placeholder pessoa-física (EPIC-PAR-ACT-ACORDO).
- *
- * Estados refinados por `status` (Active/Inactive), como o `Supplier`. Invariante de
- * **repasse condicional**: `hasFinancialTransfer = true` ⇒ ao menos um entre
- * `bankAccount`/`pixKey` (imposta no `register`/`edit`). `validity` é um `Period` (kind
- * `Fixed`). `cnpj` reusa o VO do kernel; `BankAccount`/`PixKey` reusam o VO do Supplier.
- */
-
 import type { Cnpj } from '#src/shared/kernel/cnpj.ts';
 import type { Period } from '#src/shared/kernel/period.ts';
 import type { ActId } from './act-id.ts';
@@ -23,14 +13,14 @@ import type {
 type ActCore = Readonly<{
   id: ActId;
   actNumber: ActNumber;
-  name: string; // objeto/título do acordo
-  email: string; // contato
+  name: string;
+  email: string;
   cnpj: Cnpj;
-  corporateName: string; // razão social
-  fantasyName: string; // nome fantasia/sigla
-  occupationArea: OccupationArea; // área de atuação
-  legalRepresentative: string; // representante legal / ponto de contato (ex-`role`)
-  validity: Period; // vigência (startDate + endDate)
+  corporateName: string;
+  fantasyName: string;
+  occupationArea: OccupationArea;
+  legalRepresentative: string;
+  validity: Period;
   hasFinancialTransfer: boolean;
   bankAccount: BankAccount | null;
   pixKey: PixKey | null;
@@ -52,8 +42,8 @@ export type RegisterActInput = Readonly<{
   fantasyName: string;
   occupationArea: string;
   legalRepresentative: string;
-  startDate: string; // ISO YYYY-MM-DD — vigência
-  endDate: string; // ISO YYYY-MM-DD — vigência
+  startDate: string;
+  endDate: string;
   hasFinancialTransfer: boolean;
   bankAccount: BankAccountInput | null;
   pixKey: PixKeyInput | null;
@@ -77,9 +67,6 @@ export type EditActInput = Readonly<{
   pixKey: PixKeyInput | null;
 }>;
 
-// Reidratação pela borda (mapper): `id`/`actNumber`/`cnpj`/`occupationArea`/`validity`/payment
-// target já chegam tipados (revalidados no mapper). `rehydrate` reconstrói o estado e reaplica
-// a invariante de repasse; Inactive exige `deactivatedAt`.
 export type RehydrateActInput = ActCore &
   Readonly<{
     status: 'Active' | 'Inactive';

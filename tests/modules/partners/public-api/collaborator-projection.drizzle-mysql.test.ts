@@ -1,7 +1,3 @@
-// Integração: listCollaboratorsForProjection (partners public-api → reports REP-1 · #238).
-// Semeia um collaborator real e valida a projeção das 9 colunas LGPD-safe contra par_collaborators.
-// GATE: só roda com MYSQL_INTEGRATION=1 (registrado em test:integration:partners).
-
 import { describe, it, before, after, beforeEach } from 'node:test';
 import { strict as assert } from 'node:assert';
 import process from 'node:process';
@@ -17,10 +13,6 @@ import { openCollaboratorProjectionReader } from '#src/modules/partners/public-a
 const CONN = `mysql://root:rootpw-migration-test-only@127.0.0.1:${process.env['MYSQL_PORT'] ?? '3306'}/core`;
 const clock = ClockFixed(new Date('2026-06-01T12:00:00.000Z'));
 
-// REPORTS-TEAM-DEMOGRAPHIC-COLUMNS: 10 colunas do #238 + as 3 demográficas da tabela Equipe ABC;
-// #1055 acrescenta `generation`. `dateOfBirth` NÃO entra — só `age` (idade com o Clock injetado) e
-// `generation` (código derivado do ano de nascimento) atravessam. A spec 131 acrescenta a resposta e
-// os tipos de PcD (códigos — o texto livre de "Outra" não atravessa).
 const PROJECTION_KEYS = [
   'active',
   'age',
@@ -78,8 +70,6 @@ if (process.env['MYSQL_INTEGRATION'] !== '1') {
       const repo = createDrizzleCollaboratorStore(handle, clock);
       assert.equal((await repo.save(reg.value.collaborator)).ok, true);
 
-      // Reader boot-scoped: abre pool uma vez, reusa, fecha no fim (não por operação).
-      // `clock` injetado (REPORTS-TEAM-DEMOGRAPHIC-COLUMNS): a idade sai de `clock.today()`.
       const readerR = await openCollaboratorProjectionReader({ connectionString: CONN, clock });
       assert.equal(readerR.ok, true, JSON.stringify(readerR));
       if (!readerR.ok) return;
@@ -98,8 +88,6 @@ if (process.env['MYSQL_INTEGRATION'] !== '1') {
       assert.equal(m.active, true);
       assert.equal(m.program, null, 'programa não existe no core-api → null');
 
-      // CA3/CA6: o objeto projetado tem EXATAMENTE as 14 chaves do contrato — e `dateOfBirth`
-      // não é uma delas (só `age` e `generation`, ambas derivadas).
       assert.deepEqual([...Object.keys(m)].sort(), [...PROJECTION_KEYS].sort());
     });
   });
