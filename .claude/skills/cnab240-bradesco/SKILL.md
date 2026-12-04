@@ -90,7 +90,7 @@ onde a classe de caractere muda. É o falso positivo mais caro deste domínio.
 ## Tabela de Domínio do SPB — consulta local
 
 ⚠️ **Não é o Multipag.** É o *Dicionário de Domínios* do **SPB/Bacen**, extraído de
-`tabela_de_dominio_20260724.xls` (edição e contagens: `--meta` e `--tipos`). Ele
+`tabela_de_dominio_20260724.xls` (edição e contagens: `--meta` e `--types`). Ele
 normatiza a mensageria do SPB (STR/SILOC), não o layout CNAB. **Nenhum domínio daqui é posição do
 manual Bradesco**; citá-lo como se fosse repete o erro de propagar tabela de um universo para outro.
 
@@ -103,27 +103,31 @@ Onde os dois de fato se tocam — campos do CNAB que carregam código do Bacen:
 | `CanPgto`, `MeioPgto` | canal e meio de pagamento |
 
 ```bash
-bun .claude/skills/cnab240-bradesco/dominios/dominio.ts FinlddIF 1
-# {"desc":"Operação de Câmbio - Mercado Interbancário","vig":"vigente","prod":"2002-04-22"}
+perl .claude/skills/cnab240-bradesco/scripts/query-domain.pl FinlddIF 1
+# {"description":"Operação de Câmbio - Mercado Interbancário","production_start":"2002-04-22","validity":"active"}
 ```
 
 | Forma | O que faz |
 | :--- | :--- |
 | `<tipo> <dominio>` | uma entrada; `--full` traz todas as colunas |
-| `<tipo>` | os vigentes do tipo; `--todos` inclui os extintos |
-| `--busca "<texto>"` | FTS5 na descrição, insensível a acento |
-| `--tipos [filtro]` | tipos disponíveis e quantos domínios cada um tem |
+| `<tipo>` | os vigentes do tipo; `--all` inclui os extintos e os futuros |
+| `--search "<texto>"` | todas as palavras na descrição, sem acento nem caixa; `--limit n` corta |
+| `--types [filtro]` | tipos disponíveis e quantos domínios cada um tem |
 | `--meta` | proveniência da edição — cite daqui, não de memória |
-| `--em aaaa-mm-dd` | avalia a vigência numa data específica |
+| `--as-of aaaa-mm-dd` | avalia a vigência numa data específica |
 
-⚠️ **Leia o `vig` antes de usar o código.** Boa parte dos domínios já foi desativada, e há
+A vigência sai em `validity`: `active`, `future` (ainda não entrou em produção) ou `expired`
+(desativado em produção). Erro sai com código 1 e a chave `error`.
+
+⚠️ **Leia o `validity` antes de usar o código.** Boa parte dos domínios já foi desativada, e há
 domínios que só entram em produção adiante — `FinlddTES/254` só vale a partir de `2026-10-24`. Só
-`vig: "vigente"` pode ir num arquivo: um código extinto produz arquivo bem formado que o banco
+`validity: "active"` pode ir num arquivo: um código extinto produz arquivo bem formado que o banco
 recusa, e o `remittance-inspector.ts` não pega, porque não é defeito de forma.
 
-O banco é artefato derivado; reconstrói com `bun .claude/skills/cnab240-bradesco/dominios/build.ts`.
-Na hierarquia de fontes ele é primário **para o que cobre** (é publicação do Bacen), e não diz nada
-sobre o resto do layout.
+A consulta lê um cache TSV em `.cache/`, fora do git, derivado do `.xls`; ele se reconstrói sozinho
+quando falta ou quando o `.xls` muda (`--rebuild` força). Só precisa de Perl, sem módulo fora do
+core. Na hierarquia de fontes a tabela é primária **para o que cobre** (é publicação do Bacen), e
+não diz nada sobre o resto do layout.
 
 ## O que a norma exige, sempre
 

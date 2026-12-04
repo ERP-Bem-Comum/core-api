@@ -42,10 +42,9 @@ O manual fica em `handbook/guidelines/`, fora do git por restrição de redistri
 (`G059 §'AK'`, página), nunca o parágrafo, em qualquer arquivo commitável.
 
 **Código do Bacen (finalidade da TED, moeda, país, canal) se consulta, não se cita.** O consultor da
-skill é `.claude/skills/cnab240-bradesco/dominios/dominio.ts` e **exige Bun**: ele importa
-`bun:sqlite`, que o Node não tem. O repositório não declara Bun como dependência; se ele não estiver
-instalado na máquina, diga isso em vez de improvisar a consulta. Só código vigente vai num arquivo,
-e nada dessa tabela é posição do layout Multipag.
+skill é `perl .claude/skills/cnab240-bradesco/scripts/query-domain.pl` (modos na skill). Se ele
+falhar, diga isso em vez de improvisar a consulta. Só código com `validity: "active"` vai num
+arquivo, e nada dessa tabela é posição do layout Multipag.
 
 ## Onde está o código
 
