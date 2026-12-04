@@ -84,6 +84,21 @@ describe('commit-msg — sem node no PATH, o fallback do fnm compara a versão p
     assert.match(chosen, /\/v26\.10\.0\/installation\/bin\/node$/);
   });
 
+  it('aceita versão com sufixo, mesmo sendo a única', () => {
+    const chosen = nodeChosenByFallback(['v26.0.0-rc.1']);
+    assert.match(chosen, /\/v26\.0\.0-rc\.1\/installation\/bin\/node$/);
+  });
+
+  it('compara só a parte numérica: v26.1.0-nightly vence v26.0.0', () => {
+    const chosen = nodeChosenByFallback(['v26.0.0', 'v26.1.0-nightly']);
+    assert.match(chosen, /\/v26\.1\.0-nightly\/installation\/bin\/node$/);
+  });
+
+  it('em empate numérico, a versão sem sufixo vence', () => {
+    const chosen = nodeChosenByFallback(['v26.0.0-rc.1', 'v26.0.0', 'v26.0.0-nightly']);
+    assert.match(chosen, /\/v26\.0\.0\/installation\/bin\/node$/);
+  });
+
   it('segue sem erro quando não há versão alguma do fnm', () => {
     assert.equal(nodeChosenByFallback([]), '');
   });

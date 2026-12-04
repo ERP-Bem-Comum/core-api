@@ -40,13 +40,13 @@ sub by_version {
     my $cmp = (shift(@a) // 0) <=> (shift(@b) // 0);
     return $cmp if $cmp;
   }
-  return 0;
+  return $a->[2] <=> $b->[2];
 }
 
 unless ($node) {
   my @fnm = map { $_->[1] }
     sort by_version
-    map { m{/node-versions/v?(\d+(?:\.\d+)*)/installation/bin\z} ? [[split /\./, $1], $_] : () }
+    map { m{/node-versions/v?(\d+(?:\.\d+)*)(-[^/]*)?/installation/bin\z} ? [[split /\./, $1], $_, ($2 // '') eq '' ? 1 : 0] : () }
     glob("$ENV{HOME}/.local/share/fnm/node-versions/*/installation/bin");
   $node = "$fnm[-1]/node" if @fnm;
 }
