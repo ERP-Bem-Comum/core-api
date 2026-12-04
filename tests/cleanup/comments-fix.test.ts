@@ -4,6 +4,8 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 
+import * as prettier from 'prettier';
+
 import { stripPaths } from '../support/comment-scan.ts';
 
 const strip = (
@@ -41,7 +43,46 @@ describe('stripPaths — remove o que a regra de comentários proíbe', () => {
   });
 
   it('remove o TSDoc solto de cabeçalho, separado da declaração por linha em branco', () => {
-    assert.equal(stripOne('/** Cabeçalho. */\n\nconst a = 1;\n'), '\nconst a = 1;\n');
+    assert.equal(stripOne('/** Cabeçalho. */\n\nconst a = 1;\n'), 'const a = 1;\n');
+  });
+
+  it('colapsa a linha em branco dupla que sobra quando o comentário tinha branco dos dois lados', () => {
+    assert.equal(
+      stripOne('const a = 1;\n\n// explica b\n\nconst b = 2;\n'),
+      'const a = 1;\n\nconst b = 2;\n',
+    );
+  });
+
+  it('mantém uma linha em branco quando o comentário tinha branco só de um lado', () => {
+    assert.equal(
+      stripOne('const a = 1;\n\n// explica b\nconst b = 2;\n'),
+      'const a = 1;\n\nconst b = 2;\n',
+    );
+  });
+
+  it('colapsa o branco de uma sequência de comentários removidos', () => {
+    assert.equal(
+      stripOne('const a = 1;\n\n// um\n// dois\n\nconst b = 2;\n'),
+      'const a = 1;\n\nconst b = 2;\n',
+    );
+  });
+
+  it('não deixa linha em branco no início do arquivo nem no fim', () => {
+    assert.equal(stripOne('// topo\n\nconst a = 1;\n\n// fim\n'), 'const a = 1;\n');
+  });
+
+  it('não deixa linha em branco logo depois de `{` nem logo antes de `}`', () => {
+    assert.equal(
+      stripOne('function f() {\n  // abre\n\n  const a = 1;\n\n  // fecha\n}\n'),
+      'function f() {\n  const a = 1;\n}\n',
+    );
+  });
+
+  it('não mexe em linha em branco dupla que já existia longe de qualquer comentário', () => {
+    assert.equal(
+      stripOne('const a = 1;\n\n\nconst b = 2;\n// x\nconst c = 3;\n'),
+      'const a = 1;\n\n\nconst b = 2;\nconst c = 3;\n',
+    );
   });
 
   it('mantém o TSDoc colado à declaração', () => {
@@ -201,5 +242,57 @@ describe('stripPaths — remove o que a regra de comentários proíbe', () => {
     } finally {
       rmSync(root, { recursive: true, force: true });
     }
+  });
+});
+
+const PIECES = ['const a = 1;\n', '// c\n', '\n', '/* b */\n'] as const;
+
+const MAX_PIECES = 4;
+
+const sequencesUpTo = (length: number): readonly (readonly string[])[] =>
+  length === 0
+    ? [[]]
+    : sequencesUpTo(length - 1).flatMap((head) => [head, ...PIECES.map((p) => [...head, p])]);
+
+const sourcesOf = (): readonly string[] => {
+  const bodies = [...new Set(sequencesUpTo(MAX_PIECES).map((s) => s.join('')))].filter(
+    (b) => b !== '',
+  );
+  const indented = (body: string): string =>
+    body
+      .split('\n')
+      .map((l) => (l === '' ? l : `  ${l}`))
+      .join('\n');
+  const withCode = bodies.filter((b) => b.includes('const a'));
+  return [...bodies, ...withCode.map((b) => `function f() {\n${indented(b)}}\n`)];
+};
+
+const fixedAll = (sources: readonly string[]): ReadonlyMap<string, string> => {
+  const files = Object.fromEntries(sources.map((s, i) => [`src/p${String(i)}.ts`, s]));
+  const { stripped } = strip(files);
+  return new Map(sources.map((s, i) => [s, stripped.get(`src/p${String(i)}.ts`) ?? s]));
+};
+
+describe('stripPaths — propriedades do que o fix devolve', () => {
+  const sources = sourcesOf();
+  const fixed = fixedAll(sources);
+
+  it('é idempotente: aplicar o fix à saída do fix não muda nada', () => {
+    const second = fixedAll([...fixed.values()]);
+    for (const [source, once] of fixed) {
+      assert.equal(second.get(once), once, JSON.stringify(source));
+    }
+  });
+
+  it('devolve texto que o Prettier da config do repositório aprova, quando a entrada já era aprovada', async () => {
+    const config = (await prettier.resolveConfig(join(process.cwd(), 'src/x.ts'))) ?? {};
+    const options = { ...config, parser: 'typescript' };
+    let checked = 0;
+    for (const [source, out] of fixed) {
+      if (!(await prettier.check(source, options))) continue;
+      checked += 1;
+      assert.equal(await prettier.check(out, options), true, JSON.stringify({ source, out }));
+    }
+    assert.ok(checked > 100, `só ${String(checked)} entradas aprovadas pelo Prettier`);
   });
 });
