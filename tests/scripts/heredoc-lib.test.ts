@@ -1,6 +1,8 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import path from 'node:path';
 
 const PROJECT_DIR = path.resolve(import.meta.dirname, '../..');
@@ -11,7 +13,7 @@ const strip = (command: string): string =>
   execFileSync(
     'perl',
     ['-e', 'require $ARGV[0]; local $/; my $t = <STDIN>; print strip_heredoc_bodies($t);', LIB],
-    { input: command, encoding: 'utf8' },
+    { input: command, encoding: 'utf8', maxBuffer: 16 * 1024 * 1024 },
   );
 
 const decide = (command: string): 'allow' | 'deny' => {
@@ -158,6 +160,111 @@ describe('strip_heredoc_bodies — tabela: só o contexto simples abre heredoc',
       assert.equal(strip(cmd), expected);
     });
   }
+});
+
+describe('strip_heredoc_bodies — léxico sobre o texto inteiro', () => {
+  const unchanged: readonly (readonly [string, string])[] = [
+    ['aspas duplas multilinha', 'git commit -m "fix\n\nexplica o <<EOF\n"\nsed -i src/a.ts\nEOF'],
+    ['aspas simples multilinha', "echo 'a\nb <<X\n'\nsed -i s/a/b/ src/a.ts\nX"],
+    [') entre aspas dentro de $( )', 'echo "$(echo ")" <<X)"\nsed -i s/a/b/ src/a.ts\nX'],
+    ['delimitador EOF-x sem a linha EOF-x', 'cat <<EOF-x\nsed -i src/a.ts\nEOF'],
+    ['aspas abertas no fim do texto', "echo 'a\nsed -i src/a.ts"],
+    ['$( aberto no fim do texto', 'echo $(echo a\nsed -i src/a.ts'],
+  ];
+  for (const [name, cmd] of unchanged) {
+    it(`devolve o texto original: ${name}`, () => {
+      assert.equal(strip(cmd), cmd);
+    });
+  }
+
+  const stripped: readonly (readonly [string, string, string])[] = [
+    ['<<EOF-x só fecha em EOF-x', 'cat <<EOF-x\nb\nEOF\nEOF-x\nls', 'cat <<EOF-x\nls'],
+    ['$(cat - <<EOF', 'x=$(cat - <<EOF\nsed -i y\nEOF\n)\nls', 'x=$(cat - <<EOF\n)\nls'],
+    ['$(cat -n <<EOF', 'x=$(cat -n <<EOF\nsed -i y\nEOF\n)\nls', 'x=$(cat -n <<EOF\n)\nls'],
+    [
+      'aspa solta no corpo não afeta o que vem depois',
+      "cat <<'EOF'\ndon't\nEOF\nsed -i src/a.ts",
+      "cat <<'EOF'\nsed -i src/a.ts",
+    ],
+    ['dois heredocs na mesma linha', 'cat <<A <<B\nx\nA\ny\nB\nls', 'cat <<A <<B\nls'],
+    ['delimitador no fim do texto', "cat <<'EOF'\nsed -i x\nEOF", "cat <<'EOF'"],
+  ];
+  for (const [name, cmd, expected] of stripped) {
+    it(`remove só o corpo: ${name}`, () => {
+      assert.equal(strip(cmd), expected);
+    });
+  }
+
+  it('linha de 2 MB é processada em menos de 1 s', () => {
+    const cmd = `echo ${'"a" '.repeat(500_000)}\nsed -i src/a.ts`;
+    const cpuSeconds = Number(
+      execFileSync(
+        'perl',
+        [
+          '-e',
+          'require $ARGV[0]; local $/; my $t = <STDIN>; my $c = (times)[0]; my $o = strip_heredoc_bodies($t); print +((times)[0] - $c), " ", ($o eq $t ? "same" : "changed");',
+          LIB,
+        ],
+        { input: cmd, encoding: 'utf8' },
+      ).split(' ')[0],
+    );
+    assert.equal(strip(cmd), cmd);
+    assert.ok(cpuSeconds < 1, `levou ${cpuSeconds.toFixed(2)} s de CPU`);
+  });
+});
+
+describe('outros chamadores — falso <<X e heredoc fechado não cegam os hooks', () => {
+  const PUSH_HOOK = path.join(PROJECT_DIR, '.claude/hooks/pre-push-review-reminder.pl');
+  const INTERPRETER_HOOK = path.join(PROJECT_DIR, '.claude/hooks/block-inline-interpreter.pl');
+
+  const decideWith = (hook: string, command: string, projectDir: string): 'allow' | 'deny' => {
+    const out = execFileSync('perl', [hook], {
+      input: JSON.stringify({ tool_name: 'Bash', tool_input: { command } }),
+      encoding: 'utf8',
+      env: { ...process.env, CLAUDE_PROJECT_DIR: projectDir },
+    }).trim();
+    if (out === '') return 'allow';
+    const parsed = JSON.parse(out) as { hookSpecificOutput?: { permissionDecision?: string } };
+    return parsed.hookSpecificOutput?.permissionDecision === 'deny' ? 'deny' : 'allow';
+  };
+
+  const withEmptyProject = (fn: (dir: string) => void): void => {
+    const dir = mkdtempSync(path.join(tmpdir(), 'heredoc-hook-'));
+    try {
+      fn(dir);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  };
+
+  it('pre-push barra git push depois de <<X falso', () => {
+    withEmptyProject((dir) => {
+      assert.equal(decideWith(PUSH_HOOK, "echo '<<X'\ngit push origin dev\nX", dir), 'deny');
+    });
+  });
+
+  it('pre-push barra git push depois de heredoc fechado', () => {
+    withEmptyProject((dir) => {
+      assert.equal(decideWith(PUSH_HOOK, "cat <<'EOF'\nx\nEOF\ngit push origin dev", dir), 'deny');
+    });
+  });
+
+  it('pre-push não opina quando o push só aparece no corpo do heredoc', () => {
+    withEmptyProject((dir) => {
+      assert.equal(
+        decideWith(PUSH_HOOK, "git commit -F - <<'EOF'\nmenciona git push\nEOF", dir),
+        'allow',
+      );
+    });
+  });
+
+  it('block-inline-interpreter recusa python depois de <<X falso', () => {
+    assert.equal(decideWith(INTERPRETER_HOOK, "echo '<<X'\npython3 x.py\nX", PROJECT_DIR), 'deny');
+  });
+
+  it('block-inline-interpreter recusa python depois de here-string', () => {
+    assert.equal(decideWith(INTERPRETER_HOOK, 'cat <<< "x"\npython3 x.py', PROJECT_DIR), 'deny');
+  });
 });
 
 describe('block-bash-file-io ponta a ponta — substituição e escape não cegam o hook', () => {
