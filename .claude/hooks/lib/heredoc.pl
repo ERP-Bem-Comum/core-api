@@ -16,9 +16,15 @@
 # COMO decide: UM passe léxico linear sobre o texto inteiro, no modelo do bash. Estados: normal,
 # aspas simples, aspas duplas, `$'...'`, crase e `$( )` (pilha com profundidade de parênteses, que
 # respeita as aspas aninhadas). `\` escapa o próximo caractere; `#` só abre comentário no início de
-# palavra. Início de heredoc só vale em contexto normal de nível superior ou no atalho
-# `$(cat [opções] <<DELIM` (o commit `-m "$(cat <<'EOF' ...)"`). `<<<` (here-string), `<<=` e `<<`
-# em `$(( ))`/`(( ))` nunca abrem heredoc. O delimitador é lido como palavra inteira (aspas e `\`
+# palavra. Início de heredoc só vale em contexto normal, no nível superior ou dentro de `$( )` não
+# aritmético (o bash consome o corpo também ali: `x=$(tr a-z A-Z <<EOF ...)`, o commit
+# `-m "$(cat <<'EOF' ...)"`); dentro de crase não vale. `<<<` (here-string), `<<=` e `<<` em
+# `$(( ))`/`(( ))` nunca abrem heredoc. O fechamento é a linha exatamente igual ao delimitador
+# (`EOF;` NÃO fecha, como no bash).
+#
+# LIMITAÇÃO conhecida (fail closed): `case ... esac` dentro de `$( )` (o `pat)` desbalancearia a
+# pilha) e `${...}` que contenha aspas, crase ou `$( )` não são interpretados com segurança; nesses
+# casos o texto volta INTEIRO. O delimitador é lido como palavra inteira (aspas e `\`
 # removidos); se não der para lê-la com segurança, o início não é reconhecido. Os corpos são
 # consumidos no fim da linha que os abriu e o léxico retoma depois da linha delimitadora.
 #
@@ -61,6 +67,42 @@ sub _skip_ansi_quote {
     return $p + 1 if substr($s, $p, 1) eq "'";
     $j = $p + 2;
   }
+}
+
+sub _skip_braces {
+  my ($s, $i) = @_;
+  my $depth = 1;
+  my $j     = $i + 2;
+  my $n     = length $s;
+  while ($j < $n) {
+    pos($s) = $j;
+    $s =~ /\G[^{}\\'"`\$]*/gc;
+    my $p = pos($s);
+    return undef if $p >= $n;
+    my $ch = substr($s, $p, 1);
+    if ($ch eq '}') {
+      $depth--;
+      return $p + 1 if $depth == 0;
+      $j = $p + 1;
+    } elsif ($ch eq '{') {
+      $depth++;
+      $j = $p + 1;
+    } elsif ($ch eq '\\') {
+      $j = $p + 2;
+    } elsif ($ch eq '$') {
+      my $next = _char_at($s, $p + 1);
+      return undef if $next eq '(';
+      if ($next eq '{') {
+        $depth++;
+        $j = $p + 2;
+      } else {
+        $j = $p + 1;
+      }
+    } else {
+      return undef;
+    }
+  }
+  return undef;
 }
 
 sub _read_delimiter {
@@ -108,11 +150,21 @@ sub strip_heredoc_bodies {
   my $i  = 0;
   my $dq = 0;
   my (@stack, @pending, @cuts);
+  my $case_re = qr/(?:\A|[\s;&|])case\s/;
 
   while ($i < $n) {
     pos($s) = $i;
     if ($dq) {
       $s =~ /\G[^\\"`\$]+/gc;
+      if ($s =~ /\G(?:\$[A-Za-z_][A-Za-z0-9_]*|`[^`\\]*`)/gc) {
+        $i = pos($s);
+        next;
+      }
+      if ($s =~ /\G\$\(([^()\\'"`\$#<\n]*)\)/gc) {
+        return $_[0] if $1 =~ $case_re;
+        $i = pos($s);
+        next;
+      }
       $i = pos($s);
       last if $i >= $n;
       my $c = substr($s, $i, 1);
@@ -130,14 +182,25 @@ sub strip_heredoc_bodies {
         push @stack, { ret => 1, depth => $arith ? 1 : 0, arith => $arith, start => $i + 2 };
         $dq = 0;
         $i += $arith ? 3 : 2;
+      } elsif (substr($s, $i + 1, 1) eq '{') {
+        my $j = _skip_braces($s, $i);
+        return $_[0] unless defined $j;
+        $i = $j;
       } else {
         $i++;
       }
       next;
     }
 
-    $s =~ /\G[^\\'"`\$()#<\n]+/gc;
-    if ($s =~ /\G(?:"[^\\"`\$]*"|'[^']*')/gc) {
+    if ($s =~ /\G([^\\'"`\$()#<\n]+)/gc) {
+      return $_[0] if @stack && $1 =~ $case_re;
+    }
+    if ($s =~ /\G(?:"[^\\"`\$]*(?:\$[A-Za-z_][A-Za-z0-9_]*[^\\"`\$]*)*"|'[^']*'|`[^`\\]*`)/gc) {
+      $i = pos($s);
+      next;
+    }
+    if ($s =~ /\G\$\(([^()\\'"`\$#<\n]*)\)/gc) {
+      return $_[0] if $1 =~ $case_re;
       $i = pos($s);
       next;
     }
@@ -195,6 +258,10 @@ sub strip_heredoc_bodies {
         my $j = _skip_ansi_quote($s, $i);
         return $_[0] unless defined $j;
         $i = $j;
+      } elsif ($next eq '{') {
+        my $j = _skip_braces($s, $i);
+        return $_[0] unless defined $j;
+        $i = $j;
       } else {
         $i++;
       }
@@ -233,14 +300,7 @@ sub strip_heredoc_bodies {
         $i++;
         next;
       }
-      my $allowed = !@stack;
-      if (!$allowed) {
-        my $f = $stack[-1];
-        $allowed = $f->{depth} == 0
-          && !$f->{arith}
-          && $i - $f->{start} <= 64
-          && substr($s, $f->{start}, $i - $f->{start}) =~ /^\s*cat(?:[ \t]+-[A-Za-z0-9-]*)*[ \t]*$/;
-      }
+      my $allowed = !@stack || (!$stack[-1]{arith} && $stack[-1]{depth} == 0);
       my $j = $i + 2;
       my $strip = substr($s, $j, 1) eq '-';
       $j++ if $strip;

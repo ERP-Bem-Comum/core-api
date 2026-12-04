@@ -127,8 +127,7 @@ describe('strip_heredoc_bodies — tabela: só o contexto simples abre heredoc',
     ['barra antes do <<', 'echo a\\<<X\nsed -i src/a.ts\nX'],
     ["$'...' com \\' escapado", "echo $'a\\' <<X'\nsed -i src/a.ts\nX"],
     ['crase', 'echo `echo <<X`\nsed -i src/a.ts\nX'],
-    ['$( ) que não é cat', 'echo $(echo <<X)\nsed -i src/a.ts\nX'],
-    ['$( ) dentro de aspas duplas', 'echo "$(echo <<X)"\nsed -i src/a.ts\nX'],
+    ['<<X dentro de crase com aspas', 'echo "`echo <<X`"\nsed -i src/a.ts\nX'],
     ['aspas dentro de $( ) em aspas', 'echo "$(echo "<<X")"\nsed -i src/a.ts\nX'],
   ];
   for (const [name, cmd] of bypasses) {
@@ -166,7 +165,10 @@ describe('strip_heredoc_bodies — léxico sobre o texto inteiro', () => {
   const unchanged: readonly (readonly [string, string])[] = [
     ['aspas duplas multilinha', 'git commit -m "fix\n\nexplica o <<EOF\n"\nsed -i src/a.ts\nEOF'],
     ['aspas simples multilinha', "echo 'a\nb <<X\n'\nsed -i s/a/b/ src/a.ts\nX"],
-    [') entre aspas dentro de $( )', 'echo "$(echo ")" <<X)"\nsed -i s/a/b/ src/a.ts\nX'],
+    ['EOF; não fecha o heredoc', "cat <<'EOF'\nsed -i src/a.ts\nEOF;"],
+    ['case dentro de $( )', 'echo $(case a in a) cat <<X;; esac)\nsed -i src/a.ts\nX'],
+    ['${x:-"}"} com aspas dentro', 'echo ${x:-"}"} <<X\nsed -i src/a.ts\nX'],
+    ['${x:-$(echo ")")} com substituição dentro', 'echo ${x:-$(echo ")")} <<X\nsed -i src/a.ts\nX'],
     ['delimitador EOF-x sem a linha EOF-x', 'cat <<EOF-x\nsed -i src/a.ts\nEOF'],
     ['aspas abertas no fim do texto', "echo 'a\nsed -i src/a.ts"],
     ['$( aberto no fim do texto', 'echo $(echo a\nsed -i src/a.ts'],
@@ -179,6 +181,41 @@ describe('strip_heredoc_bodies — léxico sobre o texto inteiro', () => {
 
   const stripped: readonly (readonly [string, string, string])[] = [
     ['<<EOF-x só fecha em EOF-x', 'cat <<EOF-x\nb\nEOF\nEOF-x\nls', 'cat <<EOF-x\nls'],
+    [
+      '$(echo <<X) consome o corpo, como o bash',
+      'echo $(echo <<X)\nsed -i src/a.ts\nX\nls',
+      'echo $(echo <<X)\nls',
+    ],
+    [
+      '$( ) em aspas duplas consome o corpo',
+      'echo "[$(cat <<X)]"\nsed -i src/a.ts\nX\nls',
+      'echo "[$(cat <<X)]"\nls',
+    ],
+    [
+      ') entre aspas dentro de $( ) ainda abre o heredoc',
+      'echo "$(echo ")" <<X)"\nsed -i s/a/b/ src/a.ts\nX\nls',
+      'echo "$(echo ")" <<X)"\nls',
+    ],
+    [
+      '$(node - <<EOF) com sed -i no corpo',
+      "x=$(node - <<'EOF'\nrun('sed -i src/a.ts')\nEOF\n)\nls",
+      "x=$(node - <<'EOF'\n)\nls",
+    ],
+    [
+      '$(git log | python3 - <<PY) com sed -i no corpo',
+      "x=$(git log | python3 - <<'PY'\nprint('sed -i src/a.ts')\nPY\n)\nls",
+      "x=$(git log | python3 - <<'PY'\n)\nls",
+    ],
+    [
+      '$(cat -- <<EOF) com aspa solta no corpo',
+      "x=$(cat -- <<'EOF'\ndon't sed -i x\nEOF\n)\nls",
+      "x=$(cat -- <<'EOF'\n)\nls",
+    ],
+    [
+      '${x:-)} dentro de $( )',
+      'echo "$(echo ${x:-)} <<X)"\nsed -i src/a.ts\nX\nls',
+      'echo "$(echo ${x:-)} <<X)"\nls',
+    ],
     ['$(cat - <<EOF', 'x=$(cat - <<EOF\nsed -i y\nEOF\n)\nls', 'x=$(cat - <<EOF\n)\nls'],
     ['$(cat -n <<EOF', 'x=$(cat -n <<EOF\nsed -i y\nEOF\n)\nls', 'x=$(cat -n <<EOF\n)\nls'],
     [
@@ -195,22 +232,25 @@ describe('strip_heredoc_bodies — léxico sobre o texto inteiro', () => {
     });
   }
 
-  it('linha de 2 MB é processada em menos de 1 s', () => {
-    const cmd = `echo ${'"a" '.repeat(500_000)}\nsed -i src/a.ts`;
-    const cpuSeconds = Number(
-      execFileSync(
-        'perl',
-        [
-          '-e',
-          'require $ARGV[0]; local $/; my $t = <STDIN>; my $c = (times)[0]; my $o = strip_heredoc_bodies($t); print +((times)[0] - $c), " ", ($o eq $t ? "same" : "changed");',
-          LIB,
-        ],
-        { input: cmd, encoding: 'utf8' },
-      ).split(' ')[0],
-    );
-    assert.equal(strip(cmd), cmd);
-    assert.ok(cpuSeconds < 1, `levou ${cpuSeconds.toFixed(2)} s de CPU`);
-  });
+  const units: readonly string[] = ['"a" ', '$(b) ', '`c` ', '"$x" ', '"a" $(b) `c` "$x" '];
+  for (const unit of units) {
+    it(`linha de 2 MB de ${unit.trim()} é processada em menos de 1 s`, () => {
+      const cmd = `echo ${unit.repeat(Math.ceil(2_000_000 / unit.length))}\nsed -i src/a.ts`;
+      const cpuSeconds = Number(
+        execFileSync(
+          'perl',
+          [
+            '-e',
+            'require $ARGV[0]; local $/; my $t = <STDIN>; my $c = (times)[0]; my $o = strip_heredoc_bodies($t); print +((times)[0] - $c), " ", ($o eq $t ? "same" : "changed");',
+            LIB,
+          ],
+          { input: cmd, encoding: 'utf8' },
+        ).split(' ')[0],
+      );
+      assert.equal(strip(cmd), cmd);
+      assert.ok(cpuSeconds < 1, `levou ${cpuSeconds.toFixed(2)} s de CPU`);
+    });
+  }
 });
 
 describe('outros chamadores — falso <<X e heredoc fechado não cegam os hooks', () => {
@@ -268,8 +308,8 @@ describe('outros chamadores — falso <<X e heredoc fechado não cegam os hooks'
 });
 
 describe('block-bash-file-io ponta a ponta — substituição e escape não cegam o hook', () => {
-  it('recusa sed -i depois de $(echo <<X)', () => {
-    assert.equal(decide('echo $(echo <<X)\nsed -i s/a/b/ src/a.ts\nX'), 'deny');
+  it('permite o corpo de heredoc dentro de $( ), que o bash consome', () => {
+    assert.equal(decide("x=$(node - <<'EOF'\nrun('sed -i src/a.ts')\nEOF\n)"), 'allow');
   });
 
   it('recusa sed -i depois de crase com <<X', () => {
