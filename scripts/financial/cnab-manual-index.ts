@@ -4,6 +4,15 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+const readTextOrEmpty = (path: string): string => {
+  try {
+    return readFileSync(path, 'utf-8');
+  } catch (cause) {
+    if ((cause as NodeJS.ErrnoException).code === 'ENOENT') return '';
+    throw cause;
+  }
+};
+
 /** Um campo do manual — `G029`, `P001` — e onde a seção de descrição o define. */
 export interface FieldEntry {
   readonly code: string;
@@ -177,7 +186,7 @@ function main(): void {
   }
 
   const next = renderIndex(parseIndex(extractPages(pdfPath)), MANUAL);
-  const current = existsSync(outPath) ? readFileSync(outPath, 'utf-8') : '';
+  const current = readTextOrEmpty(outPath);
 
   if (check) {
     if (current !== next) {

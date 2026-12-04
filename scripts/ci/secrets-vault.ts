@@ -1,5 +1,14 @@
-import { mkdirSync, writeFileSync, readFileSync, chmodSync, rmSync, existsSync } from 'node:fs';
+import { mkdirSync, writeFileSync, readFileSync, chmodSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
+
+const readIfPresent = (path: string): string | undefined => {
+  try {
+    return readFileSync(path, 'latin1');
+  } catch (cause) {
+    if ((cause as NodeJS.ErrnoException).code === 'ENOENT') return undefined;
+    throw cause;
+  }
+};
 
 type SecretEntry = Readonly<{
   path: string;
@@ -19,8 +28,8 @@ export const backupAndWriteTestSecrets = (
   const entries: SecretEntry[] = [];
   for (const [filename, value] of Object.entries(testSecrets)) {
     const path = join(baseDir, filename);
-    const existed = existsSync(path);
-    const original = existed ? readFileSync(path, 'latin1') : undefined;
+    const original = readIfPresent(path);
+    const existed = original !== undefined;
     entries.push({ path, existed, original });
     writeFileSync(path, value);
     chmodSync(path, 0o644);

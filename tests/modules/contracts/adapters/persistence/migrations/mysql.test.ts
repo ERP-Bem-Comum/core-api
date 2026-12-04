@@ -54,7 +54,7 @@ const TEST_DB = 'core';
 const MYSQL_CLI_FLAGS = `--protocol=tcp -h 127.0.0.1 -uroot -p"${DUMMY_ROOT_PWD}"`;
 
 const dockerExecRoot = (sql: string, db = TEST_DB): ExecOk => {
-  const escapedSql = sql.replace(/"/g, '\\"');
+  const escapedSql = sql.replace(/[\\"]/g, '\\$&');
   return sh(`docker exec ${CONTAINER} mysql ${MYSQL_CLI_FLAGS} -N -B -e "${escapedSql}" ${db}`, {
     timeoutMs: 15_000,
   });

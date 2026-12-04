@@ -130,11 +130,7 @@ describe('CORE-WORKER-CONSOLIDATION-DEPLOY — 6→3 workers no compose (W0)', {
 
       it('CA-2: executa o worker-runner (não server.ts nem run.ts por-worker)', () => {
         const full = [...asArr(svc()?.entrypoint), ...asArr(svc()?.command)].join(' ');
-        assert.match(
-          full,
-          new RegExp(RUNNER.replace(/[/.]/g, '\\$&')),
-          `deveria rodar o runner: "${full}"`,
-        );
+        assert.ok(full.includes(RUNNER), `deveria rodar o runner: "${full}"`);
         assert.doesNotMatch(full, /src\/server\.ts/, `worker não pode rodar o server: "${full}"`);
         assert.doesNotMatch(
           full,

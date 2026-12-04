@@ -91,7 +91,7 @@ const waitHealthy = (deadlineMs = 90_000): boolean => {
 };
 
 const mysqlExec = (user: string, password: string, sql: string, database = 'core'): ExecOk => {
-  const escapedSql = sql.replace(/"/g, '\\"');
+  const escapedSql = sql.replace(/[\\"]/g, '\\$&');
   return sh(
     `docker exec ${CONTAINER} mysql -u ${user} -p"${password}" -N -B -e "${escapedSql}" ${database}`,
     { timeoutMs: 10_000 },
