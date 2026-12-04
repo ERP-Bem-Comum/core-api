@@ -3,7 +3,7 @@ import { strict as assert } from 'node:assert';
 import { randomInt } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { inArray, sql } from 'drizzle-orm';
+import { eq, inArray, sql } from 'drizzle-orm';
 
 import * as Money from '#src/shared/kernel/money.ts';
 import { newUuid } from '#src/shared/utils/id.ts';
@@ -23,6 +23,8 @@ const MIGRATION_FILE = resolve(
   import.meta.dirname,
   '../../../../../src/modules/financial/adapters/persistence/migrations/mysql/0065_backfill_document_identities.sql',
 );
+
+type DocumentRow = FinancialMysqlHandle['schema']['finDocuments']['$inferInsert'];
 
 const STATEMENT_BREAKPOINT = '--> statement-breakpoint';
 
@@ -128,11 +130,16 @@ if (!process.env['MYSQL_INTEGRATION']) {
 
     const reservedKeysOf = async (documentId: string): Promise<string[]> => {
       const ids = handle.schema.finDocumentIdentities;
-      const rows = await handle.db.select({ key: ids.identityKey, doc: ids.documentId }).from(ids);
-      return rows
-        .filter((r) => r.doc === documentId)
-        .map((r) => r.key)
-        .sort();
+      const rows = await handle.db
+        .select({ key: ids.identityKey })
+        .from(ids)
+        .where(eq(ids.documentId, documentId));
+      return rows.map((r) => r.key).sort();
+    };
+
+    const seedDoc = async (row: DocumentRow): Promise<void> => {
+      seededIds.push(row.id);
+      await handle.db.insert(handle.schema.finDocuments).values(row);
     };
 
     const seedRaw = async (
@@ -140,9 +147,8 @@ if (!process.env['MYSQL_INTEGRATION']) {
       supplier: SupplierRef,
       documentNumber: string,
       createdAt: Date,
-    ): Promise<void> => {
-      seededIds.push(id);
-      await handle.db.insert(handle.schema.finDocuments).values({
+    ): Promise<void> =>
+      seedDoc({
         id,
         documentNumber,
         series: '1',
@@ -151,7 +157,72 @@ if (!process.env['MYSQL_INTEGRATION']) {
         status: 'Draft',
         createdAt,
       });
-    };
+
+    const seedDanfe = async (
+      id: string,
+      accessKey: string,
+      status: 'Open' | 'Refused',
+      createdAt: Date,
+    ): Promise<void> =>
+      seedDoc({
+        id,
+        type: 'DANFE',
+        supplierRef: freshSupplier() as unknown as string,
+        accessKey,
+        status,
+        createdAt,
+      });
+
+    it('colisão por chave de acesso: fica com ela o DANFE mais antigo', async () => {
+      const accessKey = digits(44);
+      const oldest = newUuid();
+      const newest = newUuid();
+      await seedDanfe(newest, accessKey, 'Open', new Date('2026-07-02T10:00:00.000Z'));
+      await seedDanfe(oldest, accessKey, 'Open', new Date('2026-07-01T10:00:00.000Z'));
+
+      await runBackfill();
+
+      assert.deepEqual(await reservedKeysOf(oldest), [`access-key:${accessKey}`]);
+      assert.deepEqual(await reservedKeysOf(newest), []);
+    });
+
+    it('documento Refused não reserva, e o legado ativo da mesma chave fica com ela', async () => {
+      const accessKey = digits(44);
+      const refused = newUuid();
+      const active = newUuid();
+      await seedDanfe(refused, accessKey, 'Refused', new Date('2026-08-01T10:00:00.000Z'));
+      await seedDanfe(active, accessKey, 'Open', new Date('2026-08-02T10:00:00.000Z'));
+
+      await runBackfill();
+
+      assert.deepEqual(await reservedKeysOf(refused), []);
+      assert.deepEqual(await reservedKeysOf(active), [`access-key:${accessKey}`]);
+    });
+
+    it('documento sem fornecedor ou sem tipo não reserva a identidade por número', async () => {
+      const withoutSupplier = newUuid();
+      const withoutType = newUuid();
+      const at = new Date('2026-09-01T10:00:00.000Z');
+      await seedDoc({
+        id: withoutSupplier,
+        documentNumber: `S${String(randomInt(1_000_000))}`,
+        type: 'Recibo',
+        status: 'Draft',
+        createdAt: at,
+      });
+      await seedDoc({
+        id: withoutType,
+        documentNumber: `T${String(randomInt(1_000_000))}`,
+        supplierRef: freshSupplier() as unknown as string,
+        status: 'Draft',
+        createdAt: at,
+      });
+
+      await runBackfill();
+
+      assert.deepEqual(await reservedKeysOf(withoutSupplier), []);
+      assert.deepEqual(await reservedKeysOf(withoutType), []);
+    });
 
     it('na colisão fica com a chave o documento mais antigo, e o outro segue sem reserva', async () => {
       const supplier = freshSupplier();
@@ -232,6 +303,7 @@ if (!process.env['MYSQL_INTEGRATION']) {
         draftReceipt(supplier, ` ab|c\\d${suffix} `, ' x\\y '),
         draftReceipt(supplier, `\t7${suffix}\n`),
         draftReceipt(supplier, `lower${suffix}`),
+        draftReceipt(supplier, `straße${suffix}`, 'ß'),
         draftReceipt(freshSupplier(), `SEM-SERIE${suffix}`),
         draftReceipt(null, `SEM-FORNECEDOR${suffix}`),
         draftReceipt(supplier, '   '),

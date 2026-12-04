@@ -85,7 +85,7 @@ type PersistedIdentityColumns = Readonly<{
  *
  * @param id - id do documento da linha
  * @param row - colunas gravadas que compõem a identidade
- * @returns as chaves; vazio quando a linha gravada não é legível como documento
+ * @returns as chaves; vazio quando o fornecedor gravado não é uma referência válida
  * @see tests/modules/financial/adapters/persistence/document-identity-reservation.drizzle-mysql.test.ts
  */
 const persistedIdentityKeysOf = (
@@ -254,6 +254,9 @@ export const createDrizzleDocumentRepository = (
                 if (!persistedKeys.has(reservation.key)) {
                   throw makeDuplicateIdentity(reservation.kind);
                 }
+                process.stderr.write(
+                  `[document-repo:save] identidade gravada já reservada por outro documento: documentId=${documentId} kind=${reservation.kind}\n`,
+                );
               }
             }
           }

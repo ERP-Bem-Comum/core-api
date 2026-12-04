@@ -1,6 +1,7 @@
 import { describe, it, before, after } from 'node:test';
 import { strict as assert } from 'node:assert';
 import { randomInt } from 'node:crypto';
+import process from 'node:process';
 import { eq } from 'drizzle-orm';
 
 import * as Money from '#src/shared/kernel/money.ts';
@@ -238,7 +239,62 @@ if (!process.env['MYSQL_INTEGRATION']) {
         });
       });
 
-      it('documento novo com a chave do legado continua recusado quando a reserva existe', async () => {
+      it('a duplicidade engolida vai ao stderr com o id e o tipo da identidade, sem a chave', async (t) => {
+        const repo = createDrizzleDocumentRepository(handle);
+        const { number, a, b } = await legacyPair();
+        assert.equal((await repo.save(a, [], 0)).ok, true);
+        const write = t.mock.method(process.stderr, 'write', () => true);
+
+        assert.equal((await repo.save(b, [], 0)).ok, true);
+
+        const lines = write.mock.calls.map((call) => String(call.arguments[0]));
+        const line = lines.find((l) => l.includes(String(b.document.id)));
+        assert.ok(line !== undefined, lines.join(''));
+        assert.ok(line.includes('[document-repo:save]'));
+        assert.ok(line.includes('supplier-number'));
+        assert.ok(!line.includes(number));
+      });
+    });
+
+    describe('linha gravada com fornecedor ilegível', () => {
+      const unreadableRow = async (accessKey: string) => {
+        const supplier = freshSupplier();
+        const stored = openDanfe(supplier, accessKey, '9');
+        await handle.db.insert(handle.schema.finDocuments).values({
+          id: stored.document.id as unknown as string,
+          documentNumber: '9',
+          series: '1',
+          type: 'DANFE',
+          supplierRef: 'not-a-supplier-ref',
+          status: 'Open',
+          accessKey,
+          createdAt: new Date('2026-01-01T00:00:00.000Z'),
+        });
+        return stored;
+      };
+
+      it('o save não quebra quando nenhum outro documento ocupa a chave', async () => {
+        const repo = createDrizzleDocumentRepository(handle);
+        const stored = await unreadableRow(freshAccessKey());
+
+        assert.deepEqual(await repo.save(stored, [], 0), { ok: true, value: undefined });
+      });
+
+      it('a chave de acesso segue protegida: outro documento a ocupando recusa o save', async () => {
+        const repo = createDrizzleDocumentRepository(handle);
+        const accessKey = freshAccessKey();
+        assert.equal((await repo.save(openDanfe(freshSupplier(), accessKey, '1'), [])).ok, true);
+        const stored = await unreadableRow(accessKey);
+
+        assert.deepEqual(await repo.save(stored, [], 0), {
+          ok: false,
+          error: 'document-duplicate-access-key',
+        });
+      });
+    });
+
+    describe('identidade fiscal no update', () => {
+      it('documento novo com a chave de um documento reservado é recusado', async () => {
         const repo = createDrizzleDocumentRepository(handle);
         const supplier = freshSupplier();
         const first = draftReceipt(supplier, '501');
