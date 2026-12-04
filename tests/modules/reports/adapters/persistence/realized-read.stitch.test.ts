@@ -1,37 +1,3 @@
-/**
- * REPORTS-REALIZED-ENDPOINT (S6 do epico #502 · fatia final de REPORTS-REALIZED-VS-PLANNED) —
- * W0 RED · Frente B (a costura).
- *
- * Testa a FUNCAO PURA `stitchRealizedReport(planned, financial)` — o coracao do ticket. Recebe DUAS
- * fontes planas (ja lidas via public-api, ADR-0006):
- *   - `planned`   : linhas do orcado (subcategoria x mes 1..12) — grao de SUBCATEGORIA (fatia 1).
- *   - `financial` : realizado/provisionado (subcategoria x mes 'YYYY-MM') — grao de SUBCATEGORIA (S5).
- * e devolve a arvore de 3 niveis (centro -> categoria -> subcategoria), com os 3 totais por no +
- * months[12] em categoria e subcategoria (nunca em centro/raiz — espelha o legado).
- *
- * DEVE FALHAR em W0: `#src/modules/reports/adapters/persistence/realized-read.stitch.ts` ainda NAO
- * existe — o import de topo quebra (ERR_MODULE_NOT_FOUND) e TODO este arquivo fica vermelho. RED pelo
- * motivo certo (inexistencia do modulo). Roda no `pnpm test` PURO (funcao pura, zero DB).
- *
- * ─────────────────────────────────────────────────────────────────────────────────────────────────
- * DECISAO DE CONTRATO TRAVADA AQUI — grao de SUBCATEGORIA na folha (RE-ESCOPO 2026-07-21):
- *   O W0 ANTIGO travava "financial so tem grao de CATEGORIA; subcategoria = SO expected, realized=0".
- *   As fatias S1..S5 INVERTERAM isso: o financial agora carrega `subcategoryRef` e agrega no grao de
- *   SUBCATEGORIA (incluindo titulos manuais). Logo:
- *     - REALIZADO/PROVISIONADO PREENCHEM A FOLHA (subcategoria) — a folha tem NUMERO, nao zero.
- *     - Casamento por `(budgetPlanId==budgetPlanRef, subcategoryId==subcategoryRef, mes)`.
- *   >> A CATEGORIA e a TRILHA vem SEMPRE do PLANO (da linha `planned`), NUNCA do `categoryRef` da
- *      linha financeira: o titulo manual sai com `categoryRef=null` (S5) e ate o documento pode ter
- *      categoria inconsistente. O plano e o dono (ADR-0051). >> `categoryRef` do financial e IGNORADO
- *      na montagem da arvore <<. Ver CA6.
- *   CA5 (conservacao): "soma dos 12 meses == total do no" e "soma dos filhos == pai" valem para as
- *   3 medidas em TODOS os niveis (subcat -> cat -> centro -> raiz), pois agora as 3 medidas tem grao
- *   de subcategoria (nada de rateio inventado; a folha recebe o numero direto da S5).
- * ─────────────────────────────────────────────────────────────────────────────────────────────────
- *
- * ASCII puro. Codigo EN, comentarios PT-BR.
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 
@@ -46,27 +12,6 @@ import type {
 import type { PlannedAmountRow } from '#src/modules/budget-plans/public-api/read.ts';
 import type { RealizedProvisionedRow } from '#src/modules/financial/public-api/realized-provisioned-projection.ts';
 
-// ── Assinatura pinada pelo W0 (o W1 implementa EXATAMENTE isto) ──────────────────────────────────
-//   stitchRealizedReport(
-//     planned:   readonly PlannedAmountRow[],        // grao subcategoria x mes (1..12)
-//     financial: readonly RealizedProvisionedRow[],  // grao subcategoria x mes ('YYYY-MM')
-//   ): RealizedReport
-//
-//   RealizedMonth       = Readonly<{ month: 1..12; expected; realized; provisioned }>  // cents
-//   RealizedSubCategory = Readonly<{ id; name; totalExpected; totalRealized; totalProvisioned;
-//                                    months: RealizedMonth[12] }>  // realized/provisioned NA FOLHA
-//   RealizedCategory    = Readonly<{ id; name; totalExpected; totalRealized; totalProvisioned;
-//                                    months: RealizedMonth[12]; subCategories: RealizedSubCategory[] }>
-//   RealizedCostCenter  = Readonly<{ id; name; budgetPlanId; totalExpected; totalRealized;
-//                                    totalProvisioned; categories: RealizedCategory[] }>  // sem months
-//   RealizedReport      = Readonly<{ totalExpected; totalRealized; totalProvisioned;
-//                                    costCenters: RealizedCostCenter[] }>                 // sem months
-//
-//   No sintetico CA7b: centro `name === 'Sem orcamento previsto'`, budgetPlanId = budgetPlanRef do
-//   financial; categoria sintetica de mesmo nome; subcategoria sintetica carregando o realizado/
-//   provisionado orfao; expected = 0 em toda a subarvore.
-
-// UUID v4 VALIDOS (so hex; a S1 teve typo 'u' — NAO repetir). y ∈ {8,9,a,b}.
 const P1 = '10000000-0000-4000-8000-000000000001';
 const CC1 = 'cc100000-0000-4000-8000-0000000000c1';
 const CAT1 = 'ca100000-0000-4000-8000-0000000000a1';
@@ -76,7 +21,6 @@ const SUB_ORPHAN = 'aa900000-0000-4000-8000-0000000000f9';
 
 const ALL_MONTHS: readonly number[] = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
 
-// Constroi as 12 linhas planas de UMA subcategoria; `byMonth` preenche os meses com lancamento.
 const plannedGrid = (
   sub: Readonly<{ id: string; name: string }>,
   byMonth: Readonly<Record<number, number>>,
@@ -93,8 +37,6 @@ const plannedGrid = (
     plannedCents: byMonth[month] ?? 0,
   }));
 
-// Linha financeira no grao de SUBCATEGORIA (S5). `categoryRef` PODE ser null (titulo manual) — e a
-// costura DEVE ignora-lo (a categoria vem do plano). `subcategoryRef` e a chave de casamento.
 const fin = (
   over: Readonly<{
     budgetPlanRef?: string;
@@ -113,13 +55,6 @@ const fin = (
   provisionedCents: over.provisionedCents ?? 0,
 });
 
-// ── Fixture canonica (reusada): 1 plano, 1 centro, 1 categoria, 2 subcategorias. ─────────────────
-//   Orcado:  S1 mes3=300, mes7=700 (exp 1000) ; S2 mes3=100 (exp 100)         -> totalExpected 1100
-//   Financeiro (grao SUBCATEGORIA):
-//     S1 mes3 real=250 ; S1 mes5 real=50 (mes SEM expected) ; S1 mes7 prov=700
-//     S2 mes3 real=80  com categoryRef=null (titulo manual — CA6: cai em S2/CAT1 pela trilha do plano)
-//   -> S1: exp 1000 / real 300 / prov 700 ; S2: exp 100 / real 80 / prov 0
-//   -> CAT1: exp 1100 / real 380 / prov 700     (totalRealized/Provisioned agora VEM da folha)
 const PLANNED: readonly PlannedAmountRow[] = [
   ...plannedGrid({ id: SUB1, name: 'Sub 1' }, { 3: 300, 7: 700 }),
   ...plannedGrid({ id: SUB2, name: 'Sub 2' }, { 3: 100 }),
@@ -128,7 +63,6 @@ const FINANCIAL: readonly RealizedProvisionedRow[] = [
   fin({ subcategoryRef: SUB1, categoryRef: CAT1, month: '2026-03', realizedCents: 250 }),
   fin({ subcategoryRef: SUB1, categoryRef: CAT1, month: '2026-05', realizedCents: 50 }),
   fin({ subcategoryRef: SUB1, categoryRef: CAT1, month: '2026-07', provisionedCents: 700 }),
-  // Titulo manual: categoryRef=null, mas subcategoryRef=SUB2 -> tem de cair em S2 sob CAT1 (CA6).
   fin({ subcategoryRef: SUB2, categoryRef: null, month: '2026-03', realizedCents: 80 }),
 ];
 
@@ -236,8 +170,6 @@ describe('REPORTS-REALIZED · stitch · CA6 — categoria/trilha vem do PLANO (c
     );
     assert.equal(s2.totalRealized, 80);
 
-    // Prova NEGATIVA: o categoryRef=null do financial NAO cria categoria/centro fantasma. A arvore
-    // continua com 1 centro e 1 categoria — a linha manual foi posicionada pela trilha do PLANO.
     assert.equal(
       report.costCenters.length,
       1,
@@ -247,8 +179,6 @@ describe('REPORTS-REALIZED · stitch · CA6 — categoria/trilha vem do PLANO (c
   });
 
   it('duas linhas financeiras na MESMA (plano, subcategoria, mes) com categoryRef diferente SOMAM na folha (ancora da nota 10)', () => {
-    // S5 emite o documento e o titulo manual como DUAS linhas (uma com categoryRef, outra null); a
-    // costura soma AMBAS no no da subcategoria. Ancora: real 5500 = 5000 doc + 500 manual, na folha.
     const planned = plannedGrid({ id: SUB1, name: 'Sub 1' }, { 8: 6000 });
     const financial: readonly RealizedProvisionedRow[] = [
       fin({ subcategoryRef: SUB1, categoryRef: CAT1, month: '2026-08', realizedCents: 5000 }),
@@ -325,8 +255,6 @@ describe('REPORTS-REALIZED · stitch · CA5 — somas conservam (nada some nem d
   });
 
   it('nao duplica: categoria com 2 subcategorias soma o realizado da folha UMA vez', () => {
-    // Armadilha de costura: anexar o realizado tambem no no CATEGORIA (alem da folha) e depois somar
-    // -> conta 2x. O realizado da categoria deve ser EXATAMENTE a soma das folhas (S1 300 + S2 80).
     const report = stitchRealizedReport(PLANNED, FINANCIAL);
     const cat = onlyCategory(onlyCostCenter(report, 'Centro 1'), CAT1);
     assert.equal(cat.totalRealized, 380, 'S1(300) + S2(80), contado uma vez');
@@ -338,7 +266,6 @@ describe('REPORTS-REALIZED · stitch · CA7 — no do plano sem movimento aparec
     const report = stitchRealizedReport(PLANNED, FINANCIAL);
     const s2 = onlySub(onlyCategory(onlyCostCenter(report, 'Centro 1'), CAT1), SUB2);
     assert.equal(s2.months.length, 12);
-    // S2 tem expected e realized so em marco; os demais 11 meses zerados nas 3 medidas.
     const nonMarch = s2.months.filter((m) => m.month !== 3);
     assert.equal(
       nonMarch.every((m) => m.expected === 0 && m.realized === 0 && m.provisioned === 0),
@@ -368,7 +295,6 @@ describe('REPORTS-REALIZED · stitch · CA7b — realizado/provisionado sem cont
     assert.equal(ghostCat.name, 'Sem orcamento previsto');
     assert.equal(ghostCat.totalExpected, 0);
 
-    // Conservacao com o orfao incluso: o total geral de realizado cresce exatamente 999.
     assert.equal(report.totalRealized, 380 + 999, 'realizado geral inclui o orfao');
   });
 
@@ -389,7 +315,6 @@ describe('REPORTS-REALIZED · stitch · CA7b — realizado/provisionado sem cont
   });
 });
 
-// Helper de tipagem: mapeia a medida do mes para a chave de total do no (evita string cru no acesso).
 function totalKey(
   measure: 'expected' | 'realized' | 'provisioned',
 ): 'totalExpected' | 'totalRealized' | 'totalProvisioned' {

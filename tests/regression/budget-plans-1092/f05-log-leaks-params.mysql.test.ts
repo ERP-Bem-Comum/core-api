@@ -1,7 +1,3 @@
-// Achado 5 — quando o INSERT dos lançamentos falha, o log do writer leva o SQL com os parâmetros
-// (ids e valores do plano). Força a falha com 500 lançamentos e a chave repetida DENTRO do primeiro
-// lote. Ocorrência = a linha de stderr contém algum parâmetro do plano (o id da rede).
-// GATE: MYSQL_INTEGRATION=1.
 import { describe, it, before, after } from 'node:test';
 import { strict as assert } from 'node:assert';
 import process from 'node:process';
@@ -65,8 +61,6 @@ if (mysqlEnabled()) {
       assert.equal(m.occurred, 0, `vazou em ${m.occurred}/${m.runs}`);
     });
 
-    // Hipótese (a), a que NÃO foi adotada: logar `errno code sqlMessage`. Mede-se sobre o mesmo erro
-    // real (duplicate key no lote de lançamentos), formatado do jeito da hipótese.
     it('hipótese (a) — logar a sqlMessage também vazaria', async () => {
       const m = await measure(
         'F5-hipotese-a',
@@ -87,7 +81,6 @@ if (mysqlEnabled()) {
           return line.includes(String(c.budgetId));
         },
       );
-      // Registra a medição; o resultado esperado da hipótese (a) é VAZAR (por isso não foi adotada).
       assert.ok(m.runs > 0);
     });
   });

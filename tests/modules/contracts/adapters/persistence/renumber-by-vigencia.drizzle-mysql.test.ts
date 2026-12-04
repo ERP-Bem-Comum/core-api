@@ -1,21 +1,3 @@
-/**
- * issue #425 — W0 (RED) — backfill de renumeração pelo ano de vigência inicial.
- *
- * Estrutura (molde `contract-taxonomy-refs.drizzle-mysql.test.ts`):
- *   1) BLOCO ESTRUTURAL (sempre roda, SEM DB) — o job exporta a função de backfill.
- *   2) BLOCO INTEGRAÇÃO (opt-in `MYSQL_INTEGRATION=1`) — contra MySQL real:
- *      • renumera afetados (ano do sufixo ≠ YEAR(original_period_start)), preserva a sequência;
- *      • resolve COLISÃO (dois → mesmo ano+seq) sem duplicar (UNIQUE respeitada);
- *      • deixa intactos os já corretos + pula os de formato inesperado;
- *      • RECONCILIA `ctr_contract_seq` (nextSequentialNumber(ano) não colide com preservado);
- *      • IDEMPOTÊNCIA: 2ª execução → 0 afetados.
- *
- * Registrado no grupo `contracts` de scripts/ci/test-integration.ts. Contrato de isolamento:
- * limpa por TABELA na entrada (inclui `ctr_contract_seq`).
- *
- * Código EN, comentários PT-BR.
- */
-
 import { describe, it, before, after, beforeEach } from 'node:test';
 import { strict as assert } from 'node:assert';
 import process from 'node:process';
@@ -30,23 +12,15 @@ import { mysqlTestConnectionString } from '#tests/support/mysql-conn.ts';
 
 const integrationEnabled = (): boolean => process.env['MYSQL_INTEGRATION'] === '1';
 
-// ─────────────────────────────────────────────────────────────────────────────
-// 1) ESTRUTURAL — sempre roda, sem DB.
-// ─────────────────────────────────────────────────────────────────────────────
 describe('issue #425 — renumberContractsByVigencia export', () => {
   it('é uma função', () => {
     assert.equal(typeof renumberContractsByVigencia, 'function');
   });
 });
 
-// ─────────────────────────────────────────────────────────────────────────────
-// 2) INTEGRAÇÃO — opt-in MYSQL_INTEGRATION=1.
-// ─────────────────────────────────────────────────────────────────────────────
 if (integrationEnabled()) {
   const VALID_CONN = mysqlTestConnectionString();
 
-  // Ids ordenados (asc) — a ordem determinística do job é por id: A antes de B garante que A
-  // PRESERVA 0005/2024 e B (colidindo) REATRIBUI.
   const A = '11111111-1111-4111-8111-111111111111';
   const B = '22222222-2222-4222-8222-222222222222';
   const C = '33333333-3333-4333-8333-333333333333';
@@ -58,15 +32,12 @@ if (integrationEnabled()) {
 
   const cleanAll = async (h: MysqlHandle): Promise<void> => {
     const { db, schema } = h;
-    // Ordem FK: filhas → pai. Inclui ctr_contract_seq (contrato de isolamento do #425).
     await db.delete(schema.contractHomologatedAmendments);
     await db.delete(schema.amendments);
     await db.delete(schema.contracts);
     await db.delete(schema.ctrContractSeq);
   };
 
-  // Semeia um contrato Active mínimo (respeita os CHECKs: Active ⇒ signed/current preenchidos,
-  // endedAt NULL). `startYear` controla YEAR(original_period_start) (base da derivação #425).
   const seedContract = async (
     h: MysqlHandle,
     id: string,
@@ -94,11 +65,6 @@ if (integrationEnabled()) {
     });
   };
 
-  // Cenário canônico:
-  //   A 0005/2026 · início 2024 → afetado (alvo 2024) → PRESERVA 0005/2024
-  //   B 0005/2020 · início 2024 → afetado (alvo 2024, colide com A) → REATRIBUI
-  //   C 0007/2023 · início 2023 → já correto → NÃO tocado
-  //   E legacy-xyz · início 2024 → formato inesperado → PULADO
   const seedScenario = async (h: MysqlHandle): Promise<void> => {
     await seedContract(h, A, '0005/2026', utc(2024, 1, 15));
     await seedContract(h, B, '0005/2020', utc(2024, 7, 20));
@@ -161,7 +127,6 @@ if (integrationEnabled()) {
       const nb = await numberOf(h, B);
       assert.equal(na, '0005/2024');
       assert.notEqual(nb, na, 'B não pode colidir com A');
-      // B reatribuído para o ano-alvo 2024.
       const pb = parseSequentialNumber(nb);
       assert.ok(pb?.year === 2024, `B deve estar em /2024: ${nb}`);
     });
@@ -173,8 +138,6 @@ if (integrationEnabled()) {
       const r = await renumberContractsByVigencia(h);
       assert.equal(r.ok, true);
 
-      // max(seq) de 2024 após o job = 5 (0005/2024 preservado). O contador deve estar >= 5,
-      // então o próximo é 0006/2024 — NUNCA 0005/2024 nem 0001/2024 (já ocupados).
       const repo = createDrizzleContractRepository(h);
       const next = await repo.nextSequentialNumber(2024);
       assert.equal(next.ok, true);

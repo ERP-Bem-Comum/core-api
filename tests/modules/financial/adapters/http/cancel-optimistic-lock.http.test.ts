@@ -1,11 +1,3 @@
-/**
- * FIN-CANCEL-OPTIMISTIC-LOCK — W0 RED (#55).
- *
- * `cancelDocument` passa a participar do optimistic lock: o DELETE exige `version` no body e
- * rejeita versão defasada com 409 (sem apagar). Hoje o DELETE ignora a versão (cancela sempre) →
- * estes cenários FALHAM (RED). Auth via hooks FAKE (mesmo padrão das demais suites HTTP).
- */
-
 import { describe, it, before, after } from 'node:test';
 import { strict as assert } from 'node:assert';
 import { randomUUID } from 'node:crypto';
@@ -126,10 +118,10 @@ describe('FIN-CANCEL-OPTIMISTIC-LOCK — DELETE exige expectedVersion (#55)', ()
 
   it('CA2: DELETE com version defasada → 409 conflict, documento permanece', async () => {
     const id = await create();
-    assert.equal((await patch(id, 0)).statusCode, 200); // v0 → v1
-    const stale = await del(id, 0); // version defasada
+    assert.equal((await patch(id, 0)).statusCode, 200);
+    const stale = await del(id, 0);
     assert.equal(stale.statusCode, 409, stale.body);
     assert.equal((stale.json() as ErrorBody).error.code, 'conflict');
-    assert.equal((await getDoc(id)).statusCode, 200); // não foi apagado
+    assert.equal((await getDoc(id)).statusCode, 200);
   });
 });

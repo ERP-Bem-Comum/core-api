@@ -45,7 +45,6 @@ describe('financial/application — listCedenteAccountsWithBalance (#89c F1)', (
     assert.equal(result.ok, true);
     if (result.ok) {
       assert.equal(result.value.length, 1);
-      // 50000 + 30000 − 10000 = 70000
       assert.equal(result.value[0]?.currentBalanceCents, 70000);
     }
   });
@@ -65,7 +64,6 @@ describe('financial/application — listCedenteAccountsWithBalance (#89c F1)', (
     }
   });
 
-  // #293 (FIN-PAYABLE-ACCOUNT-ACTIVE) — seletor "Pagar da Conta" só lista contas ativas.
   it('CA1: onlyActive=true exclui contas Closed do seletor', async () => {
     const result = await listCedenteAccountsWithBalance({
       cedenteStore: {

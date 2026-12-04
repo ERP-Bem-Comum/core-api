@@ -1,8 +1,5 @@
 import type { BudgetPlanEvent } from '../domain/budget-plan/events.ts';
 
-// Contrato público de eventos do módulo budget-plans (ADR-0006). Único agregado por
-// ora, então a união do módulo é a do agregado (molde: programs/public-api/events.ts).
-
 export const BUDGET_PLANS_SCHEMA_VERSION = 1 as const;
 
 export type BudgetPlansModuleEvent = BudgetPlanEvent;

@@ -1,13 +1,3 @@
-/**
- * Gate do formato dos registros de decisão (`handbook/decisions/*.yaml`).
- *
- * Encodifica as guardas anti-alucinação do `handbook/decisions/SCHEMA.md` §4 como asserção
- * executável. Existe porque regra que não bloqueia não vale: sem este teste, "toda alegação carrega
- * evidência ancorada" é promessa de quem preencheu o arquivo.
- *
- * Cada registro é validado alegação por alegação, de forma que a falha nomeie o ID exato.
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
@@ -37,17 +27,11 @@ const RULE_STATUS = ['pending', 'proposed', 'accepted'] as const;
 const DISPOSITIONS = ['adopt', 'narrow', 'replace', 'drop'] as const;
 const KINDS = ['obligation', 'prohibition', 'permission', 'aspiration'] as const;
 
-// Sem teste possível ⇒ `layer` MUST ser null (SCHEMA §9).
 const NO_TEST_VERDICTS = ['unfalsifiable', 'not-applicable'];
-// Evidência de ausência não tem linha para citar — declara-se com prefixo (SCHEMA §4 guarda 2).
 const ABSENCE_PREFIX = /^(ausência|nota):\s/u;
 const PATH_LINE = /[\w./-]+:\d+/u;
-// Citação de documento em prosa: âncora por SEÇÃO (`arquivo.md §3.9`). É mais durável que número de
-// linha — seção sobrevive a edição do texto, linha não. Mesma exigência da guarda 2 (local específico
-// e encontrável), forma adequada ao tipo de arquivo.
 const PATH_SECTION = /[\w./-]+\.mdx?\s+§[\d.]+/u;
 
-// ─── Narrowing sem `any` (parse() do yaml devolve any) ────────────────────────
 const asObject = (v: unknown, where: string): Record<string, unknown> => {
   assert.ok(typeof v === 'object' && v !== null && !Array.isArray(v), `${where}: esperava objeto`);
   return v as Record<string, unknown>;
@@ -110,8 +94,6 @@ for (const file of yamlFiles) {
       assert.match(sha, /^[0-9a-f]{7,40}$/u, `checked_against não é um SHA: ${sha}`);
     });
 
-    // Julgamento anterior é insumo citado, não trabalho refeito. O `applied_to` verificado pega
-    // rule que sumiu com decisão ainda apontando para ela.
     it('prior_art cita documentos e destinos que existem', () => {
       const priorArt = doc['prior_art'];
       assert.ok(Array.isArray(priorArt), `${docId}#prior_art: esperava lista`);
@@ -150,7 +132,6 @@ for (const file of yamlFiles) {
         assert.ok(KINDS.includes(kind as (typeof KINDS)[number]), `kind inválido: ${kind}`);
       });
 
-      // Guarda 1 — sem source_lines não há citação literal, só memória.
       it('guarda 1: declara source_lines', () => {
         const lines = claim['source_lines'];
         assert.ok(Array.isArray(lines) && lines.length > 0, 'source_lines vazio');
@@ -167,7 +148,6 @@ for (const file of yamlFiles) {
         );
       });
 
-      // Guardas 3 e 4 — veredito afirmativo exige prova; `unverified` exige a ausência dela.
       it('guardas 3 e 4: veredito e evidência são coerentes', () => {
         if (verdict === 'unverified') {
           assert.equal(evidence.length, 0, 'unverified com evidência — escolha um veredito');
@@ -176,7 +156,6 @@ for (const file of yamlFiles) {
         }
       });
 
-      // Guarda 2 — evidência de presença cita path:linha; de ausência, declara-se com prefixo.
       it('guarda 2: toda evidência é ancorada ou declarada como ausência', () => {
         for (const item of evidence) {
           assert.ok(
@@ -186,7 +165,6 @@ for (const file of yamlFiles) {
         }
       });
 
-      // Guarda 5 — "parcialmente verdade" sem dizer onde é afirmação vazia.
       it('guarda 5: partial delimita onde vale', () => {
         if (verdict !== 'partial') return;
         const holdsIn = asStringArray(reality['holds_in'], `${id}#holds_in`);
@@ -225,8 +203,6 @@ for (const file of yamlFiles) {
         assert.ok(blocker !== null && blocker.trim().length > 0, 'testable-with-work sem blocker');
       });
 
-      // Regra 1 do context/INDEX.md: o que já é mecânico não vira texto — mas tem de ser rastreável.
-      // Mecanismo é teste, rule semgrep, config do oxlint ou hook — qualquer um, desde que exista.
       it('enforced_by lista mecanismos que existem no repo', () => {
         assert.ok('enforced_by' in testability, 'campo enforced_by ausente');
         const mechanisms = asStringArray(testability['enforced_by'], `${id}#enforced_by`);
@@ -274,10 +250,6 @@ for (const file of yamlFiles) {
         }
       });
 
-      // SCHEMA §4 guarda 7 — norma não nasce de decisão não sancionada. Promover alegação extraída
-      // de ADR `Proposed` cria norma vigente apoiada em documento que ainda pode mudar, e a norma
-      // não tem como acompanhar. Mesmo princípio do `adr-status-chain.test.ts`, uma camada abaixo:
-      // lá entre ADRs, aqui entre o ADR e a alegação. A saída é ratificar o ADR primeiro.
       it('guarda 7: alegação de ADR não sancionado não vira norma', () => {
         if (status !== 'accepted') return;
         const declared = asObject(doc['declared'], `${docId}#declared`);
@@ -285,9 +257,6 @@ for (const file of yamlFiles) {
           declared['status_normalized'],
           `${docId}#declared.status_normalized`,
         );
-        // Só `proposed` bloqueia. `superseded`/`deprecated` FORAM sancionados um dia e depois
-        // substituídos — promover suas alegações (tipicamente com `drop`) é justamente como o
-        // acervo se limpa. Bloqueá-los impediria o trabalho que a Fase 1 existe para fazer.
         assert.notEqual(
           docStatus,
           'proposed',
@@ -298,7 +267,6 @@ for (const file of yamlFiles) {
         );
       });
 
-      // SCHEMA §6 — alegação intestável não pode ser promovida sem antes ser reescrita.
       it('§6: alegação sem teste possível não é adotada nem estreitada', () => {
         if (tVerdict !== 'unfalsifiable') return;
         assert.ok(

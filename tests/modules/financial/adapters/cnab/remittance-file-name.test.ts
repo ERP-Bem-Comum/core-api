@@ -2,7 +2,6 @@ import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 
 import { isErr, isOk } from '#src/shared/index.ts';
-// W0 RED: o gerador de nome do arquivo de remessa ainda não existe.
 import {
   buildRemittanceFileName,
   MAX_FILE_NAME_LENGTH,
@@ -23,15 +22,6 @@ const name = (over: Partial<Parameters<typeof buildRemittanceFileName>[0]> = {})
 };
 
 describe('Nome da remessa — espelha o padrão observado nos arquivos do banco', () => {
-  // O banco já nos envia arquivos como `PAG_000000.01072026070705_0001.RET` por este mesmo perfil.
-  // A remessa espelha a forma, trocando a extensão. ⚠️ PROVISÓRIO: o padrão definitivo depende de
-  // confirmação do Bradesco — é pelo nome que ele identifica tipo de arquivo e fila de destino.
-  //
-  // ⚠️ O CONVÊNIO ESTÁ MASCARADO com zeros, e precisa continuar assim. Ele identifica o contrato
-  // junto ao banco (ADR-0061) e este repositório é PÚBLICO — a higiene do épico #756 proíbe dado
-  // real de cadastro em arquivo versionado. `000000` é a mesma máscara que o `van-agent` usa no
-  // golden compartilhado; os dois lados do contrato mascaram o mesmo campo do mesmo jeito.
-  // Substituir por um número real "para ficar fiel" reintroduz a exposição que isto corrige.
   it('monta PAG_<convenio>.<DDMMAAAAHHMMSS>_<NSA>.REM', () => {
     assert.equal(name(), 'PAG_000000.11082026142605_000007.REM');
   });
@@ -53,7 +43,6 @@ describe('Nome da remessa — espelha o padrão observado nos arquivos do banco'
 });
 
 describe('Nome da remessa — o que o protocolo recusa', () => {
-  // Erro 1102 do STCPCLT: nome com espaço ou caractere inválido é rejeitado na transmissão.
   it('nunca produz espaço nem caractere fora de [A-Z0-9._]', () => {
     for (const convenio of ['000000', '000001']) {
       assert.ok(/^[A-Z0-9._]+$/.test(name({ convenio })));
@@ -73,8 +62,6 @@ describe('Nome da remessa — o que o protocolo recusa', () => {
     );
   });
 
-  // O teto de 26 caracteres do erro 1101 NÃO se aplica: o perfil está configurado com 128, e os
-  // arquivos que o banco já envia têm 34. Mas o teto existe, e o gerador o respeita.
   it('respeita o limite de 128 caracteres do perfil', () => {
     assert.equal(MAX_FILE_NAME_LENGTH, 128);
     assert.ok(name().length <= MAX_FILE_NAME_LENGTH);
@@ -90,9 +77,6 @@ describe('Nome da remessa — o que o protocolo recusa', () => {
 });
 
 describe('Nome da remessa — dois arquivos nunca colidem', () => {
-  // O nome é a chave de idempotência do agente: nome repetido NÃO é retransmitido. Se dois arquivos
-  // distintos recebessem o mesmo nome, o segundo seria silenciosamente descartado — uma remessa
-  // legítima que nunca chega ao banco.
   it('NSA diferente produz nome diferente, mesmo no mesmo instante', () => {
     assert.notEqual(name({ nsa: 1 }), name({ nsa: 2 }));
   });

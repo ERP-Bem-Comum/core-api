@@ -14,10 +14,10 @@ import type {
 export type CreateCedenteAccountInput = Readonly<{
   bankCode: string;
   bankName?: string;
-  type?: string; // raw — validado pelo domínio (invalid-account-type)
-  typeLabel?: string; // #206: texto livre p/ identificar conta `outro`/`cartao`
+  type?: string;
+  typeLabel?: string;
   agency: string;
-  agencyDigit?: string; // #856 — posição 058 do header CNAB; a agência pode não ter DV.
+  agencyDigit?: string;
   accountNumber: string;
   accountDigit: string;
   convenio?: string;
@@ -34,8 +34,6 @@ export type CreateCedenteAccountError =
 
 type Deps = Readonly<{ cedenteStore: CedenteAccountStore }>;
 
-// FR-016: rejeita duplicata pela chave natural ANTES de inserir (insert-only, não reusa o
-// upsert do save() — research D2).
 export const createCedenteAccount =
   (deps: Deps) =>
   async (

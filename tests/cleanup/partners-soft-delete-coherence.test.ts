@@ -1,26 +1,3 @@
-/**
- * PARTNERS-SOFT-DELETE-COHERENCE — quem tem `active` tem `deactivated_at` E o CHECK.
- *
- * Molde: tests/cleanup/*.test.ts (varrem o fonte e exigem um estado desejado).
- *
- * Norma: ADR-0035. No módulo `partners` nada é apagado fisicamente — desmarcar é inativar. O par
- * `active` + `deactivated_at` só é confiável se os dois nunca divergirem, e é o CHECK no banco que
- * garante isso: `(active = FALSE) = (deactivated_at IS NOT NULL)`.
- *
- * Sem o CHECK, uma linha pode ficar `active = false` com `deactivated_at` nulo. O dado não fica
- * "um pouco errado": a data do desligamento some, que é justamente a auditabilidade pela qual o
- * ADR-0035 trocou o hard delete — o legado perdia esse fato e essa foi a razão da decisão.
- *
- * O risco real é de OMISSÃO, não de violação: uma tabela nova com `active` que não declare o CHECK
- * passa em todos os outros gates. Por isso a asserção é condicional — vale para quem tem `active`,
- * e as 8 tabelas sem soft-delete (outbox, DLQ, views de projeção, histórico, tokens de convite)
- * ficam de fora por natureza, não por exceção.
- *
- * NÃO cobra a convenção de NOME do check: cinco tabelas usam `*_active_consistency_chk` e
- * `par_collaborators` usa `par_collaborators_soft_delete_chk`. O constraint existe em todas — a
- * convenção é que nunca foi uniforme, e padronizá-la é decisão do dono do repo, não deste gate.
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 import { readFileSync } from 'node:fs';
@@ -48,9 +25,6 @@ const tables = (): readonly Table[] => {
 
 const hasActiveColumn = (block: string): boolean => /\bboolean\('active'\)/.test(block);
 const hasDeactivatedAt = (block: string): boolean => block.includes("'deactivated_at'");
-// Exige a ASSINATURA da coerência dentro de um `check(`: a equivalência entre `active = FALSE` e
-// `deactivated_at IS NOT NULL`. Um `IS NOT NULL` solto no bloco não serve — apareceria em qualquer
-// índice parcial ou condição alheia e tornaria o gate verde por frouxidão.
 const hasCoherenceCheck = (block: string): boolean =>
   block.includes('check(') && /=\s*FALSE\)\s*=\s*\(.*IS NOT NULL/s.test(block);
 

@@ -1,17 +1,3 @@
-/**
- * refreshAccessToken - use case do modulo auth (A6b, refresh/rotacao). Imperative Shell (async, Result).
- *
- * Recebe o refresh em claro, hasheia (RefreshTokenMinter.hash) e busca; verifica o estado; rotaciona e
- * emite um novo par (access JWT + novo refresh opaco). Espelha o wiring de authenticateUser.
- *
- * Seguranca:
- *  - DD-SESSION-05 (reuse detection): refresh ja `rotated` reapresentado e sinal de replay/roubo ->
- *    revoga TODA a cadeia revogavel do usuario antes de falhar.
- *  - DD-SESSION-04 (defense-in-depth): so renova para User ativo; conta desabilitada/ausente -> revoga o
- *    refresh apresentado e nega (o EventBus de revogacao ainda nao existe).
- * ASCII puro.
- */
-
 import { type Result, ok, err } from '../../../../shared/primitives/result.ts';
 import type { Clock } from '../../../../shared/ports/clock.ts';
 import * as User from '../../domain/identity/user/user.ts';
@@ -68,7 +54,6 @@ const revokeChain = async (
   return ok(undefined);
 };
 
-// Conta ausente/desabilitada (DD-SESSION-04): revoga o refresh apresentado e nega.
 const denyDisabled = async (
   deps: Deps,
   token: RefreshToken.RefreshToken,
@@ -104,7 +89,6 @@ export const refreshAccessToken =
           return err('refresh-token-revoked');
         case 'refresh-token-expired':
           return err('refresh-token-expired');
-        // state() so produz revoked/rotated/expired; estes vem apenas de issue (fail-closed).
         case 'refresh-token-hash-empty':
         case 'refresh-token-expiry-before-issue':
           return err('session-issue-failed');
@@ -117,9 +101,6 @@ export const refreshAccessToken =
     const active = User.parseActive(user.value);
     if (!active.ok) return denyDisabled(deps, current, now);
 
-    // Emite o access ANTES de mutar a persistencia: falha do tokenIssuer nao consome o refresh
-    // apresentado (que, se rotacionado e reapresentado no retry, dispararia reuse detection). Espelha
-    // authenticate-user.
     const accessToken = await deps.tokenIssuer.issueAccessToken({ userId: active.value.id });
     if (!accessToken.ok) return accessToken;
 

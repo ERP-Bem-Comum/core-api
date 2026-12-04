@@ -9,9 +9,6 @@ import {
   resolveSequentialNumber,
 } from '#src/modules/contracts/domain/contract/sequential-number.ts';
 
-// W0 (RED) — issue #425: numeração pelo ano de criação/vigência inicial.
-// Funções PURAS (parse/derive/resolução) — sem I/O, testáveis com set fake.
-
 describe('parseSequentialNumber — separa XXXX e YYYY (issue #425)', () => {
   it('parseia 4 dígitos + ano', () => {
     assert.deepEqual(parseSequentialNumber('0042/2024'), { seq: 42, year: 2024 });
@@ -52,7 +49,6 @@ describe('deriveNumberYear — ano da vigência inicial (issue #425, decisão 1)
   });
 
   it('não sofre drift de timezone na virada de ano (UTC meia-noite)', () => {
-    // 2024-01-01T00:00:00Z — em fusos negativos seria 2023 se usasse getFullYear local.
     assert.equal(deriveNumberYear(new Date('2024-01-01T00:00:00Z')), 2024);
     assert.equal(deriveNumberYear(new Date('2023-12-31T00:00:00Z')), 2023);
   });
@@ -78,7 +74,6 @@ describe('resolveSequentialNumber — preserva-ou-reatribui (issue #425, decisã
   });
 });
 
-// #1071 (CA4): a lacuna é decidida sobre UMA leitura dos números do ano, não um SELECT por candidato.
 describe('firstFreeSequence — primeira lacuna a partir do contador (#1071)', () => {
   it('nada ocupado → o próprio início', () => {
     assert.equal(firstFreeSequence(5, 2026, []), 5);

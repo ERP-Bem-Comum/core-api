@@ -1,9 +1,3 @@
-/**
- * Adapter Drizzle do `SupplierReader` (módulo partners) — LEITURA read-only.
- * SELECT → `supplierFromRow` + projeta legacyId/createdAt/updatedAt. Espelha
- * `collaborator-reader.drizzle.ts`. ADR-0014 (só `par_*`). ADR-0020 (SELECT). Zero throw na borda.
- */
-
 import { eq } from 'drizzle-orm';
 import process from 'node:process';
 
@@ -17,9 +11,7 @@ import type { SupplierId } from '#src/modules/partners/domain/supplier/supplier-
 import { supplierFromRow } from '../mappers/supplier.mapper.ts';
 import type { PartnersMysqlHandle } from '../drivers/mysql-driver.ts';
 
-export const createDrizzleSupplierReader = (
-  handle: PartnersMysqlHandle, // eslint-disable-line @typescript-eslint/prefer-readonly-parameter-types
-): SupplierReader => {
+export const createDrizzleSupplierReader = (handle: PartnersMysqlHandle): SupplierReader => {
   const { db, schema } = handle;
 
   const getById = async (
@@ -40,7 +32,6 @@ export const createDrizzleSupplierReader = (
       }
       return ok({
         supplier: mapped.value,
-        legacyId: row.legacyId,
         createdAt: row.createdAt,
         updatedAt: row.updatedAt,
       });
@@ -62,7 +53,6 @@ export const createDrizzleSupplierReader = (
         }
         records.push({
           supplier: mapped.value,
-          legacyId: row.legacyId,
           createdAt: row.createdAt,
           updatedAt: row.updatedAt,
         });

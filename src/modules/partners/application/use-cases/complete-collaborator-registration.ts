@@ -1,11 +1,3 @@
-/**
- * Use case `completeCollaboratorRegistration` — PreRegistration → Complete.
- * rehydrate id → `findById` (not-found) → `Collaborator.completeRegistration(input, now)` → `save`.
- *
- * Sem o fluxo público de auto-cadastro (check dos 3 primeiros dígitos do CPF) — esse
- * pertence ao ticket HTTP/CLI futuro. Aqui é a transição de estado pura sobre o agregado.
- */
-
 import { type Result, ok, err } from '#src/shared/index.ts';
 import type { Clock } from '#src/shared/ports/clock.ts';
 import * as CollaboratorId from '#src/modules/partners/domain/collaborator/collaborator-id.ts';
@@ -75,7 +67,6 @@ export const completeCollaboratorRegistration =
     const saved = await deps.collaboratorRepo.save(transition.value.collaborator);
     if (!saved.ok) return saved;
 
-    // Spec 131 (P.O., 23/10/2026): a primeira resposta de PcD entra no histórico — só ela.
     const userName = await deps.userNameReader.getUserName(changedByUserId);
     const recorded = await deps.historyRepo.record({
       collaboratorId,

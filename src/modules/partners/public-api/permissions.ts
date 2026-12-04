@@ -1,16 +1,5 @@
-/**
- * Catálogo de permissions do recurso collaborator (RBAC) — módulo partners.
- *
- * SSoT das permissions `resource:action` expostas pela borda HTTP de Colaboradores.
- * Substitui magic strings inline (`authorize('collaborator:read')`) por acesso nomeado
- * type-safe. Consumido pelo plugin (`adapters/http/plugin.ts`) e pelo seed RBAC dev/test.
- * Espelha `contracts/public-api/permissions.ts`.
- */
-
 export const COLLABORATOR_PERMISSION = {
   read: 'collaborator:read',
-  // Dado sensivel na acepcao do Art. 5o II da LGPD (raca, identidade de genero, faixa etaria).
-  // Gate dedicado do relatorio demografico - `collaborator:read` sozinho NAO abre (CA7).
   readSensitive: 'collaborator:read-sensitive',
   write: 'collaborator:write',
 } as const;

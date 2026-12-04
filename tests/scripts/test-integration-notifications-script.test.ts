@@ -1,16 +1,3 @@
-/**
- * CI-NOTIFICATIONS-MAILPIT (#135 / US4 spec 033) — W0 RED.
- *
- * Garante que a suíte de integração de e-mail passa a rodar no CI:
- *  - o orquestrador `scripts/ci/test-integration.ts` sobe o serviço `mailpit` e exporta
- *    as envs SMTP apontando para ele (além do gate NOTIFICATIONS_INTEGRATION já existente);
- *  - existe um workflow dedicado `integration-notifications.yml` com path filter,
- *    `workflow_dispatch` e actions pinadas por SHA (padrão do repo — ADR-0011).
- *
- * Estilo: asserção de estrutura no source (molde de `test-integration-auth-script.test.ts`),
- * já que `SUITES` não é exportado.
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 import { readFileSync } from 'node:fs';

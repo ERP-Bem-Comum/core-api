@@ -1,12 +1,3 @@
-// Adapter Drizzle de PasswordResetTokenRepository (modulo auth, BE-REC-003). Espelha refresh-token-repository.
-//
-//   1. Sem Clock — o token carrega seus instantes (requested_at/expires_at/used_at).
-//   2. Upsert por id: SELECT FOR UPDATE -> UPDATE (so used_at no consume) ou INSERT. ADR-0020 — sem ODKU.
-//   3. findByTokenHash: WHERE token_hash=? (auth_pr_token_hash_idx UNIQUE, type=const) via safe().
-//   4. findUnusedByUserId: WHERE user_id=? AND used_at IS NULL (and()+isNull()) via safe().
-//
-// ADR-0020: sem ON DUPLICATE KEY. ADR-0014: so auth_*. Boundary: try/catch -> Result.
-
 import { and, eq, isNull } from 'drizzle-orm';
 import process from 'node:process';
 
@@ -49,7 +40,7 @@ const build = (
 };
 
 export const createDrizzlePasswordResetTokenStore = (
-  handle: AuthMysqlHandle, // eslint-disable-line @typescript-eslint/prefer-readonly-parameter-types
+  handle: AuthMysqlHandle,
 ): Readonly<{ repository: PasswordResetTokenRepository }> => {
   const { db, schema } = handle;
 
@@ -94,10 +85,7 @@ export const createDrizzlePasswordResetTokenStore = (
       return tokens;
     });
 
-  // Upsert do token DENTRO de uma tx ja aberta (reusado por save e saveWithEvents).
-  // SELECT FOR UPDATE -> UPDATE (so used_at) ou INSERT. ADR-0020 — sem ON DUPLICATE KEY.
   const upsertTokenInTx = async (
-    // eslint-disable-next-line @typescript-eslint/prefer-readonly-parameter-types
     tx: Parameters<Parameters<typeof db.transaction>[0]>[0],
     token: PasswordResetToken,
   ): Promise<void> => {
@@ -108,7 +96,6 @@ export const createDrizzlePasswordResetTokenStore = (
       .for('update');
 
     if (existing.length > 0) {
-      // UPDATE toca só used_at (único campo do ciclo de vida; o resto é imutável após emissão).
       await tx
         .update(schema.authPasswordReset)
         .set({ usedAt: token.usedAt })
@@ -132,9 +119,6 @@ export const createDrizzlePasswordResetTokenStore = (
     }
   };
 
-  // AUTH-DOMAIN-OUTBOX (ADR-0047): salva o token E grava os eventos no auth_outbox na MESMA
-  // transacao (atomicidade — ADR-0015). Se qualquer passo lancar, o Drizzle faz rollback de
-  // tudo — token e evento somem juntos (sem token orfao sem evento, nem evento orfao sem token).
   const saveWithEvents = async (
     token: PasswordResetToken,
     events: readonly PasswordResetOutboxMessage[],

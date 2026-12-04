@@ -1,25 +1,14 @@
 #!/usr/bin/env perl
 # Claude Code hook — PreToolUse(Bash) — Bash não LÊ nem ESCREVE arquivo de código deste repositório.
 #
-# ─── A medição que originou este hook (2026-08-18, Claude Code 2.1.234) ──────────────────────────
+# ─── Por que ────────────────────────────────────────────────────────────────────────────────────
 #
-# As rules de `.claude/rules/` entram em contexto por `load_reason: path_glob_match`, e o gatilho
-# é a FERRAMENTA DEDICADA — não o conteúdo lido. Experimento controlado, testemunhado pelo hook
-# `InstructionsLoaded` em `.claude/.last-instructions.log`:
+# Escrita: o `PostToolUse` casa `Edit|Write`. Escrita por `sed -i` ou `> arquivo.ts` escapa do
+# `prettier-write.pl`, e o `format:check` reprova depois, no Stop — longe da causa.
 #
-#   head -15 src/shared/kernel/cnpj.ts   (Bash)  → log NÃO cresce. Nenhuma rule carregada.
-#   Read do MESMO arquivo                        → {"load_reason":"path_glob_match",
-#                                                   "file_path":".../rules/domain.md",
-#                                                   "trigger_file_path":".../shared/kernel/cnpj.ts"}
-#
-# Ou seja: o agente que lê o código por `cat` opera **sem o harness**. Não é desleixo de julgamento
-# — é mecânica. E é silencioso: nada na sessão denuncia que a regra de domínio não estava valendo
-# quando o arquivo foi editado. O modo `auto` do Claude Code induz exatamente esse padrão, porque
-# instrui a preferir Bash (`cat`, `sed -n`, heredoc) às ferramentas dedicadas.
-#
-# O segundo vazamento é o `PostToolUse`: o matcher em `settings.json` é `Edit|Write`. Escrita por
-# `sed -i` ou `> arquivo.ts` escapa do `prettier-write.pl`, e o `format:check` reprova depois, no
-# Stop — longe da causa.
+# Leitura: o Edit só aceita arquivo que o Read registrou, e o Read entrega trecho com número de
+# linha e carrega a rule do glob de forma garantida. Ler por shell e editar depois é o caminho onde
+# a edição sai sem a leitura que a sustenta.
 #
 # ─── Escopo, e o que deliberadamente NÃO é bloqueado ─────────────────────────────────────────────
 #
@@ -124,13 +113,12 @@ exit 0 unless $blocked;
 my $reason = <<'EOF';
 Use as ferramentas dedicadas (Read/Edit/Write) para arquivo de código deste repositório.
 
-Por que este hook existe — medido, não suposto:
-  • As rules de `.claude/rules/` carregam por `path_glob_match`, e QUEM DISPARA é a
-    ferramenta dedicada. `head arquivo.ts` via Bash não carrega rule nenhuma; o `Read`
-    do mesmo arquivo carrega na hora. Lendo por Bash, você trabalha SEM o harness — e
-    nada na sessão avisa. Testemunho: `.claude/.last-instructions.log`.
+Por que este hook existe:
   • Escrita por `sed -i` / `>` fura o PostToolUse (matcher `Edit|Write`), então o
     Prettier não roda e o `format:check` reprova depois, longe da causa.
+  • O Edit só aceita arquivo que o Read registrou; o Read entrega trecho com número de
+    linha e carrega as rules do glob. Ler por shell e editar depois separa a edição da
+    leitura que a sustenta.
 
 Substituições:
   ler arquivo / trecho          →  Read (offset/limit)

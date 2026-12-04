@@ -21,7 +21,6 @@ export interface BudgetPlanRepoFactory {
 
 const NOW = new Date('2026-07-02T12:00:00.000Z');
 
-// Ator padrão dos testes (BGP-UPDATED-BY-AUDIT/#373).
 const ACTOR = (() => {
   const r = UserRef.rehydrate('00000000-0000-4000-8000-000000000001');
   assert.ok(isOk(r));
@@ -93,8 +92,6 @@ export const runBudgetPlanRepositoryContract = (
       assert.equal(found.value.version.major, 1);
       assert.equal(found.value.version.minor, 0);
       assert.equal(found.value.budgets.length, 1);
-      // #458: Budget não guarda mais value; total derivado dos lançamentos (coberto em plan-total.test.ts
-      // e budget-total-derived.routes.test.ts).
       assert.equal(found.value.budgets[0]?.partner.kind, 'state');
       assert.equal(String(found.value.budgets[0]?.partner.ref), String(stateRef.value));
     });
@@ -159,17 +156,11 @@ export const runBudgetPlanRepositoryContract = (
       assert.equal(String(filtered.value.items[0]?.programRef), String(ref));
     });
 
-    // BGP-LIST-NEST-SCENARIOS — W0 (RED) — issue #423 / CA3 + CA5 (MySQL real via drizzle-mysql.test.ts).
-    // DEVE FALHAR: listPaged ainda não conhece `rootsOnly`; sem o filtro isNull(parentId) o cenário
-    // (filho) aparece na lista. Cria a RAIZ e um cenário derivado (parentId = raiz) e exige que
-    // rootsOnly=true retorne só a raiz (parent_id IS NULL).
     it('listPaged: rootsOnly=true retorna só planos raiz (parent_id IS NULL)', async () => {
       const programRef = mkProgramRef();
       const { plan: root, event } = createPlan({ year: 2026, programRef });
       assert.ok(isOk(await repo.save(root, [event])));
 
-      // Cenário (filho RASCUNHO) derivado da raiz — parentId aponta para a raiz. Salvo APÓS a raiz
-      // (a FK auto-referente do drizzle exige o pai existente).
       const scenery = BudgetPlan.createScenery(
         root,
         [],
@@ -252,9 +243,6 @@ export const runBudgetPlanRepositoryContract = (
       assert.equal(all.value.items.filter((i) => String(i.id) === String(plan.id)).length, 1);
     });
 
-    // BGP-PLAN-DELETE (#453). Aqui só o contrato do port: o plano some das duas leituras. A
-    // atomicidade contra os dependentes SEM FK (bgp_budget_results) é do teste drizzle-mysql —
-    // o in-memory não tem transação para provar.
     it('remove apaga o plano — findById devolve null e ele sai da listagem', async () => {
       const { plan } = createPlan({ year: 2026 });
       assert.ok(isOk(await repo.save(plan, [])));

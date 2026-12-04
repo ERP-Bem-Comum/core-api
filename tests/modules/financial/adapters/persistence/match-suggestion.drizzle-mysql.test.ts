@@ -1,8 +1,3 @@
-// Integração (#121) — SuggestionView (JOIN fin_payables×fin_documents×fin_supplier_view) +
-// RejectedSuggestionRepository (save/list/idempotência) contra MySQL real (migration 0006).
-//
-// GATE: só roda com `MYSQL_INTEGRATION=1` (ver `package.json §test:integration:financial`).
-
 import { describe, it, before, after } from 'node:test';
 import { strict as assert } from 'node:assert';
 import process from 'node:process';
@@ -89,9 +84,8 @@ if (!process.env['MYSQL_INTEGRATION']) {
       assert.ok(found, 'candidato Paid deve aparecer');
       assert.equal(found?.valueCents, 1000);
       assert.equal(found?.documentNumber, documentNumber);
-      // #272 ponto 2 — o adapter projeta finPayables.paid_at (antes vinha undefined).
       assert.ok(found?.paidAt instanceof Date, 'paidAt deve ser projetado da coluna paid_at');
-      assert.equal(found?.supplierName, null); // fin_supplier_view vazio (sem worker nesta suíte)
+      assert.equal(found?.supplierName, null);
     });
 
     it('RejectedSuggestionRepository: save + listByTransaction + idempotência', async () => {
@@ -107,7 +101,6 @@ if (!process.env['MYSQL_INTEGRATION']) {
       });
       assert.equal(first.ok, true);
 
-      // Idempotente: 2ª rejeição da mesma dupla não duplica (UNIQUE + ON DUPLICATE KEY UPDATE).
       const second = await repo.save({
         transactionId,
         payableId,

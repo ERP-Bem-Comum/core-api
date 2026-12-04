@@ -3,8 +3,6 @@ import type { ContractId, AmendmentId } from '../../../domain/shared/ids.ts';
 import type { TimelineEntry } from '../../../domain/timeline/types.ts';
 import type { TimelineRepository } from '../../../domain/timeline/repository.ts';
 
-// Adapter InMemory do read-model da Timeline. Idempotência por `eventId`; índice
-// amendmentId→contractId populado do primeiro marco que vincula os dois (AmendmentCreated).
 export const InMemoryTimelineRepository = (): TimelineRepository => {
   const entries: TimelineEntry[] = [];
   const seen = new Set<string>();

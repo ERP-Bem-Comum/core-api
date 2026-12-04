@@ -1,13 +1,3 @@
-/**
- * SUPPLIERS-HTTP-READS (S1) — W0 (RED) — GET /api/v1/suppliers (lista+filtros) + GET /:id.
- *
- * DEVE FALHAR: `suppliersHttpPlugin`, `SUPPLIER_PERMISSION`, o `SupplierReader` no composition
- * (`seed.suppliers`, `getSupplierById`, `listSupplierRecords`) e os schemas/DTO de supplier ainda
- * nao existem. GREEN quando o W1 entregar o recurso suppliers (espelha P1a/P1b de colaboradores).
- *
- * Driver memory: suppliers semeados como read-records (agregado + legacyId/timestamps).
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 
@@ -51,12 +41,12 @@ const mk = (over: {
   });
 };
 
-const record = (
-  supplier: SupplierReadRecord['supplier'],
-  legacyId: number,
-): SupplierReadRecord => ({ supplier, legacyId, createdAt: NOW, updatedAt: NOW });
+const record = (supplier: SupplierReadRecord['supplier']): SupplierReadRecord => ({
+  supplier,
+  createdAt: NOW,
+  updatedAt: NOW,
+});
 
-// 1 ativo (INFORMATICA) + 1 inativo (AGUA). CNPJs validos distintos.
 const seedRecords = (): readonly SupplierReadRecord[] => {
   const ativoR = mk({ name: 'Alpha', cnpj: '11.222.333/0001-81', serviceCategory: 'INFORMATICA' });
   assert.ok(ativoR.ok, `fixture ativo: ${ativoR.ok ? '' : ativoR.error}`);
@@ -64,7 +54,7 @@ const seedRecords = (): readonly SupplierReadRecord[] => {
   assert.ok(baseInativo.ok, `fixture inativo: ${baseInativo.ok ? '' : baseInativo.error}`);
   const deact = Supplier.deactivate(baseInativo.value.supplier, NOW);
   assert.ok(deact.ok, `fixture deactivate: ${deact.ok ? '' : deact.error}`);
-  return [record(ativoR.value.supplier, 1), record(deact.value.supplier, 2)];
+  return [record(ativoR.value.supplier), record(deact.value.supplier)];
 };
 
 const makeApp = async (records: readonly SupplierReadRecord[]) => {
@@ -171,7 +161,7 @@ describe('SUPPLIERS-HTTP-READS (S1) — GET /api/v1/suppliers', () => {
     assert.ok('legacyId' in first);
     assert.ok('document' in first);
     assert.ok('personType' in first);
-    assert.ok('cnpj' in first); // alias deprecated por um ciclo (#1022)
+    assert.ok('cnpj' in first);
     assert.ok('serviceCategory' in first);
     assert.ok('active' in first);
     await teardown();

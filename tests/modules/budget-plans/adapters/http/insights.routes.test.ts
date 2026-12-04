@@ -1,18 +1,3 @@
-/**
- * BGP-INSIGHTS-REALIZED — W0 (RED) — GET /budget-plans/:id/insights (#416).
- *
- * A resposta passa a trazer, além do Planejado (`current`/`previousYears` com `totalInCents`):
- *   - `realizedInCents` em cada ano (Realizado real — Σ conciliado do plano via reader do financial);
- *   - `networksCount` no topo (= número de Redes/orçamentos do plano).
- *
- * Driver `memory`: sem lastro de conciliação no financial → `realizedInCents` deve ser 0 (CA1:
- * plano sem conciliados → 0). O valor > 0 (com parciais) é pinado no teste de integração MySQL do
- * reader. Aqui provamos o CONTRATO HTTP: campos novos presentes + Planejado intacto (CA4) + RBAC.
- *
- * DEVE FALHAR: hoje o schema só expõe `{ current:{year,totalInCents}, previousYears:[...] }` — sem
- * `realizedInCents` (stripado na serialização) nem `networksCount`.
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 
@@ -147,13 +132,9 @@ describe('GET /budget-plans/:id/insights — Realizado + networksCount (#416)', 
       assert.equal(res.statusCode, 200, res.body);
       const body = res.json() as InsightsBody;
 
-      // networksCount = nº de Redes do plano (2 orçamentos state) — independe do valor.
       assert.equal(body.networksCount, 2);
 
-      // current: Realizado 0 (sem lastro de conciliação no memory).
       assert.equal(body.current.year, 2026);
-      // #458 — Planejado derivado dos lançamentos; este teste não semeia budget_results → 0.
-      // O Planejado com valores está coberto em budget-total-derived.routes.test.ts (CA7).
       assert.equal(body.current.totalInCents, 0, 'Planejado derivado, sem lançamentos = 0');
       assert.equal(body.current.realizedInCents, 0);
     } finally {

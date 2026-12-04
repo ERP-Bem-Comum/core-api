@@ -1,11 +1,3 @@
-/**
- * AUTH-DB-REPO-SESSION (P3) — Drizzle/MySQL — gated MYSQL_INTEGRATION=1.
- *
- * Roda a contract-suite (CA1-CA5 + A6a/CA5-7 findRevocableByUserId) contra o adapter Drizzle.
- * seedUser insere o auth_user pai (FK auth_rt_user_fk) — idempotente. DEVE FALHAR em W0
- * (createDrizzleRefreshTokenStore inexistente). Truncate em ordem FK no beforeEach. ASCII puro.
- */
-
 import { before, after, beforeEach } from 'node:test';
 
 import { openAuthMysql } from '#src/modules/auth/adapters/persistence/drivers/mysql-driver.ts';
@@ -46,8 +38,6 @@ if (integrationEnabled()) {
     if (handle !== null) await truncateAll(handle);
   });
 
-  // seedUser insere um auth_user minimo (idempotente via INSERT IGNORE-equivalente:
-  // checa existencia antes). email unico por userId.
   const seedUser = async (userId: UserId): Promise<void> => {
     if (handle === null) throw new Error('handle');
     const { db, schema } = handle;

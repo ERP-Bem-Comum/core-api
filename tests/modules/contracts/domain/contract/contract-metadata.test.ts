@@ -1,17 +1,3 @@
-/**
- * CONTRACTS-CONTRACTOR-METADATA-DOMAIN — W0 (RED) — agregado Contract:
- * `contractor` (FR-001/002) + metadados `observations`/`email`/`telephone`
- * (FR-009) + `updateContract` estendido (title/objective/metadados editáveis).
- *
- * RED por inexistência: `ContractorRef` não existe; `CreateContractInput` ainda
- * não tem `contractor`; o agregado ainda não tem os campos de metadado; e
- * `ContractUpdate` ainda não admite title/objective/metadados.
- *
- * Decisão (research.md R1 / clarify): `contractor` é referência leve, definida na
- * criação, imutável depois. title/objective são EDITÁVEIS (metadado); imutáveis
- * reais = originalValue/originalPeriod/sequentialNumber/signedAt/id.
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 
@@ -113,8 +99,4 @@ describe('updateContract — metadados editáveis (FR-007/009)', () => {
     assert.equal(next.status, 'Active');
     assert.deepEqual(next.contractor, active.contractor);
   });
-
-  // Imutabilidade de valor/período/sequentialNumber é garantida em COMPILE-TIME:
-  // `ContractUpdate = Partial<Omit<EffectiveContractCore, ContractImmutableField>>`
-  // não admite essas chaves. Não há asserção runtime (seria @ts-expect-error).
 });

@@ -1,10 +1,3 @@
-/**
- * Plugin HTTP do recurso Fornecedores (ADR-0024/0025/0026/0028/0033). Encapsula `/suppliers`;
- * o root registra sob `/api/v1`. Espelha `plugin.ts` (collaborators).
- *
- * S1 (reads): `GET /suppliers` (lista paginada + filtros) e `GET /:id` (detalhe), `supplier:read`.
- */
-
 import type {
   FastifyPluginAsync,
   FastifyReply,
@@ -50,7 +43,6 @@ export type SuppliersHttpHooks = Readonly<{
 
 const SENSITIVE_PERMISSION = 'supplier:edit-sensitive';
 
-// Conflito de estado/unicidade → 409.
 const CONFLICT_CODES: ReadonlySet<string> = new Set([
   'register-supplier-document-duplicate',
   'supplier-document-duplicate',
@@ -71,8 +63,6 @@ const BAD_REQUEST_CODES: ReadonlySet<string> = new Set([
 const FORBIDDEN_CODES: ReadonlySet<string> = new Set(['edit-supplier-sensitive-forbidden']);
 const REPO_UNAVAILABLE_CODES: ReadonlySet<string> = new Set(['supplier-repo-unavailable']);
 
-// Erro de escrita → status. Default 422 (invariante de domínio: email/documento/identidade PF × PJ/
-// categoria/payment-target).
 const writeErrorStatus = (code: string): number => {
   if (FORBIDDEN_CODES.has(code)) return 403;
   if (CONFLICT_CODES.has(code)) return 409;
@@ -129,7 +119,6 @@ const suppliersRoutes =
       },
     });
 
-    // Catálogo de categorias (US-004 / FR-017): conjunto fechado read-only, do domínio. `supplier:read`.
     scope.route({
       method: 'GET',
       url: '/suppliers/service-categories',
@@ -141,7 +130,6 @@ const suppliersRoutes =
         sendResult(reply, ok([...listServiceCategories()]), { ok: 200 }),
     });
 
-    // Catálogo de avaliações (CA2): conjunto fechado read-only para popular o select. `supplier:read`.
     scope.route({
       method: 'GET',
       url: '/suppliers/service-ratings',
@@ -152,8 +140,6 @@ const suppliersRoutes =
       handler: async (_req, reply) => sendResult(reply, ok([...listServiceRatings()]), { ok: 200 }),
     });
 
-    // Export CSV (US-003): filtra (search/active/categories) e serializa via util compartilhado
-    // (escape anti-fórmula). Rota estática tem precedência sobre `/:id` no Fastify. `supplier:read`.
     scope.route({
       method: 'GET',
       url: '/suppliers/export',
@@ -213,7 +199,6 @@ const suppliersRoutes =
       },
     });
 
-    // Cadastro (S2): cria fornecedor. 201 + Location (sem corpo). Invariante payment target → 422.
     scope.route({
       method: 'POST',
       url: '/suppliers',
@@ -232,7 +217,6 @@ const suppliersRoutes =
       },
     });
 
-    // Desativar (S3): Active → Inactive (soft-delete; sem disableBy).
     scope.route({
       method: 'POST',
       url: '/suppliers/:id/deactivate',
@@ -247,7 +231,6 @@ const suppliersRoutes =
       },
     });
 
-    // Reativar (S3): Inactive → Active.
     scope.route({
       method: 'POST',
       url: '/suppliers/:id/reactivate',
@@ -262,9 +245,6 @@ const suppliersRoutes =
       },
     });
 
-    // Edição (PUT total). `supplier:write` edita campos não-vitais (incl. payment target);
-    // mudar o documento (vital) — inclusive trocar PF ↔ PJ — exige `supplier:edit-sensitive`
-    // (regra no use case).
     scope.route({
       method: 'PUT',
       url: '/suppliers/:id',

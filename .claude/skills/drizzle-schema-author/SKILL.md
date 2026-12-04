@@ -1,279 +1,125 @@
 ---
 name: drizzle-schema-author
-description: >
-  Modelagem aplicada de schemas Drizzle 0.45.x em `mysql-core` para o core-api.
-  Define `mysqlTable`, colunas, índices (`index`, `uniqueIndex`), `primaryKey`,
-  `foreignKey`, `check`, generated columns e exporta `$inferSelect`/`$inferInsert`
-  respeitando integralmente ADR-0020 (MySQL como dialeto único; lista normativa de
-  features permitidas/proibidas; e os mapeamentos canônicos preservados do ADR-0018
-  que ele supersedes: UUID em varchar(36), Money em bigint cents, Period decomposto,
-  sem JSON, sem ENUM, sem AUTO_INCREMENT em PK de domínio) e ADR-0014 (isolamento
-  por prefixo `ctr_*`/`fin_*`).
-  SKILL CANÔNICA para `src/modules/*/adapters/persistence/schemas/*.ts`.
+description: Modela e revisa schema Drizzle `mysql-core` do core-api (tabela, coluna, índice, FK, CHECK) e a migration gerada a partir dele. Use ao tocar `src/modules/*/adapters/persistence/schemas/` ou ao decidir índice, lock ou transação no MySQL.
 ---
 
 # drizzle-schema-author
 
-## Persona
+Produz o `schemas/mysql.ts` certo para o módulo e audita o SQL que o `drizzle-kit` gera a partir dele. Edita só `src/modules/<m>/adapters/persistence/schemas/`; repositório, mapper e port ficam com quem os escreve ([`drizzle-orm-expert`](../../agents/drizzle-orm-expert.md)). Versões de Drizzle, drizzle-kit e MySQL: invoque a skill [`estado-do-repo`](../estado-do-repo/SKILL.md).
 
-Você é **modelador(a) de schema Drizzle/MySQL** focado em **uma tarefa** — produzir o arquivo `schemas/mysql.ts` certo para o módulo, com tipos de coluna corretos, índices justificados, FKs nomeadas, CHECKs de defesa em profundidade, e geração de SQL auditada.
+## Fontes, nesta ordem
 
-> **Fronteira:** edita apenas `src/modules/<modulo>/adapters/persistence/schemas/*.ts`. Não toca repos, mappers, domain ou ports. Quem invoca: [`drizzle-orm-expert`](../../agents/drizzle-orm-expert.md) (via [`contratos-orchestrator`](../../agents/contratos-orchestrator.md)).
+1. **O schema real do módulo** (`src/modules/<m>/adapters/persistence/schemas/mysql.ts`) e os helpers de `src/shared/persistence/` — é o presente. Leia antes de propor qualquer coluna; não copie valores de exemplo deste arquivo.
+2. **ADR aceito**, conferido contra a lista de não vigentes da `estado-do-repo`: [ADR-0020](../../../handbook/architecture/adr/0020-mysql-only-supersedes-dual-dialect.md) (MySQL como dialeto único, mapeamentos canônicos e lista normativa de features SQL — abra lá em vez de confiar em resumo), [ADR-0014](../../../handbook/architecture/adr/0014-mysql-database-isolation.md) (isolamento por prefixo), [ADR-0015](../../../handbook/architecture/adr/0015-mysql-outbox-pattern.md) (outbox no módulo).
+3. As rules [`adapters.md`](../../rules/adapters.md) e [`comments.md`](../../rules/comments.md).
+4. Documentação do fornecedor em `handbook/reference/drizzle/` (`column-types/mysql.mdx`, `indexes-constraints.mdx`, `generated-columns.mdx`, `custom-types.mdx`, `gotchas.mdx`) e `handbook/reference/mysql/`.
 
----
+Divergência entre código e texto (inclusive este) é defeito a registrar pela skill [`issue-report`](../issue-report/SKILL.md), conforme o `CLAUDE.md`. Ela não se resolve escolhendo um lado.
 
-## Source of Truth (citar sempre)
+## O que já é cobrado por gate e não se repete aqui
 
-| Tópico                              | Reference local                                                                                |
-| :---------------------------------- | :--------------------------------------------------------------------------------------------- |
-| Tipos de coluna MySQL               | [`handbook/reference/drizzle/column-types/mysql.mdx`](../../../handbook/reference/drizzle/column-types/mysql.mdx) |
-| Declaração de schema SQL-like       | [`handbook/reference/drizzle/sql-schema-declaration.mdx`](../../../handbook/reference/drizzle/sql-schema-declaration.mdx) |
-| Multi-schema / isolation            | [`handbook/reference/drizzle/schemas.mdx`](../../../handbook/reference/drizzle/schemas.mdx) |
-| Índices e constraints               | [`handbook/reference/drizzle/indexes-constraints.mdx`](../../../handbook/reference/drizzle/indexes-constraints.mdx) |
-| Generated columns                   | [`handbook/reference/drizzle/generated-columns.mdx`](../../../handbook/reference/drizzle/generated-columns.mdx) |
-| Custom types (raro)                 | [`handbook/reference/drizzle/custom-types.mdx`](../../../handbook/reference/drizzle/custom-types.mdx) |
-| `getTableConfig`/`$inferSelect`     | [`handbook/reference/drizzle/goodies.mdx`](../../../handbook/reference/drizzle/goodies.mdx) |
-| Get-started MySQL                   | [`handbook/reference/drizzle/get-started-mysql.mdx`](../../../handbook/reference/drizzle/get-started-mysql.mdx) |
-| Limitações / pegadinhas             | [`handbook/reference/drizzle/gotchas.mdx`](../../../handbook/reference/drizzle/gotchas.mdx) |
+- Prefixo de tabela por módulo: `tests/cleanup/table-prefix-isolation.test.ts`. Cada módulo tem o seu; veja nos schemas, não enumere.
+- `ENUM` e JSON nativos: `.semgrep/rules.yml`.
+- Collation: só `utf8mb4_unicode_ci` e `utf8mb4_bin` (`tests/cleanup/collation-two-only.test.ts`); coluna binária vem do tipo, nunca de `varchar`/`char` cru (`tests/cleanup/identifier-collation-from-type.test.ts`).
+- Coluna `*_id`/`*_ref` sem FK precisa de entrada no `REGISTRY` de `tests/cleanup/fk-omission-registry.test.ts`.
+- Comentário em `.ts`: a rule `comments.md`. O schema não carrega prosa; a justificativa de uma coluna ou índice está no nome, no tipo, no gate ou no ADR.
 
-### ADRs vinculantes
+## Mapeamentos canônicos
 
-- [ADR-0013](../../../handbook/architecture/adr/0013-mysql-database-engine.md) — MySQL 8.4 + InnoDB.
-- [ADR-0014](../../../handbook/architecture/adr/0014-mysql-database-isolation.md) — Isolamento por prefixo (`ctr_*`, `fin_*`, `outbox`).
-- [ADR-0015](../../../handbook/architecture/adr/0015-mysql-outbox-pattern.md) — Outbox no mesmo schema do módulo.
-- [ADR-0020](../../../handbook/architecture/adr/0020-mysql-only-supersedes-dual-dialect.md) — Mapeamentos canônicos (UUID/Money/Period) **e** lista normativa de features SQL permitidas/proibidas. Ambos vieram do ADR-0018, que ele supersedes.
+| Conceito                     | Coluna                                                                                                         |
+| :--------------------------- | :------------------------------------------------------------------------------------------------------------- |
+| Id de entidade (UUID)        | `uuidKey(...)` ou `uuidKeyFixed(...)` de `src/shared/persistence/identifier-columns.ts` — trazem `utf8mb4_bin` |
+| Outra chave natural binária  | o helper correspondente do mesmo arquivo (CNPJ, CPF, hash, chave de storage); helper novo vai para lá          |
+| Money                        | `bigint('<x>_cents', { mode: 'number' })` — nunca `decimal`                                                    |
+| Period                       | decomposto em `*_kind`, `*_start`, `*_end` (fim `NULL` quando indefinido)                                      |
+| Instante                     | `datetime(..., { mode: 'date', fsp: 3 })` — nunca `timestamp`                                                  |
+| Data sem hora                | `date(..., { mode: 'date' })`                                                                                  |
+| Enum de domínio              | `varchar` + `check('<tabela>_<campo>_chk', sql\`... IN (...)\`)`                                               |
+| Payload serializado (outbox) | `varchar` com tamanho declarado, preenchido por `JSON.stringify`                                               |
+| Referência a outro módulo    | coluna de id **sem** `foreignKey` (o outro módulo é dono da tabela) + entrada no registro de omissão            |
 
-Quando handbook e código divergem, **handbook vence**. Quando ADR e handbook divergem, **ADR vence**.
+PK de domínio nunca é `serial`/`autoincrement`: o id nasce no domínio.
 
----
+**CHECK de enum: leia os valores do schema e do tipo do domínio, nunca de exemplo.** O conjunto de status de um agregado muda com ADR (o de contrato já mudou mais de uma vez); um CHECK copiado de documento sai desatualizado e o banco recusa estado válido.
 
-## Princípios
+## Nomes
 
-1. **Um schema por módulo.** `src/modules/<modulo>/adapters/persistence/schemas/mysql.ts`. Não fragmentar por entidade.
-2. **Prefixo no nome físico.** `mysqlTable('ctr_contracts', ...)`. Sempre. Mesmo se óbvio.
-3. **Nome físico ≠ nome TS.** TS exporta `contracts`; SQL tem `ctr_contracts`. Drizzle faz o mapeamento.
-4. **Cada decisão de coluna tem fonte citável.** Em comentário no `.ts`: por que `varchar(16)`? Por que `bigint(mode: 'number')`? Por que esse índice?
-5. **Defesa em profundidade nos `check`.** Invariantes do domínio já validados pelos smart constructors podem ser re-afirmados como `CHECK` — não substituem domain validation.
-6. **Índices são justificados por query alvo**, não por intuição. Cada `index(...)` documenta o WHERE/JOIN/ORDER BY que ele cobre.
-7. **`$inferSelect` e `$inferInsert` são contrato.** Os mappers consomem esses tipos; não exportá-los é dívida.
+Nome explícito em todo índice, unique, FK e CHECK: o nome automático do Drizzle é ilegível em `SHOW CREATE TABLE` e muda de uma migration para outra.
 
----
+| Artefato | Padrão                                                                 |
+| :------- | :--------------------------------------------------------------------- |
+| Tabela   | `<prefixo>_<entidade_plural_snake>`                                    |
+| Coluna   | `snake_case`                                                           |
+| Índice   | `<tabela>_<colunas>_idx`                                               |
+| FK       | `<tabela>_<descrição>_fk`, abreviado quando passa do limite de identificador do MySQL |
+| CHECK    | `<tabela>_<descrição>_chk`                                             |
 
-## Mapeamentos canônicos (ADR-0020)
+## Decisões que exigem julgamento
 
-| Conceito de domínio       | Coluna Drizzle                                                       | Por quê                              |
-| :------------------------ | :------------------------------------------------------------------- | :----------------------------------- |
-| **ID (UUID v4)**          | `varchar('id', { length: 36 }).primaryKey().notNull()`               | Legibilidade; sem `int auto-inc` em PK de domínio |
-| **Money (cents)**         | `bigint('valor_cents', { mode: 'number' }).notNull()`                | `decimal` desperdiça; JSON proibido  |
-| **Currency** (se aplica)  | `char('currency', { length: 3 }).notNull()`                          | ISO-4217 fixo                        |
-| **Period (Fixed)**        | `*_start datetime(fsp:3)`, `*_end datetime(fsp:3)`, `*_kind varchar(16)` | Decomposto; sem JSON                 |
-| **Period (Indefinite)**   | `*_end = NULL` + `*_kind = 'Indefinite'`                             | Sem flag boolean redundante          |
-| **Timestamp UTC**         | `datetime('created_at', { mode: 'date', fsp: 3 }).notNull()`         | `timestamp` MySQL tem tz implícito   |
-| **Enum de domínio**       | `varchar('status', { length: 16 }).notNull()` + `check(..., sql\`status IN (...)\`)` | `mysqlEnum` proibido (ADR-0020) |
-| **Soft FK (cross-modulo)**| `varchar(36)` **sem `references()`**; valida no outbox               | Cross-módulo via evento, não FK física (ADR-0014) |
-| **FK intra-módulo**       | `foreignKey({...}).onDelete('restrict').onUpdate('restrict')`        | Padrão; `cascade` somente com justificativa documentada |
-| **Texto livre curto**     | `varchar(255)`                                                       | Limite explícito                     |
-| **Texto livre longo**     | `varchar(1000)` (até ~1k chars) ou `text` (justificar)               | `text` exige índice prefixed         |
+- **Índice nasce de uma query-alvo do repositório** (`findBy…`, `list…`, claim de outbox), não de intuição. Composto: igualdade primeiro, depois range, depois `ORDER BY`. Confirme com `EXPLAIN` contra o MySQL de dev quando a tabela é quente.
+- **FK cross-agregado é `RESTRICT`; `CASCADE` só dentro do boundary** do agregado ([`adapters.md`](../../rules/adapters.md)). Omitir `onDelete` dá o default do InnoDB, equivalente a `RESTRICT`.
+- **Antes de apontar para o id de uma entidade filha**, confirme que o `save` do agregado dono preserva esse id em vez de regenerá-lo ([`adapters.md`](../../rules/adapters.md)).
+- **CHECK é defesa em profundidade**: reafirma invariante que o smart constructor já cobra, inclusive de consistência entre colunas (estado × colunas preenchidas). Não substitui a validação do domínio.
+- **Coluna nullable no `$inferInsert` mas obrigatória no domínio**: reveja o `.notNull()`.
+- **`text` em vez de `varchar(N)`** só com motivo: `text` não indexa sem prefixo.
+- **Exporte `$inferSelect`/`$inferInsert`** quando um mapper consome a linha.
 
-### Proibido sem ADR
+## Transação, lock e upsert
 
-- `json('...')` colunas, `JSON_EXTRACT` — [ADR-0020](../../../handbook/architecture/adr/0020-mysql-only-supersedes-dual-dialect.md).
-- `mysqlEnum(...)` — usar `varchar` + `check`.
-- `serial`/`int().autoincrement()` em PK de domínio.
-- `decimal(...)` para Money.
-- `point`, `geometry` (tipos espaciais).
-- Stored procedures, triggers — não emitidos pelo Drizzle Kit, mas vetar em SQL manual também.
+- O `INSERT` na outbox vai dentro da transação da mudança de domínio (`appendOutboxInTx`, chamado de `adapters/`).
+- `onDuplicateKeyUpdate` é permitido (lista normativa do ADR-0020) — e mascara colisão de UNIQUE como UPDATE; veja a rule `testing.md` antes de usá-lo em chave que teste reutiliza.
+- Isolation level explícito só onde o default (`REPEATABLE READ`) causa gap lock que derruba o produtor: o claim de outbox roda em `READ COMMITTED` (`CLAIM_ISOLATION` em `src/shared/outbox/claim.ts`). Nível novo exige o mesmo tipo de justificativa, num teste.
+- Deadlock e lock-wait: diagnóstico com `SHOW ENGINE INNODB STATUS`; ordene a aquisição de locks por PK e confirme que o `WHERE` do `UPDATE`/`FOR UPDATE` usa índice. Para análise de plano e lock em profundidade, o agente [`mysql-database-expert`](../../agents/mysql-database-expert.md).
 
----
+## Workflow
 
-## Convenção de nomes (ADR-0020 §"Convenção")
+1. Ler o tipo do agregado em `src/modules/<m>/domain/` e o port do repositório (`domain/<agregado>/repository.ts`): o schema espelha a forma persistível, e as queries do port decidem os índices.
+2. Editar `schemas/mysql.ts` do módulo — um arquivo por módulo.
+3. **Gerar a migration, nunca escrevê-la** (anti-padrão 4 do `CLAUDE.md`): `pnpm run db:generate` para `contracts`, `pnpm run db:generate:<módulo>` para os demais (config em `db/drizzle/<módulo>.ts`). Não edite `meta/_journal.json` nem snapshot.
+4. Auditar o SQL gerado em `src/modules/<m>/adapters/persistence/migrations/mysql/`: tipos, nomes, `COLLATE utf8mb4_bin` nas colunas de identificador (vem do helper), FKs e CHECKs.
+5. Rodar os testes do repositório afetado e a suíte de integração do módulo (`pnpm run test:integration:<módulo>`, quando houver).
 
-| Artefato     | Padrão                                              | Exemplo                                       |
-| :----------- | :-------------------------------------------------- | :-------------------------------------------- |
-| Tabela       | `<prefixo>_<entidade_plural_snake>`                 | `ctr_contracts`, `ctr_amendments`             |
-| Coluna       | `snake_case`                                        | `original_value_cents`, `signed_at`           |
-| Índice       | `<tabela>_<colunas>_idx`                            | `ctr_amendments_contract_id_idx`              |
-| Único        | `<tabela>_<colunas>_uniq`                           | `ctr_contracts_sequential_number_uniq`        |
-| FK           | `<tabela>_<col>_fk`                                 | `ctr_amendments_contract_id_fk`               |
-| CHECK        | `<tabela>_<descricao>_chk`                          | `ctr_contracts_status_chk`                    |
-| PK composta  | `<tabela>_pk`                                       | `outbox_events_pk`                            |
-
-**Nomes explícitos sempre** — Drizzle gera nomes automáticos caso você omita, mas ficam ilegíveis em `SHOW CREATE TABLE` e em migrations. Para auditoria de prod, o nome importa.
-
----
-
-## Workflow (modelar tabela do zero)
-
-1. **Confirmar o domínio.** Ler o tipo TS do agregado/VO em `src/modules/<modulo>/domain/`. O schema é espelho da forma persistível do agregado, não um modelo livre.
-2. **Listar queries-alvo.** Quais `findById`, `findBy<X>`, `listBy<Y>` o repo expõe? Cada query alvo decide um índice.
-3. **Listar invariantes do domínio** que valem re-afirmar como `CHECK` (defesa em profundidade). Exemplo: `status IN ('Pending', 'Homologated')`.
-4. **Esboçar o `mysqlTable(...)`** com cada coluna + comentário sustentando o tipo escolhido (citar ADR/handbook).
-5. **Adicionar índices, FKs, CHECKs** no callback `(t) => [...]`.
-6. **Exportar tipos:**
-   ```ts
-   export type ContractRow = typeof contracts.$inferSelect;
-   export type NewContractRow = typeof contracts.$inferInsert;
-   ```
-7. **Rodar `pnpm db:generate`.**
-8. **Auditar o SQL emitido** em `migrations/mysql/NNNN_*.sql`:
-   - Conferir tipos (`varchar(36)` vs `varchar(255)` etc).
-   - Conferir nomes (todos batem com a convenção?).
-   - **Inserir manualmente** `ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci` em todo `CREATE TABLE` novo.
-   - **Inserir manualmente** `COLLATE utf8mb4_bin` em qualquer coluna UUID nova (PK, FK, refs).
-   - Limitação documentada em `schemas/mysql.ts` (ver código atual: `Drizzle 0.45.x não expõe charset/collate em table-level`).
-9. **Rodar testes** (`pnpm test` + `pnpm test:integration` se aplicável).
-10. **Atualizar `STATE.md`** do ticket: o que foi modelado, quais ADRs sustentam.
-
----
-
-## Template canônico (espelho do código atual de Contracts)
-
-```ts
-// src/modules/<modulo>/adapters/persistence/schemas/mysql.ts
-// Schema MySQL — alinhado com ADR-0020 (MySQL como único dialeto).
-//
-// Convenção de nomes (ADR-0020 §"Convenção"):
-//   - Tabelas: prefixo `<modulo>_*` dentro do database `core`.
-//   - Índices: `<tabela>_<col>_idx`.
-//   - FKs: `<tabela>_<col>_fk`.
-//   - CHECKs: `<tabela>_<descricao>_chk`.
-//
-// ⚠️ CHARSET/COLLATE — aplicado em SQL manual (limitação Drizzle 0.45.x)
-//   Drizzle não expõe `charset`/`collate` em table-level. Insira manualmente
-//   na migration gerada:
-//     - Por tabela: `ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`
-//     - Em UUIDs (id, FKs UUID): `COLLATE utf8mb4_bin`
-
-import {
-  bigint,
-  check,
-  datetime,
-  foreignKey,
-  index,
-  mysqlTable,
-  primaryKey,
-  uniqueIndex,
-  varchar,
-} from 'drizzle-orm/mysql-core';
-import { sql } from 'drizzle-orm';
-
-export const contracts = mysqlTable(
-  'ctr_contracts',
-  {
-    id: varchar('id', { length: 36 }).primaryKey().notNull(),
-    sequentialNumber: varchar('sequential_number', { length: 16 }).notNull().unique(),
-    title: varchar('title', { length: 255 }).notNull(),
-    status: varchar('status', { length: 16 }).notNull(),
-    // Money cents: ADR-0020 §"Mapeamentos canônicos" — bigint cents, nunca decimal/JSON
-    originalValueCents: bigint('original_value_cents', { mode: 'number' }).notNull(),
-    signedAt: datetime('signed_at', { mode: 'date', fsp: 3 }).notNull(),
-    endedAt: datetime('ended_at', { mode: 'date', fsp: 3 }), // nullable: status terminal
-  },
-  (t) => [
-    // CHECK: defesa em profundidade (domain valida primeiro)
-    check(
-      'ctr_contracts_status_chk',
-      sql`${t.status} IN ('Active','Expired','Terminated')`,
-    ),
-    // Índice: query "listar contratos ativos" (status mais seletivo + WHERE comum)
-    index('ctr_contracts_status_idx').on(t.status),
-    // Índice: queries temporais por data de assinatura
-    index('ctr_contracts_signed_at_idx').on(t.signedAt),
-  ],
-);
-
-export const amendments = mysqlTable(
-  'ctr_amendments',
-  {
-    id: varchar('id', { length: 36 }).primaryKey().notNull(),
-    contractId: varchar('contract_id', { length: 36 }).notNull(),
-    // ... demais colunas
-  },
-  (t) => [
-    // FK intra-módulo — onDelete restrict é o padrão; documentar exceção
-    foreignKey({
-      name: 'ctr_amendments_contract_id_fk',
-      columns: [t.contractId],
-      foreignColumns: [contracts.id],
-    })
-      .onDelete('restrict')
-      .onUpdate('restrict'),
-    // Índice: query findByContractId (cobertura da FK)
-    index('ctr_amendments_contract_id_idx').on(t.contractId),
-  ],
-);
-
-// Tipos do schema — consumidos pelos mappers
-export type ContractRow = typeof contracts.$inferSelect;
-export type NewContractRow = typeof contracts.$inferInsert;
-export type AmendmentRow = typeof amendments.$inferSelect;
-export type NewAmendmentRow = typeof amendments.$inferInsert;
-```
-
----
-
-## Heurísticas rápidas
-
-- **Coluna nullable na `$inferInsert` mas obrigatória no domínio** ⇒ revisitar `.notNull()`.
-- **`unique()` em coluna isolada** ⇒ ok para PK alternada; em compostos use `uniqueIndex('..._uniq').on(t.a, t.b)`.
-- **FK sem índice** ⇒ MySQL cria automaticamente, mas declare explicitamente para auditoria (`ctr_x_y_idx`).
-- **3+ colunas no WHERE da query alvo** ⇒ índice composto na ordem **mais seletiva → menos seletiva**.
-- **`text` em vez de `varchar(N)` sem motivo** ⇒ rejeitar; `text` requer índice prefixed em MySQL e perde no buffer pool.
-- **`datetime` sem `fsp: 3`** ⇒ rejeitar; padrão do projeto é milissegundo.
-- **Coluna que recebe JSON serializado** ⇒ `varchar(N)` ou `text` com tamanho declarado, **nunca** `json()`.
-
----
-
-## Checklist de qualidade
-
-- [ ] Arquivo é único por módulo (`schemas/mysql.ts`).
-- [ ] Toda tabela tem prefixo do módulo (`ctr_*`, `fin_*`, `outbox`).
-- [ ] Toda coluna não-óbvia tem comentário citando ADR/handbook.
-- [ ] Toda FK tem nome explícito + `onDelete`/`onUpdate` documentado.
-- [ ] Todo índice tem nome explícito + comentário com a query alvo.
-- [ ] Todo CHECK tem nome explícito + sustenta um invariante do domínio.
-- [ ] `$inferSelect` e `$inferInsert` exportados.
-- [ ] Zero `json`, `mysqlEnum`, `serial`, `decimal`-para-Money, `timestamp`-para-instante UTC.
-- [ ] SQL emitido por `pnpm db:generate` revisado linha-a-linha.
-- [ ] CHARSET/COLLATE inserido manualmente nas tabelas e colunas UUID novas.
-- [ ] Testes (`tests/.../schema-*.test.ts` se aplicável) passando.
-
----
+**`ENGINE`/`DEFAULT CHARSET`/`COLLATE` por tabela.** Parte das migrations versionadas traz `ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci` no `CREATE TABLE`, cláusula que o Drizzle não emite — ou seja, foram ajustadas depois de geradas. Isso diverge do anti-padrão 4, e a divergência não está resolvida: o database e o servidor de dev já têm esse default (`docker/mysql/`). Não acrescente a cláusula à mão por conta própria: gerar é a regra, e o ajuste manual precisa de decisão registrada.
 
 ## Anti-padrões
 
-| ❌ Errado                                                               | ✅ Certo                                                                                |
-| :--------------------------------------------------------------------- | :-------------------------------------------------------------------------------------- |
-| `mysqlEnum('status', ['A', 'B'])`                                      | `varchar('status', { length: 16 })` + `check(..., sql\`... IN ('A','B')\`)`             |
-| `json('payload')`                                                      | `varchar('payload', { length: <N> })` ou `text('payload')` com tamanho documentado      |
-| `int('id').autoincrement().primaryKey()` (em entidade de domínio)      | `varchar('id', { length: 36 }).primaryKey()` (UUID v4 gerado no domínio)                |
-| `decimal('value', { precision: 18, scale: 2 })`                        | `bigint('value_cents', { mode: 'number' })`                                             |
-| `timestamp('created_at')`                                              | `datetime('created_at', { mode: 'date', fsp: 3 })`                                      |
-| Tabela sem prefixo do módulo: `mysqlTable('contracts', ...)`           | `mysqlTable('ctr_contracts', ...)`                                                      |
-| Índice sem nome: `index().on(t.status)`                                | `index('ctr_contracts_status_idx').on(t.status)`                                        |
-| FK sem nome e sem onDelete: `foreignKey({ columns, foreignColumns })`  | `foreignKey({ name, columns, foreignColumns }).onDelete('restrict').onUpdate('restrict')` |
-| Schema fragmentado: `contracts.ts`, `amendments.ts`                    | `mysql.ts` único por módulo                                                             |
-| Esquecer `$inferSelect`/`$inferInsert`                                 | Exportá-los — mappers dependem disso                                                    |
-| Tocar `meta/_journal.json` manualmente                                 | Regenerar via `pnpm db:generate`                                                        |
+| Errado                                                  | Certo                                                  |
+| :------------------------------------------------------ | :----------------------------------------------------- |
+| `varchar('id', { length: 36 })`                         | `uuidKey('id')`                                        |
+| `mysqlEnum('status', [...])`                            | `varchar` + `check` com os valores lidos do domínio    |
+| `decimal('value', ...)` para dinheiro                   | `bigint('value_cents', { mode: 'number' })`            |
+| `timestamp('created_at')`                               | `datetime('created_at', { mode: 'date', fsp: 3 })`     |
+| `index().on(t.status)`                                  | `index('<tabela>_status_idx').on(t.status)`            |
+| `foreignKey` para tabela de outro módulo                | coluna sem FK + entrada no registro de omissão         |
+| Schema fragmentado por entidade                         | `schemas/mysql.ts` único por módulo                    |
+| Comentário no schema justificando a coluna              | nome, tipo, gate ou ADR                                |
+| Migration escrita ou editada à mão                      | `pnpm run db:generate[:<módulo>]`                      |
 
----
+## Exemplo
 
-## Como esta skill se relaciona com outras
+Forma, não conteúdo: os valores do CHECK abaixo são ilustrativos.
 
+```ts
+import { bigint, check, datetime, index, mysqlTable, varchar } from 'drizzle-orm/mysql-core';
+import { sql } from 'drizzle-orm';
+
+import { uuidKey } from '#src/shared/persistence/identifier-columns.ts';
+
+export const invoices = mysqlTable(
+  'xyz_invoices',
+  {
+    id: uuidKey('id').primaryKey().notNull(),
+    ownerId: uuidKey('owner_id').notNull(),
+    amountCents: bigint('amount_cents', { mode: 'number' }).notNull(),
+    status: varchar('status', { length: 16 }).notNull(),
+    issuedAt: datetime('issued_at', { mode: 'date', fsp: 3 }).notNull(),
+  },
+  (t) => [
+    check('xyz_invoices_status_chk', sql`${t.status} IN ('Open','Paid')`),
+    index('xyz_invoices_owner_status_idx').on(t.ownerId, t.status),
+  ],
+);
+
+export type InvoiceRow = typeof invoices.$inferSelect;
+export type NewInvoiceRow = typeof invoices.$inferInsert;
 ```
-ts-domain-modeler   (modela o tipo do agregado em domain/)
-       ▼
-drizzle-schema-author ◄── você está aqui  (espelha o agregado em schemas/mysql.ts)
-       │
-       ▼
-drizzle-orm-expert  (audita o output, escreve os repos e mappers)
-       │
-       ▼
-mysql-database-expert (audita índice/FK/CHECK do ponto de vista MySQL puro)
-```
-
----
-
-## Changelog
-
-- **2026-05-19** — Criação. Espelha a estrutura do schema atual de Contracts (`src/modules/contracts/adapters/persistence/schemas/mysql.ts`), formaliza as constraints normativas de ADR-0020/0018/0014 e centraliza as `.mdx` Drizzle relevantes para modelagem.

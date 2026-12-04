@@ -1,12 +1,3 @@
-/**
- * BATCH-PARTNERS-SUPPLIERS · W0 (#356) — schema de entrada do `POST /api/v2/partners/suppliers:batch`.
- * DEVE FALHAR até existir `suppliersBatchBodySchema` em `supplier-schemas.ts` (W1).
- *
- * Contrato (#350 / ADR-0049): `{ refs: z.array(z.uuid()).min(1).max(200) }` — espelha o
- * `batchBodySchema` de escrita (teto 200, deliberadamente < 500). CA3 (uuid mal-formado → rejeita),
- * CA6 (>200 → rejeita). Fundamento: OWASP AI Exchange, l.3735 — "denial-of-service input validation:
- * input validation and sanitization to reject or correct malicious (e.g. very large) content".
- */
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 

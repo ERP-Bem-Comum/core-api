@@ -1,11 +1,3 @@
-/**
- * BGP-PLAN-CRUD — W0 (RED) — use case createBudgetPlan (issue #315, CA1/CA2).
- *
- * Invariantes portadas do legado (ERP-BACKEND budget-plans.service):
- * plano raiz único por (year, programRef); programa deve existir e estar ativo;
- * nasce RASCUNHO v1.0 com evento BudgetPlanCreated.
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 import { isOk, isErr } from '#src/shared/index.ts';

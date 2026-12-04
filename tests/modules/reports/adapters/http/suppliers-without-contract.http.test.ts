@@ -1,13 +1,3 @@
-/**
- * W0 RED — REPORTS-SUPPLIERS-NO-CONTRACT (REP-2 · #240). Borda
- * GET /api/v2/reports/suppliers-without-contract — agrega payables `contract_ref IS NULL` por
- * fornecedor. RED por inexistência da rota/deps no módulo `reports`.
- *
- * CA1: 200 com lista agregada por fornecedor (supplierRef, name, totalCents, payableCount).
- * CA2: RBAC — sem `fiscal-document:read` → 403; com → 200.
- * CA3: contrato de saída fechado (só as 4 colunas por item).
- */
-
 import { describe, it, before, after } from 'node:test';
 import { strict as assert } from 'node:assert';
 import type { preHandlerAsyncHookHandler, LightMyRequestResponse } from 'fastify';
@@ -21,7 +11,6 @@ import type {
   SuppliersWithoutContractFilter,
 } from '#src/modules/reports/application/ports/suppliers-without-contract-read.ts';
 
-// #694: plano orçamentário costurado pelo budget-plans (o reports só reflete o rótulo).
 const PLAN_A = 'aa111111-1111-4111-8111-111111111111';
 const LABEL_A = 'Cenário Base 2026';
 
@@ -61,7 +50,6 @@ interface AppHandle {
   teardown: () => Promise<void>;
 }
 let handle: AppHandle;
-// #694: captura o filtro montado pela borda, para provar o mapeamento query→filtro.
 let lastFilter: SuppliersWithoutContractFilter | null = null;
 
 before(async () => {
@@ -72,13 +60,13 @@ before(async () => {
       lastFilter = filter;
       return Promise.resolve(
         ok([
-          row(), // fornecedor Alpha, plano A
+          row(),
           row({
             supplierRef: '22222222-2222-4222-8222-222222222222',
             name: null,
             totalCents: 5000,
             payableCount: 1,
-            budgetPlanRef: null, // sem plano
+            budgetPlanRef: null,
           }),
         ]),
       );
@@ -118,8 +106,7 @@ describe('reports/http — GET /reports/suppliers-without-contract (REP-2 · #24
     assert.equal(first.totalCents, 150000);
     assert.equal(first.payableCount, 3);
     assert.equal(first.budgetPlanRef, PLAN_A);
-    assert.equal(first.budgetPlanName, LABEL_A); // #694: costurado via resolvePlanLabels
-    // supplier sem projeção em fin_supplier_view → name null (LEFT JOIN); sem plano → nomes null
+    assert.equal(first.budgetPlanName, LABEL_A);
     assert.equal(body.suppliers[1]!.name, null);
     assert.equal(body.suppliers[1]!.budgetPlanRef, null);
     assert.equal(body.suppliers[1]!.budgetPlanName, null);
@@ -154,7 +141,7 @@ describe('reports/http — GET /reports/suppliers-without-contract (REP-2 · #24
       READER,
       `?programId=${PROGRAM}&budgetPlanId=${BUDGET}&categoryId=${CATEGORY}&dueFrom=2026-07-01&dueTo=2026-09-01`,
     );
-    assert.equal(res.statusCode, 200, res.body); // antes do #694: rota sem querystring → params ignorados
+    assert.equal(res.statusCode, 200, res.body);
     assert.equal(lastFilter?.programRef, PROGRAM);
     assert.equal(lastFilter?.budgetPlanRef, BUDGET);
     assert.equal(lastFilter?.categoryRef, CATEGORY);

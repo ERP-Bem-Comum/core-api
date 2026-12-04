@@ -1,15 +1,3 @@
-// BGP-COST-STRUCTURE-EDIT (#454 gap 3) — W0 RED — CA8 (Drizzle + MySQL real).
-//
-// Desativar um nó NÃO pode encostar nos lançamentos. O risco é concreto e não hipotético: a escrita
-// da árvore é REPLACE-ALL (apaga os nós do plano e reinsere), e `bgp_budget_results.subcategory_id`
-// aponta para subcategorias SEM FK. Se o replace-all reinserisse com ids novos — ou se o CASCADE de
-// `bgp_categories → bgp_subcategories` levasse algo junto sem repor —, os lançamentos ficariam
-// órfãos apontando para uma subcategoria inexistente, e o total por Rede passaria a somar lixo.
-//
-// É o mesmo defeito que o #453 gastou uma transação inteira para evitar, por outro caminho.
-//
-// GATE: MYSQL_INTEGRATION=1. RED esperado: `setSubcategoryActive` ainda não existe.
-
 import { describe, it, before, after } from 'node:test';
 import { strict as assert } from 'node:assert';
 import process from 'node:process';
@@ -99,7 +87,6 @@ if (integrationEnabled()) {
       const resultRepo = createDrizzleBudgetResultRepository(handle);
       const costRepo = createDrizzleCostStructureRepository(handle);
 
-      // Plano + orçamento (o result precisa dos dois).
       const planId = BudgetPlanId.generate();
       const programRef = ProgramRef.rehydrate('44444444-4444-4444-8444-444444444444');
       assert.ok(isOk(programRef));
@@ -125,7 +112,6 @@ if (integrationEnabled()) {
       assert.ok(isOk(withBudget));
       assert.ok(isOk(await planRepo.save(withBudget.value.plan, [])));
 
-      // Árvore 1×1×1.
       const ccId = CostCenterId.generate();
       const catId = CategoryId.generate();
       const subId = SubcategoryId.generate();
@@ -151,7 +137,6 @@ if (integrationEnabled()) {
       tree = t3.value;
       assert.ok(isOk(await costRepo.save(tree)));
 
-      // Lançamento NA subcategoria que vai ser desativada.
       const resultR = BudgetResult.create({
         id: BudgetResultId.generate(),
         budgetId,
@@ -163,13 +148,11 @@ if (integrationEnabled()) {
       assert.ok(isOk(resultR));
       assert.ok(isOk(await resultRepo.save(resultR.value)));
 
-      // Desativa via `mutate` — o caminho real de escrita (replace-all guardado por status).
       const muted = await costRepo.mutate(planId, (s, status) =>
         setSubcategoryActive(s, subId, false, status),
       );
       assert.ok(isOk(muted), `mutate falhou — ${JSON.stringify(muted)}`);
 
-      // 1) O lançamento continua lá, apontando para a MESMA subcategoria.
       const rows = await handle.db
         .select({
           id: handle.schema.budgetResults.id,
@@ -184,7 +167,6 @@ if (integrationEnabled()) {
         'o lançamento segue ancorado na mesma subcategoria',
       );
 
-      // 2) E a subcategoria ainda existe (soft) — senão o lançamento estaria órfão.
       const found = await costRepo.findByBudgetPlanId(planId);
       assert.ok(isOk(found));
       const sub = found.value.costCenters[0]?.categories[0]?.subcategories[0];

@@ -1,8 +1,3 @@
-/**
- * Testes do InMemory ActRepository (Acordo de Cooperação Técnica) — guarda
- * duplicidade de `actNumber` e CRUD básico.
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 

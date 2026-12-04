@@ -1,8 +1,3 @@
-// Integração (#383): CHECK de consistência status='Paid' ⇒ paid_at NOT NULL em fin_payables.
-// Prova que o MySQL rejeita a linha inconsistente (defesa em profundidade — o invariante já vale no
-// domínio, reafirmado no banco contra ETL/UPDATE manual). GATE: MYSQL_INTEGRATION=1 (runner financial).
-// O domínio nunca cria 'Paid' sem paid_at, então o estado inconsistente é forjado via UPDATE cru.
-
 import { describe, before, after, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 import process from 'node:process';
@@ -32,8 +27,6 @@ if (!process.env['MYSQL_INTEGRATION']) {
     return r.value;
   };
 
-  // Semeia um payable Approved (paid_at NULL, status <> 'Paid' — satisfaz o CHECK) e devolve o id do
-  // parent para os UPDATEs crus. Sem retentions → só o parent (mais simples de exercitar a constraint).
   const seedApprovedPayable = async (handle: FinancialMysqlHandle): Promise<string> => {
     const created = must(
       Document.create({
@@ -86,9 +79,8 @@ if (!process.env['MYSQL_INTEGRATION']) {
             sql`UPDATE fin_payables SET status = 'Paid', paid_at = NULL WHERE id = ${id}`,
           ),
         (e: unknown) => {
-          // drizzle envolve o erro do mysql2 em DrizzleQueryError; o errno real fica em `cause`.
           const cause = (e as { cause?: { errno?: number } }).cause;
-          assert.equal(cause?.errno, 3819); // ER_CHECK_CONSTRAINT_VIOLATED (MySQL 8.x)
+          assert.equal(cause?.errno, 3819);
           return true;
         },
       );
@@ -99,7 +91,6 @@ if (!process.env['MYSQL_INTEGRATION']) {
       await handle.db.execute(
         sql`UPDATE fin_payables SET status = 'Paid', paid_at = '2026-07-10' WHERE id = ${id}`,
       );
-      // ausência de throw = operação aceita
     });
 
     it('UPDATE status=Open com paid_at=NULL → aceito (CHECK só vincula quando Paid)', async () => {
@@ -107,7 +98,6 @@ if (!process.env['MYSQL_INTEGRATION']) {
       await handle.db.execute(
         sql`UPDATE fin_payables SET status = 'Open', paid_at = NULL WHERE id = ${id}`,
       );
-      // ausência de throw = operação aceita
     });
   });
 }

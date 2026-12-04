@@ -1,9 +1,3 @@
-// Period mapper para MySQL (dialeto único — ADR-0020).
-// As colunas continuam `DATETIME(3)` (`mode: 'date'` → `Date`); o domínio usa
-// `PlainDate` (data-calendário). A conversão acontece AQUI, na borda: PlainDate
-// → `Date` à meia-noite UTC; `Date` → `PlainDate.fromDate`. Ver inquiry 0020
-// (migração da coluna para `date` é Fase 2b).
-
 import { type Result, ok, err } from '../../../../../shared/primitives/result.ts';
 import * as Period from '#src/shared/kernel/period.ts';
 import type { PeriodError } from '#src/shared/kernel/period.ts';
@@ -32,16 +26,6 @@ export const periodToColumns = (p: Period.Period): PeriodColumns => {
   }
 };
 
-// ─── Tagged error variants (Padrão D — DO D§22) ──────────────────────────────
-//
-// Dois erros próprios do mapper, ambos de estado corrompido no DB:
-//   - `PeriodMapperFixedMissingEnd`: row com kind='Fixed' e `end` null;
-//   - `PeriodMapperInvalidDate`: coluna `start`/`end` que o driver devolveu como `Date` inválido.
-// `PeriodMapperError` é union heterogênea de 3 membros: PeriodError (string literal — VO puro)
-// | os dois tagged records do mapper. Pragmatismo aceito: migração do VO string literal para
-// tagged é escopo de ticket dedicado (Bloco B). Para distinguir: `typeof e === 'string'` separa o
-// erro do VO, e `e.tag` separa os dois do mapper.
-
 export type PeriodMapperFixedMissingEnd = Readonly<{
   tag: 'PeriodMapperFixedMissingEnd';
 }>;
@@ -50,8 +34,6 @@ export const periodMapperFixedMissingEnd = (): PeriodMapperFixedMissingEnd => ({
   tag: 'PeriodMapperFixedMissingEnd',
 });
 
-// Coluna de data que o banco devolveu como `Date` inválido (ex.: data zerada no mysql2).
-// `reason` repete o erro do kernel para a causa-raiz ser filtrável pelo mesmo nome em todo mapper.
 export type PeriodMapperInvalidDate = Readonly<{
   tag: 'PeriodMapperInvalidDate';
   column: 'start' | 'end';

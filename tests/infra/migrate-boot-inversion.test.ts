@@ -1,14 +1,3 @@
-/**
- * CORE-MIGRATE-BOOT-INVERT — Fase 5 Slice B — Wave W0 (RED)
- *
- * Inverte o boot: as compositions HTTP deixam de migrar (`applyMigrations: false`);
- * o schema passa a ser provisionado SOMENTE pelo job `migrate` (Slice A). Os scripts
- * E2E e o compose passam a rodar o migrate antes de subir o server.
- *
- * RED esperado: as 5 compositions ainda têm `true`; o compose ainda não tem
- * `http.depends_on.migrate`; os e2e ainda não invocam o migrate.
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 import { spawnSync } from 'node:child_process';
@@ -21,7 +10,6 @@ const COMPOSE_YAML = join(PROJECT_ROOT, 'compose.yaml');
 
 const read = (rel: string): string => readFileSync(join(PROJECT_ROOT, rel), 'utf-8');
 
-// ─── CA-B1 — compositions HTTP não migram mais ──────────────────────────────
 describe('CORE-MIGRATE-BOOT-INVERT — CA-B1: boot não migra (applyMigrations:false)', () => {
   const COMPOSITIONS = [
     'src/modules/auth/adapters/http/composition.ts',
@@ -44,17 +32,10 @@ describe('CORE-MIGRATE-BOOT-INVERT — CA-B1: boot não migra (applyMigrations:f
   }
 });
 
-// ─── CA-B3 — scripts E2E rodam o migrate antes do server ────────────────────
 describe('CORE-MIGRATE-BOOT-INVERT — CA-B3: e2e migram antes de subir o server', () => {
   const SCRIPTS = ['e2e/auth.pl', 'e2e/contracts.pl', 'e2e/collaborators.pl'];
   const HELPER = 'scripts/e2e/_e2e-env.pl';
 
-  // Desde a migração para Perl, os smokes não invocam `node` direto: chamam `e2e_migrate(...)` e
-  // `e2e_start_server(...)`, e quem executa `node` é o helper. A prova tem então duas metades — o
-  // helper liga cada função ao script certo, e cada smoke chama as duas na ordem certa.
-  //
-  // Casa a CHAMADA (`nome(` no início da linha), não a menção num comentário nem o
-  // `e2e_kill_orphan_servers()` do cleanup, que trata o server antes e inverteria a ordem medida.
   const callAt = (src: string, fn: string): number => src.search(new RegExp(`^\\s*${fn}\\(`, 'm'));
 
   it('CA-B3: o helper liga e2e_migrate ao job migrate e e2e_start_server ao src/server.ts', () => {
@@ -83,7 +64,6 @@ describe('CORE-MIGRATE-BOOT-INVERT — CA-B3: e2e migram antes de subir o server
   }
 });
 
-// ─── CA-B2 / CA-B4 — compose: http depende do migrate; default só-infra ─────
 interface ComposeService {
   readonly depends_on?: Readonly<Record<string, { readonly condition?: string }>>;
   readonly profiles?: readonly string[];

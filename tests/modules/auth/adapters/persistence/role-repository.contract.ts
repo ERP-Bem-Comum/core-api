@@ -1,8 +1,3 @@
-/**
- * Suite de contrato compartilhada para RoleRepository (modulo auth).
- * Parametrizada por factory; NAO executa direto. Setup sync-ou-async. ASCII puro.
- */
-
 import { describe, it, beforeEach } from 'node:test';
 import { strict as assert } from 'node:assert';
 

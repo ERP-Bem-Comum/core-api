@@ -1,13 +1,3 @@
-// Fixtures XML SINTÉTICAS para FIN-DOC-READER-XML — dados fiscais FALSOS (CNPJ/valores fake),
-// estruturalmente fiéis aos schemas oficiais. NENHUM PII real (LGPD; gabarito real é local-only).
-//
-// Paths ancorados na pesquisa (fontes oficiais cruzadas, 2026-07-09):
-// - NF-e 4.00 (NT 2014.002): nfeProc/NFe/infNFe/{ide/nNF, ide/dhEmi, emit/xNome, emit/CNPJ, total/ICMSTot/vNF}
-// - NFS-e Nacional (Res. CGNFS-e 3/2023, ns sped.fazenda.gov.br/nfse):
-//     NFSe/infNFSe/{nNFSe, emit/xNome, emit/CNPJ, DPS/infDPS/{dhEmi, dCompet, valores/vServPrest/vServ,
-//     valores/trib/tribMun/{pAliq, tpRetISSQN, vISSQN}}}
-
-// Gabarito esperado por fixture — os testes comparam contra estes valores (cents/year-month).
 export type Expected = Readonly<{
   resolvedVia: 'xml';
   type: 'NFS-e' | 'DANFE';
@@ -27,9 +17,6 @@ export type Expected = Readonly<{
 
 const toUtf8 = (xml: string): Uint8Array => new TextEncoder().encode(xml);
 
-// ---------------------------------------------------------------------------
-// CA1 — NFS-e Nacional válida, com ISS retido (tpRetISSQN=2)
-// ---------------------------------------------------------------------------
 const NFSE_XML = `<?xml version="1.0" encoding="UTF-8"?>
 <NFSe xmlns="http://www.sped.fazenda.gov.br/nfse" versao="1.00">
   <infNFSe Id="NFSe35260498765432000155000000012340">
@@ -78,15 +65,12 @@ export const NFSE_NACIONAL = {
     issueDateIso: '2026-04-28T19:34:48-03:00',
     legalName: 'PRESTADOR SINTETICO LTDA',
     taxId: '98765432000155',
-    grossValueCents: 100000, // vServ 1000.00
-    competence: { year: 2026, month: 4 }, // dCompet 2026-04-01
-    retentions: [{ type: 'ISS', baseCents: 100000, rateBps: 500, valueCents: 5000 }], // pAliq 5% · vServ 1000 · vISSQN 50
+    grossValueCents: 100000,
+    competence: { year: 2026, month: 4 },
+    retentions: [{ type: 'ISS', baseCents: 100000, rateBps: 500, valueCents: 5000 }],
   } satisfies Expected,
 } as const;
 
-// ---------------------------------------------------------------------------
-// CA2 — NF-e 4.00 (mapeia para type='DANFE'), sem retenção
-// ---------------------------------------------------------------------------
 const NFE_XML = `<?xml version="1.0" encoding="UTF-8"?>
 <nfeProc xmlns="http://www.portalfiscal.inf.br/nfe" versao="4.00">
   <NFe>
@@ -117,13 +101,10 @@ export const NFE = {
     issueDateIso: '2024-05-18T10:30:00-03:00',
     legalName: 'EMPRESA SINTETICA LTDA',
     taxId: '12345678000199',
-    grossValueCents: 123456, // vNF 1234.56
+    grossValueCents: 123456,
   } satisfies Expected,
 } as const;
 
-// ---------------------------------------------------------------------------
-// CA4 — encoding ISO-8859-1 declarado, com acento no nome (bytes latin1)
-// ---------------------------------------------------------------------------
 const NFSE_LATIN1_XML = `<?xml version="1.0" encoding="ISO-8859-1"?>
 <NFSe xmlns="http://www.sped.fazenda.gov.br/nfse" versao="1.00">
   <infNFSe Id="NFSe0001">
@@ -143,14 +124,10 @@ const NFSE_LATIN1_XML = `<?xml version="1.0" encoding="ISO-8859-1"?>
 </NFSe>`;
 
 export const NFSE_LATIN1 = {
-  // Bytes em latin1 (não UTF-8) — o reader deve honrar o `encoding` declarado no prólogo.
   bytes: (): Uint8Array => new Uint8Array(Buffer.from(NFSE_LATIN1_XML, 'latin1')),
   expectedLegalName: 'PRESTAÇÃO E SERVIÇOS LTDA',
 } as const;
 
-// ---------------------------------------------------------------------------
-// CA6 — XXE: entidade externa NÃO deve ser resolvida (sem SSRF/leitura de arquivo)
-// ---------------------------------------------------------------------------
 const XXE_XML = `<?xml version="1.0"?>
 <!DOCTYPE foo [ <!ENTITY xxe SYSTEM "file:///etc/passwd"> ]>
 <NFSe xmlns="http://www.sped.fazenda.gov.br/nfse" versao="1.00">
@@ -169,27 +146,19 @@ const XXE_XML = `<?xml version="1.0"?>
 
 export const XXE_ATTACK = {
   bytes: (): Uint8Array => toUtf8(XXE_XML),
-  // O legalName resultante NUNCA pode conter conteúdo de arquivo (ex.: 'root:'); a entidade
-  // externa deve ficar sem resolução (fast-xml-parser não processa DTD/entidades externas).
   forbiddenSubstring: 'root:',
 } as const;
 
-// ---------------------------------------------------------------------------
-// CA3 — entradas de erro
-// ---------------------------------------------------------------------------
 export const EMPTY_INPUT = { bytes: (): Uint8Array => new Uint8Array([]) } as const;
 
 export const MALFORMED_XML = {
-  bytes: (): Uint8Array => toUtf8('<NFSe><infNFSe><nNFSe>1</nNFSe>'), // tags não fechadas
+  bytes: (): Uint8Array => toUtf8('<NFSe><infNFSe><nNFSe>1</nNFSe>'),
 } as const;
 
-// XML sintaticamente válido, mas sem nenhum schema fiscal reconhecível → cascata cai p/ nativo.
 export const UNKNOWN_XML = {
   bytes: (): Uint8Array => toUtf8('<?xml version="1.0"?><relatorio><item>x</item></relatorio>'),
 } as const;
 
-// Billion-laughs (CWE-776): DOCTYPE com entidades aninhadas. Deve ser rejeitado ANTES do parse
-// (guarda anti-DOCTYPE) — nunca expandir. Documentos fiscais legítimos não usam DOCTYPE.
 const BILLION_LAUGHS_XML = `<?xml version="1.0"?>
 <!DOCTYPE lolz [
   <!ENTITY lol "lol">

@@ -1,13 +1,3 @@
-/**
- * W0 (RED) — CTR-USECASE-ACTIVATE-CONTRACT
- *
- * Use case de ativação (`Pending → Active`, RN-CV-02). Só ativa um contrato
- * `Pending` quando há documento `signed_contract` `Active` vinculado.
- *
- * Estes testes DEVEM FALHAR no W0 — `activateContract` ainda não existe
- * (`use-cases/activate-contract.ts`).
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 
@@ -148,7 +138,6 @@ describe('activateContract — Pending → Active (RN-CV-02)', () => {
     const { contractRepo, documentRepo } = setup();
     const pending = seedPending();
     await contractRepo.repo.save(pending, []);
-    // NÃO salva documento assinado.
 
     const r = await activateContract({
       contractRepo: contractRepo.repo,

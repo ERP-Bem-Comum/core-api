@@ -47,15 +47,10 @@ jobs:
           - programs
           - budget-plans # ⚠️ #520
           - financial # ⚠️ #519 (bug de prod) — a suíte mais pesada (~28 arquivos)
-          - etl # ⚠️ #522
-          - etl:orchestrate # ⚠️ #522
-          - etl:contracts
-          - etl:financial
           # MinIO (precisam do secrets:setup — o runner NÃO cria os secrets do MinIO):
           - storage
           - photo
           - logo
-          # etl:budget-plans FICA DE FORA: depende de dump legado ausente do repo (#522).
           # notifications FICA DE FORA: já coberta por integration-notifications.yml.
     steps:
       - name: Checkout

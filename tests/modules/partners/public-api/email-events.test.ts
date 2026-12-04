@@ -1,14 +1,3 @@
-/**
- * PARTNERS-INVITE-DOMAIN-EVENT — W0 (RED) — CA3: contrato publico do evento CollaboratorInvited.
- *
- * O `partners/public-api/email-events.ts` decodifica a row lida do `par_email_outbox` para o
- * evento de dominio de e-mail (`PartnersEmailEvent`). Payload AUTOCONTIDO (email, autocadastroUrl,
- * recipientName). Espelha `auth/public-api/email-events.ts`: schema_version=1, decoder versionado,
- * erros trataveis (sem throw). Payload corrupto / versao errada / eventType desconhecido -> err.
- *
- * DEVE FALHAR em W0: `partners/public-api/email-events.ts` ainda nao existe. ASCII puro.
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 
@@ -35,9 +24,7 @@ const validRow = (over?: Partial<PartnersEmailOutboxRow>): PartnersEmailOutboxRo
 
 describe('decodePartnersEmailEventV1 (CA3)', () => {
   it('decodifica CollaboratorInvited com payload valido', () => {
-    // Act
     const r = decodePartnersEmailEventV1(validRow());
-    // Assert
     assert.equal(r.ok, true);
     if (r.ok) {
       assert.equal(r.value.type, 'CollaboratorInvited');

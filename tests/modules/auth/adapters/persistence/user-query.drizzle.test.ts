@@ -1,14 +1,3 @@
-/**
- * AUTH-DB-USER-QUERY — integração (Drizzle/MySQL) — gated MYSQL_INTEGRATION=1.
- *
- * Valida o adapter `createDrizzleUserQuery` (listagem paginada, US1) contra MySQL 8.4 real:
- * busca LIKE case-insensitive (COLLATE utf8mb4_unicode_ci), filtro de status, ORDER BY name
- * (índice auth_user_name_idx), COUNT(*) + LIMIT/OFFSET. Cobre a lacuna de integração da spec 005
- * (até então o read model só tinha cobertura in-memory).
- *
- * VALID_CONN: mesma string dos demais testes de integração auth. ASCII puro.
- */
-
 import { describe, it, before, after, beforeEach } from 'node:test';
 import { strict as assert } from 'node:assert';
 

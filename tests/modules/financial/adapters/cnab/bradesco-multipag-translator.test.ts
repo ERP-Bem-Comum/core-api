@@ -10,11 +10,6 @@ import type {
   TranslateRemittanceInput,
 } from '#src/modules/financial/application/ports/cnab-remittance-translator.ts';
 
-// O tradutor não tinha suíte própria até a #804, e o que ficava descoberto era justamente o
-// MAPEAMENTO DE ERRO: o montador distingue nove causas de recusa, e o tradutor as achatava num
-// `cnab-translation-failed` genérico com um ternário. Quem recebe "falhou a tradução" não sabe se
-// deve conferir o cadastro do convênio, o banco do favorecido ou a seleção de títulos.
-
 const CEDENTE: RemittanceCedenteData = {
   bankCode: '237',
   documentType: '2',
@@ -66,21 +61,12 @@ describe('Tradutor Multipag — o caminho feliz', () => {
     assert.equal(r.value.yourNumbers.length, 1);
   });
 
-  // O emissor passou a terminar TODA linha em CRLF (#804, defeito 6). A conta em bytes é a única
-  // testemunha honesta: `split` desfaria o mesmo erro que o montador poderia cometer.
   it('entrega conteúdo com terminador em todos os registros', () => {
     const r = translate();
     assert.ok(isOk(r));
     assert.equal(r.value.content.length, (240 + 2) * r.value.lineCount);
   });
 
-  // #862, CA4. Este é o caso ponta a ponta que a primitiva sozinha não prova: o tradutor roda o
-  // `inspectRemittanceFile` internamente e transforma qualquer defeito em `cnab-malformed-file` —
-  // então um `º` que sobrevivesse a `alpha()` chegaria ao operador como recusa da remessa INTEIRA,
-  // sem apontar campo, e com o NSA já consumido lá atrás por `generate-remittance`.
-  //
-  // A asserção é dupla de propósito: `isOk` prova que a remessa é gerada, e o inspetor devolvendo
-  // `[]` prova que ela é gerada LIMPA — não que o defeito foi tolerado em algum lugar.
   it('gera arquivo limpo com favorecido cuja razão social tem não-ASCII', () => {
     const r = translate({
       payments: [{ ...PAYMENT, payee: { ...PAYEE, name: 'ACOUGUE Nº 12 – CENTRO LTDA' } }],
@@ -96,9 +82,6 @@ describe('Tradutor Multipag — o caminho feliz', () => {
 });
 
 describe('Tradutor Multipag — cada recusa chega com nome próprio', () => {
-  // #804. O convênio ausente e o convênio longo são causas DIFERENTES, com ações diferentes de
-  // quem corrige: um manda cadastrar, o outro manda conferir o que o banco cadastrou. Achatar os
-  // dois em `cnab-translation-failed` mandaria o operador procurar no lugar errado.
   it('distingue convênio ausente de convênio que não cabe', () => {
     const missing = translate({ cedente: { ...CEDENTE, convenio: '  ' } });
     assert.ok(isErr(missing));
@@ -109,12 +92,8 @@ describe('Tradutor Multipag — cada recusa chega com nome próprio', () => {
     assert.equal(tooLong.error, 'cnab-convenio-overflow');
   });
 
-  // A rota sem emissor já tinha nome próprio antes da #804, e continua tendo: o `switch` que
-  // substituiu o ternário preserva o mapeamento, não o reescreve.
   it('mantém o nome próprio da rota sem emissor', () => {
     const r = translate({
-      // `tax-guide`, e não `pix`: desde a #838 o Pix TEM emissor, e usá-lo aqui mediria a rota
-      // errada — o teste passaria a exercitar a montagem, não a recusa que ele existe para fixar.
       payments: [
         { route: 'tax-guide', valueCents: 100, paymentDate: new Date(Date.UTC(2026, 7, 12)) },
       ],

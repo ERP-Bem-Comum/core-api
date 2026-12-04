@@ -1,11 +1,3 @@
-/**
- * W0 (RED) - use case changePassword (A8). Ticket: AUTH-USECASE-CHANGE-PASSWORD.
- *
- * Re-autentica (senha atual) -> troca a senha -> revoga TODAS as sessoes (DD-USER-06, OWASP ASVS V3.3).
- * Popula via registerUser+authenticateUser. DEVE FALHAR em W0 (use case inexistente). ASCII puro.
- * Fake hasher: digest(plain) = `fake-sha256:<sha256>`. Fake minter: tokenHash === `${token}-hash`.
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 

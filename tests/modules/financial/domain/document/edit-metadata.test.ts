@@ -70,9 +70,8 @@ describe('financial/domain/document — editMetadata (#165)', () => {
     });
     assert.equal(isOk(r), true);
     if (r.ok) {
-      assert.equal(r.value.document.status, 'Approved'); // status preservado
+      assert.equal(r.value.document.status, 'Approved');
       assert.equal(r.value.document.dueDate.getTime(), newDue.getTime());
-      // payables: ids preservados (NÃO regenerados), status preservado, dueDate propagado in-place
       const newIds = [r.value.payables.parent.id, ...r.value.payables.children.map((c) => c.id)];
       assert.deepEqual(newIds, ids);
       assert.equal(r.value.payables.parent.status, 'Approved');

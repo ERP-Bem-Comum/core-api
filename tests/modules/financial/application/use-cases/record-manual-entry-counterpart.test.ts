@@ -1,19 +1,3 @@
-/**
- * W0 RED — FIN-COUNTERPART-INVESTMENT-REDEMPTION (#428). Estende a criação da contrapartida esperada
- * de só `type='Transfer'` para `Investment` (Aplicação) e `Redemption` (Resgate) quando há
- * `destinationAccountRef`. O movimento esperado no destino segue agnóstico ao tipo
- * (`opposite(transaction.movement)`) — muda só a abrangência do guard e o `type` propagado.
- *
- * RED por: hoje `record-manual-entry.ts:149` só cria a contrapartida quando `type==='Transfer'`
- * (Investment/Redemption caem no guard e NÃO criam) e `expected-counterpart.ts:50` hardcoda
- * `type:'Transfer'`. As asserções novas de Investment/Redemption falham por essa semântica ausente.
- *
- * CA1(#428): Investment + destino → contrapartida Pending type=Investment, movement oposto, valor espelhado.
- * CA2(#428): Redemption + destino → contrapartida Pending type=Redemption, movement oposto.
- * CA3(#428, não-regressão): Transfer continua criando; Payment/FeePenaltyInterest (e qualquer tipo sem
- *   destino) NÃO criam.
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 
@@ -141,7 +125,6 @@ describe('financial/application — recordManualEntry cria contrapartida (Transf
   });
 
   it('CA1(#428): Investment + destino → 1 contrapartida Pending type=Investment (movement oposto)', async () => {
-    // Origem Debit (aplica: sai da corrente) → destino espera Credit.
     const w = buildWorld([txOf('f0', 2500, 'Debit')]);
     const dest = cedente('341', '112233');
     await w.cedenteStore.save(w.account);
@@ -175,7 +158,6 @@ describe('financial/application — recordManualEntry cria contrapartida (Transf
   });
 
   it('CA2(#428): Redemption + destino → 1 contrapartida Pending type=Redemption (origem Credit → movement Debit)', async () => {
-    // Resgate: entra na corrente → transação Credit → destino espera Debit (direção oposta).
     const w = buildWorld([txOf('f0', 7000, 'Credit')]);
     const dest = cedente('341', '445566');
     await w.cedenteStore.save(w.account);
@@ -242,7 +224,6 @@ describe('financial/application — recordManualEntry cria contrapartida (Transf
       destinationAccountRef: String(dest.id),
       reconciledBy: 'u1',
     });
-    // O lançamento pode ser aceito, mas a contrapartida só nasce em Transfer/Investment/Redemption.
     const pending = await w.counterpartStore.listPendingByAccount(dest.id);
     assert.equal(
       pending.ok && pending.value.length === 0,

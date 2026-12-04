@@ -1,7 +1,3 @@
-// Driver runtime MySQL do módulo budget-plans — espelha programs/partners/contracts.
-// Abre pool mysql2, instancia drizzle sobre o schema bgp_*, opcionalmente aplica
-// migrations (journal próprio __drizzle_migrations_budget_plans), devolve handle. Sem throw.
-
 import { createPool, type Pool, type PoolOptions } from 'mysql2/promise';
 import { drizzle, type MySql2Database } from 'drizzle-orm/mysql2';
 import { migrate } from 'drizzle-orm/mysql2/migrator';
@@ -20,7 +16,6 @@ export type BudgetPlansMysqlConnectOptions = Readonly<{
   applyMigrations?: boolean;
   poolLimit?: number;
   idleTimeoutMs?: number;
-  // Override do teto de conexões ociosas mantidas. Default derivado (< connectionLimit).
   maxIdle?: number;
 }>;
 
@@ -41,8 +36,6 @@ const CONNECTION_STRING_RE = /^mysql:\/\/[^/@\s]+(?::[^/@\s]*)?@[^/\s]+\/[^/?\s]
 const HERE = import.meta.dirname;
 const MIGRATIONS_FOLDER = resolve(HERE, '..', 'migrations', 'mysql');
 
-// Delega ao builder compartilhado (src/shared/persistence/mysql-pool-config.ts), que garante
-// `maxIdle < connectionLimit` por construção — sem isso o `idleTimeout` é inerte (Incident-0001).
 export const buildBudgetPlansPoolOptions = (
   opts: BudgetPlansMysqlConnectOptions,
 ): Result<PoolOptions, PoolConfigError> =>
@@ -58,7 +51,6 @@ const validateConnectionString = (s: string): Result<true, BudgetPlansMysqlDrive
     ? ok(true)
     : err('budget-plans-mysql-driver-connection-string-invalid');
 
-// eslint-disable-next-line @typescript-eslint/prefer-readonly-parameter-types
 const smokeCheck = async (pool: Pool): Promise<Result<true, BudgetPlansMysqlDriverError>> => {
   try {
     await pool.query('SELECT 1');
@@ -70,7 +62,7 @@ const smokeCheck = async (pool: Pool): Promise<Result<true, BudgetPlansMysqlDriv
 };
 
 const applyMigrationsTo = async (
-  db: MySql2Database<typeof schema>, // eslint-disable-line @typescript-eslint/prefer-readonly-parameter-types
+  db: MySql2Database<typeof schema>,
 ): Promise<Result<true, BudgetPlansMysqlDriverError>> => {
   try {
     await migrate(db, {

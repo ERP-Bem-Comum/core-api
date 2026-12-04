@@ -9,7 +9,6 @@ export type ListReconciliationPeriodsInput = Readonly<{ debitAccountRef: string 
 
 type Deps = Readonly<{ periodStore: Pick<ReconciliationPeriodStore, 'listByAccount'> }>;
 
-// #173: lista os períodos de uma conta (obter periodId p/ exportar OFX/CSV fora do fechamento).
 export const listReconciliationPeriods =
   (deps: Deps) =>
   async (

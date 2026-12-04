@@ -1,13 +1,3 @@
-/**
- * W0 (RED) - AUTH-UPDATE-ROLE: use case updateRole (US6 da spec 006).
- *
- * DEVE FALHAR em W0 - o use case update-role.ts ainda nao existe.
- * Edita um papel existente (patch parcial): renomeia e/ou substitui permissions. Valida nome
- * (RoleName) + permissions (catalogo) via dominio, checa unicidade de nome via repo.list()
- * excluindo o proprio role (mesmo id nao conta como duplicata) e persiste. Usa o adapter
- * InMemory real de RoleRepository. ASCII puro.
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 
@@ -76,7 +66,6 @@ describe('AUTH-UPDATE-ROLE — updateRole', () => {
       'role:create',
       'role:read',
     ]);
-    // Nome inalterado no patch so-permissions.
     assert.equal(String(result.value.name), 'gerente');
   });
 
@@ -108,13 +97,12 @@ describe('AUTH-UPDATE-ROLE — updateRole', () => {
     const { store, gerenteId } = await seedStore();
     const result = await updateRole({ roleRepository: store.repository })({
       id: gerenteId,
-      name: '  auditor  ', // normaliza para 'auditor', que pertence a outro role
+      name: '  auditor  ',
     });
     assert.equal(result.ok, false);
     if (result.ok) return;
     assert.equal(result.error, 'role-name-duplicate');
 
-    // Nao persistiu: o gerente continua com o nome original.
     const all = await store.repository.list();
     assert.equal(all.ok, true);
     if (!all.ok) return;
@@ -127,7 +115,7 @@ describe('AUTH-UPDATE-ROLE — updateRole', () => {
     const { store, gerenteId } = await seedStore();
     const result = await updateRole({ roleRepository: store.repository })({
       id: gerenteId,
-      name: '  gerente  ', // normaliza para 'gerente' (o nome dele mesmo)
+      name: '  gerente  ',
     });
     assert.equal(result.ok, true);
     if (!result.ok) return;

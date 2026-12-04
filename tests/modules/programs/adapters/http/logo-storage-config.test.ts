@@ -1,22 +1,3 @@
-/**
- * Fail-fast do storage de logo do programs — issues #516 e #799, ADR-0068.
- *
- * O defeito medido em 2026-07-22: nem produção nem QA declaravam qualquer `PROGRAMS_LOGO_*`, e os
- * dois subiam com store EM MEMÓRIA sem erro e sem aviso. O upload respondia sucesso e o arquivo
- * evaporava no restart seguinte.
- *
- * O #516 curou isso **só em produção**. O **ADR-0068 (31/08/2026) removeu a assimetria**: ausente ou
- * pela metade derruba o boot em TODO ambiente. Não existe mais o desfecho "memória com aviso".
- *
- * O caso que ainda separa este arquivo do #456 é o **CA3**, e ele NÃO é degradação: **ausência das
- * DUAS credenciais é caminho legítimo** — é como a task roda no ECS, autenticando pelo IAM Role via
- * provider chain. Um teste que exigisse chave estática quebraria produção para "consertar" um
- * defeito de produção.
- *
- * Nenhuma asserção depende de frase exata nem de acentuação: só do nome da variável que o operador
- * precisa declarar, que é o que a mensagem existe para dizer.
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 
@@ -28,11 +9,7 @@ type ConfigResult = ReturnType<typeof readProgramsLogoConfig>;
 const ENDPOINT = 'https://br-se1.magaluobjects.com';
 const BUCKET = 'erp-programs-logo';
 
-/**
- * Endpoint e bucket declarados e SEM credencial — o desenho real do ECS (CA3).
- * **Sem `NODE_ENV`, de propósito:** sob o ADR-0068 o ambiente não participa da decisão, e um fixture
- * que carregasse `production` esconderia isso.
- */
+/** Endpoint e bucket declarados e SEM credencial — o desenho real do ECS (CA3). */
 const IAM_ROLE: Env = {
   PROGRAMS_LOGO_S3_ENDPOINT: ENDPOINT,
   PROGRAMS_LOGO_S3_BUCKET: BUCKET,
@@ -52,7 +29,6 @@ describe('programs logo storage — CA1: sem endpoint/bucket o boot nao segue (#
 
     assert.equal(r.ok, false);
     if (r.ok) return;
-    // Diagnostico completo numa tentativa: quem le o stderr declara as duas de uma vez.
     assert.match(errorText(r), /PROGRAMS_LOGO_S3_ENDPOINT/);
     assert.match(errorText(r), /PROGRAMS_LOGO_S3_BUCKET/);
   });
@@ -113,13 +89,10 @@ describe('programs logo storage — CA3: provider chain (IAM Role) e caminho leg
   it('CA3.1 — CRITICO: endpoint/bucket sem credencial NENHUMA sobe normalmente', () => {
     const r = readProgramsLogoConfig(IAM_ROLE);
 
-    // Se este teste virar vermelho, o fail-fast derrubou o boot de producao no ECS. Ausencia das
-    // duas credenciais NAO e degradacao — e a forma como a task autentica.
     assert.equal(r.ok, true);
     if (!r.ok) return;
     assert.equal(r.value.endpoint, ENDPOINT);
     assert.equal(r.value.bucket, BUCKET);
-    // Credencial ausente tem de continuar AUSENTE: quem resolve e a provider chain do SDK.
     assert.equal(r.value.accessKeyId, undefined);
     assert.equal(r.value.secretAccessKey, undefined);
   });
@@ -162,11 +135,6 @@ describe('programs logo storage — CA3: provider chain (IAM Role) e caminho leg
   });
 });
 
-/**
- * O grupo que o ADR-0068 acrescentou, e o mais fácil de desfazer sem querer: reintroduzir um
- * `isProductionEnv` neste arquivo faria a assimetria do #516 voltar em silêncio. Os casos aqui
- * comparam o MESMO ambiente com e sem `NODE_ENV=production` e exigem retorno idêntico.
- */
 describe('programs logo storage — ADR-0068: a decisao NAO olha o ambiente', () => {
   const cenarios: readonly Env[] = [
     {},
@@ -176,8 +144,6 @@ describe('programs logo storage — ADR-0068: a decisao NAO olha o ambiente', ()
   ];
 
   it('CA4 — nada declarado derruba o boot tambem FORA de producao', () => {
-    // Antes do ADR-0068 este caminho devolvia `ok` com storage em memoria e um aviso. Era o modo
-    // como um dev descobria, no restart, que o upload nunca tinha sido gravado.
     for (const nodeEnv of ['development', 'test', undefined]) {
       const env = nodeEnv === undefined ? {} : { NODE_ENV: nodeEnv };
       const r = readProgramsLogoConfig(env);
@@ -199,8 +165,6 @@ describe('programs logo storage — ADR-0068: a decisao NAO olha o ambiente', ()
   });
 
   it('CA6 — MinIO local completo (compose do dev) sobe configurado', () => {
-    // O caminho que o ADR-0068 deixa para quem roda local: declarar as envs apontando para o
-    // container, em vez de contar com a degradacao.
     const r = readProgramsLogoConfig({
       NODE_ENV: 'development',
       PROGRAMS_LOGO_S3_ENDPOINT: 'http://localhost:9000',

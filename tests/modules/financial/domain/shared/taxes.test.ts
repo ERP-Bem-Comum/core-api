@@ -2,7 +2,6 @@ import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 
 import { isErr, isOk } from '#src/shared/index.ts';
-// W0 RED: VOs de imposto ainda não existem.
 import * as Retention from '#src/modules/financial/domain/shared/retention.ts';
 import * as RegisteredTax from '#src/modules/financial/domain/shared/registered-tax.ts';
 

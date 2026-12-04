@@ -1,8 +1,3 @@
-/**
- * #1022 — `SupplierDocument`: CPF (PF) ou CNPJ (PJ), decidido pelo formato e validado pelo VO do
- * kernel. Os documentos são sintéticos (DV calculado), nunca dado real de cadastro.
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 

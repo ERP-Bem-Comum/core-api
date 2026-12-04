@@ -1,7 +1,3 @@
-// Adapter Drizzle do ExpectedCounterpartStore (#269, MySQL). `save` abre UMA transação: INSERT da
-// contrapartida + publicação dos eventos no `fin_outbox` na MESMA tx (atomicidade — ADR-0015). Boundary:
-// todo try/catch converte para Result; nenhum Error cruza a borda (.claude/rules/adapters.md).
-
 import { and, eq } from 'drizzle-orm';
 import process from 'node:process';
 
@@ -26,7 +22,7 @@ const logStore = (op: string, cause: unknown): void => {
 };
 
 export const createDrizzleExpectedCounterpartStore = (
-  handle: FinancialMysqlHandle, // eslint-disable-line @typescript-eslint/prefer-readonly-parameter-types
+  handle: FinancialMysqlHandle,
 ): ExpectedCounterpartStore => {
   const { db } = handle;
 
@@ -122,7 +118,6 @@ export const createDrizzleExpectedCounterpartStore = (
       }
     },
 
-    // #450: SELECT ... WHERE matched_transaction_ref = ? — localiza a contrapartida pela perna de destino.
     findByMatchedTransaction: async (
       transactionRef: StatementTransactionId,
     ): Promise<Result<ExpectedCounterpart | null, ExpectedCounterpartStoreError>> => {

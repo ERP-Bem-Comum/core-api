@@ -1,8 +1,5 @@
 /**
- * Diz se uma data cabe na janela `[from, to]`, fechada nos dois extremos. Cada extremo vale sozinho;
- * sem nenhum extremo, qualquer valor passa, inclusive `null`. Com qualquer extremo ativo, `null`
- * fica de fora, como no SQL.
- *
+ * Diz se uma data cabe na janela `[from, to]`, fechada nos dois extremos.
  * @param value - a data do registro, ou `null` quando ele não a tem
  * @param from - o extremo inicial, inclusivo
  * @param to - o extremo final, inclusivo

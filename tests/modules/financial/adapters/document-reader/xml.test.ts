@@ -16,7 +16,6 @@ import {
   BILLION_LAUGHS,
 } from './_fixtures/xml-fixtures.ts';
 
-// Campos permitidos no resultado (EN) — minimização LGPD, espelha o contrato do port.
 const ALLOWED_KEYS = new Set<string>([
   'resolvedVia',
   'type',
@@ -30,12 +29,9 @@ const ALLOWED_KEYS = new Set<string>([
 
 describe('financial/adapters/document-reader/xml', () => {
   it('CA1: NFS-e Nacional → extrai campos + ISS retido para os VOs canônicos (resolvedVia=xml)', async () => {
-    // Arrange
     const reader = createXmlDocumentReader();
     const exp = NFSE_NACIONAL.expected;
-    // Act
     const r = await reader.read({ bytes: NFSE_NACIONAL.bytes() });
-    // Assert
     assert.equal(r.ok, true);
     if (!r.ok) return;
     const res = r.value;
@@ -48,7 +44,6 @@ describe('financial/adapters/document-reader/xml', () => {
     assert.equal(res.competence?.year, exp.competence?.year);
     assert.equal(res.competence?.month, exp.competence?.month);
     assert.equal(res.issueDate?.getTime(), new Date(exp.issueDateIso).getTime());
-    // ISS retido: type + base + alíquota (bps) + valor, todos como VO Retention.
     const iss = res.retentions?.[0];
     assert.equal(iss?.type, 'ISS');
     assert.equal(iss?.base.cents, 100000);
@@ -57,12 +52,9 @@ describe('financial/adapters/document-reader/xml', () => {
   });
 
   it('CA2: NF-e 4.00 → type=DANFE + campos estruturados (path-aware)', async () => {
-    // Arrange
     const reader = createXmlDocumentReader();
     const exp = NFE.expected;
-    // Act
     const r = await reader.read({ bytes: NFE.bytes() });
-    // Assert
     assert.equal(r.ok, true);
     if (!r.ok) return;
     const res = r.value;
@@ -119,7 +111,6 @@ describe('financial/adapters/document-reader/xml', () => {
   it('CA6: XXE — entidade externa NÃO é resolvida (sem vazar conteúdo de arquivo)', async () => {
     const reader = createXmlDocumentReader();
     const r = await reader.read({ bytes: XXE_ATTACK.bytes() });
-    // DOCTYPE é rejeitado antes do parse → err; o conteúdo de /etc/passwd nunca aparece no resultado.
     assert.equal(r.ok, false);
     if (!r.ok) assert.equal(r.error, 'malformed-document');
   });

@@ -1,11 +1,3 @@
-// W0 (024 · #127 · Fatia B) — atomicidade estado+evento da CONCILIAÇÃO (Drizzle + MySQL real).
-//
-// `ReconciliationRepository.confirm/confirmManualEntry/undo(recon, txId?, events?)` grava o estado E
-// os eventos no fin_outbox na MESMA db.transaction (ADR-0015). Caminho feliz → evento durável; falha
-// no outbox → a unit-of-work inteira reverte (título/transação preservam o estado, fin_outbox == 0).
-//
-// GATE: MYSQL_INTEGRATION=1 (na lista do runner financial). ASCII puro.
-
 import { describe, before, after, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 import process from 'node:process';
@@ -89,7 +81,6 @@ if (!process.env['MYSQL_INTEGRATION']) {
       });
       if (!created.ok) throw new Error(`setup: saveDocument ${created.error}`);
       const payableId = String(created.value.payableIds[0]);
-      // paid_at obrigatório junto de status='Paid' (CHECK fin_payables_paid_at_chk, #383).
       await handle.db
         .update(finPayables)
         .set({ status: 'Paid', paidAt: new Date('2026-07-01T00:00:00.000Z') })
@@ -217,7 +208,6 @@ if (!process.env['MYSQL_INTEGRATION']) {
       const txId = await seedTransaction(cedenteId, 1000);
       const { reconciliation } = buildRecon(txId, payableId, 1000);
       const reconId = String(reconciliation.id);
-      // Evento malformado → CHECK fin_outbox_event_type_nonempty_chk rejeita o INSERT do outbox.
       const badEvent = {
         type: '',
         reconciliationId: reconciliation.id,

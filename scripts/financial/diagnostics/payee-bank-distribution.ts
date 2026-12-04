@@ -1,42 +1,3 @@
-/**
- * Distribuição de favorecidos por INSTITUIÇÃO — o número que dimensiona duas frentes (#755).
- *
- * ## Por que existe
- *
- * Duas decisões estavam sendo tomadas no escuro por falta de um único número:
- *
- *   1. **Alcance do defeito de câmara/forma**, que atinge favorecido do próprio Bradesco. Se for a
- *      maioria, é o item mais urgente da frente; se for marginal, muda de posição na fila.
- *   2. **Viabilidade do cálculo de dígito verificador**, que só é determinístico para o próprio
- *      banco. Se a suspeita do #734 se concentra em cadastros do Bradesco, o cálculo converte
- *      "suspeito" em "errado, nominalmente" numa tarde. Se não, o caminho é outro.
- *
- * ## Pelo caminho PRESCRITO, não por inspeção (CA2)
- *
- * A leitura do campo usa `decomposePayeeAccount` — a MESMA função que o emissor usa para converter o
- * bloco bancário do cadastro nos campos posicionais do Segmento A. Uma consulta ad hoc com `SUBSTR`
- * mediria outra coisa: o cadastro guarda o código do banco **prefixando o nome** (`237 - Banco…`),
- * e é a régua do emissor que decide o que dali vira código de compensação. Número de planilha e
- * número da régua podem divergir — e é essa divergência que interessa detectar.
- *
- * ## O universo
- *
- * As QUATRO tabelas que o `ContractorReadPort` varre (`contractor-read.drizzle.ts`): fornecedor,
- * financiador, colaborador e ato. Medir só `par_suppliers` deixaria de fora favorecido que o emissor
- * alcança — e o total não fecharia com o universo que o CA1 pede.
- *
- * ## Escopo
- *
- * Somente leitura: nenhum `INSERT`/`UPDATE`/`DELETE`. Seguro rodar em produção.
- * Saída AGREGADA (CA4) — contagens por código de banco e vereditos de dígito. **Nenhum nome,
- * documento, agência ou número de conta é impresso**, para o laudo poder ser colado numa issue de
- * repositório público sem vazar cadastro.
- *
- * Uso: `PARTNERS_DATABASE_URL=mysql://... pnpm run financial:payee-bank-distribution`
- *
- * Exit codes: 0 medido · 2 config ausente · 1 erro.
- */
-
 import process from 'node:process';
 
 import { createConnection, type RowDataPacket } from 'mysql2/promise';
@@ -59,9 +20,6 @@ const PAYEE_TABLES: readonly string[] = [
   'par_acts',
 ];
 
-// Os aliases do SELECT são camelCase, e não o `bank_account_bank` natural em SQL: o resultado vira
-// propriedade de tipo aqui, e `naming-convention` cobra camelCase nela. Mesmo idioma de
-// `projection-health.ts`.
 type BankRow = RowDataPacket &
   Readonly<{
     bank: string | null;
@@ -105,15 +63,8 @@ const write = (line: string): void => {
   process.stdout.write(`${line}\n`);
 };
 
-/**
- * Conta uma tabela inteira pela régua do emissor.
- *
- * O filtro de bloco preenchido usa `<> ''` além de `IS NOT NULL` porque o cadastro incompleto entrou
- * como STRING VAZIA: o CHECK do banco exige as quatro colunas juntas nulas ou juntas preenchidas,
- * então quem tinha o bloco pela metade gravou `''` para satisfazê-lo (ver `payout/types.ts`).
- */
+/** Conta uma tabela inteira pela régua do emissor. */
 const tallyTable = async (
-  // eslint-disable-next-line @typescript-eslint/prefer-readonly-parameter-types -- conexão mysql2 não é readonly-representável.
   connection: Awaited<ReturnType<typeof createConnection>>,
   table: string,
 ): Promise<Tally> => {
@@ -131,10 +82,6 @@ const tallyTable = async (
   for (const row of rows) {
     tally.withBankBlock += 1;
 
-    // A DISTRIBUIÇÃO usa o universo inteiro, não só quem decompõe — e essa distinção é o coração da
-    // medição. Um cadastro do Bradesco recusado por dígito divergente continua sendo do Bradesco, e
-    // é exatamente essa população que a #734 investiga: contá-la apenas entre os decomponíveis a
-    // apagaria do relatório justamente onde ela importa.
     const bank = readPayeeBankCode(row.bank);
     bump(tally.byBankCode, bank.ok ? bank.value : 'ilegível');
 
@@ -144,17 +91,10 @@ const tallyTable = async (
       accountNumber: row.accountNumber,
       checkDigit: row.checkDigit,
       pixKey: null,
-      // A decomposição da conta não olha inscrição nem chave PIX — os dois entram nulos pela mesma
-      // razão, e este diagnóstico mede distribuição de BANCO.
       document: null,
     });
 
     if (!decomposed.ok) {
-      // A lacuna é agregada por BANCO + campo + razão, nunca por cadastro. O banco na chave é o que
-      // responde o CA3: `check-digit-mismatch` concentrado em `237` significa que o cálculo do
-      // dígito converte a maior parte dos suspeitos numa tarde; espalhado por instituições cujo
-      // algoritmo não temos, significa que o caminho é outro. Sem o banco, a contagem diz que há
-      // divergência e não diz onde agir.
       const scope = bank.ok ? bank.value : 'ilegível';
       for (const g of decomposed.error) bump(tally.gaps, `${scope}/${g.field}/${g.reason}`);
       continue;
@@ -163,9 +103,6 @@ const tallyTable = async (
     tally.decomposable += 1;
     const { bankCode, accountNumber, accountDigit } = decomposed.value;
 
-    // CA3: o veredito do dígito, cruzado com a instituição. É o que responde se o cálculo resolve a
-    // maior parte dos suspeitos ou nenhum — `not-verifiable/unsupported-bank` é a resposta honesta
-    // para banco cujo algoritmo não temos, e contá-la como acerto inventaria uma verificação.
     const verdict = verifyAccountCheckDigit(bankCode, accountNumber, accountDigit);
     const detail =
       verdict.status === 'not-verifiable' ? `${verdict.status}/${verdict.reason}` : verdict.status;
@@ -175,20 +112,22 @@ const tallyTable = async (
   return tally;
 };
 
-const mergeInto = (
-  // eslint-disable-next-line @typescript-eslint/prefer-readonly-parameter-types -- acumulador: o ponto da função é escrever nele.
-  target: ReturnType<typeof emptyTally>,
-  source: Tally,
-): ReturnType<typeof emptyTally> => {
-  target.withBankBlock += source.withBankBlock;
-  target.decomposable += source.decomposable;
-  for (const [k, v] of source.byBankCode)
-    target.byBankCode.set(k, (target.byBankCode.get(k) ?? 0) + v);
-  for (const [k, v] of source.gaps) target.gaps.set(k, (target.gaps.get(k) ?? 0) + v);
-  for (const [k, v] of source.checkDigit)
-    target.checkDigit.set(k, (target.checkDigit.get(k) ?? 0) + v);
-  return target;
+const mergeCounters = (
+  a: ReadonlyMap<string, number>,
+  b: ReadonlyMap<string, number>,
+): ReadonlyMap<string, number> => {
+  const merged = new Map(a);
+  for (const [k, v] of b) merged.set(k, (merged.get(k) ?? 0) + v);
+  return merged;
 };
+
+const mergeTallies = (a: Tally, b: Tally): Tally => ({
+  withBankBlock: a.withBankBlock + b.withBankBlock,
+  decomposable: a.decomposable + b.decomposable,
+  byBankCode: mergeCounters(a.byBankCode, b.byBankCode),
+  gaps: mergeCounters(a.gaps, b.gaps),
+  checkDigit: mergeCounters(a.checkDigit, b.checkDigit),
+});
 
 /** Ordena por contagem desc, e por chave quando empata — saída estável entre execuções. */
 const ranked = (counter: ReadonlyMap<string, number>): readonly (readonly [string, number])[] =>
@@ -210,7 +149,7 @@ const main = async (): Promise<number> => {
 
   const connection = await createConnection(url);
   try {
-    const total = emptyTally();
+    let total: Tally = emptyTally();
 
     write(`${TAG}universo por tabela:`);
     for (const table of PAYEE_TABLES) {
@@ -219,11 +158,9 @@ const main = async (): Promise<number> => {
         `  ${table.padEnd(20)} com bloco bancário: ${String(tally.withBankBlock).padStart(4)}` +
           `  decomponíveis: ${String(tally.decomposable).padStart(4)}`,
       );
-      mergeInto(total, tally);
+      total = mergeTallies(total, tally);
     }
 
-    // CA1 — o total confere com o universo por construção: `decomponíveis + recusados` fecha com
-    // `com bloco bancário`, e a linha abaixo torna isso conferível em vez de prometido.
     const refused = total.withBankBlock - total.decomposable;
     write('');
     write(

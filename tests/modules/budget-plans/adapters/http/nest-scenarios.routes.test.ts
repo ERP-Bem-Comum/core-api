@@ -1,17 +1,3 @@
-/**
- * BGP-LIST-NEST-SCENARIOS — W0 (RED) — issue #423.
- *
- * `GET /budget-plans` passa a:
- *   (a) expor SEMPRE `parentId` + `scenarioName` no item (raiz/calibração=null; cenário=UUID/string);
- *   (b) aceitar o filtro OPCIONAL `?rootsOnly=true` (retrocompatível), que traz só os planos
- *       com `parent_id IS NULL` (cenários/filhos fora). Sem o param (ou `false`) = lista completa flat.
- *
- * DEVE FALHAR (RED): hoje o `toItem`/schema não projetam parentId/scenarioName (item vem sem esses
- * campos) e o querystring não conhece `rootsOnly` (chave desconhecida é descartada -> a lista não
- * filtra e `rootsOnly` inválido devolve 200 em vez de 400). Molde: item-projections.routes.test.ts
- * (#372) + scenario-children.routes.test.ts (#401).
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 

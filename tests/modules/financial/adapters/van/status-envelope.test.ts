@@ -2,7 +2,6 @@ import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 
 import { isErr, isOk } from '#src/shared/index.ts';
-// W0 RED: o parser do envelope de status da VAN ainda não existe.
 import {
   classifyKey,
   parseStatus,
@@ -35,8 +34,6 @@ describe('status/ — a chave diz de que tipo é o objeto', () => {
     assert.ok(isOk(rec) && rec.value === 'reception');
   });
 
-  // A chave do duplicado é distinta de propósito: se sobrescrevesse o status original, uma remessa
-  // JÁ TRANSMITIDA passaria a constar como não transmitida — a conclusão exatamente oposta.
   it('não confunde duplicado com resultado normal da mesma remessa', () => {
     const dup = classifyKey('status/X.REM.duplicado-20260810T2026.json');
     assert.ok(isOk(dup));
@@ -78,16 +75,11 @@ describe('status/ — envelope JSON', () => {
     assert.equal(missing.error, 'van-status-missing-field');
   });
 
-  // O agente grava UTF-8 sem BOM justamente para permitir JSON.parse direto. Se um BOM aparecer,
-  // é sinal de que algo no caminho reencodou o arquivo — melhor tolerar que falhar a remessa.
   it('tolera BOM, caso algo no caminho reencodifique o arquivo', () => {
     const r = parseStatus('status/X.REM.json', `\uFEFF${envelope()}`);
     assert.ok(isOk(r));
   });
 
-  // O agente publica `exitCode: null` quando o STCPCLT NÃO chegou a ser executado — é o caso do
-  // duplicado. Exigir número rejeitava esse envelope inteiro, e duplicado é justamente o status que
-  // não pode ficar ilegível: dele depende saber se a remessa saiu ou não.
   it('aceita exitCode nulo — sem execução não existe código de saída', () => {
     const r = parseStatus(
       'status/X.REM.duplicado-20260811T1200.json',
@@ -130,8 +122,6 @@ describe('status/ — só uma coisa conta como transmissão', () => {
     assert.equal(wasTransmitted(parse({ situacao: 'recepcao' })), false);
   });
 
-  // Duplicado significa "o agente reconheceu o nome e NÃO acionou o STCPCLT". Tratar como
-  // transmissão marcaria como enviada uma remessa que não saiu nesta execução.
   it('duplicado nunca conta como transmissão, qualquer que seja a situação declarada', () => {
     const dup = parse({ situacao: 'transmitido' }, 'status/X.REM.duplicado-20260810T2026.json');
     assert.equal(dup.kind, 'duplicate');
@@ -139,11 +129,6 @@ describe('status/ — só uma coisa conta como transmissão', () => {
   });
 });
 
-// O teto do `detalhe` (#781). O produtor mediu: o desfecho de evidência física ilegível interpola
-// DOIS erros de sistema operacional com o caminho completo, e um caminho de pasta de 102 caracteres
-// já produz 513. A coluna é `varchar(512)` — e no MySQL estrito exceder é erro 1406, não
-// truncamento: o INSERT falharia e o DESFECHO da remessa se perderia por causa de um campo de
-// diagnóstico.
 describe('status/ — o `detalhe` é diagnóstico: cortado, nunca causa de recusa', () => {
   const parse = (detalhe: string): { detail: string } => {
     const r = parseStatus('status/X.REM.json', envelope({ detalhe }));
@@ -180,9 +165,6 @@ describe('status/ — o `detalhe` é diagnóstico: cortado, nunca causa de recus
     assert.ok(detail.startsWith(instrucao), 'cortar por trás sacrificaria o que dizer ao humano');
   });
 
-  // Um `detalhe` acima do teto NÃO pode virar `van-status-missing-field`: o caminho que estoura é
-  // justamente o desfecho AMBÍGUO — "pode ter saído, ninguém sabe, chame um humano" —, e recusar o
-  // envelope perderia exatamente o desfecho que mais precisa de humano.
   it('não vira erro: campo de diagnóstico não derruba o registro do desfecho', () => {
     const r = parseStatus('status/X.REM.json', envelope({ detalhe: 'x'.repeat(5000) }));
 
@@ -190,8 +172,6 @@ describe('status/ — o `detalhe` é diagnóstico: cortado, nunca causa de recus
     assert.equal(r.value.situation, 'transmitido', 'a DECISÃO sobrevive ao corte do diagnóstico');
   });
 
-  // A conta do MySQL é por CARACTERE. Medir por `length` de JS (unidades UTF-16) daria um número
-  // maior num texto com par substituto, e o corte cairia no lugar errado — partindo o par.
   it('conta pontos de código, não unidades UTF-16', () => {
     const detail = parse('😀'.repeat(400)).detail;
 

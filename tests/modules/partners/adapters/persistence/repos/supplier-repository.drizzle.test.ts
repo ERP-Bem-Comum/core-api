@@ -1,10 +1,3 @@
-/**
- * PARTNERS-SUPPLIER-PERSISTENCE — repo Drizzle/MySQL — gated MYSQL_INTEGRATION=1.
- *
- * DEVE FALHAR em W0 (createDrizzleSupplierStore inexistente). Roda contra MySQL
- * real (docker compose). Truncate no beforeEach. Sem este env, suite é skipped.
- */
-
 import { describe, it, before, after, beforeEach } from 'node:test';
 import { strict as assert } from 'node:assert';
 
@@ -47,7 +40,6 @@ const buildActive = (
     corporateName: 'Fornecedor X LTDA',
     fantasyName: 'FX',
     serviceCategory: 'INFORMATICA',
-    // `in` (não `??`) para distinguir "não informado" de "explicitamente null".
     bankAccount: 'bankAccount' in over ? over.bankAccount : bankInput(),
     pixKey: 'pixKey' in over ? over.pixKey : null,
     registeredAt: clock.now(),
@@ -135,7 +127,6 @@ if (integrationEnabled()) {
     });
   });
 
-  // PAR-SUPPLIER-EVENTS — atomicidade estado + outbox na MESMA transação (ADR-0015/0043).
   describe('DrizzleSupplierStore — outbox atômico', () => {
     const registeredEvent = (s: ReturnType<typeof buildActive>): SupplierEvent => ({
       type: 'SupplierRegistered',
@@ -174,8 +165,6 @@ if (integrationEnabled()) {
       const first = buildActive('11222333000181');
       await repo.save(first, [registeredEvent(first)]);
 
-      // Segundo supplier com MESMO CNPJ (id distinto) → ER_DUP_ENTRY no INSERT do supplier,
-      // dentro da MESMA tx que faria o append do outbox → rollback total.
       const outboxBefore = await handle.db.select().from(handle.schema.parOutbox);
       const dupSupplier = buildActive('11.222.333/0001-81');
       const dup = await repo.save(dupSupplier, [registeredEvent(dupSupplier)]);
@@ -183,7 +172,6 @@ if (integrationEnabled()) {
       if (!dup.ok) assert.equal(dup.error, 'supplier-document-duplicate');
 
       const outboxAfter = await handle.db.select().from(handle.schema.parOutbox);
-      // Nenhuma row nova de outbox para o supplier duplicado (atomicidade).
       assert.equal(outboxAfter.length, outboxBefore.length);
     });
   });

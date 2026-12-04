@@ -31,7 +31,6 @@ describe('financial/adapters/document-reader/unpdf-reader', () => {
     const r = await reader.read({ bytes });
     assert.equal(r.ok, true, JSON.stringify(r));
     if (!r.ok) return;
-    // Sem o terminador `[^:\n]+`, o `.+` engoliria "ACME ... CNPJ:... Valor Total:..." (unpdf remove \n).
     assert.ok(
       (r.value.supplier?.legalName?.length ?? 0) < 60,
       `legalName vazou: ${r.value.supplier?.legalName ?? '(vazio)'}`,

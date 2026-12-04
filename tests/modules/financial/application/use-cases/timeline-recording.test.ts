@@ -16,10 +16,6 @@ import { createInMemoryContractCategorizationReadStore } from '#src/modules/cont
 import { approveDocument } from '#src/modules/financial/application/use-cases/approve-document.ts';
 import { getDocumentTimeline } from '#src/modules/financial/application/use-cases/get-document-timeline.ts';
 
-// Recording da trilha (Time Travel) — wiring application + in-memory:
-//   document-repo e timeline-repo compartilham o MESMO store (atomicidade em memória,
-//   espelha a tx única do MySQL). ClockFixed dá `occurredAt` determinístico.
-
 const SUP = '11111111-1111-4111-8111-111111111111';
 const USER = '22222222-2222-4222-8222-222222222222';
 const CLOCK = ClockFixed(new Date('2026-06-15T12:00:00Z'));

@@ -1,7 +1,3 @@
-// Listagem read-only de TODOS os programas (projeção ProgramView), ordenada por programNumber.
-// Consumida cross-módulo pelo financeiro (020 · US3) via public-api (ADR-0006) — complementa o
-// `program-read.drizzle.ts` (batch por ids) sem alterá-lo. Boundary try/catch → Result.
-
 import { asc } from 'drizzle-orm';
 import process from 'node:process';
 
@@ -13,9 +9,7 @@ export type ProgramListReader = Readonly<{
   listAll: () => Promise<Result<readonly ProgramView[], ProgramReadError>>;
 }>;
 
-export const createDrizzleProgramListReader = (
-  handle: ProgramsMysqlHandle, // eslint-disable-line @typescript-eslint/prefer-readonly-parameter-types
-): ProgramListReader => {
+export const createDrizzleProgramListReader = (handle: ProgramsMysqlHandle): ProgramListReader => {
   const { db, schema } = handle;
   return {
     listAll: async (): Promise<Result<readonly ProgramView[], ProgramReadError>> => {

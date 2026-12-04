@@ -1,25 +1,3 @@
-/**
- * Reader de collaborators para projeção cross-módulo (REPORTS-TEAM-ABC · #238) —
- * public-api do partners.
- *
- * **Boot-scoped:** `openCollaboratorProjectionReader` abre o pool MySQL **uma vez** e devolve um
- * reader com `list`/`close`. O consumidor (borda HTTP do `reports`) abre no boot e fecha só no
- * `shutdown()` — nunca por requisição. Reabrir pool por operação foi a causa estrutural do
- * incidente de esgotamento de conexões do RDS (`handbook/incidents/0001-prod-rds-connection-exhaustion-2026-07-10.md`);
- * pools são singletons de composição, igual a `buildPartnersReadPort`.
- *
- * Read-only: lista via `createDrizzleCollaboratorReader.list` e devolve o subconjunto de 13 colunas
- * consumido pela projeção "Equipe ABC". Encapsula os adapters do partners para que o consumidor
- * (`reports`) não os importe (ADR-0006).
- *
- * As 3 colunas demográficas (`genderIdentity`, `race`, `age`) entraram no
- * REPORTS-TEAM-DEMOGRAPHIC-COLUMNS — a tela já as exibia e mostrava `—` por falta de contrato.
- * Decisão da P.O. (2026-07-20): a régua é replicar o legado; a segregação é assunto do redesenho
- * do RBAC, não de recorte desta projeção. `dateOfBirth` continua fora: só a idade cruza.
- *
- * `program` não existe no modelo `Collaborator` — sempre `null` (divergência documentada, ver
- * REPORTS-TEAM-ABC 000-request.md).
- */
 import { type Result, ok, err } from '#src/shared/primitives/result.ts';
 import * as PlainDate from '#src/shared/kernel/plain-date.ts';
 import type { PlainDate as PlainDateType } from '#src/shared/kernel/plain-date.ts';
@@ -36,27 +14,20 @@ export type CollaboratorTeamProjection = Readonly<{
   program: string | null;
   role: string;
   employmentRelationship: string;
-  startOfContract: string; // date-only YYYY-MM-DD
+  startOfContract: string;
   registrationStatus: string;
   active: boolean;
   education: string | null;
   experienceInPublicSector: boolean | null;
-  // 3 colunas que a tabela "Equipe ABC" ja exibe e mostravam "-" por falta de contrato
-  // (REPORTS-TEAM-DEMOGRAPHIC-COLUMNS). Valor = codigo do enum ('PARDO', 'MULHER_CIS'); o
-  // rotulo PT-BR e do front. Sem dado -> null, nunca string vazia.
   genderIdentity: string | null;
   race: string | null;
-  /** Idade DERIVADA: anos completos em `today`. `dateOfBirth` morre neste mapper e nao cruza a borda. */
+  /** Idade DERIVADA: anos completos em `today`. */
   age: number | null;
-  /**
-   * Geracao DERIVADA do ANO de nascimento (recorte Pew — #1055). CODIGO, nunca `null`: sem data de
-   * nascimento -> `'NA'`. Nem a data nem o ano cruzam a borda, so o codigo (LGPD, igual a `age`).
-   */
+  /** Geracao DERIVADA do ANO de nascimento. */
   generation: string;
   /**
    * Pessoa com Deficiência (spec 131 do web-app): resposta (`SIM`/`NAO`/`PREFIRO_NAO_RESPONDER`, ou
-   * `null` = não respondeu) e os tipos marcados, como CÓDIGOS. O texto livre de "Outra" não cruza a
-   * borda — o relatório filtra e conta por tipo, não lê o relato.
+   * `null` = não respondeu) e os tipos marcados, como CÓDIGOS.
    */
   pwdAnswer: string | null;
   pwdTypes: readonly string[];
@@ -74,10 +45,7 @@ const ageAt = (birth: Date | null, today: PlainDateType): number | null => {
   return birthDate.ok ? completedYears(birthDate.value, today) : null;
 };
 
-/**
- * Mapper PURO do agregado para a projecao "Equipe ABC". A data de referencia da idade entra por
- * parametro (vem de `Clock.today()` na composicao) - nunca `Date.now()` aqui.
- */
+/** Mapper PURO do agregado para a projecao "Equipe ABC". */
 export const toTeamProjection = (
   c: Collaborator,
   today: PlainDateType,
@@ -95,7 +63,6 @@ export const toTeamProjection = (
   genderIdentity: c.genderIdentity,
   race: c.race,
   age: ageAt(c.dateOfBirth, today),
-  // Geracao independe do `today`: so do ano de nascimento (ver `generation.ts`).
   generation: generationIdOf(c.dateOfBirth),
   pwdAnswer: c.pwd?.answer ?? null,
   pwdTypes: c.pwd?.answer === 'SIM' ? [...c.pwd.types] : [],
@@ -116,7 +83,6 @@ export const openCollaboratorProjectionReader = async (
     list: async () => {
       const listed = await reader.list();
       if (!listed.ok) return err(listed.error);
-      // Um unico "hoje" por listagem: a tabela inteira usa a mesma data de referencia.
       const today = opts.clock.today();
       return ok(listed.value.map(({ collaborator }) => toTeamProjection(collaborator, today)));
     },

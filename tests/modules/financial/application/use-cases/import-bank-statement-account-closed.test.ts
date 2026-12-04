@@ -9,9 +9,6 @@ import {
 } from '#src/modules/financial/domain/cedente/cedente-account.ts';
 import { importBankStatement } from '#src/modules/financial/application/use-cases/import-bank-statement.ts';
 
-// W0 RED (019/FR-011): hoje o import NÃO carrega a conta-cedente nem checa status encerrado.
-// O guard deve ser adicionado (espelhando confirm-reconciliation), com `cedenteStore` nos deps.
-
 const closedAccount = () => {
   const r = createCedente({
     id: CedenteAccountId.generate(),

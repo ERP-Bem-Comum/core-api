@@ -1,9 +1,3 @@
-/**
- * Composição de leitura da lista de Acordos na borda (ADR-0032, transitório).
- * Mapeia a query → `ActListFilter` e reusa `actMatchesFilter` (fonte única no use case).
- * Funções puras, sem IO. Espelha `supplier-list-query.ts`.
- */
-
 import type { ActReadRecord } from '#src/modules/partners/application/ports/act-reader.ts';
 import type { Act } from '#src/modules/partners/domain/act/types.ts';
 import {

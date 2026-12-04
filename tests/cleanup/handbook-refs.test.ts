@@ -1,19 +1,3 @@
-/**
- * HANDBOOK-REFS — a referência por identificador resolve (Fase 5 da spec 041).
- *
- * As fases anteriores CONTIVERAM o link morto: o tombstone impede remoção silenciosa, o gate impede
- * link novo quebrado, o mapa endereça o estoque. Nenhuma delas atacou a causa — o caminho do arquivo
- * ser a identidade do documento. `[[adr-0017]]` desacopla: o identificador é o que o documento É;
- * onde mora e como se chama o arquivo viram detalhe, e renomear deixa de quebrar citação.
- *
- * A forma ANTERIOR de `[[…]]` no repositório era o nome do arquivo — `[[0018-auditlog-transversal-todos-bcs]]`
- * —, que tem exatamente o defeito que a sintaxe deveria curar: renomeie o arquivo e a referência
- * morre. Normalizadas para `[[inquiry-0018]]` nesta fase.
- *
- * ⚠️ Limitação declarada: `[[id]]` não é clicável no GitHub. O ganho é sobreviver a rename; o custo
- * é um clique. Por isso a convenção recomenda ID onde o alvo é volátil e caminho onde é estável.
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 import { resolve } from 'node:path';
@@ -47,7 +31,6 @@ describe('HANDBOOK-REFS — todo identificador citado existe', () => {
   });
 
   it('todo caminho do registro está no repositório', () => {
-    // Pelo git, não pelo disco — ver .claude/rules/testing.md §"Gate estrutural pergunta ao git".
     const reg = registry();
     const repo = repoPaths(PROJECT_ROOT, [...reg.values()]);
     const dead = [...reg]
@@ -69,8 +52,6 @@ describe('HANDBOOK-REFS — todo identificador citado existe', () => {
   });
 
   it('há citações a verificar (guarda contra gate vazio)', () => {
-    // Sem esta guarda, remover a última citação do repositório deixaria a primeira asserção
-    // verde para sempre, sobre um conjunto vazio.
     assert.ok(
       refs().length > 0,
       'nenhuma citação [[id]] no handbook: o extrator ou a convenção mudou',

@@ -1,16 +1,3 @@
-/**
- * BDG-BUDGET-CALC (#317) — contrato HTTP dos lançamentos calculados (US3).
- *
- * 4 rotas POST /budget-plans/budget-results/{ipca,caed,personal-expenses,logistics-expenses}:
- *   write -> 201 { id, budgetId, subcategoryId, model, valueInCents }
- *
- * Mapa erro->HTTP (plugin):
- *   calc-model-mismatch     -> 400 (modelo ≠ launchType da subcategoria — CA2)
- *   budget-not-found        -> 404
- *   subcategory-not-found   -> 404
- *   body malformado (Zod)   -> 400
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 
@@ -98,7 +85,6 @@ const registerAndLogin = async (app: App, email: string): Promise<string> => {
 const ipcaPayload = (over: Record<string, unknown> = {}): Record<string, unknown> => ({
   budgetId: BUDGET_ID,
   subcategoryId: SUB_IPCA,
-  // #413 — o alvo do lançamento inclui o mês do exercício.
   month: 1,
   baseValueInCents: 100000,
   ipca: 4.5,
@@ -146,7 +132,6 @@ describe('POST /budget-plans/budget-results/ipca', () => {
   it('CA2: modelo ≠ launchType da subcategoria -> 400 (calc-model-mismatch)', async () => {
     const { app, teardown } = await makeApp();
     const token = await login(app, WRITER_EMAIL);
-    // SUB_IPCA tem launchType IPCA; postar como CAED diverge.
     const res = await app.inject({
       method: 'POST',
       url: CAED_URL,
@@ -267,8 +252,6 @@ describe('GET /budget-plans/budget-results/by-budget/:budgetId', () => {
     assert.equal(body.totalInCents, 104500);
     await teardown();
   });
-
-  // ─── #413 · US2: o mês na leitura ─────────────────────────────────────────
 
   it('CA1: o item da lista traz o mês do lançamento', async () => {
     const { app, teardown } = await makeApp();

@@ -1,30 +1,3 @@
-/**
- * WORKFLOW-RUNNER-PINNED (#1105) — todo job do CI declara um runner Ubuntu explícito, e o mesmo em
- * todos os workflows.
- *
- * Molde: tests/cleanup/*.test.ts. Irmão de `node-version-single-source.test.ts`, que varre os mesmos
- * workflows pela versão do Node.
- *
- * ## Por que existe
- *
- * `ubuntu-latest` é um alias que o GitHub reatribui. Entre 28/10 e 03/11/2026 ele passou de 24.04
- * (Docker Engine 28.0.4) para 26.04 (Engine 29.4.2) sem commit nosso, e o Mailpit morreu no seccomp
- * do Engine novo (#1103). As actions já eram pinadas por SHA e as imagens por digest (ADR-0011
- * §"Pin de versões"); o runner era a única dependência do CI que mudava em silêncio.
- *
- * ## O que o gate exige
- *
- * 1. Todo `runs-on` é um label `ubuntu-NN.NN` literal — nem alias móvel, nem expressão `${{ }}`,
- *    que esconderia o valor do gate.
- * 2. A versão é a MESMA em todos os jobs. Subir de runner é um único ato, visível em diff, com os
- *    checks do PR medindo o ambiente novo antes do merge — nunca metade do CI num SO e metade noutro.
- *
- * ## O que NÃO cobre, e é declarado
- *
- * Se a versão pinada ainda é suportada pelo GitHub — isso exige rede, e o gate é offline. Runner
- * aposentado falha o job na hora, ruidoso, sem precisar de teste.
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 import { execFileSync } from 'node:child_process';

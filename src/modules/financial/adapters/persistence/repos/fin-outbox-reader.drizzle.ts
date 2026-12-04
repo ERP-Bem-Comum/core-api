@@ -1,16 +1,3 @@
-// Reader do `fin_outbox` para o worker genérico (#307) — o financial nunca teve consumidor do
-// próprio outbox (`fin-outbox-helpers.ts` é produtor-apenas). Implementa `WorkerOutboxOps`
-// (claim por consumidor + markProcessed idempotente + DLQ), mirror de
-// `partners/.../outbox-repository.drizzle.ts` sobre `finOutbox`/`finOutboxDeadLetter`.
-//
-// Claim POR CONSUMIDOR (#800, #824): a pendência de um evento não é mais a coluna global
-// `processed_at` da própria linha — é o progresso em `eventos_processados` (uma linha por par
-// consumidor/evento). Sob o desenho antigo, dois consumidores do `fin_outbox` DIVIDIRIAM a fila
-// (`FOR UPDATE SKIP LOCKED` sobre `processed_at IS NULL`); o requisito é fanout — cada um recebe
-// TODOS os eventos. Ver `#src/shared/outbox/consumer-progress.ts` para o predicado canônico.
-//
-// Boundary: todo try/catch converte para `Result` (.claude/rules/adapters.md).
-
 import {
   asc,
   eq,
@@ -50,21 +37,11 @@ const safe = async <T>(ctx: string, op: () => Promise<T>): Promise<Result<T, Out
 };
 
 export const createDrizzleFinancialOutboxReader = (
-  handle: FinancialMysqlHandle, // eslint-disable-line @typescript-eslint/prefer-readonly-parameter-types
+  handle: FinancialMysqlHandle,
 ): WorkerOutboxOps => {
   const { db } = handle;
 
-  // ── pendingForConsumer ────────────────────────────────────────────────────
-  //
-  // Tradução SQL de `isPendingForConsumer` (`shared/outbox/consumer-progress.ts`): "este
-  // consumidor ainda não concluiu nem desistiu deste evento". Espelho exato do adapter do
-  // `partners` — se a regra mudar, muda nos quatro lugares (predicado, e os três adapters).
-
   const pendingForConsumer = (consumerId: string): SQL | undefined =>
-    // `processed_at IS NULL` primeiro — é o predicado que poda pelo índice e devolve o claim ao
-    // plano `ref`. Sem ele, o `NOT EXISTS` sozinho varre e ordena o índice inteiro, travando tudo
-    // que examina (medido: 100.000 linhas travadas para entregar 10). A marca vem do sweeper, não
-    // do worker; atraso dele degrada a performance, nunca a correção. Ver ADR-0064 §3.
     and(
       isNull(finOutbox.processedAt),
       notExists(
@@ -84,8 +61,6 @@ export const createDrizzleFinancialOutboxReader = (
       ),
     );
 
-  // ── findPendingForUpdate ──────────────────────────────────────────────────
-
   const findPendingForUpdate = async (
     consumerId: string,
     limit: number,
@@ -101,15 +76,11 @@ export const createDrizzleFinancialOutboxReader = (
       return rows as readonly OutboxRow[];
     });
 
-  // ── markProcessed ─────────────────────────────────────────────────────────
-
   const markProcessed = async (
     consumerId: string,
     eventId: string,
     now: Date,
   ): Promise<Result<void, OutboxQueryError>> =>
-    // Idempotência pela PK (consumer_id, event_id). A linha do `fin_outbox` não é tocada: marcá-la
-    // declararia o evento resolvido para TODOS os consumidores — o defeito de #800/#824.
     safe('markProcessed', async () => {
       await db
         .insert(eventosProcessados)
@@ -117,26 +88,17 @@ export const createDrizzleFinancialOutboxReader = (
         .onDuplicateKeyUpdate({ set: { processedAt: now } });
     });
 
-  // ── markFailed ────────────────────────────────────────────────────────────
-
   const markFailed = async (
     consumerId: string,
     eventId: string,
-    // `now` não é desestruturado: `fin_outbox` não tem coluna de "hora da última falha".
     { errorTag, attempt }: OutboxFailure,
   ): Promise<Result<void, OutboxQueryError>> =>
-    // Orçamento de retry por consumidor: antes, em `fin_outbox.attempts` global, a falha de um
-    // gastava as tentativas do outro.
     safe('markFailed', async () => {
       await db
         .insert(eventosProcessados)
         .values({ consumerId, eventId, attempts: attempt, lastError: errorTag })
         .onDuplicateKeyUpdate({ set: { attempts: attempt, lastError: errorTag } });
     });
-
-  // ── moveToDeadLetter ──────────────────────────────────────────────────────
-  // INSERT DLQ (SEM DELETE do `fin_outbox` — ver nota abaixo) + marcação do progresso, numa tx.
-  // Out-param transporta o erro lógico (not-found) sem abortar a tx nem usar `class extends Error`.
 
   const moveToDeadLetter = async (
     consumerId: string,
@@ -160,7 +122,6 @@ export const createDrizzleFinancialOutboxReader = (
           return;
         }
 
-        // Tentativas DESTE consumidor — a coluna global contaria as falhas de qualquer um.
         const progress = await tx
           .select()
           .from(eventosProcessados)
@@ -174,8 +135,6 @@ export const createDrizzleFinancialOutboxReader = (
         await tx
           .insert(finOutboxDeadLetter)
           .values({
-            // `fin_outbox_dead_letter` já tem PK composta (consumer_id, event_id) — a desistência
-            // é de UM consumidor, não do evento (#800, #824).
             consumerId,
             eventId: row.eventId,
             aggregateId: row.aggregateId,
@@ -201,9 +160,6 @@ export const createDrizzleFinancialOutboxReader = (
             deadLetteredAt: now,
           })
           .onDuplicateKeyUpdate({ set: { deadLetteredAt: now, lastError: errorMessage } });
-
-        // ⚠️ Sem DELETE em `fin_outbox` — ADR-0022:27-29 ("o outbox RETÉM as entradas após a
-        // entrega… NÃO deleta"). Apagar a origem roubaria o evento dos demais consumidores.
       });
 
       const logicError = txResult[0];
@@ -214,13 +170,6 @@ export const createDrizzleFinancialOutboxReader = (
       return err(outboxQueryUnavailable(String(cause)));
     }
   };
-
-  // ── withPendingBatch ──────────────────────────────────────────────────────
-  // Consumo concorrente correto: abre UMA transação sob READ COMMITTED (`CLAIM_ISOLATION` —
-  // sob REPEATABLE READ o `FOR UPDATE` do claim trava o gap onde o produtor insere o próximo
-  // evento e estoura `1205 Lock wait timeout`; ver `shared/outbox/claim.ts`), trava até `limit`
-  // rows com FOR UPDATE SKIP LOCKED, e invoca `handler` com as rows + ops de marcação ligadas à
-  // MESMA transação (tx). O lock sobrevive até o COMMIT.
 
   const withPendingBatch = async <R>(
     consumerId: string,
@@ -237,8 +186,6 @@ export const createDrizzleFinancialOutboxReader = (
           .limit(limit)
           .for('update', { skipLocked: true })) as readonly OutboxRow[];
 
-        // `attempts` DESTE consumidor. Segunda query em vez de JOIN: o Drizzle não expõe
-        // `FOR UPDATE OF <tabela>`, e um JOIN sob o claim travaria `eventos_processados` junto.
         const claimedIds = claimed.map((r) => r.eventId);
         const progresses =
           claimedIds.length === 0
@@ -280,7 +227,6 @@ export const createDrizzleFinancialOutboxReader = (
               await tx
                 .insert(finOutboxDeadLetter)
                 .values({
-                  // `fin_outbox_dead_letter` já tem PK composta (consumer_id, event_id).
                   consumerId,
                   eventId: target.eventId,
                   aggregateId: target.aggregateId,
@@ -305,7 +251,6 @@ export const createDrizzleFinancialOutboxReader = (
                   deadLetteredAt: at,
                 })
                 .onDuplicateKeyUpdate({ set: { deadLetteredAt: at, lastError: message } });
-              // ⚠️ Sem DELETE em `fin_outbox` — mesma nota de `moveToDeadLetter` acima.
             }),
         };
 

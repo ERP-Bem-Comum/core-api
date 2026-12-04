@@ -1,12 +1,3 @@
-/**
- * W0 (RED) - AUTH-UPDATE-ROLE: PUT /api/v1/roles/:id (US6 spec 006).
- *
- * DEVE FALHAR em W0 - a rota de edicao ainda nao existe. Driver memory; fastify.inject.
- * Permission de hook: role:update. Cobre 200 (papel atualizado: name + permissions),
- * 409 (nome duplicado), 422 (permissao fora do catalogo), 403 (sem role:update), 401 (sem
- * token) e 404 (id inexistente). ASCII puro.
- */
-
 import { describe, it, before, after } from 'node:test';
 import { strict as assert } from 'node:assert';
 

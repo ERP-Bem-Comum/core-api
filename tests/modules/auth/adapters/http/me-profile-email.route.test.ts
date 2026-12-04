@@ -1,13 +1,3 @@
-/**
- * USR-ME-PROFILE-FIELDS — W0 (RED) — e-mail editável no autosserviço (`PUT /api/v1/me`); CPF imutável.
- *
- * DEVE FALHAR: `meUpdateBodySchema` ainda é `{ name?, telephone? }` — `email` é descartado, logo o
- * `PUT /me` não altera o e-mail (CA2/CA3/CA4 reprovam). GREEN quando o W1 adicionar `email` ao schema +
- * ligá-lo no handler. CPF segue fora (decisão de produto: imutável no autosserviço).
- *
- * Driver memory. fastify.inject. ASCII puro.
- */
-
 import { describe, it, before, after } from 'node:test';
 import { strict as assert } from 'node:assert';
 

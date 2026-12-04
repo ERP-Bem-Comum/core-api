@@ -1,10 +1,3 @@
-/**
- * CTR-NUMBER-PROGRAM — W0 (RED) — composição do bloco `program` na borda (ADR-0032/0006/0014).
- *
- * DEVE FALHAR: `program-composition.ts` e o `ProgramReadPort` (programs/public-api) ainda não existem.
- * GREEN no W1. Espelha a composição do contratado (Parceiros): degrada p/ `snapshot: null`.
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 
@@ -25,7 +18,6 @@ const viewA: ProgramView = {
   programNumber: 1,
 };
 
-// Fake port: devolve só os ids conhecidos (B é "inexistente").
 const fakePort: ProgramReadPort = {
   getProgramViews: (ids) => {
     const map = new Map<string, ProgramView>();
@@ -66,7 +58,7 @@ describe('composeProgramBlocks (batch — listagem, sem N+1)', () => {
       },
     };
     const map = await composeProgramBlocks(counting, [PROG_A, PROG_B, null]);
-    assert.equal(calls, 1); // batch: uma única chamada
+    assert.equal(calls, 1);
     assert.deepEqual(map.get(PROG_A), {
       name: 'Programa Mãe Atende',
       sigla: 'PMA',

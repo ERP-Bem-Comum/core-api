@@ -1,13 +1,3 @@
-/**
- * Composition root do módulo programs para a borda HTTP (ADR-0006/0019/0033).
- *
- * Monta os adapters por driver (memory|mysql) e instancia os use cases. `ProgramsHttpDeps`
- * expõe os use cases prontos — o plugin só os invoca. Espelha `partners/adapters/http/composition.ts`.
- *
- * Logo storage (FR-021/ADR-0019): InMemory por padrão; S3/MinIO quando `logo` é fornecido
- * (driver mysql/prod). O programs não tem reader port separado — pool writer único.
- */
-
 import { ClockReal } from '#src/shared/adapters/clock-real.ts';
 
 import { InMemoryProgramRepository } from '../persistence/repos/program-repository.in-memory.ts';
@@ -36,7 +26,7 @@ export type ProgramsCompositionConfig = Readonly<{
   driver: ProgramsDriver;
   /** Pool writer (obrigatório p/ driver mysql). */
   writerUrl?: string;
-  /** Config S3/MinIO do logo (driver mysql/prod). Ausente -> storage in-memory. */
+  /** Config S3/MinIO do logo (driver mysql/prod). */
   logo?: LogoS3Config;
 }>;
 
@@ -48,7 +38,7 @@ export type ProgramsHttpDeps = Readonly<{
   deactivateProgram: ReturnType<typeof deactivateProgram>;
   reactivateProgram: ReturnType<typeof reactivateProgram>;
   uploadProgramLogo: ReturnType<typeof uploadProgramLogo>;
-  /** Leitura dos bytes do logo (PRG-LOGO-CONTENT) — GET /api/v1/programs/:id/logo. */
+  /** Leitura dos bytes do logo — GET /api/v1/programs/:id/logo. */
   getProgramLogo: ReturnType<typeof getProgramLogo>;
   shutdown: () => Promise<void>;
 }>;
@@ -70,7 +60,6 @@ const buildMemoryPools = (config: ProgramsCompositionConfig): Pools => ({
 
 const buildMysqlPools = async (config: ProgramsCompositionConfig): Promise<Pools> => {
   const writerUrl = config.writerUrl ?? '';
-  // Boot NÃO migra (CORE-MIGRATE-BOOT-INVERT): schema vem do job `migrate` (deploy-safe, M5).
   const handleR = await openProgramsMysql({ connectionString: writerUrl, applyMigrations: false });
   if (!handleR.ok) {
     throw new Error(`programs-composition: falha ao abrir writer (${handleR.error})`);

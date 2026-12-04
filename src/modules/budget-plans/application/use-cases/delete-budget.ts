@@ -29,9 +29,6 @@ export type DeleteBudgetDeps = Readonly<{
   clock: Clock;
 }>;
 
-// CA4: remove o orçamento do plano e seus resultados dependentes ATOMICAMENTE — o `removeBudget`
-// persiste o plano-sem-o-budget e apaga os bgp_budget_results na mesma transação (rollback total se
-// algo falha). Fecha o gap dos 2 awaits antigos que deixava resultados órfãos (D2, resolvido).
 export const deleteBudget =
   (deps: DeleteBudgetDeps) =>
   async (cmd: DeleteBudgetCommand): Promise<Result<void, DeleteBudgetError>> => {

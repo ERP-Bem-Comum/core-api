@@ -1,48 +1,41 @@
 ---
 name: fin-document-hard-replace-lock-order
-description: document-repository.drizzle.ts save() — child-rows-diff já cobre fin_payables/retentions/registered_taxes; diff de linha não resolve deadlock de ordem contra fin_remittance_payables
+description: document-repository.drizzle.ts save() — o diff nas filhas (conjunto ou linha) não resolve o deadlock de ORDEM contra fin_remittance_payables; documento-antes-de-título é estrutural
 metadata:
   type: project
 ---
 
-`document-repository.drizzle.ts` (módulo `financial`) — `save()` do agregado `Document` faz *diff de
-conjunto* (não hard replace puro) nas 3 tabelas filhas via `child-rows-diff.ts`: `sameRowSet`
-(pula DELETE/INSERT se o multiconjunto não mudou — chave por conteúdo, sem `id` em
-`taxLikeKey`, com `id` em `payableKey` desde o PR #794) + `DELETE ... WHERE id IN (...)`
-(igualdade sobre PK, sem gap lock — corrigiu o deadlock cross-documento do #803). Cobertura:
-`fin_payables` (`:312-342`), `fin_retentions` (`:344-370`), `fin_registered_taxes` (`:372-398`) —
-as três com o MESMO tratamento, de propósito (`:309-310`). `fin_document_timeline`/
-`fin_timeline_field_changes` são append-only, fora deste padrão.
+O `save()` do agregado `Document` (`src/modules/financial/adapters/persistence/repos/document-repository.drizzle.ts`)
+trava `fin_documents` com `SELECT ... FOR UPDATE` **primeiro**, antes de qualquer escrita nas filhas, e
+depois difere as filhas com os helpers de `child-rows-diff.ts`:
 
-Em 2026-08-23 o time-lead pediu laudo sobre ir além — trocar por diff DE LINHA (`UPDATE`
-seletivo do que mudou, `INSERT` só do novo, `DELETE` só do removido) — para resolver um
-deadlock NOVO e diferente do #803: inversão de ordem intra-documento contra
-`fin_remittance_payables` (emissão de remessa). Trace: `INSERT INTO fin_remittance_payables`
-segura S(`fin_payables`) → espera S(`fin_documents`) [ordem das 3 FK `RESTRICT`
-declaradas em `mysql.ts:1273-1287`: remittance→payable→document]; `save()` do documento sempre
-adquire X(`fin_documents`) via `SELECT ... FOR UPDATE` **primeiro** (`:239-243`, antes de
-qualquer escrita nas filhas), depois toca `fin_payables` — ordem inversa.
+- `sameRowSet` pula a escrita quando o multiconjunto não mudou (chave por conteúdo: `taxLikeKey` sem
+  `id`, `payableKey` com `id`);
+- `fin_payables`: com o mesmo conjunto de ids (`sameIdSet`), faz `UPDATE` por PK só das linhas que
+  mudaram (diff de linha); com conjunto diferente, `DELETE ... WHERE id IN (...)` + `INSERT`;
+- `fin_retentions` e `fin_registered_taxes`: `DELETE` por PK + `INSERT` quando o conjunto muda.
 
-**Conclusão do laudo: diff de linha REDUZ a superfície (menos linhas tocadas no caso comum —
-ex.: só ajustar o valor do pai deixa de tocar os 2 filhos de retenção), mas NÃO elimina a
-classe de deadlock**, porque a ORDEM de aquisição (documento-antes-de-título no save) é
-estrutural ao desenho, independente de a escrita nas filhas ser `DELETE+INSERT` ou `UPDATE`.
-`onDuplicateKeyUpdate` sofre da mesma limitação (não resolve remoção de linha nem muda ordem) —
-mesmo `fin_payables` só tendo UNIQUE na PK, o que tornaria ODKU "seguro" ali no sentido do
-ADR-0020, mas não no sentido de resolver o problema perguntado.
+`DELETE` por igualdade de PK não toma gap lock — foi isso que fechou o deadlock cross-documento da #803.
+`fin_document_timeline`/`fin_timeline_field_changes` são append-only, fora deste padrão.
 
-Armadilha registrada para quem for atacar a ORDEM (não a granularidade): travar `fin_payables`
-por `document_id` (índice não-único) ANTES do `SELECT FOR UPDATE` em `fin_documents`
-reintroduziria o gap lock cross-documento que o #803/E2 eliminou — travar por PK exige já
-saber os ids afetados, que hoje só se descobre com um `SELECT` que roda DEPOIS do lock em
-`fin_documents`. Ver [[drizzle-error-and-tx-semantics]] para semântica de erro/transação usada nessa análise.
+**Laudo (agosto de 2026):** pediu-se trocar tudo por diff DE LINHA para resolver outro deadlock —
+inversão de ordem intra-documento contra `fin_remittance_payables` (emissão de remessa). O INSERT em
+`fin_remittance_payables` segura S(`fin_payables`) e espera S(`fin_documents`), na ordem das três FKs
+`RESTRICT` (remittance → payable → document); o `save()` do documento adquire X(`fin_documents`) antes
+e só depois toca `fin_payables` — ordem inversa.
 
-**Por que registrar:** a pergunta "por que fin_payables ficou de fora do diff" tem premissa
-falsa — não ficou. Confundir diff-de-conjunto com diff-de-linha, ou confundir granularidade de
-escrita com ordem de lock entre transações, são os dois erros fáceis de repetir numa próxima
-sessão sobre este mesmo código.
+**Conclusão: diff de linha REDUZ a superfície** (menos linhas tocadas no caso comum), **mas NÃO
+elimina a classe de deadlock**, porque a ORDEM de aquisição (documento antes de título) é estrutural ao
+desenho, seja a escrita `DELETE+INSERT` ou `UPDATE`. `onDuplicateKeyUpdate` sofre a mesma limitação
+(não resolve remoção de linha nem muda ordem). Os dois `save()` rodam hoje sob `withDeadlockRetry`,
+que mitiga o sintoma sem mudar a ordem.
 
-**Como aplicar:** antes de propor qualquer mudança em `document-repository.drizzle.ts` save()
-por causa de deadlock, primeiro classificar: é cross-documento (→ já resolvido, ver `child-rows-diff.ts`
-header) ou intra-documento contra outra tabela como `fin_remittance_payables` (→ é ordem de
-aquisição, não granularidade — diff de linha ajuda mas não fecha o caso).
+Armadilha para quem for atacar a ORDEM: travar `fin_payables` por `document_id` (índice não-único)
+ANTES do `FOR UPDATE` em `fin_documents` reintroduziria o gap lock cross-documento da #803 — travar por
+PK exige já saber os ids, que só se descobre com um `SELECT` que roda DEPOIS do lock em
+`fin_documents`. Ver [[drizzle-error-and-tx-semantics]].
+
+**How to apply:** antes de propor mudança no `save()` por causa de deadlock, classificar: é
+cross-documento (→ já resolvido pelo diff por PK) ou intra-documento contra outra tabela como
+`fin_remittance_payables` (→ é ordem de aquisição, não granularidade). Não confundir diff de conjunto
+com diff de linha, nem granularidade de escrita com ordem de lock entre transações.

@@ -1,12 +1,3 @@
-/**
- * Suite de contrato compartilhada para UserRepository + UserReader (modulo auth).
- *
- * Recebe um factory que devolve { repository, reader } sobre o mesmo store. Toda implementacao
- * (InMemory, Drizzle/MySQL futuro) passa pelos MESMOS cenarios. NAO executa direto (sem .test.ts).
- *
- * ASCII puro.
- */
-
 import { describe, it, beforeEach } from 'node:test';
 import { strict as assert } from 'node:assert';
 
@@ -27,20 +18,15 @@ interface UserRepoSetup {
   teardown?: () => Promise<void>;
 }
 
-// Aceita setup sincrono (InMemory) ou assincrono (Drizzle/MySQL futuro) — `await` lida com ambos.
 export interface UserRepoFactory {
   make: () => UserRepoSetup | Promise<UserRepoSetup>;
 }
 
 const AT = new Date('2026-05-27T12:00:00.000Z');
 
-// CPFs sinteticos validos por checksum, ja em uso nas fixtures do modulo auth. Nao introduzir
-// numero novo aqui: os repositorios sao publicos e fixture e o caminho por onde dado de cadastro
-// real entra.
 const CPF_A = '52998224725';
 const CPF_B = '11144477735';
 
-// `rawCpf` ausente -> user sem perfil (cpf null), como nasce pelo register/OIDC.
 const buildActive = (rawEmail: string, rawCpf?: string): ActiveUser => {
   const email = Email.parse(rawEmail);
   const hash = PasswordHash.fromString('$argon2id$x');
@@ -129,31 +115,25 @@ export const runUserRepositoryContract = (label: string, factory: UserRepoFactor
       const savedA = await repository.save(a);
       assert.equal(savedA.ok, true);
 
-      const b = buildActive('dup@example.com'); // mesmo e-mail, id diferente
+      const b = buildActive('dup@example.com');
       const savedB = await repository.save(b);
       assert.equal(savedB.ok, false);
       if (!savedB.ok) assert.equal(savedB.error, 'email-already-registered');
       await cleanup();
     });
 
-    // F7 (ciclo de QA 05/10): dois usuarios com o MESMO cpf e e-mails diferentes eram ambos
-    // aceitos — duplicacao de identidade, porque cpf e documento. A garantia vive no UNIQUE
-    // auth_user_cpf_idx (migration 0010); o contrato a cobra do PORT, nao de uma implementacao.
     it('CA7: save de cpf duplicado (outro id, outro e-mail) -> cpf-already-registered', async () => {
       const a = buildActive('cpf-a@example.com', CPF_A);
       const savedA = await repository.save(a);
       assert.equal(savedA.ok, true);
 
-      const b = buildActive('cpf-b@example.com', CPF_A); // mesmo cpf, e-mail e id diferentes
+      const b = buildActive('cpf-b@example.com', CPF_A);
       const savedB = await repository.save(b);
       assert.equal(savedB.ok, false);
       if (!savedB.ok) assert.equal(savedB.error, 'cpf-already-registered');
       await cleanup();
     });
 
-    // O lado negativo, e o que um fake erra com mais facilidade: cpf null NAO e duplicata.
-    // O InnoDB permite multiplos NULL num indice UNIQUE, e quem nasce pelo register/OIDC tem
-    // cpf null — se isto colidisse, nenhum usuario sem perfil poderia ser criado apos o primeiro.
     it('CA8: dois users sem cpf (null) coexistem — null nao colide no UNIQUE', async () => {
       const a = buildActive('nocpf-a@example.com');
       const b = buildActive('nocpf-b@example.com');
@@ -166,8 +146,6 @@ export const runUserRepositoryContract = (label: string, factory: UserRepoFactor
       await cleanup();
     });
 
-    // Reescrever o PROPRIO registro nao e duplicata: o upsert por id (CA5) tem de continuar
-    // valendo para quem tem cpf, senao nenhum usuario com perfil poderia ser atualizado.
     it('CA9: save do mesmo id com o mesmo cpf faz upsert, nao conflito', async () => {
       const user = buildActive('upsert-cpf@example.com', CPF_B);
       assert.equal((await repository.save(user)).ok, true);

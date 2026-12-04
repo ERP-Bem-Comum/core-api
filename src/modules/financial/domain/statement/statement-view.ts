@@ -1,9 +1,6 @@
 import type { EntryType } from './entry-type.ts';
 import type { Movement, ReconciliationStatus, StatementTransaction } from './types.ts';
 
-// Read-model do extrato por CONTA + PERÍODO (#139): linhas com saldo corrente (running balance),
-// agrupadas por dia com subtotais, contadores e filtro. Função PURA — não falha (sem Result).
-
 export type StatementFilter = 'all' | 'in' | 'out' | 'reconciled' | 'pending';
 
 export type StatementViewLine = Readonly<{
@@ -13,17 +10,17 @@ export type StatementViewLine = Readonly<{
   entryType: EntryType;
   payeeName: string;
   memo: string;
-  valueCents: number; // absoluto; o sinal vem de `movement`
-  runningBalanceCents: number; // saldo de abertura + Σ assinado até esta linha (cronológico)
+  valueCents: number;
+  runningBalanceCents: number;
   reconciliationStatus: ReconciliationStatus;
 }>;
 
 export type StatementViewDay = Readonly<{
-  date: string; // YYYY-MM-DD (UTC)
-  lines: readonly StatementViewLine[]; // já filtradas
-  inCents: number; // Σ créditos do dia (sobre o dia completo)
-  outCents: number; // Σ débitos do dia (sobre o dia completo)
-  dayBalanceCents: number; // saldo corrente ao fim do dia
+  date: string;
+  lines: readonly StatementViewLine[];
+  inCents: number;
+  outCents: number;
+  dayBalanceCents: number;
 }>;
 
 export type StatementCounters = Readonly<{
@@ -38,13 +35,12 @@ export type StatementView = Readonly<{
   openingBalanceCents: number;
   days: readonly StatementViewDay[];
   counters: StatementCounters;
-  closingBalanceCents: number; // saldo de abertura + Σ de todas as transações do período
+  closingBalanceCents: number;
 }>;
 
 const signedCents = (t: StatementTransaction): number =>
   t.movement === 'Credit' ? t.valueCents : -t.valueCents;
 
-// Conciliada = Reconciled OU ManualEntry (só Pending conta como pendente).
 const isReconciled = (s: ReconciliationStatus): boolean => s !== 'Pending';
 
 const dayKey = (d: Date): string => d.toISOString().slice(0, 10);
@@ -73,7 +69,6 @@ export const buildStatementView = (
   transactions: readonly StatementTransaction[],
   filter: StatementFilter = 'all',
 ): StatementView => {
-  // Cronológico (estável). O running balance é cumulativo e independe do filtro.
   const ordered = transactions.toSorted((a, b) => a.date.getTime() - b.date.getTime());
 
   const allLines: StatementViewLine[] = [];
@@ -101,8 +96,6 @@ export const buildStatementView = (
     pending: allLines.filter((l) => l.reconciliationStatus === 'Pending').length,
   };
 
-  // Agrupa por dia preservando a ordem cronológica. Subtotais sobre o dia COMPLETO (valores reais);
-  // `lines` exibe só as que passam no filtro; dia sem linha após o filtro é omitido.
   const orderedDayKeys = [...new Set(allLines.map((l) => dayKey(l.date)))];
   const days: StatementViewDay[] = orderedDayKeys.flatMap((key) => {
     const dayLines = allLines.filter((l) => dayKey(l.date) === key);

@@ -1,8 +1,3 @@
-/**
- * #174 — borda HTTP: GET /bank-statements/:id/suggestions (palpite de topo por transação, lote).
- * Smoke: rota existe + RBAC. Extrato inexistente → 404; sem reconciliation:read → 403.
- */
-
 import { describe, it, before, after } from 'node:test';
 import { strict as assert } from 'node:assert';
 import type { preHandlerAsyncHookHandler } from 'fastify';

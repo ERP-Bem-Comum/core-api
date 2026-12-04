@@ -1,10 +1,3 @@
-// Driver runtime MySQL para o módulo notifications — espelha partners/auth/contracts.
-//
-// Abre pool mysql2, instancia drizzle-orm/mysql2 sobre o schema notifications_*,
-// opcionalmente aplica migrations (journal próprio — ADR-0014), e devolve um
-// NotificationsMysqlHandle { db, schema, close }. Nenhum throw cruza a borda.
-// ADR-0020 (MySQL único). ADR-0014 (notifications_* isolado, migrationsTable próprio).
-
 import { createPool, type Pool, type PoolOptions } from 'mysql2/promise';
 import { drizzle, type MySql2Database } from 'drizzle-orm/mysql2';
 import { migrate } from 'drizzle-orm/mysql2/migrator';
@@ -23,7 +16,6 @@ export type NotificationsMysqlConnectOptions = Readonly<{
   applyMigrations?: boolean;
   poolLimit?: number;
   idleTimeoutMs?: number;
-  // Override do teto de conexões ociosas mantidas. Default derivado (< connectionLimit).
   maxIdle?: number;
 }>;
 
@@ -44,8 +36,6 @@ const CONNECTION_STRING_RE = /^mysql:\/\/[^/@\s]+(?::[^/@\s]*)?@[^/\s]+\/[^/?\s]
 const HERE = import.meta.dirname;
 const MIGRATIONS_FOLDER = resolve(HERE, '..', 'migrations', 'mysql');
 
-// Delega ao builder compartilhado (src/shared/persistence/mysql-pool-config.ts), que garante
-// `maxIdle < connectionLimit` por construção — sem isso o `idleTimeout` é inerte (Incident-0001).
 export const buildNotificationsPoolOptions = (
   opts: NotificationsMysqlConnectOptions,
 ): Result<PoolOptions, PoolConfigError> =>
@@ -61,7 +51,6 @@ const validateConnectionString = (s: string): Result<true, NotificationsMysqlDri
     ? ok(true)
     : err('notifications-mysql-driver-connection-string-invalid');
 
-// eslint-disable-next-line @typescript-eslint/prefer-readonly-parameter-types
 const smokeCheck = async (pool: Pool): Promise<Result<true, NotificationsMysqlDriverError>> => {
   try {
     await pool.query('SELECT 1');
@@ -73,11 +62,9 @@ const smokeCheck = async (pool: Pool): Promise<Result<true, NotificationsMysqlDr
 };
 
 const applyMigrationsTo = async (
-  db: MySql2Database<typeof schema>, // eslint-disable-line @typescript-eslint/prefer-readonly-parameter-types
+  db: MySql2Database<typeof schema>,
 ): Promise<Result<true, NotificationsMysqlDriverError>> => {
   try {
-    // migrationsTable por módulo (ADR-0014): notifications_*, par_*, ctr_* compartilham
-    // o DB `core`; journal próprio evita pular migrations de outro módulo.
     await migrate(db, {
       migrationsFolder: MIGRATIONS_FOLDER,
       migrationsTable: '__drizzle_migrations_notifications',

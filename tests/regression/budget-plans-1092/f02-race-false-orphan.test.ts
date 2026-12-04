@@ -1,9 +1,3 @@
-// Achado 2 — corrida na origem RASCUNHO: a árvore e os lançamentos são lidos em momentos diferentes.
-//
-// FORÇADO (memória): o `findByBudgetPlanId` da cópia, logo depois de ler a árvore, deixa o usuário
-// B criar uma subcategoria e lançar nela — exatamente a janela descrita no achado. Ocorrência = o
-// cenário do usuário A é recusado como "órfão" sem que exista órfão nenhum.
-// A versão NATURAL (concorrência real no MySQL) está em f02-race-false-orphan.mysql.test.ts.
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 import type { CostStructureRepository } from '#src/modules/budget-plans/domain/cost-structure/repository.ts';

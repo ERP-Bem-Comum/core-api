@@ -1,19 +1,3 @@
-// M2 — a reclassificação no `confirmReconciliation` (camada de orquestração).
-//
-// O que esta suíte prova, e a de domínio não podia:
-//
-//   RN-M2-06  — a reclassificação chega ao repo NA MESMA chamada de `confirm`, não numa escrita à
-//               parte. É o que a atomicidade exige, e o único ponto onde dá para observá-lo sem MySQL.
-//   RN-M2-09  — caminho incoerente com a árvore do plano é recusado (M2-9).
-//   RN-M2-10  — nó DESATIVADO entre a leitura da tela e o confirm é recusado (M2-10).
-//   RN-M2-11  — seleção só de impostos não habilita reclassificação (M2-7).
-//   RN-M2-07  — trilha com de→para, no pai E em cada filho.
-//   M2-8      — seleção mista: o pai reclassifica, o imposto entra por cascata.
-//   Inv. 6    — mesmo valor → sem entrada de trilha.
-//
-// E o que ela prova por AUSÊNCIA: sem `taxonomy` no input, nenhuma reclassificação viaja — a M2 não
-// muda o caminho de quem só concilia.
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 
@@ -148,7 +132,6 @@ const buildDeps = (
     paths?: readonly (typeof VALID_PATH)[];
   } = {},
 ) => {
-  // Conta ABERTA: o guard FR-015 é de outra suíte — aqui ela só não pode barrar o caminho.
   const account = { id: ACCOUNT_REF, status: 'Active' } as never;
 
   return {
@@ -248,8 +231,6 @@ describe('financial/application — confirmReconciliation + reclassificação (M
     });
 
     const timeline = cap.reclassifications?.[0]?.timeline ?? [];
-    // 1 do documento + 1 do pai + 1 do filho: a cascata tem de ser auditável no título de imposto,
-    // que é onde a pergunta "por que este imposto está sob este projeto?" é feita.
     assert.equal(timeline.length, 3);
 
     const targets = timeline.map((e) => `${e.target.kind}:${String(e.target.id)}`).sort();
@@ -272,7 +253,6 @@ describe('financial/application — confirmReconciliation + reclassificação (M
 
   it('Invariante 6: reclassificar para o valor JÁ vigente não gera entrada de trilha', async () => {
     const cap: Captured = { reclassifications: undefined };
-    // Documento já classificado exatamente com o caminho pedido.
     const deps = buildDeps(cap) as unknown as Record<string, unknown>;
     (deps as { documents: unknown }).documents = {
       findById: () =>
@@ -294,7 +274,6 @@ describe('financial/application — confirmReconciliation + reclassificação (M
 
     assert.equal(cap.reclassifications?.length, 1);
     assert.deepEqual(cap.reclassifications?.[0]?.timeline, []);
-    // O `DocumentSaved` continua indo: ele é idempotente e é o que cura projeção atrasada.
     assert.ok((cap.reclassifications?.[0]?.events.length ?? 0) > 0);
   });
 
@@ -303,7 +282,6 @@ describe('financial/application — confirmReconciliation + reclassificação (M
     const r = await confirmReconciliation(buildDeps(cap))({
       transactionId: TX_ID,
       payableIds: [String(parentId), String(childId)],
-      // Subcategoria válida, mas sob OUTRA categoria — combinação que a tela não deveria montar.
       taxonomy: { ...TAXONOMY_INPUT, categoryRef: '00000000-0000-4000-8000-00000000ffff' },
       reconciledBy: USER,
     });
@@ -311,7 +289,6 @@ describe('financial/application — confirmReconciliation + reclassificação (M
     assert.equal(r.ok, false);
     if (r.ok) return;
     assert.equal(r.error, 'taxonomy-path-invalid');
-    // Nada foi conciliado: a reclassificação é parte do ato, não efeito posterior.
     assert.equal(cap.reclassifications, undefined);
   });
 
@@ -375,7 +352,6 @@ describe('financial/application — confirmReconciliation + reclassificação (M
     });
 
     assert.equal(r.ok, true, JSON.stringify(r));
-    // UMA reclassificação, a do documento do pai — o filho não gera uma segunda.
     assert.equal(cap.reclassifications?.length, 1);
     assert.equal(cap.reclassifications?.[0]?.documentId, String(documentId));
   });

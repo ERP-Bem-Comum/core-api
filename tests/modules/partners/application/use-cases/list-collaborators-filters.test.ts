@@ -1,13 +1,3 @@
-/**
- * COLLABORATORS-HTTP-LIST-FILTERS-PARITY (P1c) — W0 (RED) — collaboratorMatchesFilter estendido.
- *
- * DEVE FALHAR: `CollaboratorListFilter`/`collaboratorMatchesFilter` ainda não conhecem
- * genderIdentities/races/educations/disableReasons/roles/yearOfContract — a impl atual
- * IGNORA esses campos e retorna `true` (não restringe), então os casos negativos falham.
- * GREEN quando o W1 estender o predicado (puro). Filtros são passados via variável (não
- * literal fresco) para que o teste compile no W0 e fique type-safe no W1.
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 
@@ -89,7 +79,7 @@ describe('collaboratorMatchesFilter (P1c) — filtros estendidos', () => {
   });
 
   it('campo pessoal null não casa filtro de valor', () => {
-    const semGenero = register('52998224725', 'Analista', 2026); // PreRegistration: genderIdentity null
+    const semGenero = register('52998224725', 'Analista', 2026);
     assert.equal(collaboratorMatchesFilter(semGenero, { genderIdentities: ['MULHER_CIS'] }), false);
   });
 

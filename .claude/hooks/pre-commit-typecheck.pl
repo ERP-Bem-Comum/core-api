@@ -3,9 +3,7 @@
 # Roda 4 gates antes do commit: format → typecheck → lint → tests.
 # Exit 0 = permite commit. Exit != 0 = bloqueia commit. Escape: git commit --no-verify.
 #
-# HRN-BLOCKING-GATE: até 2026-07-29 este script era inalcançável — checava um
-# subdiretório de pacote que não existe nesta topologia e saía 0 antes de qualquer
-# verificação. O core-api é a raiz do repo; não há pacote a atravessar.
+# O core-api é a raiz do repo; não há pacote a atravessar.
 #
 # Autocontido de propósito (sem `lib/`): `tests/scripts/gate-blocker.test.ts` copia este arquivo
 # para um repositório isolado e exercita `git commit` de verdade — um `require` quebraria lá.
@@ -53,8 +51,7 @@ sub run_pnpm_script {
     # Git hooks rodam em shell não-interativo e não-login, que não carrega os rc
     # onde o fnm injeta o PATH do Node/pnpm — então "pnpm ausente" é cenário real
     # (cliente GUI de git, editor com integração, processo com PATH mínimo), não
-    # hipotético. Liberar o commit aqui reproduziria a classe de defeito que este
-    # ticket existe para corrigir.
+    # hipotético. Liberar o commit aqui seria aprovar sem verificar.
     print STDERR "❌ pnpm não encontrado no PATH — o gate não pôde rodar (${label})\n";
     $FAILED = 1;
   }
@@ -108,7 +105,7 @@ run_pnpm_script('typecheck', 'typecheck');
 print STDERR "\n▶ [3/4] Lint (oxlint)...\n";
 run_pnpm_script('lint', 'lint');
 
-# Check 4 — Tests (node:test; o stripping de tipos é default no Node 24, sem flag).
+# Check 4 — Tests (node:test executa .ts direto, sem flag de type stripping).
 my $has_tests = 0;
 if (-d "${CORE_API_DIR}/tests") {
   require File::Find;

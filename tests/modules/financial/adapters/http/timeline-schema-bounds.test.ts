@@ -1,14 +1,3 @@
-/**
- * FIN-TIMELINE-CHANGES-BOUNDS — W0 RED (#54, ADR-0027 contract-first).
- *
- * O response schema da trilha deve espelhar os bounds de coluna do banco:
- * `changes.field` é `varchar(60)` → `.max(60)`; `changes.before`/`after` são `text` → `.max(65535)`.
- * RED enquanto os campos forem `z.string()` irrestritos (61/65536 chars passam hoje).
- *
- * É response schema (saída do banco): os casos "aceito" garantem que nenhum dado válido
- * existente (≤ limites do banco) passa a ser rejeitado (CA4).
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 
@@ -64,9 +53,6 @@ describe('timelineEntrySchema.changes — bounds espelham o storage (#54)', () =
   });
 });
 
-// #823 / #406 — os marcos de remessa e conciliação chegam ao web-app pela MESMA resposta: o `z.enum`
-// deriva de `TIMELINE_EVENT_TYPES`, e é ele que o BFF valida. Um tipo que o schema recusasse faria
-// o GET da trilha falhar inteiro no primeiro título transmitido.
 describe('timelineEntrySchema.eventType — remessa e conciliação (#823/#406)', () => {
   const payableEntry = (eventType: string, changes: readonly object[], reason: string | null) => ({
     ...baseEntry,

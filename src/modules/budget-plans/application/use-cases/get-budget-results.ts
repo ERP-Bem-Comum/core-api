@@ -21,15 +21,6 @@ export type GetBudgetResultsView = Readonly<{
 
 export type GetBudgetResultsDeps = Readonly<{ budgetResultRepo: BudgetResultRepository }>;
 
-// CA3: lançamentos calculados de um orçamento + total (alimenta "Calculando Gastos"). A soma vive
-// aqui (Money.sum), não na borda — mesmo padrão de BudgetPlan.total; evita `+` cru sobre DTOs.
-// Filtros por categoria/subcategoria e ano-anterior ficam para follow-up.
-//
-// #413 — `month` é OPCIONAL: ausente devolve o ano inteiro (o grid carrega os 12 meses numa ida; o
-// passador é client-side). O filtro é aplicado em memória, não no repositório: a leitura já traz o
-// ano do orçamento (~1.9k itens no pior caso — research §D4) e o `?month=` é conveniência de API,
-// não caminho de performance. Ampliar o port com `listByBudgetIdAndMonth` custaria mais do que
-// entrega. O total SEMPRE acompanha o recorte devolvido — senão a resposta mentiria.
 export const getBudgetResults =
   (deps: GetBudgetResultsDeps) =>
   async (

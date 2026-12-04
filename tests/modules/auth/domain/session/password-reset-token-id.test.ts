@@ -1,7 +1,3 @@
-/**
- * CTR-AUTH-RESET-TOKEN — W0 (RED) — id do token de reset (espelha refresh-token-id). ASCII puro.
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 

@@ -1,15 +1,3 @@
-/**
- * #636 — os tipos de identificador carregam a collation no PRÓPRIO tipo.
- *
- * `getSQLType()` devolve a string que `drizzle-kit generate` emite verbatim no DDL — é a mesma
- * fonte, não uma aproximação. Testar aqui custa milissegundos; testar rodando o gerador custaria
- * um processo por módulo e exigiria escrever no diretório de migrations.
- *
- * A largura faz parte da asserção de propósito: ela carrega significado (14 = CNPJ do ADR-0044,
- * 11 = CPF, 64 = SHA-256 hex). Um tipo que mudasse de largura em silêncio produziria truncamento
- * no INSERT, e o `COLLATE` correto não salvaria disso.
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 import { mysqlTable } from 'drizzle-orm/mysql-core';

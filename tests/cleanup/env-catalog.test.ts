@@ -1,33 +1,3 @@
-/**
- * ENV-CATALOG — toda variável de ambiente que existe está documentada, e toda documentada existe.
- *
- * Molde: tests/cleanup/*.test.ts (varrem o fonte e exigem um estado desejado).
- *
- * Norma: `src/deploy/env-catalog.ts` descreve cada variável uma vez; `src/deploy/workloads.ts`
- * declara quais unidades a exigem. Este gate fecha as duas direções, e é a condição para o
- * `.env.example` e a documentação poderem ser GERADOS em vez de escritos à mão (#1059).
- *
- * O caso que originou o gate: o `.env.example` não declarava `VAN_S3_REGION` nem `VAN_S3_BUCKET`,
- * então `cp .env.example .env && pnpm run dev` não subia nem o processo `http` — `buildVanStorage`
- * faz `throw` (`composition.ts:782`) e é chamado de forma eager na composição do `financial`
- * (`:949`). Nada acusava, porque nenhum gate olhava o template.
- *
- * ⚠️ O QUE FALTAVA, E É A RAZÃO DESTE ARQUIVO. O gate `workloads-manifest.test.ts` é de MÃO ÚNICA:
- * o caso dele "toda variável declarada aparece no fonte" cobre manifesto → código, e o "toda
- * leitura de ambiente vive em config" restringe ONDE se lê. Nenhum dos dois cobre a volta
- * **código → manifesto**: uma env nova, lida num `*-config.ts` legítimo e não declarada, passava
- * verde. É essa volta que o segundo caso aqui fecha.
- *
- * ESCOPO — três propriedades, nenhuma delas uma contagem:
- *
- *   variável no manifesto sem entrada no catálogo        → ACUSA
- *   variável lida em src/ sem entrada no catálogo        → ACUSA
- *   entrada no catálogo que nenhuma unidade declara      → ACUSA, salvo `notComposed` justificado
- *
- * A terceira é o que impede a isenção de virar porta aberta: não declarar é permitido **desde que
- * o motivo esteja escrito na própria entrada**, e o motivo é verificável lendo o código citado.
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 import { execFileSync } from 'node:child_process';
@@ -48,11 +18,6 @@ const SELF: readonly string[] = ['src/deploy/workloads.ts', 'src/deploy/env-cata
 /**
  * As quatro formas de ler uma env pelo NOME.
  *
- * @remarks
- * O `workloads-manifest.test.ts` detecta a FORMA de acesso (`process.env` ou `env[`) para decidir
- * QUEM lê; aqui o que importa é O QUÊ, então os padrões capturam o identificador. Um nome com
- * menos de três caracteres não é casado de propósito: `env.ID` seria ruído, e nenhuma variável do
- * produto tem nome tão curto.
  */
 const NAME_PATTERNS: readonly RegExp[] = [
   /process\.env\.([A-Z][A-Z0-9_]{2,})/g,

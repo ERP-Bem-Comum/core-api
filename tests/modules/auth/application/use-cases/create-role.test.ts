@@ -1,12 +1,3 @@
-/**
- * W0 (RED) - AUTH-CREATE-ROLE: use case createRole (US5 da spec 006).
- *
- * DEVE FALHAR em W0 - o use case create-role.ts ainda nao existe.
- * Cria um papel novo: valida permissions (catalogo) + nome (RoleName) via dominio, checa
- * unicidade de nome via repo.list() (sem estender o port - YAGNI) e persiste. Usa o adapter
- * InMemory real de RoleRepository. ASCII puro.
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 
@@ -56,8 +47,6 @@ describe('AUTH-CREATE-ROLE — createRole', () => {
 
   it('nome duplicado (apos normalizacao do RoleName: trim + colapso de espacos) -> role-name-duplicate (sem save)', async () => {
     const store = makeInMemoryRoleStore();
-    // RoleName normaliza trim + colapsa espacos, mas e CASE-SENSITIVE. Para garantir o match,
-    // o existente e o novo tem o mesmo nome canonico apos normalizacao (espacos extras colapsam).
     await store.repository.save(makeRole('gerente', ['role:read']));
 
     const result = await createRole({ roleRepository: store.repository })({
@@ -68,7 +57,6 @@ describe('AUTH-CREATE-ROLE — createRole', () => {
     if (result.ok) return;
     assert.equal(result.error, 'role-name-duplicate');
 
-    // Nao persistiu o duplicado: continua so o original.
     const persisted = await store.repository.list();
     assert.equal(persisted.ok, true);
     if (!persisted.ok) return;

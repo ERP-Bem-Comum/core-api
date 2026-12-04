@@ -2,9 +2,6 @@ import { type Result, ok, err } from '../../../../shared/primitives/result.ts';
 import { immutable } from '../../../../shared/primitives/immutable.ts';
 import type { ReconciliationPeriodId } from './reconciliation-period-id.ts';
 
-// Fechamento de período (US6 — "selo" contábil). Domínio puro: a contagem de transações `Pending` é
-// feita pela application (repo); aqui só a regra (FR-013: fecha só sem pendências) + range válido.
-
 export type ReconciliationPeriodStatus = 'Open' | 'Closed';
 export type PeriodError =
   | 'invalid-period-range'
@@ -21,7 +18,6 @@ export type ReconciliationPeriod = Readonly<{
   closedBy: string | null;
 }>;
 
-// Evento de domínio (EN-passado). Publicado uma vez por fechamento.
 export type ReconciliationPeriodClosed = Readonly<{
   type: 'ReconciliationPeriodClosed';
   periodId: ReconciliationPeriodId;
@@ -46,15 +42,12 @@ export type ClosePeriodOutput = Readonly<{
   events: readonly ReconciliationPeriodClosed[];
 }>;
 
-// Reabertura de período (#203 — desfaz o "selo" contábil). Domínio puro: só transiciona o status.
-// Transações conciliadas permanecem conciliadas; saldos/relatórios derivam do estado atual.
 export type ReconciliationPeriodReopened = Readonly<{
   type: 'ReconciliationPeriodReopened';
   periodId: ReconciliationPeriodId;
   debitAccountRef: string;
   periodStart: Date;
   periodEnd: Date;
-  // Auditoria SEM migration: "quem/quando reabriu" vai no evento (não em coluna nova).
   reopenedBy: string;
   occurredAt: Date;
 }>;

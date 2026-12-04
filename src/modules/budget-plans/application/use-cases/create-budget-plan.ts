@@ -21,7 +21,6 @@ import {
 export type CreateBudgetPlanCommand = Readonly<{
   year: number;
   programRef: string;
-  // #1092 — "Criar a partir do ano de". Ausente: o plano nasce vazio, como antes.
   importFromYear?: number | undefined;
   updatedByRef: string;
 }>;
@@ -47,12 +46,9 @@ export type CreateBudgetPlanDeps = ClonePlanContentDeps &
 export type CreateBudgetPlanOutcome = Readonly<{
   plan: BudgetPlanEntity;
   event: BudgetPlanEvent;
-  // #1092 — com importação o plano nasce com os lançamentos da origem; sem ela, 0.
   totalInCents: number;
 }>;
 
-// Estratégia α (early return): passos dependentes — ref → programa → domínio → duplicidade →
-// [origem da importação → cópia] → persist.
 export const createBudgetPlan =
   (deps: CreateBudgetPlanDeps) =>
   async (
@@ -64,7 +60,6 @@ export const createBudgetPlan =
     const actor = UserRef.rehydrate(cmd.updatedByRef);
     if (!actor.ok) return actor;
 
-    // F7 da revisão: decide com os dois anos do pedido, antes de qualquer consulta.
     if (cmd.importFromYear !== undefined) {
       const years = BudgetPlan.checkImportYear(cmd.year, cmd.importFromYear);
       if (!years.ok) return years;
@@ -91,7 +86,6 @@ export const createBudgetPlan =
     if (existing.value !== null) return err('budget-plan-already-exists');
 
     if (cmd.importFromYear === undefined) {
-      // Plano novo por construção: INSERT puro, sem a leitura com trava do upsert (F8 da revisão).
       const saved = await deps.planRepo.create(plan, [event]);
       if (!saved.ok) return saved;
       return ok({ plan, event, totalInCents: 0 });
@@ -105,8 +99,6 @@ export const createBudgetPlan =
     const source = BudgetPlan.selectImportSource(plan, cmd.importFromYear, candidates.value);
     if (!source.ok) return source;
 
-    // O plano novo é independente da origem: raiz (sem parentId), RASCUNHO, v1.0, ids novos em tudo.
-    // O BudgetPlanCreated vai no mesmo commit da cópia.
     const cloned = await clonePlanContent(deps)({
       source: source.value,
       target: plan,

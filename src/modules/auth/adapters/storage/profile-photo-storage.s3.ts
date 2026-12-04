@@ -1,11 +1,3 @@
-/**
- * Adapter S3/MinIO do ProfilePhotoStorage (producao, ADR-0019).
- *
- * Port proprio do auth (ADR-0006: nao reusa o DocumentStorage de contracts). 2 commands:
- *   upload -> PutObjectCommand ; remove -> DeleteObjectCommand (idempotente: NoSuchKey -> ok).
- * try/catch so aqui; resultado sempre Result<void, ProfilePhotoStorageError>. ASCII puro.
- */
-
 import {
   S3Client,
   PutObjectCommand,
@@ -37,9 +29,6 @@ export const createS3ProfilePhotoStorage = (config: ProfilePhotoS3Config): Profi
   const client = new S3Client({
     endpoint: config.endpoint,
     region: config.region,
-    // Credenciais injetadas apenas quando presentes (dev/MinIO/Magalu).
-    // Ausentes -> SDK resolve via provider chain (IAM Role ECS/IMDS — prod AWS).
-    // Invariante XOR: se accessKeyId presente, secretAccessKey tambem esta (garantido pelo caller).
     ...(config.accessKeyId !== undefined
       ? {
           credentials: {
@@ -53,7 +42,6 @@ export const createS3ProfilePhotoStorage = (config: ProfilePhotoS3Config): Profi
   });
 
   const upload = async (
-    // eslint-disable-next-line @typescript-eslint/prefer-readonly-parameter-types
     input: UploadPhotoInput,
   ): Promise<Result<void, ProfilePhotoStorageError>> => {
     try {
@@ -89,7 +77,6 @@ export const createS3ProfilePhotoStorage = (config: ProfilePhotoS3Config): Profi
       const bytes = await res.Body.transformToByteArray();
       return ok({ bytes, contentType: res.ContentType ?? 'application/octet-stream' });
     } catch (cause) {
-      // NoSuchKey (GetObject) / NotFound (S3-compat variantes) -> objeto ausente, nao indisponibilidade.
       const name = cause instanceof Error ? cause.name : '';
       if (name === 'NoSuchKey' || name === 'NotFound') return err('photo-object-missing');
       return err('photo-storage-unavailable');

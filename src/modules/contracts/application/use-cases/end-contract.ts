@@ -20,22 +20,8 @@ import type {
   DocumentRepositoryError,
 } from '../../domain/document/repository.ts';
 
-// UC-07 (handbook/domain/contratos/03-gestao-contratos-context.md:70-74):
-// "Encerrar Contrato — Sistema (chegada da data fim) ou Gestor (distrato).
-//  Status → Encerrado ou Distratado. Evento publicado: ContratoEncerrado."
-//
-// O domínio já expõe as transições refinadas (Contract.expire / Contract.terminate).
-// Este use case orquestra: validar → fetch → parseActive → transição → save.
-//
-// CTR-HTTP-DISTRATO-DOCUMENTO: o distrato (`Terminate`) passa a capturar a **data
-// efetiva** (`terminatedAt`) e o **motivo** (`reason`), e exige um documento
-// `signed_termination` Active vinculado ao contrato (análogo a `activate` exigir
-// `signed_contract`). `endedAt` passa a ser a data efetiva (não mais o clock now),
-// validada não-futura contra `clock.now()`. `Expire` segue usando o clock.
-
 export type EndContractKind = 'Expire' | 'Terminate';
 
-// Discriminated command: `Terminate` carrega `terminatedAt` + `reason`; `Expire` não.
 export type EndContractCommand = Readonly<
   | { contractId: string; kind: 'Expire' }
   | { contractId: string; kind: 'Terminate'; terminatedAt: string; reason: string }
@@ -44,9 +30,7 @@ export type EndContractCommand = Readonly<
 export type EndContractError =
   | ContractIdError
   | 'contract-not-found'
-  // Distrato: data efetiva ausente/malformada ou futura.
   | 'terminate-invalid-date'
-  // Distrato: sem documento `signed_termination` Active vinculado.
   | 'terminate-no-signed-document'
   | ContractError
   | ContractRepositoryError
@@ -93,13 +77,10 @@ export const endContract =
     const active = Contract.parseActive(load.value);
     if (!active.ok) return active;
 
-    // Distrato: valida data efetiva não-futura + exige documento assinado vinculado.
-    // Para `Expire`, a data do evento segue do clock (chegada da data fim, MVP).
     let at = deps.clock.now();
     if (cmd.kind === 'Terminate') {
       const terminatedAt = new Date(cmd.terminatedAt);
       if (!isValidDate(terminatedAt)) return err('terminate-invalid-date');
-      // Data efetiva futura é inválida (RN do distrato) — compara com o clock.
       if (terminatedAt.getTime() > deps.clock.now().getTime()) {
         return err('terminate-invalid-date');
       }
@@ -122,7 +103,6 @@ export const endContract =
     );
     if (!ended.ok) return ended;
 
-    // Evento passado no 2º argumento de save — persiste state + outbox atomicamente (ADR-0015).
     const saveResult = await deps.contractRepo.save(ended.value.contract, [ended.value.event]);
     if (!saveResult.ok) return saveResult;
 

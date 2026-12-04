@@ -1,5 +1,5 @@
 #!/usr/bin/env perl
-# Gate de tombstone — Fase 2 da spec 041.
+# Gate de tombstone.
 #
 # Recusa o commit que apaga ou renomeia um `.md` ainda citado por outro documento, sem declarar o
 # destino (ou a lápide) em handbook/redirects.json.

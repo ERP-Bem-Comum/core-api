@@ -1,14 +1,3 @@
-/**
- * PARTNERS-INVITE-DOMAIN-EVENT — W0 (RED) — CA1/CA6: outbox de e-mail dedicado do partners.
- *
- * `InMemoryParEmailOutbox` espelha `InMemoryAuthOutbox` (fatia 01): `append` (rejeita eventId
- * duplicado) + helpers do worker (withPendingBatch / findPendingForUpdate / markProcessed /
- * markFailed / moveToDeadLetter). Single-consumer destrutivo (so o email-dispatch).
- *
- * DEVE FALHAR em W0: `partners/adapters/outbox/par-email-outbox.in-memory.ts` ainda nao existe.
- * ASCII puro.
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 
@@ -16,9 +5,6 @@ import { InMemoryParEmailOutbox } from '#src/modules/partners/adapters/outbox/pa
 import type { OutboxMessage } from '#src/modules/partners/application/ports/email-outbox.ts';
 
 const AT = new Date('2026-06-18T12:00:00.000Z');
-// Pendência é por consumidor desde #800/#824 — id fixo de teste, sem semântica de fanout aqui
-// (o comportamento com múltiplos consumidores é coberto em
-// `tests/shared/outbox/fanout-two-consumers.test.ts`).
 const CONSUMER_ID = 'par-email-outbox-test';
 
 const inviteMessage = (eventId: string): OutboxMessage => ({
@@ -58,7 +44,6 @@ describe('InMemoryParEmailOutbox (CA1/CA6)', () => {
     await outbox.port.append([inviteMessage('evt-1')]);
     await outbox.markProcessed(CONSUMER_ID, 'evt-1', AT);
     assert.equal(outbox.pendingFor(CONSUMER_ID).length, 0);
-    // idempotente: segunda chamada nao quebra
     await outbox.markProcessed(CONSUMER_ID, 'evt-1', AT);
     assert.equal(outbox.pendingFor(CONSUMER_ID).length, 0);
   });

@@ -10,12 +10,6 @@ import { InMemoryOutbox } from '#src/modules/contracts/adapters/outbox/outbox.in
 import { importContracts } from '#src/modules/contracts/application/use-cases/import-contracts.ts';
 import type { ImportContractRow } from '#src/modules/contracts/application/use-cases/import-contracts.ts';
 
-// W0 RED — CTR-IMPORT-LEGACY (UC-11) v1: use case `importContracts`.
-// Agnóstico de formato — consome ImportContractRow[] (o parser CSV/JSON vive no adapter/CLI).
-// Decisões: D1 só Contratos Mãe; D2 CNPJ validado e descartado; D3 atomicidade por linha;
-// dry-run não persiste; relatório por linha; falha de DADO = entrada no relatório; falha
-// de INFRA (repo) = erro top-level (aborta o lote).
-
 const D = (iso: string): Date => new Date(iso);
 
 const baseRow = (over: Partial<ImportContractRow> = {}): ImportContractRow => ({
@@ -37,10 +31,6 @@ const setup = () => {
   const clock = ClockFixed(D('2026-05-25'));
   return { outbox, contractRepo, clock, deps: { contractRepo: contractRepo.repo, clock } };
 };
-
-// ============================================================================
-// H1 — importar contratos válidos (persistente)
-// ============================================================================
 
 describe('importContracts — H1 happy path (persistente)', () => {
   it('cria N contratos, emite N ContractCreated, relatório N OK / 0 falhas', async () => {
@@ -72,10 +62,6 @@ describe('importContracts — H1 happy path (persistente)', () => {
   });
 });
 
-// ============================================================================
-// H2 — dry-run não persiste
-// ============================================================================
-
 describe('importContracts — H2 dry-run', () => {
   it('valida e reporta sem persistir nem emitir eventos', async () => {
     const w = setup();
@@ -96,10 +82,6 @@ describe('importContracts — H2 dry-run', () => {
     if (list.ok) assert.equal(list.value.length, 0);
   });
 });
-
-// ============================================================================
-// H3 — linha inválida é reportada, não aborta as outras (D3)
-// ============================================================================
 
 describe('importContracts — H3 linha inválida isolada', () => {
   it('valor zero na linha 2 falha; linhas 1 e 3 são criadas', async () => {
@@ -129,20 +111,11 @@ describe('importContracts — H3 linha inválida isolada', () => {
   });
 });
 
-// ============================================================================
-// H4 — dedup pelo número DERIVADO: colisão REJEITA (não reatribui) — issue #425
-// ============================================================================
-// O número gravado é derivado (seq legado + ano de vigência). A dedup passa a ser pelo número
-// DERIVADO — intra-arquivo (`seen`) e vs repositório (`findBySequentialNumber`) — e a colisão
-// vira `contract-sequential-number-duplicated`, como o import sempre fez. NUNCA reatribui: sem
-// `legacy_id`, o `sequential_number` é a única chave de dedup, então reatribuir duplicaria.
-
 describe('importContracts — H4 dedup pelo número derivado (issue #425)', () => {
   it('duplicata intra-arquivo (mesmo ano+seq derivado): 1ª cria, 2ª falha como duplicada', async () => {
     const w = setup();
     const useCase = importContracts(w.deps);
 
-    // Ambas derivam para 0030/2024 (inicio 2024, seq 30) → a 2ª colide e é rejeitada.
     const r = await useCase({
       rows: [
         baseRow({ numero: '030/2026', inicio: '2024-03-01', fim: '2024-12-31' }),
@@ -171,7 +144,6 @@ describe('importContracts — H4 dedup pelo número derivado (issue #425)', () =
       rows: [baseRow({ numero: '031/2026', inicio: '2024-01-10', fim: '2024-12-31' })],
       dryRun: false,
     });
-    // Linha distinta que deriva ao MESMO 0031/2024 → colide com o repo → rejeitada.
     const r = await useCase({
       rows: [baseRow({ numero: '031/2020', inicio: '2024-02-10', fim: '2024-12-31' })],
       dryRun: false,
@@ -201,7 +173,6 @@ describe('importContracts — H4 dedup pelo número derivado (issue #425)', () =
     const second = await useCase({ rows, dryRun: false });
     assert.equal(isOk(second), true);
     if (!second.ok) return;
-    // O número derivado é determinístico → re-importar acha no repo → rejeita. Idempotente.
     assert.equal(second.value.succeeded, 0);
     assert.equal(second.value.failed, 2);
     assert.equal(second.value.failures[0]?.error, 'contract-sequential-number-duplicated');
@@ -214,7 +185,6 @@ describe('importContracts — H4 dedup pelo número derivado (issue #425)', () =
     const w = setup();
     const useCase = importContracts(w.deps);
 
-    // 0005/2026 (inicio 2024) e 0005/2027 (inicio 2024) → ambos derivam 0005/2024.
     const r = await useCase({
       rows: [
         baseRow({ numero: '005/2026', inicio: '2024-01-10', fim: '2024-12-31' }),
@@ -234,16 +204,11 @@ describe('importContracts — H4 dedup pelo número derivado (issue #425)', () =
   });
 });
 
-// ============================================================================
-// #425 — deriva o ano de original_period_start (não verbatim)
-// ============================================================================
-
 describe('importContracts — #425 número derivado do ano de vigência inicial', () => {
   it('grava NNNN/ano-de-inicio, não o /YYYY verbatim do legado', async () => {
     const w = setup();
     const useCase = importContracts(w.deps);
 
-    // numero legado diz /2026, mas a vigência inicia em 2023 → número gravado deve ser 0015/2023.
     const r = await useCase({
       rows: [baseRow({ numero: '015/2026', inicio: '2023-05-10', fim: '2023-12-31' })],
       dryRun: false,
@@ -274,10 +239,6 @@ describe('importContracts — #425 número derivado do ano de vigência inicial'
     assert.equal(list.value[0]?.sequentialNumber, '0015/2023');
   });
 });
-
-// ============================================================================
-// H5 — CNPJ validado e descartado (D2)
-// ============================================================================
 
 describe('importContracts — H5 CNPJ validado e descartado', () => {
   it('CNPJ de formato inválido → linha falha com import-cnpj-invalid', async () => {
@@ -314,10 +275,6 @@ describe('importContracts — H5 CNPJ validado e descartado', () => {
     }
   });
 });
-
-// ============================================================================
-// Falha de INFRA (repo) aborta o lote com erro top-level
-// ============================================================================
 
 describe('importContracts — falha de infra aborta', () => {
   it('repo indisponível em findBySequentialNumber → err(contract-repo-unavailable)', async () => {

@@ -1,9 +1,3 @@
-/**
- * Serialização CSV da listagem de financiadores. Achata o agregado `Financier` (discriminado por
- * `status`) em células planas; formato (escape RFC 4180, anti-fórmula, BOM) vem do util
- * compartilhado `#src/shared/utils/csv.ts`. Espelha `supplier-csv.ts`. Adapter puro, sem IO.
- */
-
 import { toCsv } from '#src/shared/utils/csv.ts';
 import type { Financier } from '../../domain/financier/types.ts';
 

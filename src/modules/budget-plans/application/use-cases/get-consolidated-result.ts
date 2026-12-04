@@ -14,9 +14,6 @@ import type {
 import type { ProgramCatalogPort, ProgramCatalogError } from '../ports/program-catalog.ts';
 import { planTotal, budgetIdsOf, type PlanTotalError } from '../read-models/plan-total.ts';
 
-// CA1 — Consolidado ABC (JSON): agrega as raízes aprovadas por Ano × Programa, em centavos. Resumo
-// (total + por-plano); o detalhe (breakdown por centro de custo) vive no CSV. `totalCents` = Σ dos
-// totais dos planos (Σ orçamentos), espelhando o `data.totalInCents` do legado.
 export type ConsolidatedPlanSummary = Readonly<{
   id: string;
   programName: string;
@@ -66,7 +63,6 @@ export const getConsolidatedResult =
     if (!approved.ok) return approved;
     const current = selectCurrentApprovedByFamily(approved.value);
 
-    // #458 — mesma fonte do detalhe (CA4): uma agregação de somas para todos os planos aprovados.
     const sums = await deps.budgetResultRepo.sumByBudgetIds(budgetIdsOf(current));
     if (!sums.ok) return sums;
 

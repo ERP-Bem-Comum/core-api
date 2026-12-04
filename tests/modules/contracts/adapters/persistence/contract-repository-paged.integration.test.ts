@@ -1,15 +1,3 @@
-/**
- * CTR-HTTP-CONTRACT-LIST-FILTERS — W0 (RED) — listPaged no SQL (Drizzle/MySQL).
- *
- * Prova CA6: a filtragem/paginação roda NO BANCO (WHERE/LIKE/ORDER BY/LIMIT/OFFSET +
- * COUNT), não em memória. Gated por `MYSQL_INTEGRATION=1` (skipa sem Docker — sem
- * ERR_MODULE_NOT_FOUND porque os imports resolvem). Adicionado ao script
- * `pnpm run test:integration` para não ficar órfão.
- *
- * DEVE FALHAR (mesmo gated, ao rodar com Docker) enquanto `listPaged` não existir no
- * adapter Drizzle. Sem Docker: todos os `it` viram skip.
- */
-
 import { describe, it, before, after, beforeEach } from 'node:test';
 import { strict as assert } from 'node:assert';
 import process from 'node:process';

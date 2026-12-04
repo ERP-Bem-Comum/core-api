@@ -77,6 +77,9 @@ cli-state.json
 *.sqlite
 *.sqlite-journal
 
+# Cache derivado da Tabela de Domínio do SPB (gerado pelo query-domain.pl a partir do .xls)
+.claude/skills/cnab240-bradesco/.cache/
+
 # Scratch directories de testes E2E — outputs, payloads de injeção, sqlite junk
 tests/reports/e2e-scratch/
 

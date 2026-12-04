@@ -1,9 +1,3 @@
-/**
- * FIN-DOC-PARSE-ONLY — W0 (RED) — #580: smoke HTTP do parse-only. A rota existe, valida magic-bytes,
- * devolve o DTO de campos e NÃO cria documento. (A lógica de extração/resolução é coberta no teste de
- * use case parse-document.test.ts; aqui é a fiação da borda + o contrato de resposta.)
- */
-
 import { describe, it, before, after } from 'node:test';
 import { strict as assert } from 'node:assert';
 import type { preHandlerAsyncHookHandler } from 'fastify';
@@ -77,13 +71,11 @@ describe('FIN-DOC-PARSE-ONLY — POST /documents/parse (#580)', () => {
     const res = await parse('text/xml', Buffer.from('<nfse><n>1</n></nfse>', 'utf8'));
     assert.equal(res.statusCode, 200, res.body);
     const body = res.json() as Record<string, unknown>;
-    // Contrato: as chaves existem (auto-fill do front). Sem partners (memory) → supplierRef null.
     assert.equal('supplierRef' in body, true);
     assert.equal('type' in body, true);
     assert.equal('documentNumber' in body, true);
     assert.equal(Array.isArray(body.retentions), true);
     assert.equal(body.supplierRef, null);
-    // Não devolve id de documento (não cria nada).
     assert.equal('id' in body, false);
   });
 

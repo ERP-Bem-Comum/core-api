@@ -1,10 +1,3 @@
-/**
- * #235 (FIN-PAYABLE-READMODEL) — W0 RED · CA1.
- * O evento DocumentSaved deve carregar o snapshot projetável (por título + refs do documento),
- * para alimentar a projeção do read-model fin_payable_view (ADR-0022 — projeção evento-carregada).
- * Hoje o evento é magro ({ type, documentId, payableIds }) → asserts abaixo falham.
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 
@@ -22,7 +15,6 @@ const CLOCK = ClockFixed(new Date('2026-06-15T12:00:00Z'));
 const emptyReader = createInMemoryContractCategorizationReadStore();
 const emptyCedente = createInMemoryCedenteAccountStore();
 
-// net = 100000 − 5000 (fonte) − 17500 (retenções) = 77500; 1 pai + 3 filhos.
 const nfseCommand = () => ({
   documentNumber: 'NFS-1',
   type: 'NFS-e' as const,
@@ -54,11 +46,9 @@ describe('financial/application — DocumentSaved enriquecido para projeção (#
     const saved = outbox.all().find((e): e is DocumentSaved => e.type === 'DocumentSaved');
     assert.ok(saved, 'esperava DocumentSaved no outbox');
 
-    // refs do documento (uma vez)
     assert.equal(saved.supplierRef, SUP);
     assert.equal(saved.contractRef, null);
 
-    // snapshot por título: 1 pai (77500, Open) + 3 filhos
     assert.equal(saved.payables.length, 4);
     const parent = saved.payables.find((p) => p.kind === 'Parent');
     assert.ok(parent, 'esperava título pai no snapshot');

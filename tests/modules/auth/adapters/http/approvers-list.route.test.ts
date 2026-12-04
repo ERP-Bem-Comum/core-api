@@ -1,13 +1,3 @@
-/**
- * FIN-APPROVER-LISTING (#148) — GET /api/v1/approvers: usuários com `payable:approve`.
- *
- * Completa o lado pendente de #148 (o approverRef no create já existe). Lista os aprovadores
- * para o front popular o dropdown. RBAC: gate `user:list` (é listagem de usuários). Driver memory.
- *
- * DEVE FALHAR em W0 — approversHttpPlugin / a rota /approvers ainda não existem.
- * ASCII puro (espelha users-list.route.test.ts).
- */
-
 import { describe, it, before, after } from 'node:test';
 import { strict as assert } from 'node:assert';
 
@@ -112,11 +102,9 @@ describe('FIN-APPROVER-LISTING — GET /api/v1/approvers (#148)', () => {
     });
     assert.equal(res.statusCode, 200, res.body);
     const body = res.json() as ApproversBody;
-    // 4 usuários ativos semeados; só os 2 com payable:approve aparecem (admin/plain filtrados).
     assert.equal(body.items.length, 2);
     for (const item of body.items) {
       assert.equal(typeof item.id, 'string');
-      // Minimização: a projeção não expõe email.
       assert.ok(!Object.prototype.hasOwnProperty.call(item, 'email'), 'não deve expor email');
     }
   });

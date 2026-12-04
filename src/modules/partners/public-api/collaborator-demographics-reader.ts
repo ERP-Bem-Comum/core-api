@@ -1,21 +1,3 @@
-/**
- * Reader boot-scoped da agregacao demografica da equipe (REPORTS-TEAM-DEMOGRAPHICS - REP-1) -
- * public-api do `partners`.
- *
- * **Boot-scoped:** `openCollaboratorDemographicsReader` abre o pool MySQL UMA vez e devolve
- * `list`/`close`. O consumidor (borda HTTP do `reports`) abre no boot e fecha so no `shutdown()` -
- * nunca por requisicao. Reabrir pool por operacao foi a causa estrutural do incidente
- * `handbook/incidents/0001-prod-rds-connection-exhaustion-2026-07-10.md`. Molde:
- * `openCollaboratorProjectionReader`.
- *
- * SELECT das 4 colunas demograficas CRUAS de `par_collaborators` (sem passar pelo mapper do
- * agregado, de proposito): o CA5 exige que valor fora da lista canonica caia em `OUTROS` em vez de
- * reprovar a leitura inteira. A agregacao e delegada a funcao PURA
- * `aggregateTeamDemographics` - este arquivo so faz I/O.
- *
- * `referenceDate` vem do `Clock` injetado (testavel via ClockFixed) - nunca `new Date()` aqui.
- * Read-only: so contagem cruza a fronteira, nunca linha por pessoa (CA2).
- */
 import process from 'node:process';
 
 import { type Result, ok, err } from '#src/shared/primitives/result.ts';

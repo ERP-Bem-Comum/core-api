@@ -69,7 +69,6 @@ describe('catálogo de municípios', () => {
     for (const uf of ufs) {
       assert.equal(isOk(State.parse(uf)), true, `UF inválida no catálogo: ${uf}`);
     }
-    // o catálogo cobre todas as 27 UFs
     assert.equal(ufs.size, 27);
   });
 });

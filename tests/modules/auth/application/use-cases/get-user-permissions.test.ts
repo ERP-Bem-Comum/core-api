@@ -1,16 +1,3 @@
-/**
- * W0 (RED) - Tests para o use case getUserPermissions (modulo auth, US1 da spec 006).
- *
- * Ticket: AUTH-GET-USER-PERMISSIONS. Cobre:
- *   - uniao das permissoes de multiplas roles, deduplicada
- *   - inclui contract:mass-approve quando presente
- *   - id sem formato valido -> err('user-id-invalid')
- *   - id valido inexistente -> err('user-not-found')
- *   - usuario disabled ainda retorna as permissoes (active OU disabled)
- *
- * DEVE FALHAR em W0 - get-user-permissions.ts ainda nao existe. ASCII puro.
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 

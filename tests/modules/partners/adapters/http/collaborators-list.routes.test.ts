@@ -1,15 +1,3 @@
-/**
- * COLLABORATORS-HTTP-LIST (P1b) — W0 (RED) — GET /api/v1/collaborators paginado + filtros.
- *
- * DEVE FALHAR: a rota de lista ainda usa o shape mínimo da P0 (`meta.total`, item enxuto,
- * sobre o repo vazio) e `listCollaboratorRecords` não existe. GREEN quando o W1 alinhar a
- * lista ao legado: item = DTO `Collaborator` completo (reusa `collaboratorToDetailDto`),
- * `meta { itemCount,totalItems,itemsPerPage,totalPages,currentPage }`, lendo do reader
- * semeado, com os 5 filtros (reusa `collaboratorMatchesFilter`) + paginação.
- *
- * Driver memory: colaboradores semeados como read-records (agregado + legacyId/timestamps).
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 
@@ -49,21 +37,19 @@ const mkActive = (name: string, cpf: string, occupationArea: string) => {
   return r.value.collaborator;
 };
 
-const recordOf = (collaborator: CollaboratorEntity, legacyId: number): CollaboratorReadRecord => ({
+const recordOf = (collaborator: CollaboratorEntity): CollaboratorReadRecord => ({
   collaborator,
-  legacyId,
   createdAt: NOW,
   updatedAt: NOW,
 });
 
-// 2 ativos (PARC, DDI) + 1 inativo (PARC). CPFs válidos distintos.
 const seedRecords = (): readonly CollaboratorReadRecord[] => {
   const ana = mkActive('Ana', '11144477735', 'PARC');
   const bruno = mkActive('Bruno', '52998224725', 'DDI');
   const carlaActive = mkActive('Carla', '39053344705', 'PARC');
   const deact = Collaborator.deactivate(carlaActive, 'SOLICITACAO_RESCISAO_CONTRATUAL', NOW);
   assert.ok(deact.ok, `fixture deactivate: ${deact.ok ? '' : deact.error}`);
-  return [recordOf(ana, 1), recordOf(bruno, 2), recordOf(deact.value.collaborator, 3)];
+  return [recordOf(ana), recordOf(bruno), recordOf(deact.value.collaborator)];
 };
 
 const makeApp = async (records: readonly CollaboratorReadRecord[]) => {

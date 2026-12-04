@@ -15,7 +15,9 @@ export type CommentRule =
   | 'type-param-unknown'
   | 'type-param-missing'
   | 'directive-not-allowed'
-  | 'see-target-not-allowed';
+  | 'see-target-not-allowed'
+  | 'tsdoc-forbidden-content'
+  | 'tsdoc-multi-sentence';
 
 /** Uma violação: a regra, a linha (1-based) e a mensagem. */
 export type CommentFinding = Readonly<{
@@ -384,6 +386,137 @@ const tsdocTags = (text: string): readonly TsdocTag[] => {
   }));
 };
 
+type TsdocLine = Readonly<{ text: string; offset: number; fenced: boolean }>;
+
+type TsdocSection = Readonly<{ tag: string | null; offset: number; lines: readonly TsdocLine[] }>;
+
+const tsdocSections = (text: string): readonly TsdocSection[] => {
+  const sections: { tag: string | null; offset: number; lines: TsdocLine[] }[] = [
+    { tag: null, offset: 0, lines: [] },
+  ];
+  let insideFence = false;
+  tsdocBodyLines(text).forEach((raw, offset) => {
+    const line = raw.trimEnd();
+    const content = line.trim();
+    const isFence = content.startsWith('```');
+    const fenced = insideFence || isFence;
+    if (isFence) insideFence = !insideFence;
+    const tag = fenced ? undefined : /^@(\w+)/.exec(content)?.[1];
+    if (tag === undefined) {
+      sections.at(-1)?.lines.push({ text: line, offset, fenced });
+    } else {
+      const first = { text: content.slice(tag.length + 1).trim(), offset, fenced };
+      sections.push({ tag, offset, lines: [first] });
+    }
+  });
+  return sections;
+};
+
+const CODE_SPAN = /`[^`]*`|\{@link[^}]*\}/g;
+
+const PARAGRAPH_START = /^(?:[-*+]\s|\d+[.)]\s|\||#)/;
+
+const FENCE_MARK = '```';
+
+const paragraphsOf = (lines: readonly TsdocLine[]): readonly string[] => {
+  const out: string[][] = [[]];
+  const open = (): void => {
+    if ((out.at(-1) ?? []).length > 0) out.push([]);
+  };
+  for (const line of lines) {
+    const content = line.text.trim();
+    if (line.fenced) {
+      if (out.at(-1)?.[0] !== FENCE_MARK) {
+        open();
+        out.at(-1)?.push(FENCE_MARK);
+      }
+    } else if (content === '') {
+      open();
+    } else {
+      if (out.at(-1)?.[0] === FENCE_MARK || PARAGRAPH_START.test(content)) open();
+      out.at(-1)?.push(content);
+    }
+  }
+  return out.filter((p) => p.length > 0).map((p) => p.join(' '));
+};
+
+const ABBREVIATION = /(?:^|[\s(])(?:ex|e\.g|i\.e|etc|vs|cf|p\.ex|obs|aprox|nº|art|máx|mín)$/i;
+
+const SENTENCE_END = /[.!?]+(?=\s+(\S))/gu;
+
+const LOWERCASE = /^\p{Ll}/u;
+
+const firstSentenceEnd = (s: string): number | null => {
+  const masked = s.replace(CODE_SPAN, (m) => 'X'.repeat(m.length));
+  for (const m of masked.matchAll(SENTENCE_END)) {
+    const continues = LOWERCASE.test(m[1] ?? '') || ABBREVIATION.test(masked.slice(0, m.index));
+    if (!continues) return m.index + m[0].length;
+  }
+  return null;
+};
+
+const firstSentence = (paragraphs: readonly string[]): string => {
+  const first = paragraphs[0] ?? '';
+  const end = firstSentenceEnd(first);
+  return end === null ? first : first.slice(0, end).trim();
+};
+
+const isMultiSentence = (paragraphs: readonly string[]): boolean =>
+  paragraphs.length > 1 || firstSentenceEnd(paragraphs[0] ?? '') !== null;
+
+const VERBATIM_TAGS: ReadonlySet<string> = new Set(['example', 'see']);
+
+const ALLOWED_ID = /^(?:PT-BR|UTF-(?:8|16)|SHA-\d+|YYYY-MM-DD|ECMA-\d+|CWE-\d+|ISO-\d+)$/;
+
+const RULE_ID = /\b[A-Z][A-Z0-9]*(?:-[A-Z0-9]+)+\b/g;
+
+const FORBIDDEN_CONTENT: readonly (readonly [RegExp, string])[] = [
+  [/\bADRs?\b/, 'número de ADR'],
+  [/(?:^|[^\w&/])#\d+\b/, 'número de issue ou PR'],
+  [/\b(?:19|20)\d{2}-\d{2}-\d{2}\b|\b\d{2}\/\d{2}\/(?:19|20)\d{2}\b/, 'data'],
+  [/⚠/, 'alerta ⚠️'],
+  [/https?:\/\//, 'URL'],
+  [/handbook\//, 'caminho de `handbook/`'],
+];
+
+const forbiddenIn = (line: string): string | null => {
+  const prose = line.replace(CODE_SPAN, '');
+  const hit = FORBIDDEN_CONTENT.find(([pattern]) => pattern.test(prose));
+  if (hit !== undefined) return hit[1];
+  const ids = [...prose.matchAll(RULE_ID)].map((m) => m[0]);
+  const id = ids.find((candidate) => !ALLOWED_ID.test(candidate));
+  return id === undefined ? null : `id de regra, ticket ou spec (\`${id}\`)`;
+};
+
+const contentFindings = (text: string, docLine: number): readonly CommentFinding[] =>
+  tsdocSections(text)
+    .filter((section) => section.tag === null || !VERBATIM_TAGS.has(section.tag))
+    .flatMap((section) => {
+      const where = section.tag === null ? 'a descrição' : `\`@${section.tag}\``;
+      const multi: readonly CommentFinding[] = isMultiSentence(paragraphsOf(section.lines))
+        ? [
+            {
+              rule: 'tsdoc-multi-sentence',
+              line: docLine + section.offset,
+              detail: `${where} tem mais de uma frase: o TSDoc diz só o quê, numa frase`,
+            },
+          ]
+        : [];
+      const forbidden = section.lines.flatMap((line): readonly CommentFinding[] => {
+        const what = line.fenced ? null : forbiddenIn(line.text);
+        return what === null
+          ? []
+          : [
+              {
+                rule: 'tsdoc-forbidden-content',
+                line: docLine + line.offset,
+                detail: `${what} em TSDoc: o porquê e a referência vivem fora do código`,
+              },
+            ];
+      });
+      return [...multi, ...forbidden];
+    });
+
 const documentedName = (rest: string): string => {
   const afterType = rest.startsWith('{') ? rest.slice(rest.indexOf('}') + 1).trim() : rest;
   const match = /^\[?([\w$]+)/.exec(afterType);
@@ -511,6 +644,7 @@ const followingCodeStart = (
       const transparent =
         lexeme.kind === SyntaxKind.SingleLineCommentTrivia &&
         isAllowedLineComment(commentText, scope);
+      if (isTsdoc(commentText)) return { problem: 'há outro TSDoc entre ele e a declaração' };
       if (!transparent) return { problem: 'há outro comentário entre ele e a declaração' };
       newlines = 0;
     } else if (lexeme.kind !== SyntaxKind.WhitespaceTrivia) {
@@ -537,7 +671,7 @@ const tsdocFindings = (
   if (declaration === undefined) return [looseFinding(line, 'não precede nenhum nó')];
   const problem = placementProblem(declaration, next.start);
   if (problem !== null) return [looseFinding(line, problem)];
-  return tagFindings(text, line, declaration);
+  return [...tagFindings(text, line, declaration), ...contentFindings(text, line)];
 };
 
 const commentFindings = (
@@ -579,6 +713,176 @@ export const scanComments = (sf: SourceFile, scope: CommentScope): readonly Comm
  */
 export const scopeOf = (relPath: string): CommentScope =>
   relPath.startsWith('tests/') ? 'tests' : 'source';
+
+type TextEdit = Readonly<{ start: number; end: number; text: string }>;
+
+const REMOVED_RULES: ReadonlySet<CommentRule> = new Set([
+  'line-comment',
+  'block-comment',
+  'loose-tsdoc',
+]);
+
+const LOOSE_BEHIND_ANOTHER_COMMENT = 'outro comentário';
+
+const EXPECT_ERROR_WITH_DESCRIPTION = /^\/\/\s*@ts-expect-error\b\s*\S/;
+
+const PURE_EXPECT_ERROR = '// @ts-expect-error';
+
+const lineStartOf = (text: string, pos: number): number => text.lastIndexOf('\n', pos - 1) + 1;
+
+const lineEndOf = (text: string, pos: number): number => {
+  const newline = text.indexOf('\n', pos);
+  return newline === -1 ? text.length : newline;
+};
+
+const isBlank = (char: string | undefined): boolean => char === ' ' || char === '\t';
+
+const removalOf = (text: string, pos: number, end: number): TextEdit => {
+  const lineStart = lineStartOf(text, pos);
+  const lineEnd = lineEndOf(text, end);
+  const aloneOnLine =
+    text.slice(lineStart, pos).trim() === '' && text.slice(end, lineEnd).trim() === '';
+  if (aloneOnLine) return { start: lineStart, end: Math.min(lineEnd + 1, text.length), text: '' };
+  let start = pos;
+  while (start > lineStart && isBlank(text[start - 1])) start -= 1;
+  return { start, end, text: '' };
+};
+
+const RESHAPED_RULES: ReadonlySet<CommentRule> = new Set([
+  'tag-not-allowed',
+  'example-repeated',
+  'tsdoc-multi-sentence',
+]);
+
+const PRINT_WIDTH = 100;
+
+const wrapped = (words: string, first: string, next: string): readonly string[] => {
+  const out: string[] = [];
+  let current = first;
+  let empty = true;
+  for (const word of words.split(/\s+/).filter((w) => w.length > 0)) {
+    if (!empty && `${current} ${word}`.length > PRINT_WIDTH) {
+      out.push(current);
+      current = next + word;
+    } else {
+      current = empty ? current + word : `${current} ${word}`;
+    }
+    empty = false;
+  }
+  return [...out, current.trimEnd()];
+};
+
+const exampleLines = (section: TsdocSection, prefix: string): readonly string[] => {
+  const [head, ...rest] = section.lines;
+  const body = rest.map((l) => l.text);
+  while (body.at(-1)?.trim() === '') body.pop();
+  const opening = head === undefined || head.text === '' ? '@example' : `@example ${head.text}`;
+  return [`${prefix}${opening}`, ...body.map((l) => (l === '' ? prefix.trimEnd() : prefix + l))];
+};
+
+const tagLines = (sections: readonly TsdocSection[], indent: string): readonly string[] => {
+  const prefix = `${indent} * `;
+  let examples = 0;
+  return sections.flatMap((section): readonly string[] => {
+    const { tag } = section;
+    if (tag === null || !ALLOWED_TAGS.has(tag)) return [];
+    if (tag === 'example') {
+      examples += 1;
+      return examples > 1 ? [] : exampleLines(section, prefix);
+    }
+    const content =
+      tag === 'see'
+        ? section.lines.map((l) => l.text.trim()).join(' ')
+        : firstSentence(paragraphsOf(section.lines));
+    return wrapped(`@${tag} ${content}`.trim(), prefix, `${indent} *   `);
+  });
+};
+
+const reshapedTsdoc = (text: string, indent: string): string | null => {
+  const [description, ...tags] = tsdocSections(text);
+  const summary = description === undefined ? '' : firstSentence(paragraphsOf(description.lines));
+  const kept = tagLines(tags, indent);
+  if (summary === '' && kept.length === 0) return null;
+  const oneLine = `/** ${summary} */`;
+  if (kept.length === 0 && indent.length + oneLine.length <= PRINT_WIDTH) return oneLine;
+  const prefix = `${indent} * `;
+  const head = summary === '' ? [] : wrapped(summary, prefix, prefix);
+  return ['/**', ...head, ...kept, `${indent} */`].join('\n');
+};
+
+const editFor = (
+  sf: SourceFile,
+  lexeme: Lexeme,
+  findings: readonly CommentFinding[],
+  scope: CommentScope,
+): TextEdit | null => {
+  const text = sf.text.slice(lexeme.pos, lexeme.end);
+  const removable = findings.some(
+    (f) =>
+      REMOVED_RULES.has(f.rule) &&
+      !(f.rule === 'loose-tsdoc' && f.detail.includes(LOOSE_BEHIND_ANOTHER_COMMENT)),
+  );
+  if (removable) return removalOf(sf.text, lexeme.pos, lexeme.end);
+  if (findings.some((f) => RESHAPED_RULES.has(f.rule))) {
+    const kept = reshapedTsdoc(text, sf.text.slice(lineStartOf(sf.text, lexeme.pos), lexeme.pos));
+    return kept === null
+      ? removalOf(sf.text, lexeme.pos, lexeme.end)
+      : { start: lexeme.pos, end: lexeme.end, text: kept };
+  }
+  const describedExpectError =
+    scope === 'tests' &&
+    findings.some((f) => f.rule === 'directive-not-allowed') &&
+    EXPECT_ERROR_WITH_DESCRIPTION.test(text);
+  return describedExpectError
+    ? { start: lexeme.pos, end: lexeme.end, text: PURE_EXPECT_ERROR }
+    : null;
+};
+
+const applyEdits = (text: string, edits: readonly TextEdit[]): string =>
+  [...edits]
+    .sort((a, b) => b.start - a.start)
+    .reduce((acc, e) => acc.slice(0, e.start) + e.text + acc.slice(e.end), text);
+
+const strippedText = (sf: SourceFile, scope: CommentScope): string => {
+  const lexemes = lexemesOf(sf);
+  const context = { scope, nodes: outermostNodeByTokenStart(sf) };
+  const edits = lexemes.flatMap((lexeme, index) => {
+    const findings = commentFindings(sf, lexemes, index, context);
+    const edit = findings.length === 0 ? null : editFor(sf, lexeme, findings, scope);
+    return edit === null ? [] : [edit];
+  });
+  return applyEdits(sf.text, edits);
+};
+
+/**
+ * Texto de cada arquivo sem os comentários que a regra proíbe, para os arquivos que mudam.
+ * @param root - Diretório absoluto ao qual os caminhos são relativos.
+ * @param relPaths - Caminhos dos arquivos a limpar.
+ * @returns Em `stripped`, o texto novo por caminho, só para arquivo que mudou; em `unparsed`, os
+ * caminhos que o compilador não entregou.
+ * @see tests/cleanup/comments-fix.test.ts
+ */
+export const stripPaths = (
+  root: string,
+  relPaths: readonly string[],
+): Readonly<{ stripped: ReadonlyMap<string, string>; unparsed: readonly string[] }> =>
+  withSourceFiles(
+    relPaths.map((p) => join(root, p)),
+    (files) => {
+      const stripped = new Map<string, string>();
+      const unparsed: string[] = [];
+      for (const file of relPaths) {
+        const sf = files.get(join(root, file));
+        if (sf === undefined) {
+          unparsed.push(file);
+          continue;
+        }
+        const next = strippedText(sf, scopeOf(file));
+        if (next !== sf.text) stripped.set(file, next);
+      }
+      return { stripped, unparsed };
+    },
+  );
 
 /**
  * Varre arquivos dados por caminho relativo a `root`.
@@ -624,14 +928,11 @@ const testCitationsOf = (sf: SourceFile): readonly Omit<TestCitation, 'file'>[] 
     });
 
 /**
- * Lê, dos blocos TSDoc dos arquivos dados, os `@see` cujo alvo começa por `tests/`. String,
- * template e comentário `//` não contam; a tag cujo alvo continua na linha seguinte conta, com o
- * alvo inteiro.
- *
+ * Lê, dos blocos TSDoc dos arquivos dados, os `@see` cujo alvo começa por `tests/`.
  * @param root - Diretório absoluto ao qual os caminhos são relativos.
  * @param relPaths - Caminhos dos arquivos a ler.
  * @returns As citações na ordem dos arquivos e, dentro de cada um, na ordem do texto; e, em
- * `unparsed`, os caminhos que o compilador não entregou.
+ *   `unparsed`, os caminhos que o compilador não entregou.
  */
 export const scanTestCitations = (
   root: string,

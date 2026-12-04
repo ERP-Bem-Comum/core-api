@@ -1,5 +1,5 @@
 #!/usr/bin/env perl
-# Statusline do ERP-CONTRACTS — duas linhas com:
+# Statusline do core-api — duas linhas com:
 #   L1: [Modelo] 📁 dir | 🌿 branch | 📛 sessão | 🔀 PR#N (status)
 #   L2: barra-contexto-colorida | cache-hit-% | cost | rate-limits-5h/7d
 #

@@ -1,20 +1,3 @@
-/**
- * FIN-LISTAGEM-TIMELINE — contrato de consumo da versão (optimistic lock) na borda HTTP.
- *
- * PROVA que o campo `version` viaja nas respostas e é rejeitado quando stale:
- *   1. POST cria → resposta inclui `version: 0`.
- *   2. GET /:id → `version` coerente (0).
- *   3. PATCH com versão lida da resposta anterior (0) → 200, resposta `version: 1`.
- *   4. PATCH com versão ANTIGA (0 stale) → 409 `document-version-conflict`.
- *   5. approve com versão atual (1) → 200, resposta `version: 2`.
- *   6. GET /documents (lista) → cada item inclui `version`.
- *
- * Vernon, _Implementing DDD_ (ddd--vernon-livro-vermelho.md:8869): "objects carry a version
- * number that is incremented when changes are made and checked before they are saved".
- *
- * Auth via hooks FAKE (mesmo padrão das demais suites HTTP deste módulo).
- */
-
 import { describe, it, before, after } from 'node:test';
 import { strict as assert } from 'node:assert';
 import { randomUUID } from 'node:crypto';
@@ -27,12 +10,8 @@ import {
   buildFinancialHttpDeps,
 } from '#src/modules/financial/public-api/http.ts';
 
-// ─── Perfis ──────────────────────────────────────────────────────────────────
-
 const WRITER = 'fiscal-document:write,fiscal-document:read,fiscal-document:cancel';
 const APPROVER = `${WRITER},payable:approve`;
-
-// ─── Hooks FAKE ──────────────────────────────────────────────────────────────
 
 const requireAuth: preHandlerAsyncHookHandler = async (req, reply) => {
   const auth = req.headers.authorization;
@@ -52,8 +31,6 @@ const authorize =
     }
     return undefined;
   };
-
-// ─── Factory App ──────────────────────────────────────────────────────────────
 
 interface AppHandle {
   app: Awaited<ReturnType<typeof buildApp>>;
@@ -82,8 +59,6 @@ after(async () => {
   await handle.teardown();
 });
 
-// ─── Helpers ─────────────────────────────────────────────────────────────────
-
 const nfseBody = (): Record<string, unknown> => ({
   type: 'NFS-e',
   documentNumber: `VER-001-${randomUUID()}`,
@@ -98,8 +73,6 @@ const nfseBody = (): Record<string, unknown> => ({
 
 const bearerWriter = { authorization: `Bearer ${WRITER}` };
 const bearerApprover = { authorization: `Bearer ${APPROVER}` };
-
-// ─── Testes ───────────────────────────────────────────────────────────────────
 
 describe('FIN-LISTAGEM-TIMELINE — version round-trip (optimistic lock na borda HTTP)', () => {
   it('CVR-001: POST cria → resposta inclui version: 0', async () => {
@@ -120,7 +93,6 @@ describe('FIN-LISTAGEM-TIMELINE — version round-trip (optimistic lock na borda
   });
 
   it('CVR-002: GET /:id após criação → version: 0 coerente', async () => {
-    // Cria o documento
     const createRes = await handle.app.inject({
       method: 'POST',
       url: '/api/v2/financial/documents',
@@ -130,7 +102,6 @@ describe('FIN-LISTAGEM-TIMELINE — version round-trip (optimistic lock na borda
     assert.equal(createRes.statusCode, 201, createRes.body);
     const docId = (createRes.json() as { id: string }).id;
 
-    // Lê via GET /:id
     const getRes = await handle.app.inject({
       method: 'GET',
       url: `/api/v2/financial/documents/${docId}`,
@@ -147,7 +118,6 @@ describe('FIN-LISTAGEM-TIMELINE — version round-trip (optimistic lock na borda
   });
 
   it('CVR-003: PATCH com version lida da criação (0) → 200, resposta version: 1', async () => {
-    // Cria → v0
     const createRes = await handle.app.inject({
       method: 'POST',
       url: '/api/v2/financial/documents',
@@ -158,7 +128,6 @@ describe('FIN-LISTAGEM-TIMELINE — version round-trip (optimistic lock na borda
     const created = createRes.json() as { id: string; version: number };
     assert.equal(created.version, 0);
 
-    // PATCH usando a version da resposta anterior → deve incrementar para 1
     const patchRes = await handle.app.inject({
       method: 'PATCH',
       url: `/api/v2/financial/documents/${created.id}`,
@@ -175,7 +144,6 @@ describe('FIN-LISTAGEM-TIMELINE — version round-trip (optimistic lock na borda
   });
 
   it('CVR-004: PATCH com version stale (0 enquanto atual é 1) → 409 document-version-conflict', async () => {
-    // Cria → v0
     const createRes = await handle.app.inject({
       method: 'POST',
       url: '/api/v2/financial/documents',
@@ -185,7 +153,6 @@ describe('FIN-LISTAGEM-TIMELINE — version round-trip (optimistic lock na borda
     assert.equal(createRes.statusCode, 201, createRes.body);
     const docId = (createRes.json() as { id: string }).id;
 
-    // Primeiro PATCH: v0 → v1 (bem-sucedido)
     const first = await handle.app.inject({
       method: 'PATCH',
       url: `/api/v2/financial/documents/${docId}`,
@@ -194,7 +161,6 @@ describe('FIN-LISTAGEM-TIMELINE — version round-trip (optimistic lock na borda
     });
     assert.equal(first.statusCode, 200, first.body);
 
-    // Segundo PATCH com versão stale (0) → deve ser 409
     const stale = await handle.app.inject({
       method: 'PATCH',
       url: `/api/v2/financial/documents/${docId}`,
@@ -209,7 +175,6 @@ describe('FIN-LISTAGEM-TIMELINE — version round-trip (optimistic lock na borda
   });
 
   it('CVR-005: approve com version atual (1) → 200, resposta version: 2', async () => {
-    // Cria → v0
     const createRes = await handle.app.inject({
       method: 'POST',
       url: '/api/v2/financial/documents',
@@ -219,7 +184,6 @@ describe('FIN-LISTAGEM-TIMELINE — version round-trip (optimistic lock na borda
     assert.equal(createRes.statusCode, 201, createRes.body);
     const docId = (createRes.json() as { id: string }).id;
 
-    // PATCH: v0 → v1
     const patchRes = await handle.app.inject({
       method: 'PATCH',
       url: `/api/v2/financial/documents/${docId}`,
@@ -230,7 +194,6 @@ describe('FIN-LISTAGEM-TIMELINE — version round-trip (optimistic lock na borda
     const afterPatch = patchRes.json() as { version: number };
     assert.equal(afterPatch.version, 1);
 
-    // approve com version: 1 → v2
     const approveRes = await handle.app.inject({
       method: 'POST',
       url: `/api/v2/financial/documents/${docId}/approve`,
@@ -248,7 +211,6 @@ describe('FIN-LISTAGEM-TIMELINE — version round-trip (optimistic lock na borda
   });
 
   it('CVR-007: create→PATCH→approve→undo-approval (correto) → 200 com version: 3', async () => {
-    // Cria → v0
     const createRes = await handle.app.inject({
       method: 'POST',
       url: '/api/v2/financial/documents',
@@ -258,7 +220,6 @@ describe('FIN-LISTAGEM-TIMELINE — version round-trip (optimistic lock na borda
     assert.equal(createRes.statusCode, 201, createRes.body);
     const docId = (createRes.json() as { id: string }).id;
 
-    // PATCH com v0 → v1
     const patchRes = await handle.app.inject({
       method: 'PATCH',
       url: `/api/v2/financial/documents/${docId}`,
@@ -268,7 +229,6 @@ describe('FIN-LISTAGEM-TIMELINE — version round-trip (optimistic lock na borda
     assert.equal(patchRes.statusCode, 200, patchRes.body);
     assert.equal((patchRes.json() as { version: number }).version, 1);
 
-    // approve com v1 → v2
     const approveRes = await handle.app.inject({
       method: 'POST',
       url: `/api/v2/financial/documents/${docId}/approve`,
@@ -278,7 +238,6 @@ describe('FIN-LISTAGEM-TIMELINE — version round-trip (optimistic lock na borda
     assert.equal(approveRes.statusCode, 200, approveRes.body);
     assert.equal((approveRes.json() as { version: number }).version, 2);
 
-    // undo-approval com v2 (correto) → v3
     const undoRes = await handle.app.inject({
       method: 'POST',
       url: `/api/v2/financial/documents/${docId}/undo-approval`,
@@ -295,7 +254,6 @@ describe('FIN-LISTAGEM-TIMELINE — version round-trip (optimistic lock na borda
   });
 
   it('CVR-008: undo-approval com version stale após ciclo completo → 409 document-version-conflict', async () => {
-    // Cria → v0
     const createRes = await handle.app.inject({
       method: 'POST',
       url: '/api/v2/financial/documents',
@@ -305,7 +263,6 @@ describe('FIN-LISTAGEM-TIMELINE — version round-trip (optimistic lock na borda
     assert.equal(createRes.statusCode, 201, createRes.body);
     const docId = (createRes.json() as { id: string }).id;
 
-    // PATCH com v0 → v1
     const patchRes = await handle.app.inject({
       method: 'PATCH',
       url: `/api/v2/financial/documents/${docId}`,
@@ -314,7 +271,6 @@ describe('FIN-LISTAGEM-TIMELINE — version round-trip (optimistic lock na borda
     });
     assert.equal(patchRes.statusCode, 200, patchRes.body);
 
-    // approve com v1 → v2
     const approveRes = await handle.app.inject({
       method: 'POST',
       url: `/api/v2/financial/documents/${docId}/approve`,
@@ -323,7 +279,6 @@ describe('FIN-LISTAGEM-TIMELINE — version round-trip (optimistic lock na borda
     });
     assert.equal(approveRes.statusCode, 200, approveRes.body);
 
-    // undo-approval com v2 → v3
     const undoRes = await handle.app.inject({
       method: 'POST',
       url: `/api/v2/financial/documents/${docId}/undo-approval`,
@@ -333,7 +288,6 @@ describe('FIN-LISTAGEM-TIMELINE — version round-trip (optimistic lock na borda
     assert.equal(undoRes.statusCode, 200, undoRes.body);
     assert.equal((undoRes.json() as { version: number }).version, 3);
 
-    // approve com v2 (stale — atual é v3) → 409
     const staleApprove = await handle.app.inject({
       method: 'POST',
       url: `/api/v2/financial/documents/${docId}/approve`,
@@ -345,8 +299,6 @@ describe('FIN-LISTAGEM-TIMELINE — version round-trip (optimistic lock na borda
       409,
       `approve com versão stale deve retornar 409, recebeu: ${staleApprove.statusCode} ${staleApprove.body}`,
     );
-    // #52 (OWASP API8): o body 4xx expõe o `code` público `conflict`, não o slug interno
-    // `document-version-conflict` (que fica só no log). O 409 prova o optimistic lock.
     const errBody = staleApprove.json() as { error: { code: string } };
     assert.equal(
       errBody.error.code,
@@ -356,7 +308,6 @@ describe('FIN-LISTAGEM-TIMELINE — version round-trip (optimistic lock na borda
   });
 
   it('CVR-006: GET /documents (lista) → cada item inclui version como número', async () => {
-    // Garante ao menos um documento no store
     const createRes = await handle.app.inject({
       method: 'POST',
       url: '/api/v2/financial/documents',

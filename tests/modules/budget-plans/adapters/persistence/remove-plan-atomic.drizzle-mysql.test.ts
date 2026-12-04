@@ -1,23 +1,3 @@
-// BGP-PLAN-DELETE (#453) — W0 RED — CA2: `BudgetPlanRepository.remove(plan)` contra MySQL real.
-//
-// Por que este teste é o coração do ticket: o schema NÃO apaga tudo sozinho.
-//
-//   bgp_budget_plans (parent_id → self, RESTRICT)
-//   ├── bgp_budgets        (→ plan, CASCADE)   ✔ o banco cuida
-//   ├── bgp_cost_centers   (→ plan, CASCADE) → categories → subcategories  ✔ o banco cuida
-//   └── bgp_budget_results (budget_id, subcategory_id — SEM FK NENHUMA)    ✘ ORFANA
-//
-// `bgp_budget_results` não tem FK (decisão do #377: o pai sofre replace-all). Logo um `DELETE` do
-// plano cascateia os budgets e deixa os resultados apontando para um budget que não existe mais —
-// lixo invisível que ainda soma no total por Rede. O delete dos results tem que ser explícito e na
-// MESMA transação, senão trocamos "não dá pra excluir" por "excluir corrompe".
-//
-// O RESTRICT do parent_id é o backstop de D2 (plano com filhos não some), mas quem devolve 409
-// limpo é a guarda de domínio — o erro de FK viraria 500.
-//
-// GATE: MYSQL_INTEGRATION=1. Skip limpo sem o env (só o teste estrutural roda no `pnpm test` puro).
-// RED esperado: `remove` ainda não existe no BudgetPlanRepository/adapter drizzle.
-
 import { describe, it, before, after } from 'node:test';
 import { strict as assert } from 'node:assert';
 import process from 'node:process';
@@ -56,7 +36,6 @@ const FIXTURE_MONTH = (() => {
   return m.value;
 })();
 
-// Estrutural — sempre roda (mesmo sem DB).
 describe('remove plan atomic — shape', () => {
   it('createDrizzleBudgetPlanRepository é função', () => {
     assert.equal(typeof createDrizzleBudgetPlanRepository, 'function');
@@ -86,14 +65,10 @@ if (integrationEnabled()) {
     await h.db.delete(h.schema.subcategories);
     await h.db.delete(h.schema.categories);
     await h.db.delete(h.schema.costCenters);
-    // FK auto-referente parent_id: filhos antes dos pais.
     await h.db.delete(h.schema.budgetPlans).where(isNotNull(h.schema.budgetPlans.parentId));
     await h.db.delete(h.schema.budgetPlans);
   };
 
-  // 1 plano RASCUNHO + 1 orçamento + 1 resultado dependente (o que precisa sumir junto).
-  // `year` é parâmetro porque dois seeds na mesma suíte colidiriam na UNIQUE
-  // (year, program_ref, version_major, version_minor).
   const seed = async (h: BudgetPlansMysqlHandle, year = 2026) => {
     const planRepo = createDrizzleBudgetPlanRepository(h);
     const resultRepo = createDrizzleBudgetResultRepository(h);
@@ -175,8 +150,6 @@ if (integrationEnabled()) {
 
       assert.equal(await countBudgets(handle, String(planId)), 0, 'orçamentos apagados (cascade)');
 
-      // O ponto do ticket: sem FK, só some se o delete for explícito. Um resultado sobrevivente
-      // aqui é lixo que ainda soma no total por Rede — pior que não ter a rota.
       assert.equal(
         await countResults(handle, String(budgetId)),
         0,
@@ -184,18 +157,11 @@ if (integrationEnabled()) {
       );
     });
 
-    // CA2 — a metade que faltava: o caminho feliz não prova ATOMICIDADE. Sem este teste, trocar a
-    // transação por dois awaits soltos deixaria os outros casos verdes enquanto corrompe dado.
-    //
-    // Gatilho: um plano FILHO faz o FK RESTRICT (parent_id) derrubar o DELETE do plano — que roda
-    // DEPOIS do delete dos results, dentro da mesma tx. Se há rollback, os results voltam.
-    // (O truque do #377 — evento de outbox malformado — não serve aqui: `remove` não recebe events.)
     it('CA2 rollback: o DELETE do plano falha → os results apagados VOLTAM (nada parcial)', async () => {
       assert.ok(handle !== null);
       await truncate(handle);
       const { planRepo, planId, budgetId, plan } = await seed(handle);
 
-      // Filho apontando para o plano: o RESTRICT vai recusar o DELETE do pai.
       const childId = BudgetPlanId.generate();
       const programRef = ProgramRef.rehydrate('33333333-3333-4333-8333-333333333333');
       assert.ok(isOk(programRef));
@@ -215,10 +181,8 @@ if (integrationEnabled()) {
 
       const r = await planRepo.remove(planId);
       assert.ok(!r.ok, 'o banco tem que recusar');
-      // 409, não 503: retry nunca passaria enquanto o filho existir.
       assert.equal(r.error, 'budget-plan-has-children');
 
-      // O coração: o delete dos results roda ANTES do DELETE que falha. Sem tx, eles teriam sumido.
       assert.equal(
         await countResults(handle, String(budgetId)),
         1,

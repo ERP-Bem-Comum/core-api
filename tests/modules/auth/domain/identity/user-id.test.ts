@@ -1,12 +1,3 @@
-/**
- * W0 (RED) - Tests para UserId (branded id) do modulo auth.
- *
- * Ticket: AUTH-AGG-USER. Espelha role-id.ts (UUID v4).
- *
- * Cobre CA1..CA3: generate aceito por rehydrate; rehydrate uuid ok; invalido -> err.
- * DEVEM FALHAR em W0 - user-id.ts nao existe. ASCII puro.
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 

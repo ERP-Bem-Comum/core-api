@@ -20,12 +20,6 @@ import { InMemoryAmendmentRepository } from '#src/modules/contracts/adapters/per
 import { InMemoryOutbox } from '#src/modules/contracts/adapters/outbox/outbox.in-memory.ts';
 import { homologateAmendment } from '#src/modules/contracts/application/use-cases/homologate-amendment.ts';
 
-// W0 RED — CTR-OUTBOX-INTEGRATION-IN-REPOS
-// setup usa InMemoryOutbox injetado nos repos.
-// deps NÃO contém mais eventBus.
-// Assertions de evento inspecionam outbox.all() / outbox.pending().
-// CA10 — homologateAmendment emite 2 eventos em saves separados.
-
 const D = (iso: string): Date => new Date(iso);
 const pd = (iso: string): PlainDate.PlainDate => {
   const r = PlainDate.from(iso.slice(0, 10));
@@ -59,10 +53,6 @@ const fixedPeriod = (startISO: string, endISO: string) => {
   return r.value;
 };
 
-// ============================================================================
-// Test harness — sets up world with active contract + pending amendment w/ doc
-// ============================================================================
-
 const setupWorld = async (
   overrides: {
     amendmentImpactCents?: number;
@@ -75,7 +65,6 @@ const setupWorld = async (
   const amendmentRepo = InMemoryAmendmentRepository(outbox.port);
   const clock = ClockFixed(D('2026-04-15'));
 
-  // Create an active contract
   const contractCreate = Contract.create({
     id: ContractId.generate(),
     sequentialNumber: '001/2026',
@@ -88,7 +77,6 @@ const setupWorld = async (
   });
   if (!contractCreate.ok)
     throw new Error(`fixture broken: ${JSON.stringify(contractCreate.error)}`);
-  // Tipa como union — pode evoluir para ExpiredContract via Contract.expire abaixo.
   let contract: ContractEntity = contractCreate.value.contract;
 
   if (overrides.contractIsExpired) {
@@ -97,10 +85,8 @@ const setupWorld = async (
     contract = expired.value.contract;
   }
 
-  // save direto no repo (sem evento de setup poluindo o outbox do teste)
   await contractRepo.repo.save(contract, []);
 
-  // Create a pending Addition amendment with signed document
   const amendmentCreate = Amendment.create({
     id: AmendmentId.generate(),
     contractId: contract.id,
@@ -121,7 +107,6 @@ const setupWorld = async (
   const amendment = attached.value.amendment;
   await amendmentRepo.repo.save(amendment, []);
 
-  // Reseta o outbox após setup — só queremos os eventos do caso de uso testado
   outbox.clear();
 
   return {
@@ -140,10 +125,6 @@ const deps = (world: Awaited<ReturnType<typeof setupWorld>>) => ({
   clock: world.clock,
 });
 
-// ============================================================================
-// Happy path
-// ============================================================================
-
 describe('homologateAmendment — happy path (Addition)', () => {
   it('homologates amendment, updates contract value, appends 2 events to outbox', async () => {
     const world = await setupWorld();
@@ -157,27 +138,22 @@ describe('homologateAmendment — happy path (Addition)', () => {
     assert.equal(isOk(r), true);
     if (!r.ok) return;
 
-    // Amendment is Homologated
     assert.equal(r.value.amendment.status, 'Homologated');
     assert.equal(r.value.amendment.homologatedAt?.getTime(), D('2026-04-15').getTime());
 
-    // Contract value increased
     assert.equal(r.value.contract.currentValue.cents, 10500000);
     assert.equal(r.value.contract.homologatedAmendmentIds.length, 1);
 
-    // 2 events returned in correct order
     assert.equal(r.value.events.length, 2);
     assert.equal(r.value.events[0]?.type, 'AmendmentHomologated');
     assert.equal(r.value.events[1]?.type, 'ContractStateUpdated');
 
-    // Defeito #1 — payload de ContractStateUpdated carrega snapshot do novo estado
     const stateEvent = r.value.events[1];
     if (stateEvent?.type === 'ContractStateUpdated') {
       assert.equal(stateEvent.newCurrentValue.cents, 10500000);
       assert.equal(stateEvent.newCurrentPeriod.kind, 'Fixed');
     }
 
-    // CA7 + CA10 — 2 eventos no outbox (1 por save)
     assert.equal(world.outbox.all().length, 2);
     assert.equal(world.outbox.all()[0]?.eventType, 'AmendmentHomologated');
     assert.equal(world.outbox.all()[1]?.eventType, 'ContractStateUpdated');
@@ -218,17 +194,12 @@ describe('homologateAmendment — happy path (Addition)', () => {
       homologatedBy: VALID_USER_UUID,
     });
 
-    // CA7 — eventos no outbox, em ordem
     const rows = world.outbox.all();
     assert.equal(rows.length, 2);
     assert.equal(rows[0]?.eventType, 'AmendmentHomologated');
     assert.equal(rows[1]?.eventType, 'ContractStateUpdated');
   });
 });
-
-// ============================================================================
-// Input validation
-// ============================================================================
 
 describe('homologateAmendment — input validation', () => {
   it('rejects invalid amendmentId', async () => {
@@ -268,10 +239,6 @@ describe('homologateAmendment — input validation', () => {
   });
 });
 
-// ============================================================================
-// Not found
-// ============================================================================
-
 describe('homologateAmendment — not found', () => {
   it('returns amendment-not-found when amendment does not exist', async () => {
     const world = await setupWorld();
@@ -298,15 +265,10 @@ describe('homologateAmendment — not found', () => {
   });
 });
 
-// ============================================================================
-// Mismatch
-// ============================================================================
-
 describe('homologateAmendment — mismatch', () => {
   it('rejects when amendment.contractId differs from passed contractId', async () => {
     const world = await setupWorld();
 
-    // Create a second active contract (sem evento)
     const otherContract = Contract.create({
       id: ContractId.generate(),
       sequentialNumber: '002/2026',
@@ -329,22 +291,16 @@ describe('homologateAmendment — mismatch', () => {
     assert.equal(isErr(r), true);
     if (!r.ok) assert.equal(r.error, 'amendment-contract-mismatch');
 
-    // Nothing should have been persisted as Homologated
     const a = await world.amendmentRepo.repo.findById(world.amendment.id);
     if (!a.ok || a.value === null) throw new Error('expected amendment');
     assert.equal(a.value.status, 'Pending');
   });
 });
 
-// ============================================================================
-// Domain error propagation
-// ============================================================================
-
 describe('homologateAmendment — domain rule propagation', () => {
   it('propagates amendment-without-signed-document when no doc attached', async () => {
     const world = await setupWorld();
 
-    // Create amendment WITHOUT signed document
     const createResult = Amendment.create({
       id: AmendmentId.generate(),
       contractId: world.contract.id,
@@ -364,7 +320,6 @@ describe('homologateAmendment — domain rule propagation', () => {
       homologatedBy: VALID_USER_UUID,
     });
     assert.equal(isErr(r), true);
-    // CTR-DOMAIN-TAGGED-ERRORS — `AmendmentError` virou tagged record (D22).
     if (!r.ok && typeof r.error === 'object' && 'tag' in r.error) {
       assert.equal(r.error.tag, 'AmendmentWithoutSignedDocument');
     }
@@ -379,7 +334,6 @@ describe('homologateAmendment — domain rule propagation', () => {
       homologatedBy: VALID_USER_UUID,
     });
     assert.equal(isErr(r), true);
-    // CTR-DOMAIN-TAGGED-ERRORS — `ContractError` virou tagged record (D22).
     if (!r.ok && typeof r.error === 'object' && 'tag' in r.error) {
       assert.equal(r.error.tag, 'ContractNotActive');
     }
@@ -388,7 +342,6 @@ describe('homologateAmendment — domain rule propagation', () => {
   it('propagates contract-value-would-go-negative for excessive Suppression', async () => {
     const world = await setupWorld({ contractValueCents: 1000000 });
 
-    // Create a Suppression bigger than contract value
     const suppression = Amendment.create({
       id: AmendmentId.generate(),
       contractId: world.contract.id,
@@ -414,16 +367,11 @@ describe('homologateAmendment — domain rule propagation', () => {
       homologatedBy: VALID_USER_UUID,
     });
     assert.equal(isErr(r), true);
-    // CTR-DOMAIN-TAGGED-ERRORS — `ContractError` virou tagged record (D22).
     if (!r.ok && typeof r.error === 'object' && 'tag' in r.error) {
       assert.equal(r.error.tag, 'ContractValueWouldGoNegative');
     }
   });
 });
-
-// ============================================================================
-// Side-effect isolation on error
-// ============================================================================
 
 describe('homologateAmendment — Addition acima do limite monetário seguro', () => {
   it('propaga ContractValueWouldExceedSafeInteger e não grava aditivo, contrato nem evento', async () => {
@@ -483,7 +431,6 @@ describe('homologateAmendment — side effects on error', () => {
       contractId: world.contract.id as unknown as string,
       homologatedBy: VALID_USER_UUID,
     });
-    // CA7 — sem eventos no outbox quando há erro de domínio
     assert.equal(world.outbox.all().length, 0);
   });
 
@@ -500,10 +447,6 @@ describe('homologateAmendment — side effects on error', () => {
     assert.equal(a.value.status, 'Pending');
   });
 });
-
-// ============================================================================
-// InMemory adapters behavior
-// ============================================================================
 
 describe('InMemoryContractRepository', () => {
   it('returns Ok(null) for unknown id', async () => {
@@ -529,7 +472,6 @@ describe('InMemoryContractRepository', () => {
     });
     if (!created.ok) throw new Error('fixture broken');
 
-    // CA1 — save aceita 2º argumento events
     await repo.repo.save(created.value.contract, []);
     const found = await repo.repo.findById(created.value.contract.id);
     assert.equal(isOk(found), true);
@@ -583,8 +525,6 @@ describe('InMemoryOutbox', () => {
     assert.equal(all[0]?.eventType, 'AmendmentHomologated');
     assert.equal(all[1]?.eventType, 'ContractStateUpdated');
 
-    // `pending()` virou `pendingFor(consumerId)` (#800/#824): pendência é por consumidor, não
-    // global. Id arbitrário aqui — o teste só checa que os dois eventos nasceram pendentes.
     const pending = outbox.pendingFor('test-consumer');
     assert.equal(pending.length, 2);
   });

@@ -2,9 +2,7 @@
 export const DATE_WINDOW_QUERY_FIELDS = ['dueFrom', 'dueTo', 'issuedFrom', 'issuedTo'] as const;
 
 /**
- * Converte os extremos de janela de data já validados pela query em `Date`, à meia-noite UTC. Só os
- * campos pedidos e presentes viram chave; o resto da query é ignorado.
- *
+ * Converte os extremos de janela de data já validados pela query em `Date`, à meia-noite UTC.
  * @typeParam K - os nomes dos campos de data
  * @param query - a query validada pelo schema da rota
  * @param fields - os campos de data a converter

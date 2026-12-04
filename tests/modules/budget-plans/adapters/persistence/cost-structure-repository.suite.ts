@@ -23,9 +23,6 @@ import type {
 } from '#src/modules/budget-plans/domain/cost-structure/types.ts';
 import type { CostStructureRepository } from '#src/modules/budget-plans/domain/cost-structure/repository.ts';
 
-// A factory entrega um repo pronto + um budgetPlanId JÁ semeado no store de apoio
-// (no Drizzle a linha `bgp_budget_plans` precisa existir p/ satisfazer a FK; no
-// in-memory basta gerar). Assim a suíte fica agnóstica ao backend.
 export interface CostStructureRepoFactory {
   make: () => Promise<{
     repo: CostStructureRepository;
@@ -34,7 +31,6 @@ export interface CostStructureRepoFactory {
   }>;
 }
 
-// Reconstrução por 3 SELECTs no Drizzle não garante ordem — comparação order-insensitive.
 const sortById = <T extends { id: { toString: () => string } }>(xs: readonly T[]): T[] =>
   [...xs].toSorted((a, b) => String(a.id).localeCompare(String(b.id)));
 
@@ -76,7 +72,6 @@ export const runCostStructureRepositoryContract = (
       if (teardown) await teardown();
     });
 
-    // Constrói uma árvore de 3 níveis pelas ops puras do domínio.
     const buildTree = (planId: BudgetPlanId): CostStructure => {
       let s = empty(planId);
 
@@ -190,7 +185,6 @@ export const runCostStructureRepositoryContract = (
       assert.ok(isOk(found));
       assert.deepEqual(normalize(found.value), normalize(s));
 
-      // Sanidade do agrupamento: cada cost-center guarda suas próprias categorias.
       const pagar = found.value.costCenters.find((cc) => String(cc.id) === String(ccPagar));
       const receber = found.value.costCenters.find((cc) => String(cc.id) === String(ccReceber));
       assert.ok(pagar !== undefined);
@@ -202,7 +196,6 @@ export const runCostStructureRepositoryContract = (
     it('save substitui a árvore inteira (replace-all)', async () => {
       assert.ok(isOk(await repo.save(buildTree(budgetPlanId))));
 
-      // Segunda árvore, totalmente diferente.
       let s2 = empty(budgetPlanId);
       const ccId = CostCenterId.generate();
       const r1 = addCostCenter(
@@ -222,9 +215,6 @@ export const runCostStructureRepositoryContract = (
       assert.equal(found.value.costCenters[0]?.direction, 'A RECEBER');
       assert.equal(found.value.costCenters[0]?.categories.length, 0);
     });
-
-    // --- W1-B (RED): escrita ATÔMICA guardada por status (`mutate`) ---------------------
-    // Fecha a flag Q4/TOCTOU: leitura do status + reescrita da árvore no MESMO commit.
 
     it('mutate aplica a op de domínio e persiste (plano editável)', async () => {
       const ccId = CostCenterId.generate();
@@ -265,9 +255,6 @@ export const runCostStructureRepositoryContract = (
       assert.equal(r.error, 'budget-plan-not-found');
     });
 
-    // BGP-COST-STRUCTURE-EDIT (#454 gap 3). O `active` é a INTENÇÃO de cada nó — o que a linha
-    // guarda. A herança é resolvida na leitura (`withInheritedActive`), não aqui: se o repositório
-    // gravasse o efetivo, reativar o pai não teria como distinguir quem foi desativado à mão.
     it('active faz round-trip por nó — a persistência guarda a intenção, não o efetivo', async () => {
       const tree = buildTree(budgetPlanId);
       const ccId = tree.costCenters[0]!.id;

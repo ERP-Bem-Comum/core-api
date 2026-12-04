@@ -6,7 +6,6 @@ import type {
   OutboxAppendError,
 } from '#src/modules/financial/application/ports/outbox.ts';
 
-// Adapter in-memory (testes + composition de memória). Acumula os eventos publicados; `all()` inspeciona.
 export const createInMemoryOutbox = (): Readonly<{
   port: FinancialOutbox;
   all: () => readonly FinancialAppendableEvent[];

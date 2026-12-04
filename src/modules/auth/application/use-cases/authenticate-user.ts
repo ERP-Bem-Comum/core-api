@@ -1,21 +1,3 @@
-/**
- * authenticateUser - use case do modulo auth (A5 + A5b, login). Imperative Shell (async, Result).
- *
- * Verifica credencial e emite o par da sessao hibrida: access JWT (TokenIssuer) + refresh opaco
- * (RefreshTokenMinter -> RefreshToken.issue -> persistido; o `token` claro vai ao cliente, o `tokenHash`
- * persiste). DD-LOGIN-01: parse falho de email/senha -> invalid-credentials (login nao valida politica);
- * ordem anti-enumeration (so revela user-disabled apos a senha correta).
- *
- * BE-REC-002 (anti-timing, OWASP WSTG-ATHN): quando o usuario NAO existe, roda um verify "dummy"
- * (contra um PasswordHash descartavel injetado) para que o tempo de resposta seja equivalente ao do
- * ramo "usuario existe, senha errada" - sem isso, o relogio vaza quais e-mails sao contas reais.
- *
- * BE-REC-001 (account lockout, OWASP WSTG-ATHN-03): cooldown progressivo por conta (DD-USER-06).
- * Em cooldown a resposta e GENERICA (invalid-credentials) - nao vaza existencia nem o bloqueio -, e
- * roda o verify dummy p/ manter o timing. Falha de senha incrementa; sucesso reseta o contador.
- * ASCII puro.
- */
-
 import { type Result, ok, err } from '../../../../shared/primitives/result.ts';
 import type { Clock } from '../../../../shared/ports/clock.ts';
 import * as Email from '../../domain/identity/email.ts';
@@ -63,12 +45,9 @@ type Deps = Readonly<{
   refreshTokenRepo: RefreshTokenRepository;
   clock: Clock;
   refreshTtlSeconds: number;
-  /**
-   * Hash descartavel para o verify "dummy" no ramo usuario-inexistente (BE-REC-002). Equaliza o
-   * tempo de resposta com o ramo senha-errada. Nunca corresponde a uma credencial real.
-   */
+  /** Hash descartavel para o verify "dummy" no ramo usuario-inexistente. */
   dummyPasswordHash: PasswordHash;
-  /** Persistencia do cooldown por conta (BE-REC-001). */
+  /** Persistencia do cooldown por conta. */
   lockoutStore: LoginLockoutStore;
   /** Politica do cooldown (threshold + steps de minutos). */
   lockoutPolicy: LockoutPolicy;
@@ -90,14 +69,10 @@ export const authenticateUser =
     const found = await deps.userReader.findByEmail(email.value);
     if (!found.ok) return found;
     if (found.value === null) {
-      // Anti-timing (BE-REC-002): paga o custo do verify mesmo sem usuario, descartando o resultado,
-      // para que este ramo demore o mesmo que "usuario existe, senha errada".
       await deps.passwordHasher.verify(password.value, deps.dummyPasswordHash);
       return err('invalid-credentials');
     }
 
-    // BE-REC-001: estado de cooldown da conta. Em cooldown -> resposta GENERICA (nao vaza
-    // existencia/bloqueio) + verify dummy p/ manter o timing equivalente ao ramo senha-errada.
     const lockoutR = await deps.lockoutStore.findByUserId(found.value.id);
     if (!lockoutR.ok) return lockoutR;
     const lockout = lockoutR.value ?? AccountLockout.initial(found.value.id);
@@ -115,7 +90,6 @@ export const authenticateUser =
       return err('invalid-credentials');
     }
 
-    // Senha correta: zera o contador (so grava se havia falhas pendentes).
     if (lockout.failedAttempts > 0) {
       const resetSaved = await deps.lockoutStore.save(AccountLockout.reset(lockout));
       if (!resetSaved.ok) return resetSaved;

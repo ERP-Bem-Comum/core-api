@@ -1,15 +1,3 @@
-/**
- * CTR-DB-DRIVER-MYSQL — W0 (RED) — repo level + CLI integration
- *
- * Cobre CA-3, CA-4 (exports), CA-9, CA-10 (suites contratuais),
- * CA-11 (UNIQUE constraint), CA-12 (transação atômica),
- * (CA-13/14 — lifecycle do buildMysqlContext da CLI — removidos com a CLI; CLI-RETIRE-EMBEDDED.)
- *
- * Todas as asserções funcionais usam opt-in `MYSQL_INTEGRATION=1` (padrão #3).
- * Estruturais (CA-3, CA-4) falham no W0 por erro de import enquanto
- * `repos/{contract,amendment}-repository.drizzle-mysql.ts` não existirem.
- */
-
 import { describe, it, before, after, beforeEach } from 'node:test';
 import { strict as assert } from 'node:assert';
 
@@ -33,9 +21,6 @@ const unwrapId = (raw: string): ContractId.ContractId => {
   return r.value;
 };
 
-// ─── Helper: handle compartilhado entre tests (1 pool) + truncate per-test ──
-// Abrir/fechar pool por teste fica caro. Mantemos 1 handle por arquivo de
-// suite e limpamos as tabelas antes de cada `make()` retornar.
 const TABLES_IN_FK_ORDER: readonly string[] = [
   'ctr_contract_homologated_amendments',
   'ctr_amendments',
@@ -43,22 +28,15 @@ const TABLES_IN_FK_ORDER: readonly string[] = [
 ];
 
 const truncateAll = async (handle: MysqlHandle): Promise<void> => {
-  // DELETE em ordem que respeita FK (filhas → pai). TRUNCATE é mais rápido mas
-  // requer SUPER em algumas instalações + reseta AUTO_INCREMENT (irrelevante
-  // aqui — sem AUTO_INCREMENT). DELETE FROM é seguro e suficiente.
   const { db, schema } = handle;
   await db.delete(schema.contractHomologatedAmendments);
   await db.delete(schema.amendments);
   await db.delete(schema.contracts);
-  // CTR-CONTRACT-SEQUENTIAL-NUMBER / CTR-AMENDMENT-SIGNEDAT-AND-NUMBER: reseta os contadores
-  // (por ano / por contrato) para determinismo (sem FK; ordem livre).
   await db.delete(schema.ctrContractSeq);
   await db.delete(schema.ctrAmendmentSeq);
-  // (silencia o TABLES_IN_FK_ORDER — fica como documentação inline)
   void TABLES_IN_FK_ORDER;
 };
 
-// ─── CA-3 / CA-4 — Exports dos repos (estrutural via import) ──────────────
 describe('CTR-DB-DRIVER-MYSQL — CA-3/4: shape dos repos drizzle-mysql', () => {
   it('CA-3: createDrizzleContractRepository é uma função', () => {
     assert.equal(typeof createDrizzleContractRepository, 'function');
@@ -69,11 +47,7 @@ describe('CTR-DB-DRIVER-MYSQL — CA-3/4: shape dos repos drizzle-mysql', () => 
   });
 });
 
-// ─── CA-9..12 — Suite contratual + constraints específicas ────────────────
-// Usa o mesmo padrão de `drizzle-sqlite.test.ts`: cada `make()` do factory
-// abre um repo "fresh-looking" (truncado), reutilizando handle persistente.
 if (integrationEnabled()) {
-  // Sentinel `let handle` setado no top-level before; visível nas factories.
   let handle: MysqlHandle | null = null;
 
   before(async () => {
@@ -84,9 +58,6 @@ if (integrationEnabled()) {
     handle = r.value;
   });
 
-  // CRÍTICO: sem este `after`, o pool mysql2 (com `enableKeepAlive: true`)
-  // mantém conexões TCP vivas e o processo node nunca termina — node:test
-  // não força exit enquanto houver handles I/O ativos.
   after(async () => {
     if (handle !== null) {
       await handle.close();
@@ -94,7 +65,6 @@ if (integrationEnabled()) {
     }
   });
 
-  // CA-9 — Suite contratual de ContractRepository.
   runContractRepositoryContract('Drizzle/MySQL (truncated)', {
     make: async () => {
       if (handle === null) throw new Error('fixture: handle MySQL não inicializado');
@@ -103,7 +73,6 @@ if (integrationEnabled()) {
     },
   });
 
-  // CA-10 — Suite contratual de AmendmentRepository.
   runAmendmentRepositoryContract('Drizzle/MySQL (truncated)', {
     make: async () => {
       if (handle === null) throw new Error('fixture: handle MySQL não inicializado');
@@ -112,7 +81,6 @@ if (integrationEnabled()) {
       return {
         repo: createDrizzleAmendmentRepository(handle),
         seedContract: async (contractId: string) => {
-          // Row mínima — campos extras placeholders, igual ao test SQLite.
           await db.insert(schema.contracts).values({
             id: contractId,
             sequentialNumber: `seed-${contractId.slice(0, 8)}`,
@@ -137,7 +105,6 @@ if (integrationEnabled()) {
     },
   });
 
-  // CA-11 e CA-12 — constraints específicas do MySQL real.
   describe('CTR-DB-DRIVER-MYSQL — CA-11/12: constraints reais', () => {
     beforeEach(async () => {
       if (handle === null) throw new Error('fixture: handle MySQL não inicializado');
@@ -153,7 +120,7 @@ if (integrationEnabled()) {
       });
       const c2 = buildContract({
         id: 'bbbbbbbb-2222-4222-8222-bbbbbbbbbbbb',
-        sequentialNumber: '999/2026', // mesmo número, id diferente — deve falhar
+        sequentialNumber: '999/2026',
       });
       const r1 = await repo.save(c1, []);
       assert.ok(r1.ok, `1º save falhou: ${!r1.ok ? JSON.stringify(r1.error) : ''}`);
@@ -161,8 +128,6 @@ if (integrationEnabled()) {
       assert.equal(r2.ok, false, '2º save com mesmo sequentialNumber deveria falhar');
     });
 
-    // CTR-CONTRACT-SEQUENTIAL-NUMBER — CA-2: numeração gerada transacionalmente
-    // (ctr_contract_seq + FOR UPDATE) é única e crescente por ano, e reinicia no ano novo.
     it('nextSequentialNumber: monotônico por ano e reinicia no ano seguinte', async () => {
       if (handle === null) throw new Error('fixture: handle MySQL não inicializado');
       const repo = createDrizzleContractRepository(handle);
@@ -177,9 +142,6 @@ if (integrationEnabled()) {
       assert.equal(c.value, '0001/2027');
     });
 
-    // CTR-HTTP-CANCEL-PENDING (ADR-0039): round-trip do estado Cancelled contra MySQL real.
-    // Exercita a migration 0011 (3 CHECKs revisados) + o mapper: o INSERT (ended_at NOT NULL +
-    // vigência NULL) deve PASSAR nos CHECKs `pending_consistency` e `ended_at_consistency`.
     it('Cancelled: save + findById round-trip (CHECKs + mapper)', async () => {
       if (handle === null) throw new Error('fixture: handle MySQL não inicializado');
       const repo = createDrizzleContractRepository(handle);
@@ -203,8 +165,6 @@ if (integrationEnabled()) {
       }
     });
 
-    // CTR-AMENDMENT-SIGNEDAT-AND-NUMBER (G3): número do aditivo gerado transacionalmente
-    // (ctr_amendment_seq + FOR UPDATE) é único e crescente POR CONTRATO; outro contrato reinicia.
     it('nextAmendmentNumber: monotônico por contrato; outro contrato reinicia', async () => {
       if (handle === null) throw new Error('fixture: handle MySQL não inicializado');
       const repo = createDrizzleAmendmentRepository(handle);
@@ -233,14 +193,13 @@ if (integrationEnabled()) {
       assert.ok(r1.ok, `1º save falhou: ${!r1.ok ? JSON.stringify(r1.error) : ''}`);
 
       const c2 = buildContract({
-        id: 'cccccccc-3333-4333-8333-cccccccccccc', // mesmo id
+        id: 'cccccccc-3333-4333-8333-cccccccccccc',
         sequentialNumber: '888/2026',
-        title: 'atualizado', // mudou
+        title: 'atualizado',
       });
       const r2 = await repo.save(c2, []);
       assert.ok(r2.ok, `2º save (upsert) falhou: ${!r2.ok ? JSON.stringify(r2.error) : ''}`);
 
-      // Verifica que o título foi atualizado (upsert atualizou a row existente)
       const idR = await repo.findById(c1.id);
       assert.ok(idR.ok && idR.value !== null);
       if (!idR.ok || idR.value === null) return;

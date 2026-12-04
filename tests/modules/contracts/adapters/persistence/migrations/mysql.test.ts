@@ -1,19 +1,3 @@
-/**
- * CTR-DB-MIGRATION-MYSQL — W0 (RED)
- *
- * Valida em duas camadas:
- *   (1) Estrutural — `drizzle.mysql.config.ts`, `package.json#scripts.db:generate:mysql`,
- *       arquivo `migrations/mysql/0000_*.sql` contém as estruturas esperadas (substring grep).
- *   (2) Funcional E2E — sobe MySQL via compose, aplica a migration via `docker exec`,
- *       valida estrutura observada em `INFORMATION_SCHEMA` e tenta violar CHECKs F-L1/F-L2.
- *
- * A camada (2) absorve a Suggestion #1 do W2 do ticket #2 (CTR-DB-SCHEMA-MYSQL-CTR-PREFIX) —
- * prova que os CHECKs funcionam em runtime, não só que estão declarados.
- *
- * Sustentação: ADR-0020 §"Convenção", DB audit findings F-H2/F-M2/F-L1/F-L2,
- * MySQL 8.4 Refman §INFORMATION_SCHEMA CHECK_CONSTRAINTS Table.
- */
-
 import { describe, it, before } from 'node:test';
 import { strict as assert } from 'node:assert';
 import { spawnSync } from 'node:child_process';
@@ -22,7 +6,6 @@ import { resolve, join } from 'node:path';
 
 import { mysqlTestContainer } from '#tests/support/mysql-conn.ts';
 
-// ─── Paths ────────────────────────────────────────────────────────────────
 const HERE = import.meta.dirname;
 const PROJECT_ROOT = resolve(HERE, '..', '..', '..', '..', '..', '..');
 const DRIZZLE_MYSQL_CONFIG = join(PROJECT_ROOT, 'db/drizzle/contracts.ts');
@@ -32,7 +15,6 @@ const MIGRATIONS_DIR = join(
   'src/modules/contracts/adapters/persistence/migrations/mysql',
 );
 
-// ─── Helpers ──────────────────────────────────────────────────────────────
 interface ExecOk {
   readonly code: number;
   readonly stdout: string;
@@ -65,22 +47,14 @@ const readMigrationSql = (): string => {
   return readFileSync(file, 'utf-8');
 };
 
-// Senha de root usada pelo container do compose. Os secrets reais (em
-// `secrets/*.txt`) são geridos pelo script `secrets:setup` ou pelo target
-// `pnpm test:integration`. Esta suite NÃO sobe/destrói o compose — apenas
-// fala com um container já em execução.
 const DUMMY_ROOT_PWD = 'rootpw-migration-test-only';
 const CONTAINER = mysqlTestContainer();
 const TEST_DB = 'core';
 
-// `--protocol=tcp` é obrigatório porque o mysql CLI default tenta socket Unix
-// em /var/run/mysqld/mysqld.sock, path inexistente no container oficial mysql:8.4
-// (server escuta em /var/run/mysqld/mysqlx.sock e via TCP em 3306). Forçar TCP
-// garante conexão consistente independente de imagem/versão.
 const MYSQL_CLI_FLAGS = `--protocol=tcp -h 127.0.0.1 -uroot -p"${DUMMY_ROOT_PWD}"`;
 
 const dockerExecRoot = (sql: string, db = TEST_DB): ExecOk => {
-  const escapedSql = sql.replace(/"/g, '\\"');
+  const escapedSql = sql.replace(/[\\"]/g, '\\$&');
   return sh(`docker exec ${CONTAINER} mysql ${MYSQL_CLI_FLAGS} -N -B -e "${escapedSql}" ${db}`, {
     timeoutMs: 15_000,
   });
@@ -89,21 +63,12 @@ const dockerExecRoot = (sql: string, db = TEST_DB): ExecOk => {
 const applyMigration = (): ExecOk => {
   const file = findMigrationFile();
   if (file === null) return { code: -1, stdout: '', stderr: 'migration file not found' };
-  // `--> statement-breakpoint` é um separador semântico do drizzle-kit
-  // interpretado pelo `drizzle-orm/mysql2/migrator`, mas é SQL inválido para o
-  // `mysql` CLI. O sentinel aparece em duas formas: como linha standalone E
-  // como sufixo na mesma linha do `;` final do statement anterior. Removemos
-  // todas as ocorrências com `sed -e 's/...//g'`. (Wiring runtime via
-  // mysql2/migrator vem em CTR-DB-DRIVER-MYSQL #4 e dispensa esse filtro.)
   return sh(
     `sed -e 's|--> statement-breakpoint||g' "${file}" | docker exec -i ${CONTAINER} mysql ${MYSQL_CLI_FLAGS} ${TEST_DB}`,
     { timeoutMs: 30_000 },
   );
 };
 
-// ─── CA-1 e CA-2 — Config files (estrutural) ──────────────────────────────
-// CTR-CLEANUP-SQLITE (#5): drizzle.mysql.config.ts → drizzle.config.ts;
-// script `db:generate:mysql` → `db:generate` (sem sufixo, dialeto único).
 describe('CTR-DB-MIGRATION-MYSQL — CA-1/2: config files', () => {
   it('CA-1: db/drizzle/contracts.ts existe e tem dialect:mysql + schema/out corretos', () => {
     assert.ok(existsSync(DRIZZLE_MYSQL_CONFIG), `arquivo ${DRIZZLE_MYSQL_CONFIG} não encontrado`);
@@ -123,7 +88,6 @@ describe('CTR-DB-MIGRATION-MYSQL — CA-1/2: config files', () => {
   });
 });
 
-// ─── CA-3 a CA-9 — SQL gerado (estrutural) ────────────────────────────────
 describe('CTR-DB-MIGRATION-MYSQL — CA-3..9: SQL gerado contém estruturas esperadas', () => {
   it('CA-3: migrations/mysql/0000_*.sql existe', () => {
     const file = findMigrationFile();
@@ -169,13 +133,11 @@ describe('CTR-DB-MIGRATION-MYSQL — CA-3..9: SQL gerado contém estruturas espe
 
   it('CA-7: SQL cria FK ctr_amendments.contract_id -> ctr_contracts(id)', () => {
     const sql = readMigrationSql();
-    // Drizzle pode emitir FK como constraint inline ou ALTER TABLE separado.
     assert.match(sql, /FOREIGN KEY[\s\S]*?contract_id[\s\S]*?REFERENCES[\s\S]*?ctr_contracts/i);
   });
 
   it('CA-8: SQL cria UNIQUE em ctr_contracts.sequential_number', () => {
     const sql = readMigrationSql();
-    // Pode aparecer como `UNIQUE KEY ... (sequential_number)` ou `CREATE UNIQUE INDEX`.
     assert.match(sql, /UNIQUE[\s\S]{0,80}sequential_number/i);
   });
 
@@ -189,23 +151,12 @@ describe('CTR-DB-MIGRATION-MYSQL — CA-3..9: SQL gerado contém estruturas espe
   });
 });
 
-// ─── CA-10 a CA-14 — Aplicação E2E real contra MySQL do compose ───────────
-// Esta suite é PASSIVA quanto ao lifecycle do compose: não sobe nem derruba o
-// container. Razão: o `mysql-compose.test.ts` (ticket #1) também testa o
-// lifecycle do MySQL e dois `before/after` paralelos com `compose down -v`
-// destroem o ambiente um do outro. Aqui apenas assumimos um MySQL externo via
-// `core-api-mysql`; se ausente, todos os CAs funcionais fazem `t.skip()`.
-// Quem orquestra: `pnpm test:integration` (sobe MySQL → roda suite → derruba).
 describe('CTR-DB-MIGRATION-MYSQL — CA-10..14: aplicação E2E contra MySQL real', () => {
   let appliedOk = false;
   let envReady = false;
   let skipReason = '';
 
   before(() => {
-    // Opt-in: CAs funcionais só rodam quando `MYSQL_INTEGRATION=1` está setado.
-    // Razão: `pnpm test` default não orquestra Docker; o lifecycle é gerido pelo
-    // target `pnpm test:integration`, que sobe o MySQL com `--wait` antes de
-    // disparar o node:test. Sem opt-in, todos os CA-10..14 são `t.skip()`.
     if (process.env.MYSQL_INTEGRATION !== '1') {
       skipReason = 'MYSQL_INTEGRATION≠1 (rode `pnpm test:integration`)';
       return;
@@ -220,13 +171,6 @@ describe('CTR-DB-MIGRATION-MYSQL — CA-10..14: aplicação E2E contra MySQL rea
       return;
     }
     envReady = true;
-    // Drop/recreate DB para garantir estado limpo (init script já criou via env).
-    // Sem backticks no nome do DB: `bash -c "..."` interpreta `` `core` ``
-    // como command substitution (chamada ao comando "core"), produzindo
-    // string vazia e syntax error silencioso. `core` não é reserved word —
-    // dispensa backticks. (Bug descoberto em CTR-DB-DRIVER-MYSQL #4 quando
-    // o database chegou ao before com tabelas pré-existentes vindas das
-    // outras suítes de integração — `applyMigration` falhava com ER 1050.)
     const dropR = dockerExecRoot('DROP DATABASE IF EXISTS core', 'mysql');
     if (dropR.code !== 0) {
       process.stderr.write(`DROP DATABASE falhou: ${dropR.stderr}\n`);
@@ -309,7 +253,6 @@ describe('CTR-DB-MIGRATION-MYSQL — CA-10..14: aplicação E2E contra MySQL rea
       t.skip(skipReason);
       return;
     }
-    // Tentar Active com ended_at preenchido — deve violar bicondicional.
     const r = dockerExecRoot(
       `INSERT INTO ctr_contracts (
          id, sequential_number, title, objective, signed_at,
@@ -332,7 +275,6 @@ describe('CTR-DB-MIGRATION-MYSQL — CA-10..14: aplicação E2E contra MySQL rea
       t.skip(skipReason);
       return;
     }
-    // Setup: inserir um contrato válido para satisfazer FK
     const setup = dockerExecRoot(
       `INSERT INTO ctr_contracts (
          id, sequential_number, title, objective, signed_at,
@@ -348,7 +290,6 @@ describe('CTR-DB-MIGRATION-MYSQL — CA-10..14: aplicação E2E contra MySQL rea
     );
     assert.equal(setup.code, 0, `setup contract falhou: ${setup.stderr}`);
 
-    // Tentar Homologated sem homologated_at — deve violar F-L2.
     const r = dockerExecRoot(
       `INSERT INTO ctr_amendments (
          id, contract_id, amendment_number, description, created_at,

@@ -1,8 +1,3 @@
-/**
- * Spec 131 do web-app (P.O., 23/10/2026): a resposta de Pessoa com Deficiência vai ao histórico em
- * PT — no PUT (preenche até completar) e, só ela, ao completar o cadastro (autocadastro ou RH).
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 

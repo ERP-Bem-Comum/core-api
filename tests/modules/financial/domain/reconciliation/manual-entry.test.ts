@@ -1,12 +1,9 @@
-// W0 RED (#124) — domínio do lançamento manual (US5). CA1/CA2. Domínio puro, gate.
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 
 import { isErr } from '#src/shared/index.ts';
 import * as ReconciliationId from '#src/modules/financial/domain/reconciliation/reconciliation-id.ts';
 import * as StatementTransactionId from '#src/modules/financial/domain/statement/statement-transaction-id.ts';
-// W0 RED: o domínio do lançamento manual ainda não existe.
 import { confirmManualEntry } from '#src/modules/financial/domain/reconciliation/manual-entry.ts';
 
 const WHEN = new Date('2024-05-20T12:00:00.000Z');
@@ -44,7 +41,6 @@ describe('financial/domain/reconciliation — confirmManualEntry (US5)', () => {
     if (!r.ok) assert.equal(r.error, 'manual-entry-value-not-positive');
   });
 
-  // Classificação obrigatória (regra P.O.): tipo classificável exige categoria + centro de custo.
   it('classificável sem categoria → manual-entry-classification-required', () => {
     const { categoryRef: _omit, ...withoutCategory } = baseInput(2500);
     const r = confirmManualEntry(withoutCategory);

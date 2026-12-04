@@ -1,7 +1,3 @@
-// BDG-CONSOLIDATED-CSV (US5) — integração Drizzle/MySQL da query do Consolidado ABC contra MySQL 8.4
-// real. Valida o que só o banco pega: `listApprovedByYear` (WHERE status/year/program_ref + ORDER BY id
-// + hidratação de budgets em lote) e a resolução da VIGENTE por família sobre linhas reais (raiz
-// histórica APROVADA + filho APROVADO de maior versão → vence o filho). Opt-in MYSQL_INTEGRATION=1.
 import { describe, it, before, after } from 'node:test';
 import { strict as assert } from 'node:assert';
 
@@ -26,7 +22,6 @@ const PROGRAM_ETI = '11111111-1111-4111-8111-111111111111';
 const PROGRAM_PARC = '22222222-2222-4222-8222-222222222222';
 const PROGRAM_OTHER = '33333333-3333-4333-8333-333333333333';
 const STATE_CE = 'CE';
-// Ator padrão dos testes (BGP-UPDATED-BY-AUDIT/#373).
 const ACTOR = (() => {
   const r = UserRef.rehydrate('00000000-0000-4000-8000-000000000001');
   assert.ok(isOk(r));
@@ -114,7 +109,6 @@ if (integrationEnabled()) {
     await truncate(handle);
     const repo = createDrizzleBudgetPlanRepository(handle);
 
-    // Família ETI 2026: raiz v1.0 APROVADA (100k, histórica) + filho v2.0 APROVADO (150k, vigente).
     const etiRoot = makePlan({
       program: PROGRAM_ETI,
       year: 2026,
@@ -132,7 +126,6 @@ if (integrationEnabled()) {
     });
     assert.ok(isOk(await repo.save(etiChild, [])));
 
-    // Família PARC 2026: só raiz aprovada (250k).
     const parc = makePlan({
       program: PROGRAM_PARC,
       year: 2026,
@@ -141,8 +134,6 @@ if (integrationEnabled()) {
     });
     assert.ok(isOk(await repo.save(parc, [])));
 
-    // Ruído: rascunho 2026 em família própria (excluído por status) + aprovado 2027 (excluído por ano).
-    // Família própria (PROGRAM_OTHER) para não colidir na UNIQUE (year, program_ref, version) com o ETI v1.0.
     assert.ok(
       isOk(
         await repo.save(
@@ -162,17 +153,13 @@ if (integrationEnabled()) {
 
     const approved = await repo.listApprovedByYear({ year: 2026 });
     assert.ok(isOk(approved));
-    // 3 aprovados de 2026 (raiz ETI + filho ETI + raiz PARC); rascunho e 2027 fora.
     assert.equal(approved.value.length, 3);
 
     const current = selectCurrentApprovedByFamily(approved.value);
-    // 2 famílias (ETI, PARC).
     assert.equal(current.length, 2);
     const eti = current.find((p) => String(p.programRef) === PROGRAM_ETI);
-    assert.equal(eti?.version.major, 2); // vigente = filho v2.0, não a raiz v1.0
+    assert.equal(eti?.version.major, 2);
     assert.equal(String(eti?.id), String(etiChild.id));
-    // #458: total agora derivado dos lançamentos (BudgetPlan.total removido) — coberto em
-    // plan-total.test.ts e budget-total-derived.routes.test.ts. Aqui trava-se a seleção da família vigente.
   });
 
   it('filtro por programa estreita a 1 família', async () => {

@@ -1,14 +1,3 @@
-/**
- * FIN-CREATE-APPROVER (#148) — approverRef opcional no create do documento.
- *
- * Registra o aprovador PRETENDIDO junto do documento (a aprovação continua ação separada).
- *  - CA1: create com approverRef → GET ecoa approverRef.
- *  - CA2: create sem approverRef → null (back-compat).
- *  - CA3: approverRef malformado → 400 na borda.
- *
- * Driver memory + hooks de auth FAKE (espelha financial-documents.http.test.ts).
- */
-
 import { describe, it, before, after } from 'node:test';
 import { strict as assert } from 'node:assert';
 import type { preHandlerAsyncHookHandler } from 'fastify';

@@ -1,14 +1,3 @@
-/**
- * FIN-MANUAL-ENTRY-DOC-FIELDS — W0 (RED) — #370: campos de documento no lançamento manual.
- *
- * Espelha `manual-entry-taxonomy.http.test.ts`: mesmo harness (auth FAKE + extrato semeado com
- * transações Pending). A borda passa a ACEITAR `documentNumber/documentType/issueDate/documentValueCents`
- * e a ECOAR os 4 na resposta. `documentValueCents` default = valor da transação (`valueCents`).
- *
- * RED hoje: o `z.object` do `manualEntryBodySchema` descarta as chaves desconhecidas → use-case nunca as
- * vê → a resposta não tem os campos → `undefined`. Roda em `pnpm test` puro (InMemory).
- */
-
 import { describe, it, before, after } from 'node:test';
 import { strict as assert } from 'node:assert';
 import type { preHandlerAsyncHookHandler } from 'fastify';
@@ -148,9 +137,6 @@ after(async () => {
   await handle.teardown();
 });
 
-// Classificação default p/ tipos classificáveis (regra P.O.: categoria + centro de custo obrigatórios
-// ao conciliar; realocação isenta). O payload do caso sobrescreve — casos de borda com ref malformado
-// seguem sendo rejeitados no Zod pelo campo inválido.
 const withClassification = (payload: Record<string, unknown>): Record<string, unknown> => {
   const type = payload['type'];
   if (type === 'Transfer' || type === 'Investment' || type === 'Redemption') return payload;
@@ -184,7 +170,7 @@ describe('FIN-MANUAL-ENTRY-DOC-FIELDS — campos de documento (#370)', () => {
       documentNumber: 'NF 001',
       documentType: 'NFS-e',
       issueDate: '2024-05-10',
-      documentValueCents: '1500', // diverge da transação (990) — multa/complemento
+      documentValueCents: '1500',
     });
     assert.equal(res.statusCode, 201, res.body);
     const body = res.json() as ManualEntryDetail;

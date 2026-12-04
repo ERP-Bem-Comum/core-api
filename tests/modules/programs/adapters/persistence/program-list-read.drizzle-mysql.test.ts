@@ -1,7 +1,3 @@
-// Teste de integração: ProgramsReadPort.listAll (Drizzle + MySQL real) — pré-req do 020 · US3.
-// Insere programas via repo e valida a listagem ordenada por programNumber (projeção ProgramView).
-// GATE: só roda com MYSQL_INTEGRATION=1 (package.json §test:integration:programs).
-
 import { describe, it, before, after } from 'node:test';
 import { strict as assert } from 'node:assert';
 import process from 'node:process';
@@ -18,7 +14,6 @@ import { mysqlTestConnectionString } from '#tests/support/mysql-conn.ts';
 const VALID_CONN = mysqlTestConnectionString();
 const NOW = new Date('2026-06-20T12:00:00.000Z');
 
-// Estrutural — sempre roda (mesmo sem DB).
 describe('createDrizzleProgramListReader — shape', () => {
   it('é uma função', () => {
     assert.equal(typeof createDrizzleProgramListReader, 'function');
@@ -33,7 +28,6 @@ if (process.env['MYSQL_INTEGRATION'] === '1') {
       const r = await openProgramsMysql({ connectionString: VALID_CONN, applyMigrations: true });
       if (!r.ok) throw new Error(`fixture: openProgramsMysql falhou — ${r.error}`);
       handle = r.value;
-      // estado limpo (a suite roda contra MySQL compartilhado)
       await handle.db.delete(handle.schema.prgOutbox);
       await handle.db.delete(handle.schema.programs);
     });

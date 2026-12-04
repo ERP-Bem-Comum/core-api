@@ -1,10 +1,3 @@
-/**
- * Adapter InMemory do `ActRepository` (Acordo de Cooperação Técnica). Para teste/CLI.
- *
- * `Map<ActId, Act>`. `save` recusa `actNumber` duplicado com id diferente
- * (espelha o UNIQUE de `par_acts.act_number`).
- */
-
 import { ok, err } from '#src/shared/primitives/result.ts';
 import type { ActRepository } from '#src/modules/partners/domain/act/repository.ts';
 import type { ActId } from '#src/modules/partners/domain/act/act-id.ts';

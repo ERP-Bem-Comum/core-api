@@ -1,16 +1,3 @@
-/**
- * Ponto público HTTP do módulo partners (ADR-0006/0028/0033).
- *
- * Único ponto de import externo da borda HTTP do módulo — o composition root
- * (`src/server.ts`) importa daqui:
- *  - `buildPartnersHttpDeps(config)`: monta adapters por driver (RW split) e instancia os use cases;
- *  - `collaboratorsHttpPlugin(deps, { requireAuth, authorize })`: factory do plugin Fastify
- *    (rotas sob /collaborators, registradas pelo root sob /api/v1 — espelho do legado).
- *
- * Separado do barrel `index.ts` (read port/eventos) de propósito: importar este módulo
- * arrasta Fastify, que não deve alcançar consumidores de read/evento.
- */
-
 export { collaboratorsHttpPlugin } from '../adapters/http/plugin.ts';
 export type { CollaboratorsHttpHooks } from '../adapters/http/plugin.ts';
 export { suppliersHttpPlugin } from '../adapters/http/supplier-plugin.ts';

@@ -1,8 +1,3 @@
-// Suite de contrato compartilhada para ContractRepository.
-// Recebe um factory de repositório (sync ou async). Toda implementação —
-// InMemory, Drizzle/SQLite, Drizzle/MySQL — passa pelos MESMOS cenários.
-// Divergências = bugs de mapeamento ou drift de schema.
-
 import { describe, it, beforeEach } from 'node:test';
 import { strict as assert } from 'node:assert';
 
@@ -35,7 +30,6 @@ const expectContract = async (
   const r = await repo.findById(id);
   if (!r.ok) throw new Error(`${ctx}: findById falhou — ${JSON.stringify(r.error)}`);
   if (r.value === null) throw new Error(`${ctx}: contrato não encontrado`);
-  // A suite persiste apenas contratos Active; narrowing falha claro se não for.
   const active = ContractAgg.parseActive(r.value);
   if (!active.ok) throw new Error(`${ctx}: esperado ActiveContract, status=${r.value.status}`);
   return active.value;
@@ -102,7 +96,6 @@ export const runContractRepositoryContract = (
           periodStartISO: '2026-02-01',
           periodEndISO: '2026-12-31',
         });
-        // CA1 — save aceita events como 2º argumento (W0: repo ainda não tem a assinatura nova)
         const save = await repo.save(c, []);
         assert.equal(save.ok, true);
 
@@ -115,7 +108,6 @@ export const runContractRepositoryContract = (
         assert.equal(got.originalValue.cents, c.originalValue.cents);
         assert.equal(got.currentValue.cents, c.currentValue.cents);
         assert.equal(got.status, 'Active');
-        // CTR-DOMAIN-STATE-MACHINE-CONTRACT — ActiveContract não tem campo `endedAt`.
         assert.equal('endedAt' in got, false, 'ActiveContract não deve expor endedAt');
         assert.deepEqual([...got.homologatedAmendmentIds], []);
         assert.equal(Period.equals(got.originalPeriod, c.originalPeriod), true);

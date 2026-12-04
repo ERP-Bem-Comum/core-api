@@ -1,10 +1,3 @@
-/**
- * AUTH-HTTP-AUTHZ-HOOK (H2) — W0 (RED) — requireAuth + GET /me.
- *
- * DEVE FALHAR: `/me` e `makeRequireAuth`/`makeAuthorize` ainda não existem; `AuthHttpDeps`
- * ainda não expõe `verifyAccessToken`. GREEN quando o W1 entregar o preHandler + rota. ASCII puro.
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 

@@ -18,7 +18,6 @@ import type { BudgetExistsReader, BudgetExistsReadError } from '../ports/budget-
 export type AddBudgetResultCommand = Readonly<{
   budgetId: string;
   subcategoryId: string;
-  // Mês do exercício (1..12) — #413. Validado pelo VO; a borda também barra via Zod.
   month: number;
   input: CalcModelInput;
 }>;
@@ -38,8 +37,6 @@ export type AddBudgetResultDeps = Readonly<{
   budgetReader: BudgetExistsReader;
 }>;
 
-// Orquestra (validar -> fetch launchType -> domínio -> persist). O guard de modelo e o cálculo
-// vivem no domínio (BudgetResult.create); aqui só sequenciamos e propagamos o primeiro erro.
 export const addBudgetResult =
   (deps: AddBudgetResultDeps) =>
   async (
@@ -73,9 +70,6 @@ export const addBudgetResult =
     });
     if (!result.ok) return result;
 
-    // Upsert por (budget, subcategoria, mês): recalcular o mesmo mês atualiza o valor. O id gerado
-    // acima só vale para a primeira gravação — no recálculo o adapter preserva o id existente e o
-    // devolve. Retornar `result.value` aqui faria a response anunciar um id inexistente.
     const saved = await deps.budgetResultRepo.save(result.value);
     if (!saved.ok) return saved;
 

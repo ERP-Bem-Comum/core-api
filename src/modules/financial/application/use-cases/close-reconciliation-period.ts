@@ -36,8 +36,6 @@ export type CloseReconciliationPeriodError =
   | ReconciliationPeriodStoreError
   | BankStatementRepositoryError;
 
-// Fecha o período (US6): conta transações `Pending` no range (FR-013) → domínio `closePeriod` → persiste
-// → publica `ReconciliationPeriodClosed`. O guard `period-closed` (R18) é aplicado pelos use-cases mutantes.
 export const closeReconciliationPeriod =
   (deps: CloseReconciliationPeriodDeps) =>
   async (

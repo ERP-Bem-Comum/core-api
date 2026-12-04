@@ -1,16 +1,3 @@
-/**
- * BGP-PLAN-DELETE (#453) — W0 RED — contrato HTTP.
- *   DELETE /budget-plans/:id  write -> 204 · 404 · 409 · 400
- *
- * ≠ do `DELETE /:id/budgets/:budgetId` (#377), que remove um orçamento/Rede DE DENTRO do plano.
- * Aqui é o plano inteiro — o item "Excluir Plano" do menu, hoje `disabled` no front por não haver rota.
- *
- * Os dois 409 são decisão de produto (2026-07-15), não detalhe de implementação: plano APROVADO e
- * plano com filhos não somem. Ver 000-request §D1/D2.
- *
- * RED esperado: a rota não existe → 404 do Fastify em tudo.
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 
@@ -166,7 +153,6 @@ describe('DELETE /budget-plans/:id — bloqueios (#453, CA3/CA4)', () => {
       const res = await del(app, token, planId);
       assert.equal(res.statusCode, 409, res.body);
 
-      // O 409 não vale nada se o plano sumiu assim mesmo.
       const after = await app.inject({
         method: 'GET',
         url: `/api/v2/budget-plans/${planId}`,
@@ -203,7 +189,6 @@ describe('DELETE /budget-plans/:id — bloqueios (#453, CA3/CA4)', () => {
     }
   });
 
-  // O caminho que o usuário segue depois do 409: apaga o filho, aí o pai sai.
   it('CA4: apagado o cenário, o pai passa a aceitar DELETE → 204', async () => {
     const { app, teardown } = await makeApp();
     try {
@@ -221,8 +206,6 @@ describe('DELETE /budget-plans/:id — bloqueios (#453, CA3/CA4)', () => {
 });
 
 describe('DELETE /budget-plans/:id — erros de entrada (#453, CA5/CA6)', () => {
-  // Exige o CÓDIGO do domínio, não só o status: enquanto a rota não existe, o 404 é o genérico do
-  // Fastify e o teste passaria pelo motivo errado — verde sem nada implementado.
   it('CA5: id inexistente → 404 budget-plan-not-found (não o 404 de rota ausente)', async () => {
     const { app, teardown } = await makeApp();
     try {

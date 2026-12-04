@@ -7,7 +7,6 @@ import {
   create as createCedente,
   close,
 } from '#src/modules/financial/domain/cedente/cedente-account.ts';
-// W0 RED (019): o use-case closeCedenteAccount ainda não existe.
 import { closeCedenteAccount } from '#src/modules/financial/application/use-cases/close-cedente-account.ts';
 
 const buildAccount = () => {

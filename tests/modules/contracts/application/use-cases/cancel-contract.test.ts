@@ -1,14 +1,3 @@
-/**
- * CTR-HTTP-CANCEL-PENDING — W0 (RED) — use case `cancelContract` (ADR-0039).
- *
- * DEVE FALHAR: o use case `cancel-contract.ts` ainda não existe. GREEN no W1.
- *
- * Fluxo: rehydrate id → fetch → parsePending → cancel → save(state + evento outbox).
- *   - Pendente → ok; contrato Cancelled; evento ContractCancelled no outbox (CA-4).
- *   - Não-Pendente (Active) → err ContractNotPending (CA-2 → 409 na borda).
- *   - Inexistente → err contract-not-found (CA-3 → 404 na borda).
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 

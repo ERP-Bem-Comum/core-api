@@ -1,19 +1,3 @@
-/**
- * Composição de leitura do bloco bancário do FAVORECIDO na borda HTTP (ADR-0032).
- *
- * Cobre os QUATRO `payeeKind` (#708/CA5, decisão (b) da P.O.). Até 08/2026 só `supplier`
- * era lido e os outros três degradavam para `null` em silêncio — não por decisão, mas
- * porque a premissa "bancário/PIX existem só em Supplier" ficou no código depois que o
- * domínio mudou: `payment-target.ts` declara os VOs compartilhados pelos 4 desde a US1 da
- * feature 015. Um colaborador com conta cadastrada aparecia sem dados bancários na tela, e
- * ninguém tinha como saber se faltava cadastro ou faltava leitura.
- *
- * Not-found, port nulo, IO ou timeout → `null` (degradação graciosa). A indisponibilidade
- * de Parceiros NÃO derruba a leitura do documento — isso continua valendo.
- *
- * @transient — composição síncrona provisória até BFF v2 assumir (ADR-0032).
- */
-
 import type {
   BankAccount,
   ContractorReadError,
@@ -25,14 +9,6 @@ import type { PayeeKind } from '../../domain/document/types.ts';
 
 const DEFAULT_TIMEOUT_MS = 2_000;
 
-// ⚠️ O `document` entrou aqui pelo Segmento J-52 (#891), e a ausência dele era uma DIVERGÊNCIA
-// SILENCIOSA: `readPayeeBank` já tinha o `PayeeContractor` inteiro em mãos e projetava a inscrição
-// fora. A geração enxergava o documento e podia recusar por ele; o pré-voo, alimentado por este
-// bloco, era cego — e título que o pré-voo aprova e o arquivo recusa é exatamente a doença da #837.
-// Não era régua discordando: era uma das duas recebendo menos entrada que a outra.
-//
-// `string | null` porque o bloco pode existir com a inscrição em branco — cadastro incompleto, que o
-// operador corrige — e isso é diferente de não haver favorecido, que é o bloco `null` inteiro.
 export type PayeeBankBlock = Readonly<{
   bankAccount: BankAccount | null;
   pixKey: PixKey | null;
@@ -51,12 +27,6 @@ const withTimeout = async <T>(p: Promise<T>, ms: number, onTimeout: T): Promise<
   }
 };
 
-// Toda View de contratado carrega o bloco; o que muda por `kind` é só QUAL leitura chamar. O
-// switch é exaustivo de propósito: um `payeeKind` novo passa a falhar no compilador em vez de
-// cair num `default` que devolveria `null` e reintroduziria a degradação silenciosa.
-// Nome e documento entram aqui porque o Segmento A os grava (#720): sem eles, emitir exigiria uma
-// segunda ida ao `partners` para buscar na mesma View o que esta leitura já trouxe. Os quatro
-// `payeeKind` os declaram.
 type BankBearingView = Readonly<{
   name: string;
   document: string;
@@ -83,13 +53,7 @@ const readByKind = (
 
 export type PayeeBankReadError = 'contractor-read-unavailable';
 
-/**
- * O favorecido como o ARQUIVO precisa dele: identidade mais destino de pagamento.
- *
- * O Segmento A grava nome e inscrição do favorecido, além da conta — dados que o bloco bancário
- * sozinho não carrega. Em vez de uma segunda leitura ao `partners` para buscar o nome, a mesma
- * View entrega tudo, e `readPayeeBank` passa a ser uma projeção desta.
- */
+/** O favorecido como o ARQUIVO precisa dele: identidade mais destino de pagamento. */
 export type PayeeContractor = Readonly<{
   name: string;
   document: string;
@@ -122,20 +86,7 @@ export const readPayeeContractor = async (
   });
 };
 
-/**
- * A leitura que PRESERVA a distinção entre "não achei" e "não consegui perguntar".
- *
- * `null` significa favorecido sem referência ou inexistente; o erro significa que o `partners` não
- * respondeu — timeout, IO ou port ausente.
- *
- * Existe porque há dois consumidores com necessidades opostas. A tela do documento prefere
- * degradar: um bloco bancário faltando não deve derrubar a leitura do documento (ADR-0032). O
- * pré-voo da remessa NÃO pode degradar: se ele tratar indisponibilidade como cadastro vazio, dirá
- * ao operador que dezenas de títulos estão sem dados bancários e o mandará corrigir cadastro que
- * está correto — e é justamente o pré-voo que existe para dizer o que falta.
- *
- * Uma leitura, dois desfechos declarados. `composePayeeBank` é esta função com o erro achatado.
- */
+/** A leitura que PRESERVA a distinção entre "não achei" e "não consegui perguntar". */
 export const readPayeeBank = async (
   port: ContractorReadPort | null,
   ref: { kind: PayeeKind | null; id: string | null },
@@ -152,12 +103,7 @@ export const readPayeeBank = async (
   });
 };
 
-/**
- * Variante que DEGRADA — o contrato que a borda do documento já consumia (ADR-0032).
- *
- * Não-encontrado, indisponibilidade, timeout e port nulo colapsam em `null`, porque nenhum deles
- * deve derrubar a leitura do documento. Quem precisa distinguir usa `readPayeeBank`.
- */
+/** Variante que DEGRADA — o contrato que a borda do documento já consumia. */
 export const composePayeeBank = async (
   port: ContractorReadPort | null,
   ref: { kind: PayeeKind | null; id: string | null },

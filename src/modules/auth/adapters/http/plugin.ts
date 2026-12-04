@@ -1,13 +1,3 @@
-/**
- * Plugin HTTP do módulo auth (ADR-0024/0025/0028).
- *
- * Factory `(deps) => FastifyPluginAsync`: recebe os use cases já instanciados (composition.ts)
- * por injeção — o plugin só os invoca, sem conhecer adapter algum (ADR-0006). Encapsula `/auth`;
- * o root registra sob `/api/v2` → `/api/v2/auth/*`. Zod contract-first (ADR-0027).
- *
- * H1a: register + login. refresh + logout chegam no H1b (mesmas deps).
- */
-
 import type { FastifyPluginAsync } from 'fastify';
 import type {
   FastifyPluginAsyncZodOpenApi,
@@ -73,9 +63,6 @@ const authRoutes =
       },
     });
 
-    // USR-PASSWORD-POLICY: política consumível pelo front (fonte única). Pública (sem requireAuth):
-    // os comprimentos são informação não-sensível (análogo a `minlength` de um <input>). NUNCA expõe
-    // a blocklist.
     scope.route({
       method: 'GET',
       url: '/password-policy',
@@ -91,7 +78,6 @@ const authRoutes =
     scope.route({
       method: 'POST',
       url: '/login',
-      // BE-REC-001: limite dedicado e restritivo (separado do teto global) contra brute force.
       config: { rateLimit: deps.sensitiveRateLimit },
       schema: {
         body: loginBodySchema,
@@ -112,7 +98,6 @@ const authRoutes =
     scope.route({
       method: 'POST',
       url: '/refresh',
-      // BE-REC-001: limite dedicado (brute force / replay de refresh).
       config: { rateLimit: deps.sensitiveRateLimit },
       schema: {
         body: refreshBodySchema,
@@ -154,8 +139,6 @@ const authRoutes =
       },
     });
 
-    // BE-REC-004: troca de senha autenticada. userId vem do JWT (requireAuth), nunca do body.
-    // changePassword revoga TODAS as sessoes do usuario apos a troca (DD-USER-06).
     scope.route({
       method: 'POST',
       url: '/change-password',
@@ -188,12 +171,9 @@ const authRoutes =
       },
     });
 
-    // BE-REC-003: solicitação de reset de senha. Resposta SEMPRE 202 (anti-enumeração) —
-    // o use case faz best-effort (não revela existência); erro real é só logado.
     scope.route({
       method: 'POST',
       url: '/forgot-password',
-      // Rate-limit dedicado: endpoint de e-mail é abusável (spam/enumeração por volume).
       config: { rateLimit: deps.sensitiveRateLimit },
       schema: { body: forgotPasswordBodySchema } satisfies FastifyZodOpenApiSchema,
       handler: async (req, reply) => {
@@ -203,8 +183,6 @@ const authRoutes =
       },
     });
 
-    // BE-REC-003: confirma o reset com o token (one-time) + nova senha. Troca a senha e revoga
-    // todas as sessoes. Erros de token/senha mapeados; sucesso 204.
     scope.route({
       method: 'POST',
       url: '/reset-password',
@@ -231,7 +209,6 @@ const authRoutes =
       },
     });
 
-    // BE-REC-004: encerra todas as sessoes do usuario autenticado (logout de todos os dispositivos).
     scope.route({
       method: 'POST',
       url: '/sessions/revoke-all',

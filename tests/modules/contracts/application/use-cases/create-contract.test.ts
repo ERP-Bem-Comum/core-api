@@ -7,11 +7,6 @@ import { InMemoryContractRepository } from '#src/modules/contracts/adapters/pers
 import { InMemoryOutbox } from '#src/modules/contracts/adapters/outbox/outbox.in-memory.ts';
 import { createContract } from '#src/modules/contracts/application/use-cases/create-contract.ts';
 
-// W0 RED — CTR-OUTBOX-INTEGRATION-IN-REPOS
-// setup usa InMemoryOutbox + InMemoryContractRepository(outbox.port).
-// deps NÃO contém mais eventBus — use case não publica via EventBus.
-// Assertions de evento inspecionam outbox.all() / outbox.pending().
-
 const setup = () => {
   const outbox = InMemoryOutbox();
   const contractRepo = InMemoryContractRepository(outbox.port);
@@ -49,10 +44,7 @@ describe('createContract — happy path', () => {
     assert.equal(r.value.event.type, 'ContractCreated');
 
     assert.equal(contractRepo.store().length, 1);
-    // CA7 — evento vai para o outbox, não para um EventBus separado
     assert.equal(outbox.all().length, 1);
-    // `pending()` virou `pendingFor(consumerId)` (#800/#824): pendência é por consumidor, não
-    // global. Id arbitrário aqui — o teste só checa que o evento nasceu pendente para alguém.
     assert.equal(outbox.pendingFor('test-consumer').length, 1);
     assert.equal(outbox.all()[0]?.eventType, 'ContractCreated');
   });
@@ -135,9 +127,6 @@ describe('createContract — domain error propagation', () => {
     if (!r.ok) assert.equal(r.error, 'period-end-before-start');
   });
 
-  // CTR-CONTRACT-SEQUENTIAL-NUMBER: o número vazio/ausente deixa de ser erro — o backend
-  // gera `NNNN/YYYY` pelo ano do clock. O ano exato (TZ-seguro) é coberto no W0
-  // (`contract-sequential-number.test.ts`); aqui basta confirmar que o vazio passou a gerar.
   it('generates sequentialNumber when empty', async () => {
     const { deps } = setup();
     const r = await createContract(deps)({ ...validCommand, sequentialNumber: '' });
@@ -152,12 +141,10 @@ describe('createContract — side effects on error', () => {
     const { deps, contractRepo, outbox } = setup();
     await createContract(deps)({ ...validCommand, originalValueCents: -1 });
     assert.equal(contractRepo.store().length, 0);
-    // CA7 — sem evento no outbox quando há erro
     assert.equal(outbox.all().length, 0);
   });
 });
 
-// Defeito #5 — unicidade de sequentialNumber
 describe('createContract — sequentialNumber uniqueness', () => {
   it('rejects 2nd contract with same sequentialNumber', async () => {
     const { deps, contractRepo } = setup();
@@ -168,7 +155,6 @@ describe('createContract — sequentialNumber uniqueness', () => {
     assert.equal(isErr(r2), true);
     if (!r2.ok) assert.equal(r2.error, 'contract-sequential-number-duplicated');
 
-    // Apenas o primeiro foi persistido
     assert.equal(contractRepo.store().length, 1);
   });
 

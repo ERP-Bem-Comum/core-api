@@ -19,15 +19,8 @@ export type ApproveDocumentDeps = Readonly<{
   repo: DocumentRepository;
   clock: Clock;
   /**
-   * #609: alçada enforçada no ATO de aprovar, contra o USUÁRIO AUTENTICADO que chama — não contra o
+   * Alçada enforçada no ATO de aprovar, contra o USUÁRIO AUTENTICADO que chama — não contra o
    * `approverRef` indicado no documento (essa é a diferença em relação ao `submitDraft`).
-   *
-   * Antes, `checkApprover` rodava só na indicação/escalação (`submit-draft.ts`, `save-document.ts`):
-   * a alçada era roteamento, não controle de acesso, e qualquer um com `payable:approve` aprovava
-   * qualquer valor.
-   *
-   * Opcional pelo mesmo gate opt-in do `submitDraft`: sem reader injetado, o comportamento anterior
-   * é preservado (a composição HTTP injeta).
    */
   approverAuthorityReader?: ApproverAuthorityReader;
 }>;
@@ -35,8 +28,6 @@ export type ApproveDocumentDeps = Readonly<{
 export type ApproveDocumentCommand = Readonly<{
   documentId: string;
   approvedBy: string;
-  // Optimistic lock (FR-009/ADR-0002 da feature 010): versão do documento lida pelo cliente.
-  // Repassada ao `repo.save` como `expectedVersion` — UPDATE com WHERE version = expectedVersion.
   expectedVersion: number;
 }>;
 
@@ -45,7 +36,6 @@ export type ApproveDocumentError =
   | DocumentRepositoryError
   | DocumentId.DocumentIdError
   | UserRef.UserRefError
-  // #609: alçada/permissão do chamador + indisponibilidade da leitura cross-módulo.
   | ApprovalError
   | ApproverAuthorityReadError;
 
@@ -64,8 +54,6 @@ export const approveDocument =
     if (!open.ok) return err(open.error);
     if (found.value.payables === null) return err('document-repository-failure');
 
-    // #609: alçada do CHAMADOR, antes de qualquer escrita. Gate opt-in (mesmo do `submitDraft`):
-    // sem reader injetado, preserva o comportamento anterior.
     if (deps.approverAuthorityReader !== undefined) {
       const authority = await deps.approverAuthorityReader.get(cmd.approvedBy);
       if (!authority.ok) return err(authority.error);
@@ -81,8 +69,6 @@ export const approveDocument =
     });
     if (!approved.ok) return err(approved.error);
 
-    // Trilha: marco de aprovação. before = estado lido (Open); after = Approved.
-    // actor = quem aprovou (UserRef) — único marco desta fatia que carrega autoria.
     const event = approved.value.events[0];
     if (event === undefined) return err('document-repository-failure');
     const entries = buildTimelineEntries(deps.clock, {

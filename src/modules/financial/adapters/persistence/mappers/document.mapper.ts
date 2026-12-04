@@ -1,22 +1,3 @@
-// Mapper row ↔ domínio do agregado Document (módulo Financial).
-//
-// Padrão: `drizzle-orm-expert §"Templates: Mapper com Result"`.
-// Cada campo de domínio é reidratado via smart constructor — corrupção no banco
-// vira erro tipado (Result), nunca exception cruzando a borda
-// (.claude/rules/adapters.md §"Mappers retornam Result<T, MapperError>").
-//
-// Decisões de mapeamento:
-//   - `bigint(mode:'number')` → number no TS; Money.fromCents valida negativo e MAX_SAFE_INTEGER.
-//   - `datetime(mode:'date')` → Date nativo (Drizzle converte automaticamente).
-//   - `date(mode:'date')` → Date nativo (apenas data-calendário).
-//   - Status lido do banco como string e narrowado antes de bifurcar o shape.
-//   - Draft: campos opcionais persistem como NULL; mapper reidrata cada um como nullable.
-//   - Open/Approved: qualquer NULL nos campos obrigatórios → erro de mapeamento (corrupção).
-//   - Demais status (Transmitted/Refused/Paid/Reconciled): shape Open+status passado.
-//   - UserRef: reidratado via `UserRef.rehydrate()` (síncrono — sem import dinâmico).
-//   - Retenções e impostos: recebidos como rows prontas (o repo já leu as tabelas filhas).
-//   - IDs branded: `rehydrate()` valida formato UUID v4 (síncrono).
-
 import { type Result, ok, err } from '../../../../../shared/primitives/result.ts';
 import { newUuid } from '../../../../../shared/utils/id.ts';
 import * as Money from '../../../../../shared/kernel/money.ts';
@@ -65,8 +46,6 @@ import type {
   NewRegisteredTaxRow,
 } from '../schemas/mysql.ts';
 
-// ─── Tipos de erro do mapper ──────────────────────────────────────────────────
-
 import * as Competencia from '#src/modules/financial/domain/document/competencia.ts';
 import * as SourceFileRef from '#src/modules/financial/domain/document/source-file-ref.ts';
 
@@ -95,8 +74,6 @@ export type DocumentMapperError =
   | 'mapper-invalid-payable-kind'
   | 'mapper-invalid-payable-retention-type'
   | 'mapper-corrupt-approved-document';
-
-// ─── Helpers de narrowing ─────────────────────────────────────────────────────
 
 const KNOWN_STATUSES: ReadonlySet<string> = new Set<DocumentStatus>([
   'Draft',
@@ -141,11 +118,6 @@ export const isDocumentType = (v: string): v is DocumentType => KNOWN_TYPES.has(
 const isPaymentMethod = (v: string): v is PaymentMethod => KNOWN_PAYMENT_METHODS.has(v);
 const isRetentionType = (v: string): v is RetentionType => KNOWN_RETENTION_TYPES.has(v);
 
-// ─── Row → Money helpers ──────────────────────────────────────────────────────
-//
-// `bigint(mode:'number')` no Drizzle entrega `number`. Money.fromCents blinda
-// contra negativo e > MAX_SAFE_INTEGER (money.ts §"Defeito #8").
-
 const toMoney = (
   cents: number | null | undefined,
 ): Result<Money.Money | null, DocumentMapperError> => {
@@ -161,8 +133,6 @@ const toMoneyRequired = (
   const r = Money.fromCents(cents);
   return r.ok ? ok(r.value) : err('mapper-invalid-money');
 };
-
-// ─── Retention rows → domain Retention[] ─────────────────────────────────────
 
 const mapRetentionRows = (
   rows: readonly Readonly<RetentionRow>[],
@@ -181,8 +151,6 @@ const mapRetentionRows = (
   return ok(retentions);
 };
 
-// ─── RegisteredTax rows → domain RegisteredTax[] ─────────────────────────────
-
 const mapRegisteredTaxRows = (
   rows: readonly Readonly<RegisteredTaxRow>[],
 ): Result<readonly RegisteredTax.RegisteredTax[], DocumentMapperError> => {
@@ -200,23 +168,16 @@ const mapRegisteredTaxRows = (
   return ok(taxes);
 };
 
-// ─── DocumentRow → Document (union Draft|Open|Approved) ──────────────────────
-//
-// Reidrata o agregado Document no estado certo a partir do `status`.
-// O caller passa as tabelas filhas já lidas para evitar N+1 no repo.
-
 export type MapDocumentInput = Readonly<{
   documentRow: Readonly<DocumentRow>;
   retentionRows: readonly Readonly<RetentionRow>[];
   registeredTaxRows: readonly Readonly<RegisteredTaxRow>[];
 }>;
 
-// Reidrata o comprovante-fonte (#62) das colunas source_file_* — todas nulas → null; presentes → VO.
 const rehydrateSourceFile = (
   row: MapDocumentInput['documentRow'],
 ): Result<SourceFileRef.SourceFileRef | null, DocumentMapperError> => {
   if (row.sourceFileBucket == null) {
-    // bucket NULL mas alguma irmã preenchida = escrita parcial corrompida → erro, não perda silenciosa.
     const anyPresent = [
       row.sourceFileKey,
       row.sourceFileHashSha256,
@@ -235,7 +196,6 @@ const rehydrateSourceFile = (
   return sf.ok ? ok(sf.value) : err('mapper-invalid-source-file');
 };
 
-// Colunas source_file_* a partir do VO (#62) — null quando ausente.
 const sourceFileCols = (
   ref: SourceFileRef.SourceFileRef | null,
 ): Readonly<{
@@ -261,18 +221,15 @@ export const mapRowToDocument = (
   if (!idR.ok) return err('mapper-invalid-document-id');
   const id = idR.value;
 
-  // Status — narrowing antes de bifurcar.
   if (!isStatus(row.status)) return err('mapper-invalid-status');
   const status = row.status;
 
-  // Tabelas filhas.
   const retentionsR = mapRetentionRows(retentionRows);
   if (!retentionsR.ok) return retentionsR;
 
   const taxesR = mapRegisteredTaxRows(registeredTaxRows);
   if (!taxesR.ok) return taxesR;
 
-  // ─── Draft ─────────────────────────────────────────────────────────────────
   if (status === 'Draft') {
     let supplier: SupplierRef | null = null;
     if (row.supplierRef !== null) {
@@ -408,14 +365,10 @@ export const mapRowToDocument = (
     return ok(draft);
   }
 
-  // ─── Open / Approved / demais ───────────────────────────────────────────────
-  // Campos obrigatórios a partir de Open. NULL aqui = corrupção → erro.
-
   if (row.supplierRef === null) return err('mapper-invalid-supplier-ref');
   const supplierR = SupplierRef.rehydrate(row.supplierRef);
   if (!supplierR.ok) return err('mapper-invalid-supplier-ref');
 
-  // payeeKind (#90): legacy null → 'supplier' (back-compat); valor inválido no banco → erro.
   let payeeKind: PayeeKind = 'supplier';
   if (row.payeeKind !== null) {
     if (!isPayeeKind(row.payeeKind)) return err('mapper-invalid-payee-kind');
@@ -454,7 +407,6 @@ export const mapRowToDocument = (
 
   if (row.dueDate === null) return err('mapper-invalid-due-date');
 
-  // Refs cross-BC opcionais (podem ser null mesmo em Open/Approved).
   let contractRef: ContractRefType | null = null;
   if (row.contractRef !== null) {
     const r = ContractRef.rehydrate(row.contractRef);
@@ -507,7 +459,6 @@ export const mapRowToDocument = (
   const coreSourceFileR = rehydrateSourceFile(row);
   if (!coreSourceFileR.ok) return coreSourceFileR;
 
-  // Núcleo compartilhado entre Open e Approved.
   const core: DocumentCore = {
     id,
     documentNumber: row.documentNumber ?? '',
@@ -542,11 +493,9 @@ export const mapRowToDocument = (
   };
 
   if (status === 'Approved') {
-    // Approved exige approvedAt + approvedBy (defesa em profundidade — CHECK no schema).
     if (row.approvedAt === null) return err('mapper-corrupt-approved-document');
     if (row.approvedBy === null) return err('mapper-corrupt-approved-document');
 
-    // approvedBy é UserRef (UUID v4). Reidrata via smart constructor síncrono.
     const approvedByR = UserRef.rehydrate(row.approvedBy);
     if (!approvedByR.ok) return err('mapper-invalid-approved-by');
 
@@ -559,28 +508,13 @@ export const mapRowToDocument = (
     return ok(approved);
   }
 
-  // Open e demais status (Transmitted/Refused/Paid/Reconciled nesta fatia não têm
-  // shape próprio no domínio — são tratados como Open+status. O tipo `Document`
-  // é `DraftDocument | OpenDocument | ApprovedDocument`; os demais status são
-  // persistidos mas o shape reidratado é OpenDocument com o status correto.
-  // Cast via `as unknown as DocumentStatus` é necessário porque OpenDocument
-  // declara `status: 'Open'` mas no banco pode vir outro valor válido do enum.
-  // Isso é intencional nesta fatia: tipos refinados para Transmitted+ são
-  // trabalho de fatia futura.
   const open: OpenDocument = { ...core, status: 'Open' };
-  // Se o status real for diferente de 'Open', transportamos via cast seguro:
-  // o CHECK no banco garante que só chegam valores do enum de 7.
   if (status !== 'Open') {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     return ok({ ...open, status } as any as OpenDocument);
   }
   return ok(open);
 };
-
-// ─── Payable rows → Payables ──────────────────────────────────────────────────
-//
-// Reconstrói `Payables` a partir das rows de fin_payables para um documento.
-// O caller já filtrou pelo documentId antes de chamar.
 
 export const mapPayableRows = (
   rows: readonly Readonly<PayableRow>[],
@@ -644,10 +578,6 @@ export const mapPayableRows = (
   return ok({ parent: parentR.value, children });
 };
 
-// ─── Document → NewDocumentRow (INSERT/UPDATE) ────────────────────────────────
-//
-// `version` é passado pelo repo (lido do banco + incrementado antes do UPDATE).
-
 export const mapDocumentToRow = (document: Document, version: number): NewDocumentRow => {
   const now = new Date();
 
@@ -699,7 +629,6 @@ export const mapDocumentToRow = (document: Document, version: number): NewDocume
     };
   }
 
-  // Open, Approved e demais: todos têm o shape de DocumentCore.
   const core = document;
   return {
     id: core.id as unknown as string,
@@ -742,8 +671,6 @@ export const mapDocumentToRow = (document: Document, version: number): NewDocume
   };
 };
 
-// ─── Payables → NewPayableRow[] (INSERT em lote) ─────────────────────────────
-
 export const mapPayablesToRows = (
   payables: Payables,
   documentId: string,
@@ -768,8 +695,6 @@ export const mapPayablesToRows = (
   return [mapOne(payables.parent), ...payables.children.map(mapOne)];
 };
 
-// ─── Retentions → NewRetentionRow[] (INSERT em lote) ─────────────────────────
-
 export const mapRetentionsToRows = (
   retentions: readonly Retention.Retention[],
   documentId: string,
@@ -782,8 +707,6 @@ export const mapRetentionsToRows = (
     rateBps: r.rateBps,
     value: r.value.cents,
   }));
-
-// ─── RegisteredTaxes → NewRegisteredTaxRow[] (INSERT em lote) ────────────────
 
 export const mapRegisteredTaxesToRows = (
   taxes: readonly RegisteredTax.RegisteredTax[],

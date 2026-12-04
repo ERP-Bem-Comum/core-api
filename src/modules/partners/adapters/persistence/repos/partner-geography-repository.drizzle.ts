@@ -1,11 +1,3 @@
-// Adapter Drizzle de PartnerGeographyRepository (módulo partners).
-//
-//   - findStateByUf / findMunicipalityByCode: SELECT + mapper.
-//   - saveState / saveMunicipality: SELECT-then-UPDATE-or-INSERT (ADR-0020 — sem ODKU).
-//   - listStates / listMunicipalities: SELECT all + mapper.
-//
-// ADR-0020: sem ODKU. ADR-0014: só par_*. Boundary: try/catch → Result (zero throw).
-
 import { eq } from 'drizzle-orm';
 import process from 'node:process';
 
@@ -47,7 +39,7 @@ const reconstructMunicipality = (
 };
 
 export const createDrizzlePartnerGeographyStore = (
-  handle: PartnersMysqlHandle, // eslint-disable-line @typescript-eslint/prefer-readonly-parameter-types
+  handle: PartnersMysqlHandle,
   clock: Clock,
 ): PartnerGeographyRepository => {
   const { db, schema } = handle;

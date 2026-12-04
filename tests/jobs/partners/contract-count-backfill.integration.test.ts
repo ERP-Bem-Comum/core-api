@@ -1,8 +1,3 @@
-// Integração e2e do backfill de contagem (#110): ctr_contracts (fonte) →
-// createDrizzleContractCountReadStore (GROUP BY) → backfillContractCounts → par_contract_count_view.
-// Valida a query GROUP BY + a semântica "vivo" (Pending/Active contam; Cancelled/Expired não) e a
-// idempotência do setCount contra MySQL real. GATE: só com MYSQL_INTEGRATION=1 (W2/I1).
-
 import { describe, before, after, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 import process from 'node:process';
@@ -22,10 +17,9 @@ if (!process.env['MYSQL_INTEGRATION']) {
 } else {
   const connectionString = process.env['CONTRACTS_DATABASE_URL'] ?? mysqlTestConnectionString();
 
-  // Contrapartes isoladas por este teste (afere só os próprios refs — coexiste com outros dados).
-  const X = 'a0000000-0000-4000-8000-000000000001'; // 1 Active + 1 Pending → conta 2
-  const Y = 'b0000000-0000-4000-8000-000000000002'; // 1 Active → conta 1
-  const Z = 'c0000000-0000-4000-8000-000000000003'; // 1 Cancelled + 1 Expired → conta 0
+  const X = 'a0000000-0000-4000-8000-000000000001';
+  const Y = 'b0000000-0000-4000-8000-000000000002';
+  const Z = 'c0000000-0000-4000-8000-000000000003';
   const REFS = [X, Y, Z] as const;
 
   const activeFields = {
@@ -39,7 +33,6 @@ if (!process.env['MYSQL_INTEGRATION']) {
     currentPeriodStart: new Date('2026-01-01'),
     currentPeriodEnd: new Date('2026-12-31'),
   };
-  // Pending/Cancelled: signedAt + current* nulos (CHECK). Original* seguem notNull.
   const draftFields = {
     signedAt: null,
     originalValueCents: 1000,
@@ -84,7 +77,6 @@ if (!process.env['MYSQL_INTEGRATION']) {
       if (!p.ok) throw new Error(`[backfill:e2e] partners: ${p.error}`);
       partners = p.value;
 
-      // Limpa execuções anteriores destes refs (idempotência do teste).
       await contracts.db
         .delete(contracts.schema.contracts)
         .where(inArray(contracts.schema.contracts.contractorId, [...REFS]));
@@ -142,7 +134,7 @@ if (!process.env['MYSQL_INTEGRATION']) {
       const byRef = new Map(r.value.map((row) => [row.contractorRef, row.activeCount]));
       assert.equal(byRef.get(X), 2);
       assert.equal(byRef.get(Y), 1);
-      assert.equal(byRef.get(Z), undefined); // 0 vivos → ausente do GROUP BY
+      assert.equal(byRef.get(Z), undefined);
     });
 
     it('CA1+CA2 — backfill grava a contagem e é idempotente no banco', async () => {
@@ -156,12 +148,12 @@ if (!process.env['MYSQL_INTEGRATION']) {
       );
 
       await backfillContractCounts(mine, store);
-      await backfillContractCounts(mine, store); // 2ª execução: absoluto, não soma
+      await backfillContractCounts(mine, store);
 
       const x = await store.getCount(X);
       const y = await store.getCount(Y);
       const z = await store.getCount(Z);
-      if (x.ok) assert.equal(x.value, 2); // idempotente: 2, nunca 4
+      if (x.ok) assert.equal(x.value, 2);
       if (y.ok) assert.equal(y.value, 1);
       if (z.ok) assert.equal(z.value, 0);
     });

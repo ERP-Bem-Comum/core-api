@@ -4,9 +4,8 @@
 # Barra o push e diz QUAL revisão rodar, dimensionada pelo tamanho do que está sendo publicado.
 #
 # ─── Por que um lembrete e não a revisão ────────────────────────────────────────────────────────
-# Hook executa COMANDO. `/code-review`, `/security-review` e `/code-review ultra` são slash
-# commands do loop conversacional do Claude Code — não existe binário que os dispare, e o ultra é
-# explicitamente user-triggered e faturado. Um hook que tentasse invocá-los falharia em silêncio, que
+# Hook executa COMANDO. `/code-review`, `/code-review high` e `/security-review` são slash
+# commands do loop conversacional do Claude Code — não existe binário que os dispare. Um hook que tentasse invocá-los falharia em silêncio, que
 # é a pior forma de gate: a que promete cobertura e não entrega.
 #
 # O que um hook PODE fazer com honestidade é o que este faz — medir o diff (isso é mensurável, ao
@@ -112,11 +111,8 @@ my ($review, $porte);
 if ($files <= 3 && $insertions <= 100) {
   ($review, $porte) = ('/code-review', "pequeno (${files} arquivos, ${insertions} linhas)");
 }
-elsif ($files <= 20 && $insertions <= 800) {
-  ($review, $porte) = ('/code-review high', "médio (${files} arquivos, ${insertions} linhas)");
-}
 else {
-  ($review, $porte) = ('/code-review ultra', "grande (${files} arquivos, ${insertions} linhas)");
+  ($review, $porte) = ('/code-review high', "médio ou grande (${files} arquivos, ${insertions} linhas)");
 }
 
 # Segurança não é faixa de tamanho: é faixa de SUPERFÍCIE. Um diff de 5 linhas em auth vale mais

@@ -1,8 +1,3 @@
-/**
- * CA6 (#121) — borda /statement-transactions/:id/suggestions + /reject-suggestion (US2, match).
- * Driver memory com stores SEMEADOS (statement Pending + candidatos). Auth via hooks FAKE.
- */
-
 import { describe, it, before, after } from 'node:test';
 import { strict as assert } from 'node:assert';
 import type { preHandlerAsyncHookHandler } from 'fastify';
@@ -173,7 +168,6 @@ describe('financial/http — match (US2)', () => {
     assert.equal(body.suggestions.length, 2);
     assert.equal(body.suggestions[0]?.payableId, String(A));
     assert.equal(body.suggestions[0]?.band, 'alta');
-    // #140: breakdown por critério (peso + ok|parcial|falha) presente em cada sugestão.
     const breakdown = body.suggestions[0]?.criteriaBreakdown;
     assert.equal(breakdown?.length, 5);
     assert.equal(

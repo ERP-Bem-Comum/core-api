@@ -1,16 +1,3 @@
-/**
- * W0 (RED) — CTR-DOMAIN-CONTRACT-PENDING-STATE
- *
- * Estado refinado `PendingContract` + construtor `Contract.createPending`
- * (ADR-0023: contrato pode nascer `Pendente`, sem documento assinado).
- *
- * Estes testes DEVEM FALHAR no W0 — `Contract.createPending`, o tipo
- * `PendingContract` e `CreatePendingContractInput` ainda não existem.
- *
- * `Contract.create` (→ Active) NÃO é tocado; o teste de regressão CA-P5
- * garante que o caminho atual segue intacto.
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 
@@ -50,7 +37,6 @@ const someContractor = (() => {
   return r.value;
 })();
 
-// Input de criação SEM `signedAt` — carrega `createdAt` para o timestamp do evento.
 const validPendingInput = (
   overrides: Partial<CreatePendingContractInput> = {},
 ): CreatePendingContractInput => ({
@@ -65,10 +51,6 @@ const validPendingInput = (
   ...overrides,
 });
 
-// ============================================================================
-// createPending — happy path
-// ============================================================================
-
 describe('Contract.createPending — nasce Pendente (ADR-0023)', () => {
   it('CA-P1: retorna PendingContract sem vigência efetiva nem signedAt', () => {
     const input = validPendingInput();
@@ -79,7 +61,6 @@ describe('Contract.createPending — nasce Pendente (ADR-0023)', () => {
     const { contract } = r.value;
 
     assert.equal(contract.status, 'Pending');
-    // Pendente NÃO tem efetividade: campos de vigência e assinatura ausentes.
     assert.equal('signedAt' in contract, false, 'PendingContract não deve expor signedAt');
     assert.equal('currentValue' in contract, false, 'PendingContract não deve expor currentValue');
     assert.equal(
@@ -92,7 +73,6 @@ describe('Contract.createPending — nasce Pendente (ADR-0023)', () => {
       false,
       'PendingContract não acumula aditivos',
     );
-    // Dados de cadastro presentes.
     assert.equal(contract.id, input.id);
     assert.equal(contract.sequentialNumber, input.sequentialNumber);
     assert.equal(contract.originalValue.cents, input.originalValue.cents);
@@ -112,10 +92,6 @@ describe('Contract.createPending — nasce Pendente (ADR-0023)', () => {
     }
   });
 });
-
-// ============================================================================
-// createPending — validações (mesmas regras de cadastro do create)
-// ============================================================================
 
 describe('Contract.createPending — validações de cadastro', () => {
   it('CA-P3a: rejeita sequentialNumber em branco', () => {
@@ -149,10 +125,6 @@ describe('Contract.createPending — validações de cadastro', () => {
   });
 });
 
-// ============================================================================
-// Regressão: create (→ Active) permanece intacto (CA3)
-// ============================================================================
-
 describe('Contract.create — Active preservado (regressão CA3)', () => {
   it('CA-P5: create com signedAt segue produzindo ActiveContract', () => {
     const r = Contract.create({
@@ -171,10 +143,6 @@ describe('Contract.create — Active preservado (regressão CA3)', () => {
     assert.equal('signedAt' in r.value.contract, true);
   });
 });
-
-// ============================================================================
-// activate — transição Pending → Active (CTR-DOMAIN-CONTRACT-ACTIVATE)
-// ============================================================================
 
 describe('Contract.activate — Pending → Active (ADR-0023)', () => {
   const buildPending = () => {
@@ -197,7 +165,6 @@ describe('Contract.activate — Pending → Active (ADR-0023)', () => {
     assert.equal(contract.currentValue.cents, pending.originalValue.cents);
     assert.equal(Period.equals(contract.currentPeriod, pending.originalPeriod), true);
     assert.equal(contract.homologatedAmendmentIds.length, 0);
-    // Identidade/cadastro preservados.
     assert.equal(contract.id, pending.id);
     assert.equal(contract.sequentialNumber, pending.sequentialNumber);
   });

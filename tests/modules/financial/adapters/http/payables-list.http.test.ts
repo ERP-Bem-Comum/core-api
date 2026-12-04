@@ -1,8 +1,3 @@
-/**
- * #222 — borda HTTP GET /financial/payables (listagem payable-centric: pai + filhos como linhas).
- * Driver memory; auth via hooks FAKE. W0 RED: a rota ainda não existe.
- */
-
 import { describe, it, before, after } from 'node:test';
 import { strict as assert } from 'node:assert';
 import type { preHandlerAsyncHookHandler } from 'fastify';
@@ -103,7 +98,7 @@ describe('financial/http — GET /financial/payables (#222)', () => {
     });
     assert.equal(res.statusCode, 200, res.body);
     const body = res.json() as { items: readonly PayableRow[]; total: number };
-    assert.equal(body.total, 2); // pai (líquido) + filho ISS
+    assert.equal(body.total, 2);
     assert.ok(body.items.some((i) => i.kind === 'Parent'));
     assert.ok(body.items.some((i) => i.kind === 'Child' && i.retentionType === 'ISS'));
     assert.ok(body.items.every((i) => i.documentNumber === 'NFS-PAY-1'));
@@ -129,7 +124,6 @@ describe('financial/http — GET /financial/payables (#222)', () => {
     assert.equal(res.statusCode, 403, res.body);
   });
 
-  // #229: paridade com o grid por documento — issueDate, paymentMethod, version, bruto/líquido + dueDate date-only.
   it('#229: item expõe issueDate, paymentMethod, version, grossValueCents, netValueCents (dueDate date-only)', async () => {
     const created = await handle.app.inject({
       method: 'POST',
@@ -155,15 +149,10 @@ describe('financial/http — GET /financial/payables (#222)', () => {
     assert.equal(typeof parent['version'], 'number');
     assert.equal(parent['grossValueCents'], '1000000');
     assert.equal(typeof parent['netValueCents'], 'string');
-    assert.equal(parent['dueDate'], '2026-12-31'); // date-only, não ISO datetime
+    assert.equal(parent['dueDate'], '2026-12-31');
   });
 });
 
-// Filtro pela data de EMISSÃO (`issuedFrom`/`issuedTo`). Fornecedor próprio isola a massa dos casos
-// acima (mesmo app/driver memory). Massa:
-//   ISS-EARLY — emitido 2026-03-10, vence 2026-07-01, ISS → 2 títulos (pai + filho)
-//   ISS-LATE  — emitido 2026-05-20, vence 2026-08-01, sem retenção → 1 título
-//   ISS-NONE  — sem emissão, vence 2026-07-01, sem retenção → 1 título
 const SUP_ISSUED = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc';
 
 describe('financial/http — GET /payable-titles — filtro por emissão (issuedFrom/issuedTo)', () => {
@@ -246,7 +235,6 @@ describe('financial/http — GET /payable-titles — filtro por emissão (issued
   });
 
   it('combina em AND com dueFrom/dueTo e status', async () => {
-    // ISS-LATE passa na emissão mas vence fora; ISS-EARLY vence dentro mas foi emitido antes.
     const res = await list('&issuedFrom=2026-04-01&dueFrom=2026-06-01&dueTo=2026-07-15');
     assert.equal(res.statusCode, 200, res.body);
     assert.equal((res.json() as { total: number }).total, 0);

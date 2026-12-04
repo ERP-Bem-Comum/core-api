@@ -2,7 +2,6 @@ import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 
 import { type Result, ok } from '#src/shared/index.ts';
-// W0 RED (019): o use-case listCedenteAccounts ainda não existe.
 import { listCedenteAccounts } from '#src/modules/financial/application/use-cases/list-cedente-accounts.ts';
 
 describe('financial/application/list-cedente-accounts (019) — W0 RED', () => {

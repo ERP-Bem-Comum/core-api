@@ -1,7 +1,3 @@
-// Análise descartável: correlaciona req e res do Pino pelo `reqId` e agrupa por rota e status.
-// Só é possível agora que o log vai para arquivo — o `capture-pane` do tmux quebrava o JSON em 90
-// colunas, e nenhum `reqId` sobrevivia inteiro para cruzar.
-
 import { readFileSync } from 'node:fs';
 
 type Line = Readonly<{
@@ -21,10 +17,6 @@ let naoJson = 0;
 /**
  * Uma linha do log, ou `undefined` se não é JSON.
  *
- * @remarks
- * O arquivo recebe `2>&1`, então stdout e stderr caem juntos: o JSON do Pino convive com linhas
- * de erro em texto puro, como o `falha ao montar worker`. Quem parseia tem de tolerar as duas, e
- * isolar o `try` numa função evita o `let` sem inicialização que o `init-declarations` recusa.
  */
 const comoJson = (line: string): Line | undefined => {
   try {
@@ -46,7 +38,6 @@ for (const line of raw) {
   const method = parsed.req?.method;
   const url = parsed.req?.url;
   if (method !== undefined && url !== undefined) {
-    // A rota normalizada: UUIDs e números viram `:id`, senão cada recurso cria um grupo próprio.
     const route = url
       .split('?')[0]
       ?.replace(/\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi, '/:id')

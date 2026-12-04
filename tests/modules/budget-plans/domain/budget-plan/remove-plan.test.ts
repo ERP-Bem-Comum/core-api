@@ -1,20 +1,3 @@
-// BGP-PLAN-DELETE (#453) — W0 RED — CA1/CA3/CA4/CA7.
-//
-// `BudgetPlan.remove(plan, children)` — guarda pura de exclusão do plano INTEIRO (≠ removeBudget,
-// que tira um orçamento/Rede de dentro dele — #377).
-//
-// As duas regras são decisão de produto (2026-07-15), não preferência de implementação:
-//   D1 APROVADO bloqueia — o módulo trata Aprovado como imutável; o Consolidado ABC (US5) agrega
-//      aprovados (apagar reescreve resultado já reportado) e `fin_documents.budget_plan_ref` aponta
-//      para planos SEM FK — apagar orfanaria despesa real em silêncio.
-//   D2 Com filhos bloqueia — apaga-se de baixo pra cima; nada some por estar aninhado.
-//
-// Filhos existem nos DOIS ramos, por isso D2 não é consequência de D1: `startCalibration` exige pai
-// APROVADO (gera calibração) e `createScenery` exige pai NÃO-aprovado (gera cenário). Logo um
-// RASCUNHO pode ter filhos.
-//
-// RED esperado: `BudgetPlan.remove` ainda não existe.
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 
@@ -51,8 +34,6 @@ describe('BudgetPlan.remove — permitido (#453, CA1/CA7)', () => {
     assert.ok(isOk(r));
   });
 
-  // Abandonar uma calibração é legítimo — e libera o guard `budget-plan-calibration-open` do pai,
-  // que hoje impede abrir outra enquanto esta existir.
   it('CA7: EM_CALIBRACAO sem filhos → ok', () => {
     const r = BudgetPlan.remove(makePlan({ status: 'EM_CALIBRACAO' }), []);
     assert.ok(isOk(r));
@@ -79,9 +60,6 @@ describe('BudgetPlan.remove — bloqueado (#453, CA3/CA4)', () => {
     assert.equal(r.error, 'budget-plan-has-children');
   });
 
-  // O caso que só existe porque createScenery aceita pai NÃO-aprovado: um RASCUNHO com cenários.
-  // Sem este teste, alguém poderia "otimizar" a guarda para checar filhos só quando APROVADO —
-  // e o cenário sumiria junto com o pai, sem ninguém ver.
   it('CA4: RASCUNHO com filho cenário → budget-plan-has-children (não escapa por não ser aprovado)', () => {
     const parent = makePlan({ status: 'RASCUNHO' });
     const scenery = makePlan({
@@ -94,8 +72,6 @@ describe('BudgetPlan.remove — bloqueado (#453, CA3/CA4)', () => {
     assert.equal(r.error, 'budget-plan-has-children');
   });
 
-  // Ordem determinística: o status é a regra mais forte (imutabilidade do aprovado), então ganha.
-  // Trava a mensagem que o usuário vê quando os dois motivos coexistem.
   it('APROVADO E com filhos → already-approved (status decide antes da árvore)', () => {
     const parent = makePlan({ status: 'APROVADO' });
     const child = makePlan({ status: 'EM_CALIBRACAO', parentId: parent.id });

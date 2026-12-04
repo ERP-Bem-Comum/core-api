@@ -12,8 +12,6 @@ const UPDATED = new Date('2026-06-01T00:00:00.000Z');
 
 const base = { id: 'p-1', document: '11222333000181', updatedAt: UPDATED } as const;
 
-// Port em que TODOS os quatro tipos têm destino cadastrado. Antes do #708/CA5, três deles eram
-// ignorados e a borda devolvia `null` — sem distinguir "não tem cadastro" de "não fui ler".
 const fullPort = (): ContractorReadPort => ({
   getSupplierView: () =>
     Promise.resolve(
@@ -71,9 +69,6 @@ const fullPort = (): ContractorReadPort => ({
 });
 
 describe('composePayeeBank — os quatro payeeKind entram (#708/CA5)', () => {
-  // Decisão (b) da P.O.: fornecedor, colaborador, financiador e ACT entram na VAN. O laço percorre
-  // `PAYEE_KINDS` em vez de repetir quatro casos: um `payeeKind` novo entra aqui sozinho e falha
-  // enquanto ninguém tiver ensinado a composição a lê-lo.
   for (const kind of PAYEE_KINDS) {
     it(`lê o destino de pagamento de ${kind}`, async () => {
       const block = await composePayeeBank(fullPort(), { kind, id: 'p-1' });
@@ -103,13 +98,6 @@ describe('composePayeeBank — os quatro payeeKind entram (#708/CA5)', () => {
           }),
         ),
     };
-    // Distinguir "sem cadastro" de "não li" é o ponto: os dois viravam `null` antes.
-    //
-    // ⚠️ A INSCRIÇÃO VEM MESMO SEM DESTINO BANCÁRIO, e não é acidente do fixture — é o caso de
-    // negócio do boleto. Quem paga por boleto não tem agência nem conta no arquivo: o dinheiro segue
-    // o código de barras, e o que o Segmento J-52 exige é QUEM É (#891). Um bloco que trouxesse
-    // `document: null` junto com o resto faria o pré-voo recusar por inscrição faltando justamente o
-    // fornecedor que está com o cadastro completo para a rota que ele usa.
     assert.deepEqual(await composePayeeBank(port, { kind: 'act', id: 'p-1' }), {
       bankAccount: null,
       pixKey: null,
@@ -119,8 +107,6 @@ describe('composePayeeBank — os quatro payeeKind entram (#708/CA5)', () => {
 });
 
 describe('composePayeeBank — a degradação graciosa que CONTINUA valendo', () => {
-  // A indisponibilidade de Parceiros não derruba a leitura do documento (ADR-0032). Ampliar a
-  // cobertura para os 4 tipos não pode ter afrouxado isso.
   it('port ausente, id ausente ou kind ausente → null', async () => {
     assert.equal(await composePayeeBank(null, { kind: 'supplier', id: 'p-1' }), null);
     assert.equal(await composePayeeBank(fullPort(), { kind: 'supplier', id: null }), null);
@@ -146,7 +132,7 @@ describe('composePayeeBank — a degradação graciosa que CONTINUA valendo', ()
   it('timeout → null, sem esperar o port lento', async () => {
     const port: ContractorReadPort = {
       ...fullPort(),
-      getActView: () => new Promise(() => undefined), // nunca resolve
+      getActView: () => new Promise(() => undefined),
     };
     assert.equal(await composePayeeBank(port, { kind: 'act', id: 'p-1' }, { timeoutMs: 5 }), null);
   });

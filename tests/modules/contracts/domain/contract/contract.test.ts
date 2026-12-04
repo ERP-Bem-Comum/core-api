@@ -13,8 +13,6 @@ import type {
   ContractAdjustment,
   CreateContractInput,
 } from '#src/modules/contracts/domain/contract/types.ts';
-// CTR-DOMAIN-DEBRAND-AGG (W0 RED) — helper canônico ainda não existe em types.ts.
-// Este import deve falhar até o W1 introduzir `updateContract` (DO A§4 do master doc).
 import { updateContract } from '#src/modules/contracts/domain/contract/types.ts';
 
 const D = (iso: string): Date => new Date(iso);
@@ -62,10 +60,6 @@ const createActive = () => {
   if (!r.ok) throw new Error(`test fixture broken: ${JSON.stringify(r.error)}`);
   return r.value.contract;
 };
-
-// ============================================================================
-// create
-// ============================================================================
 
 describe('Contract.create — happy path', () => {
   it('returns Active contract with current === original', () => {
@@ -123,7 +117,6 @@ describe('Contract.create — validation', () => {
     if (!r.ok) assert.equal(r.error.tag, 'ContractInvalidSignedAt');
   });
 
-  // Defeito #6 — formato XXX/AAAA do sequentialNumber
   it('rejects sequentialNumber without slash (ABC)', () => {
     const r = Contract.create(validInput({ sequentialNumber: 'ABC' }));
     assert.equal(isErr(r), true);
@@ -157,8 +150,6 @@ describe('Contract.create — validation', () => {
     }
   });
 
-  // CTR-CONTRACT-SEQUENTIAL-NUMBER: o backend passou a GERAR `NNNN/YYYY` (4 dígitos).
-  // O formato canônico agora aceita 3-ou-4 dígitos (legado + gerado).
   it('accepts 4-digit prefix (0001/2026) — numeração gerada pelo backend', () => {
     const r = Contract.create(validInput({ sequentialNumber: '0001/2026' }));
     assert.equal(isOk(r), true);
@@ -174,17 +165,12 @@ describe('Contract.create — validation', () => {
     assert.equal(isOk(r), true);
   });
 
-  // Defeito #9 — contrato R$ 0,00 rejeitado
   it('rejects contract with originalValue = 0', () => {
     const r = Contract.create(validInput({ originalValue: money(0) }));
     assert.equal(isErr(r), true);
     if (!r.ok) assert.equal(r.error.tag, 'ContractOriginalValueZero');
   });
 });
-
-// ============================================================================
-// expire
-// ============================================================================
 
 describe('Contract.expire — happy path', () => {
   it('transitions Active to Expired when at >= period.end', () => {
@@ -235,13 +221,10 @@ describe('Contract.expire — rejections', () => {
   });
 
   it('CA3 — TS rejeita Contract.expire(expiredContract) em compile time', () => {
-    // CTR-DOMAIN-STATE-MACHINE-CONTRACT: assinatura refinada
-    // `expire(c: ActiveContract)` torna a rejeição estática. O caminho de
-    // runtime (parseActive) é coberto em outro describe.
     const contract = createActive();
     const first = Contract.expire(contract, D('2027-01-01'));
     if (!first.ok) throw new Error('fixture broken');
-    // @ts-expect-error — ExpiredContract não é atribuível a ActiveContract.
+    // @ts-expect-error
     const _ = Contract.expire(first.value.contract, D('2028-01-01'));
     assert.ok(_);
   });
@@ -250,7 +233,7 @@ describe('Contract.expire — rejections', () => {
     const contract = createActive();
     const t = Contract.terminate(contract, D('2026-06-15'));
     if (!t.ok) throw new Error('fixture broken');
-    // @ts-expect-error — TerminatedContract não é atribuível a ActiveContract.
+    // @ts-expect-error
     const _ = Contract.expire(t.value.contract, D('2027-01-01'));
     assert.ok(_);
   });
@@ -262,10 +245,6 @@ describe('Contract.expire — rejections', () => {
     if (!r.ok) assert.equal(r.error.tag, 'ContractInvalidEventDate');
   });
 });
-
-// ============================================================================
-// terminate
-// ============================================================================
 
 describe('Contract.terminate — happy path', () => {
   it('transitions Active to Terminated', () => {
@@ -294,7 +273,7 @@ describe('Contract.terminate — rejections', () => {
     const contract = createActive();
     const e = Contract.expire(contract, D('2027-01-01'));
     if (!e.ok) throw new Error('fixture broken');
-    // @ts-expect-error — ExpiredContract não é atribuível a ActiveContract.
+    // @ts-expect-error
     const _ = Contract.terminate(e.value.contract, D('2028-01-01'));
     assert.ok(_);
   });
@@ -303,7 +282,7 @@ describe('Contract.terminate — rejections', () => {
     const contract = createActive();
     const first = Contract.terminate(contract, D('2026-06-15'));
     if (!first.ok) throw new Error('fixture broken');
-    // @ts-expect-error — TerminatedContract não é atribuível a ActiveContract.
+    // @ts-expect-error
     const _ = Contract.terminate(first.value.contract, D('2026-07-15'));
     assert.ok(_);
   });
@@ -315,10 +294,6 @@ describe('Contract.terminate — rejections', () => {
     if (!r.ok) assert.equal(r.error.tag, 'ContractInvalidEventDate');
   });
 });
-
-// ============================================================================
-// applyHomologatedAdjustment
-// ============================================================================
 
 describe('Contract.applyHomologatedAdjustment — ValueIncrease', () => {
   it('increases currentValue and registers amendmentId', () => {
@@ -525,7 +500,7 @@ describe('Contract.applyHomologatedAdjustment — common rejections', () => {
       amount: money(100),
       amendmentId: AmendmentId.generate(),
     };
-    // @ts-expect-error — CA3: applyHomologatedAdjustment exige ActiveContract; TS rejeita ExpiredContract em compile.
+    // @ts-expect-error
     const r = Contract.applyHomologatedAdjustment(e.value.contract, adjustment, D('2027-02-01'));
     assert.ok(r);
   });
@@ -567,57 +542,33 @@ describe('Contract.applyHomologatedAdjustment — common rejections', () => {
   });
 });
 
-// ============================================================================
-// CTR-DOMAIN-STATE-MACHINE-CONTRACT — CA2: Contract.parseActive
-// ============================================================================
-//
-// Contract.parseActive ainda NÃO existe no namespace Contract.
-// Todos os testes abaixo falham em runtime com:
-//   TypeError: Contract.parseActive is not a function
-//
-// Após W1 introduzir parseActive, esses testes devem passar (GREEN).
-//
-// Origem: DO D§21 — "Refinement via `parseActive`. Não `assertActive`."
-
 describe('Contract.parseActive — happy path', () => {
   it('retorna ok(ActiveContract) quando contrato está Active', () => {
-    // Arrange
     const contract = createActive();
-    // Act
     const r = Contract.parseActive(contract);
-    // Assert
     assert.equal(isOk(r), true);
     if (!r.ok) return;
     assert.equal(r.value.status, 'Active');
-    // Narrowing: r.value deve ser ActiveContract — sem endedAt no tipo refinado.
-    // A asserção runtime de ausência do campo confirma o shape (CA1-shape-a).
     assert.equal('endedAt' in r.value, false, 'ActiveContract não deve ter campo endedAt');
   });
 
   it('tipo de retorno é ActiveContract (narrowing via status)', () => {
-    // Arrange
     const contract = createActive();
-    // Act
     const r = Contract.parseActive(contract);
-    // Assert
     assert.equal(isOk(r), true);
     if (!r.ok) return;
-    // Discriminator correto para narrowing
     assert.equal(r.value.status, 'Active');
   });
 });
 
 describe('Contract.parseActive — rejeições', () => {
   it('retorna err(ContractNotActive) quando contrato está Expired', () => {
-    // Arrange
     const active = createActive();
     const expireResult = Contract.expire(active, D('2027-01-01'));
     if (!expireResult.ok)
       throw new Error(`fixture quebrado: ${JSON.stringify(expireResult.error)}`);
     const expired = expireResult.value.contract;
-    // Act
     const r = Contract.parseActive(expired);
-    // Assert
     assert.equal(isErr(r), true);
     if (r.ok) return;
     assert.equal(r.error.tag, 'ContractNotActive');
@@ -627,15 +578,12 @@ describe('Contract.parseActive — rejeições', () => {
   });
 
   it('retorna err(ContractNotActive) quando contrato está Terminated', () => {
-    // Arrange
     const active = createActive();
     const terminateResult = Contract.terminate(active, D('2026-06-15'));
     if (!terminateResult.ok)
       throw new Error(`fixture quebrado: ${JSON.stringify(terminateResult.error)}`);
     const terminated = terminateResult.value.contract;
-    // Act
     const r = Contract.parseActive(terminated);
-    // Assert
     assert.equal(isErr(r), true);
     if (r.ok) return;
     assert.equal(r.error.tag, 'ContractNotActive');
@@ -647,50 +595,36 @@ describe('Contract.parseActive — rejeições', () => {
 
 describe('Contract.parseActive — shape do tipo refinado (CA1 runtime)', () => {
   it('ActiveContract produzido por create não tem campo endedAt', () => {
-    // Arrange
     const contract = createActive();
-    // Act — create já produz ActiveContract após W1
     const r = Contract.parseActive(contract);
     if (!r.ok) throw new Error('fixture quebrado');
-    // Assert
     assert.equal('endedAt' in r.value, false, 'ActiveContract não deve expor endedAt');
   });
 
   it('ExpiredContract produzido por expire tem endedAt: Date', () => {
-    // Arrange
     const active = createActive();
     const expireResult = Contract.expire(active, D('2027-01-01'));
     if (!expireResult.ok) throw new Error('fixture quebrado');
     const expired = expireResult.value.contract;
-    // Assert — após W1, ExpiredContract tem endedAt obrigatório
     assert.equal('endedAt' in expired, true, 'ExpiredContract deve ter campo endedAt');
     assert.ok(expired.endedAt instanceof Date, 'endedAt deve ser Date');
   });
 
   it('TerminatedContract produzido por terminate tem endedAt: Date', () => {
-    // Arrange
     const active = createActive();
     const terminateResult = Contract.terminate(active, D('2026-06-15'));
     if (!terminateResult.ok) throw new Error('fixture quebrado');
     const terminated = terminateResult.value.contract;
-    // Assert — após W1, TerminatedContract tem endedAt obrigatório
     assert.equal('endedAt' in terminated, true, 'TerminatedContract deve ter campo endedAt');
     assert.ok(terminated.endedAt instanceof Date, 'endedAt deve ser Date');
   });
 });
 
-// ============================================================================
-// CTR-DOMAIN-DEBRAND-AGG — Bloco A DON'T §1 + DO A§4
-// ============================================================================
-
 describe("Contract — desbrandado (Bloco A DON'T §1)", () => {
   it('Contract não tem propriedade __brand em runtime', () => {
-    // Arrange
     const contract = createActive();
-    // Act
     const descriptors = Object.getOwnPropertyDescriptors(contract);
     const keys = Object.keys(descriptors);
-    // Assert
     assert.equal(
       keys.includes('__brand'),
       false,
@@ -699,12 +633,7 @@ describe("Contract — desbrandado (Bloco A DON'T §1)", () => {
   });
 
   it('valor brandado-como-Contract é estruturalmente compatível com ContractShape', () => {
-    // Arrange
     const contract = createActive();
-    // Act
-    // Ao desbrandar, qualquer objeto que satisfaça ContractShape estrutural
-    // deve ser atribuível a Contract sem cast `as unknown as`. O teste em
-    // runtime apenas verifica acessibilidade das propriedades estruturais.
     const shape = {
       id: contract.id,
       sequentialNumber: contract.sequentialNumber,
@@ -717,9 +646,7 @@ describe("Contract — desbrandado (Bloco A DON'T §1)", () => {
       currentPeriod: contract.currentPeriod,
       status: contract.status,
       homologatedAmendmentIds: contract.homologatedAmendmentIds,
-      // endedAt removido: ActiveContract não tem o campo (CA1 — DO C§29).
     };
-    // Assert
     assert.equal(shape.id, contract.id);
     assert.equal(shape.status, contract.status);
     assert.equal(shape.sequentialNumber, contract.sequentialNumber);
@@ -728,40 +655,29 @@ describe("Contract — desbrandado (Bloco A DON'T §1)", () => {
 
 describe('updateContract — helper canônico intra-variante (DO A§4 + state machine)', () => {
   it('exporta updateContract com assinatura esperada', () => {
-    // Arrange / Act
     const fn = updateContract;
-    // Assert
     assert.equal(typeof fn, 'function', 'updateContract deve ser exportado como função');
   });
 
   it('CTR-DOMAIN-STATE-MACHINE-CONTRACT — não aceita mudança de status no patch', () => {
-    // Após state machine, mudança de status passa por transições refinadas
-    // (Contract.expire / terminate / applyHomologatedAdjustment), nunca por
-    // updateContract — o tipo ContractUpdate exclui status/endedAt.
     const prev = createActive();
-    // @ts-expect-error — `status` não deve estar em ContractUpdate
+    // @ts-expect-error
     const _withStatus = updateContract(prev, { status: 'Expired' });
-    // @ts-expect-error — `endedAt` não deve estar em ContractUpdate
+    // @ts-expect-error
     const _withEnded = updateContract(prev, { endedAt: D('2027-01-01') });
     assert.ok(_withStatus);
     assert.ok(_withEnded);
   });
 
   it('CA-9 — Object.isFrozen(updateContract(c, {})) é true', () => {
-    // Arrange
     const prev = createActive();
-    // Act
     const next = updateContract(prev, {});
-    // Assert
     assert.equal(Object.isFrozen(next), true, 'resultado de updateContract deve ser frozen');
   });
 
   it('preserva o subtipo refinado de prev (genérico T extends Contract)', () => {
-    // Arrange
-    const prev = createActive(); // ActiveContract
-    // Act
+    const prev = createActive();
     const next = updateContract(prev, {});
-    // Assert — TS narrowing: next é ActiveContract, não tem endedAt.
     assert.equal(next.status, 'Active');
     assert.equal('endedAt' in next, false);
   });

@@ -1,12 +1,3 @@
-/**
- * CTR-CONTRACT-SEQUENTIAL-NUMBER — W0 (RED) — numeração gerada pelo backend.
- *
- * DEVE FALHAR: hoje `createContract` exige `sequentialNumber` do cliente. GREEN no W1, quando
- * o backend gera por ano (`NNNN/YYYY`) via tabela de sequência (opção c — Refman §17.7.2.4).
- *
- * O import legado preserva o número antigo (não regera); o `POST` novo omite e o backend gera.
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 
@@ -23,7 +14,6 @@ const setup = (year = '2026') => {
   return { contractRepo, deps: { contractRepo: contractRepo.repo, clock } };
 };
 
-// Command SEM sequentialNumber — o backend gera (omitido do body do POST).
 const cmdSemNumero = {
   title: 'Cooperativa Bem Comum',
   objective: 'Aquisição de equipamentos',

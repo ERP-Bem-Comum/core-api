@@ -3,7 +3,6 @@ import { strict as assert } from 'node:assert';
 
 import { isErr } from '#src/shared/index.ts';
 import * as Fitid from '#src/modules/financial/domain/statement/fitid.ts';
-// W0 RED: o agregado BankStatement ainda não existe.
 import * as BankStatement from '#src/modules/financial/domain/statement/bank-statement.ts';
 
 const fit = (raw: string): Fitid.Fitid => {
@@ -36,7 +35,6 @@ const baseInput = (transactions: readonly ReturnType<typeof tx>[]) => ({
   occurredAt: new Date('2024-05-19T09:00:00.000Z'),
 });
 
-// Critérios de aceite em .claude/.pipeline/FIN-RECON-STATEMENT-DOMAIN/000-request.md (CA1–CA3, CA6).
 describe('financial/domain/statement/bank-statement — importStatement (dedup por FITID)', () => {
   it('CA1: 10 transações distintas → 10 Pending, 0 duplicatas', () => {
     const txs = Array.from({ length: 10 }, (_, i) => tx(`fid-${i}`));

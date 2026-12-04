@@ -1,9 +1,3 @@
-// Achado 10 — o writer de cópia importava helpers internos de dois outros repositórios.
-// Estrutural: lê o fonte do writer. Ocorrência = ele importa de QUALQUER `*-repository.drizzle.ts`,
-// por caminho relativo (`./`, `../`) ou pelo alias `#src/...` — o acoplamento, não a grafia (R10).
-// O caminho do fonte é resolvido a partir deste arquivo, não do cwd: o teste roda igual de qualquer
-// diretório (worktree, script do CI). Repetir não muda o resultado; o laço só mantém o formato da
-// medição.
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 import { readFileSync } from 'node:fs';

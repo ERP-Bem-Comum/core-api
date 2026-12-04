@@ -1,12 +1,3 @@
-/**
- * W0 RED — FIN-COUNTERPART-UNDO (US3 · spec 029 · #269). Application: `undoReconciliation` da perna de
- * ORIGEM (A) passa a tratar a contrapartida em B. Fluxo real via use-cases (record → [confirm] → undo).
- * RED por o undo ainda não conhecer a contrapartida.
- *
- * CA1: undo origem com contrapartida Pending → Discarded (nada órfão em B).
- * CA2: undo origem com contrapartida Matched → volta a Pending + perna B desfeita (tx B re-conciliável).
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 
@@ -209,8 +200,6 @@ describe('financial/application — undoReconciliation trata a contrapartida (US
     assert.equal(bStatus(w.statementStore, w.txB), 'Pending', 'perna B desfeita (re-conciliável)');
   });
 
-  // #450: desfazer a conciliação NA PERNA B (destino) deve REABRIR a contrapartida esperada (Matched →
-  // Pending) — não deixá-la presa em Matched. A origem (A) NÃO é tocada (guard de simetria).
   it('#450: undo na perna B (destino) reabre a contrapartida e não toca a origem', async () => {
     const w = await buildWorld();
     const rec = await w.record({
@@ -227,7 +216,6 @@ describe('financial/application — undoReconciliation trata a contrapartida (US
     if (!pending.ok || pending.value[0] === undefined) throw new Error('setup: pending');
     const cpId = pending.value[0].id;
 
-    // Casa a perna B → contrapartida Matched; guarda a conciliação de B (é a que vamos desfazer).
     const confirmed = await w.confirmCp({
       transactionId: w.txB,
       counterpartId: String(cpId),
@@ -237,14 +225,12 @@ describe('financial/application — undoReconciliation trata a contrapartida (US
     if (!confirmed.ok) return;
     const legBReconciliationId = confirmed.value.reconciliationId;
 
-    // Desfaz a PERNA B (não a origem).
     const undone = await w.undoRec({
       reconciliationId: String(legBReconciliationId),
       undoneBy: 'u1',
     });
     assert.equal(undone.ok, true, JSON.stringify(undone));
 
-    // Contrapartida VOLTA a Pending (não fica presa em Matched) e some o vínculo com a transação de B.
     const cp = await w.counterpartStore.findById(cpId);
     assert.equal(
       cp.ok && cp.value?.status === 'Pending',
@@ -253,7 +239,6 @@ describe('financial/application — undoReconciliation trata a contrapartida (US
     );
     if (cp.ok && cp.value) assert.equal(cp.value.matchedTransactionRef, null);
 
-    // E reaparece na fila de pendentes do destino (regressão da issue #450).
     const reopened = await w.counterpartStore.listPendingByAccount(w.accountB.id);
     assert.equal(
       reopened.ok && reopened.value.some((c) => String(c.id) === String(cpId)),
@@ -261,7 +246,6 @@ describe('financial/application — undoReconciliation trata a contrapartida (US
       'contrapartida reaberta reaparece em listPendingByAccount(destino)',
     );
 
-    // Perna B volta a Pending (re-conciliável); a origem A permanece intacta.
     assert.equal(bStatus(w.statementStore, w.txB), 'Pending', 'perna B desfeita (re-conciliável)');
     assert.equal(
       bStatus(w.statementStore, w.txA),
@@ -276,10 +260,8 @@ describe('financial/application — undoReconciliation trata a contrapartida (US
     );
   });
 
-  // Não-regressão: conciliação sem contrapartida (nem por origem nem por destino) → undo normal.
   it('undo de conciliação sem contrapartida → undo normal (back-compat)', async () => {
     const w = await buildWorld();
-    // Lançamento manual simples em A (Payment, sem destino) → NENHUMA contrapartida nasce.
     const rec = await w.record({
       transactionId: w.txA,
       type: 'Payment',

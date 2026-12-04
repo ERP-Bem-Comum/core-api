@@ -5,15 +5,6 @@ import type {
   VanReturnQuarantineStore,
 } from '../../../application/ports/van-return-quarantine-store.ts';
 
-// Fake da quarentena de retorno (#753). Guarda por CHAVE do objeto, que é a identidade canônica —
-// o nome do arquivo é atribuído pelo banco e pode ganhar sufixo desempatador em colisão.
-//
-// Reproduz as duas propriedades das quais os testes dependem, e que o adapter real terá de honrar:
-//
-//   1. `firstSeenAt` é gravado UMA vez. Reobservar move `lastSeenAt` e nada mais — é a idade da
-//      anomalia, e reescrevê-la faria toda quarentena parecer recém-aberta a cada ciclo.
-//   2. Reobservar REABRE. Um objeto que voltou a reprovar deixa de constar como liberado, senão a
-//      consulta esconderia justamente o caso em que a proveniência regrediu.
 export const createInMemoryVanReturnQuarantine = (): VanReturnQuarantineStore => {
   const rows = new Map<string, QuarantinedObject>();
 
@@ -36,8 +27,6 @@ export const createInMemoryVanReturnQuarantine = (): VanReturnQuarantineStore =>
     release: async (keys, at): Promise<Result<void, VanReturnQuarantineError>> => {
       for (const key of keys) {
         const existing = rows.get(key);
-        // Chave desconhecida é no-op: a varredura libera o que passou, e a maioria nunca esteve
-        // presa. Tratar como erro faria o caso normal parecer anomalia.
         if (existing === undefined) continue;
         rows.set(key, { ...existing, releasedAt: at });
       }

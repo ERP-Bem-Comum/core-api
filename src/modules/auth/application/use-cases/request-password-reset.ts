@@ -1,14 +1,3 @@
-/**
- * requestPasswordReset - use case do fluxo de recuperacao (BE-REC-003). Imperative Shell.
- *
- * Anti-enumeracao (OWASP WSTG): o resultado NAO revela se a conta existe - email malformado,
- * inexistente ou desabilitado retornam ok(undefined) sem enviar nada; a rota responde sempre 202.
- * Quando o usuario existe e esta ativo: invalida tokens de reset pendentes anteriores, emite um novo
- * (TTL curto, hash persistido / claro no link), monta a URL a partir de ORIGEM CONFIAVEL injetada
- * (config do servidor, nunca header Host - anti Host-Header-Injection) e emite PasswordResetRequested
- * no auth_outbox na MESMA tx do save; o envio e do consumidor (worker email-dispatch, ADR-0047). ASCII puro.
- */
-
 import { type Result, ok } from '../../../../shared/primitives/result.ts';
 import type { Clock } from '../../../../shared/ports/clock.ts';
 import * as Email from '../../domain/identity/email.ts';
@@ -33,7 +22,7 @@ type Deps = Readonly<{
   minter: PasswordResetTokenMinter;
   clock: Clock;
   resetTtlSeconds: number;
-  /** Origem confiavel do link (config do servidor). NUNCA derivada do header Host da request. */
+  /** Origem confiavel do link (config do servidor). */
   resetBaseUrl: string;
 }>;
 
@@ -52,7 +41,6 @@ export const requestPasswordReset =
     const user = active.value;
     const now = deps.clock.now();
 
-    // Invalida tokens de reset pendentes anteriores (evita multiplos links validos).
     const unused = await deps.resetTokenRepo.findUnusedByUserId(user.id);
     if (!unused.ok) return unused;
     for (const token of unused.value) {
@@ -63,7 +51,6 @@ export const requestPasswordReset =
       }
     }
 
-    // Emite o novo token.
     const secret = deps.minter.mint();
     const issued = ResetToken.issue({
       id: ResetTokenId.generate(),
@@ -76,14 +63,6 @@ export const requestPasswordReset =
 
     const resetUrl = `${deps.resetBaseUrl}?token=${secret.token}`;
 
-    // ADR-0047 (fatia 02): grava o reset-token E o evento PasswordResetRequested na MESMA tx
-    // (atomicidade — ADR-0015). O evento so e montado aqui (conta existe/ativa), preservando a
-    // anti-enumeracao dos early-returns acima. Payload autocontido (destinatario + link de uso
-    // unico); sensivel, nunca logado.
-    //
-    // O ENVIO do e-mail NAO acontece mais aqui: e responsabilidade do consumidor (worker
-    // `email-dispatch`), que le o auth_outbox e envia via EmailSender. Sem chamada sincrona de
-    // mailer => sem duplicacao (CA5). O produtor so emite o fato; quem envia e o notifications.
     const event = passwordResetRequestedMessage({
       userId: String(user.id),
       email: cmd.email,

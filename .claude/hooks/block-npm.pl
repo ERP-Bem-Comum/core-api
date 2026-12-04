@@ -1,7 +1,7 @@
 #!/usr/bin/env perl
 # Claude Code hook — PreToolUse(Bash) — bloqueia comandos `npm`.
 #
-# Razão: o projeto usa pnpm canonicamente (ADR-0029, que supersedes o ADR-0012).
+# Razão: o projeto usa pnpm canonicamente (ADR-0076).
 # `npm install`/`npm run` corrompem o pnpm-lock.yaml e violam a política de
 # supply-chain (ADR-0011).
 #
@@ -44,8 +44,7 @@ Use `pnpm` em vez de `npm` neste projeto.
 
 Razão canônica:
   • ADR-0076 (handbook/architecture/adr/0076-pnpm-12-supersedes-0029.md)
-    define pnpm 12 como package manager único do core-api. Ele supersedes o
-    ADR-0029 (pnpm 11), que por sua vez superseded o ADR-0012.
+    define o pnpm como package manager único do core-api.
   • ADR-0011 (supply-chain hardening) exige --frozen-lockfile + approve-builds,
     workflow que só funciona com pnpm.
   • `npm install` regrava package-lock.json em paralelo, criando drift

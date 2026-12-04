@@ -5,7 +5,7 @@ import type { Brand } from '../primitives/brand.ts';
 
 /**
  * Forma estrutural de um período: `Fixed` tem início e fim; `Indefinite` tem só início, sem a
- * propriedade `end`. Início e fim são `PlainDate` (ano, mês, dia), não `Date`.
+ * propriedade `end`.
  */
 type PeriodShape =
   | Readonly<{
@@ -25,8 +25,7 @@ type PeriodShape =
 
 /**
  * Vigência de calendário, `Fixed` ou `Indefinite`, congelada e com marca nominal: objeto literal
- * cru, `Fixed` ou `Indefinite`, não é atribuível a `Period`. Construída por {@link create} ou
- * {@link createIndefinite}.
+ * cru, `Fixed` ou `Indefinite`, não é atribuível a `Period`.
  */
 export type Period = Brand<PeriodShape, 'Period'>;
 
@@ -37,15 +36,12 @@ export type Period = Brand<PeriodShape, 'Period'>;
 export type PeriodError = 'period-end-before-start' | 'period-zero-duration';
 
 /**
- * Cria um período `Fixed` congelado, guardando início e fim como `PlainDate`. Valida só a ordem
- * entre as datas e confia no `PlainDate` recebido, sem revalidar o calendário nem o limite de ano
- * 2000: um `PlainDate` de ano anterior a 2000 (de `PlainDate.fromDate`) é aceito.
- *
+ * Cria um período `Fixed` congelado, guardando início e fim como `PlainDate`.
  * @param start - Primeiro dia do período.
  * @param end - Último dia do período; precisa ser ao menos um dia depois de `start`.
  * @returns `ok` com o período `Fixed` quando `end` é posterior a `start`;
- * `err('period-end-before-start')` quando `end` é anterior a `start`;
- * `err('period-zero-duration')` quando `end` é igual a `start`.
+ *   `err('period-end-before-start')` quando `end` é anterior a `start`;
+ *   `err('period-zero-duration')` quando `end` é igual a `start`.
  * @example
  * ```ts
  * const start = PlainDate.fromDate(new Date('2026-03-10T00:00:00Z'));
@@ -73,16 +69,12 @@ export const createIndefinite = (start: PlainDate.PlainDate): Period =>
   immutable({ kind: 'Indefinite' as const, start }) as Period;
 
 /**
- * Testa se um instante cai na faixa de calendário do período. O instante é projetado para a sua
- * data-calendário UTC, não para a data local, antes da comparação. A faixa é inclusiva no dia de
- * início e no dia de fim, até o último milissegundo; um período `Indefinite` não tem limite
- * superior.
- *
+ * Testa se um instante cai na faixa de calendário do período.
  * @param p - Período de referência.
  * @param instant - Instante a testar.
  * @returns `true` quando a data UTC de `instant` está entre o início e o fim, inclusive (ou a
- * partir do início, em `Indefinite`); `false` fora da faixa ou quando `instant` é um `Date`
- * inválido (`NaN`).
+ *   partir do início, em `Indefinite`); `false` fora da faixa ou quando `instant` é um `Date`
+ *   inválido (`NaN`).
  */
 export const contains = (p: Period, instant: Date): boolean => {
   const utcDay = PlainDate.fromDate(instant);

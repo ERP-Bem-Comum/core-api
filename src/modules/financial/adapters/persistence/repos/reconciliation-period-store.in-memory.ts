@@ -16,14 +16,12 @@ export type ReconciliationPeriodStoreMap = Map<string, ReconciliationPeriod>;
 
 export const createInMemoryReconciliationPeriodStore = (
   periods: ReconciliationPeriodStoreMap = new Map<string, ReconciliationPeriod>(),
-  // #127: outbox onde os eventos são "publicados" — paridade in-memory da atomicidade do Drizzle.
   outbox: FinancialOutbox = createInMemoryOutbox().port,
 ): ReconciliationPeriodStore => ({
   close: async (
     period: ReconciliationPeriod,
     events?: readonly ReconciliationPeriodClosed[],
   ): Promise<Result<void, ReconciliationPeriodStoreError>> => {
-    // #127 — atomicidade: publica ANTES de persistir; falha no outbox → não persiste.
     if (events !== undefined && events.length > 0) {
       const appended = await outbox.append(events);
       if (!appended.ok) return err('reconciliation-period-store-failure');
@@ -36,7 +34,6 @@ export const createInMemoryReconciliationPeriodStore = (
     period: ReconciliationPeriod,
     events?: readonly ReconciliationPeriodReopened[],
   ): Promise<Result<void, ReconciliationPeriodStoreError>> => {
-    // #127 — atomicidade: publica ANTES de persistir; falha no outbox → não persiste.
     if (events !== undefined && events.length > 0) {
       const appended = await outbox.append(events);
       if (!appended.ok) return err('reconciliation-period-store-failure');

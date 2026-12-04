@@ -1,11 +1,3 @@
-/**
- * BDG-PLAN-LIFECYCLE (US4) — contrato HTTP do ciclo de vida.
- *   POST /budget-plans/:id/start-calibration  write -> 201 (filho EM_CALIBRACAO) — CA1
- *   POST /budget-plans/:id/scenery            write -> 201 (cenário RASCUNHO) — CA4
- *   POST /budget-plans/:id/approve            write -> 200 (APROVADO) — CA2
- * Erros de transição -> 409; nome de cenário vazio -> 400 (Zod).
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 
@@ -207,11 +199,11 @@ describe('POST /budget-plans/:id/scenery (CA4)', () => {
     assert.equal((a.json() as { version: string }).version, '1.1');
 
     const b = await scenery('B');
-    assert.equal(b.statusCode, 201, b.body); // não colide (era o Blocker)
+    assert.equal(b.statusCode, 201, b.body);
     assert.equal((b.json() as { version: string }).version, '1.2');
 
     const c = await scenery('C');
-    assert.equal(c.statusCode, 409, c.body); // máx 2
+    assert.equal(c.statusCode, 409, c.body);
     await teardown();
   });
 });

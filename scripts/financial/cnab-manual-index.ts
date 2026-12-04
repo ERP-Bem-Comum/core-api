@@ -4,28 +4,14 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-// Indexa o layout CNAB 240 Multipag do Bradesco: código de campo → página do PDF.
-//
-// POR QUE EXISTE. As referências da skill `cnab240-bradesco` citavam páginas de um manual que não é
-// o do repositório — declaravam "Versão 6 – julho/2023" enquanto o PDF local é a **Versão 08,
-// revisado em julho/2025** (Nº 4008.523.687). O deslocamento não é constante: G009 caía em 82 e
-// está em 95; G059 caía em 89 e está em 106. Um agente instruído a "citar a página do manual"
-// produzia âncora que aponta para outro campo — que é o defeito descrito no CLAUDE.md §"Fonte de
-// verdade", onde onze artefatos afirmaram por meses um layout que o banco recusa.
-//
-// A saída é ÍNDICE, nunca cópia. `handbook/guidelines/` está no `.gitignore` por restrição de
-// redistribuição (o PDF é carimbado INTERNA), e `.claude/skills/` é commitável num repositório
-// PÚBLICO. Reproduzir a tabela do manual ali publica material restrito; apontar para a página dele
-// não. Por isso o índice carrega código, nome do campo e página — e manda abrir o PDF para ler a
-// norma.
-//
-// SEM DATA DE GERAÇÃO, pelo mesmo motivo que `inquiry-index.ts`: carimbar a data de hoje num
-// derivado deixa o `--check` vermelho amanhã sem ninguém ter tocado em nada, e gate que acende
-// sozinho é gate que se aprende a ignorar. Quem data o índice é o `git log`.
-//
-// UMA chamada ao `pdftotext`, não 139: o extrator separa páginas por form feed (`\f`), então o
-// índice do fragmento É o número da página. Rodar o binário por página custa 139 processos para
-// chegar ao mesmo lugar.
+const readTextOrEmpty = (path: string): string => {
+  try {
+    return readFileSync(path, 'utf-8');
+  } catch (cause) {
+    if ((cause as NodeJS.ErrnoException).code === 'ENOENT') return '';
+    throw cause;
+  }
+};
 
 /** Um campo do manual — `G029`, `P001` — e onde a seção de descrição o define. */
 export interface FieldEntry {
@@ -46,25 +32,12 @@ export interface ManualIndex {
   readonly occurrences: readonly OccurrenceEntry[];
 }
 
-// O layout de duas colunas do PDF quebra a célula do código separada da célula do nome: a seção de
-// descrição emite ora `G029 Forma de Lançamento`, ora `G029` sozinho com o nome na linha seguinte.
-// Casar só o primeiro formato perdia 23 dos 111 campos — entre eles G007 e G009, dois dos mais
-// citados.
 const CODE_ALONE = /^([GP]\d{3})$/;
 const CODE_WITH_NAME = /^([GP]\d{3})\s+(\S.*)$/;
 
-// A ocorrência aparece como `'AK' = Código da Câmara...` na tabela e como `G059 'AG' – Agência...`
-// no cabeçalho da página que a continua. As aspas do PDF são tipográficas em parte das linhas.
 const OCCURRENCE = /^(?:G059\s+)?['‘]([A-Z0-9]{2})['’]\s*[=–-]\s*(\S.*)$/;
 
-/**
- * Distingue DEFINIÇÃO de MENÇÃO — e a distinção é o índice inteiro.
- *
- * Buscar `G007` no PDF acusa as páginas 15, 23 e 31, porque a coluna "Desc." de toda tabela de
- * layout referencia o código do campo. Só a seção de descrição o abre no início da linha. Um índice
- * construído sobre menção manda o agente para a tabela que cita o campo em vez da norma que o
- * define — e ele não teria como perceber.
- */
+/** Distingue DEFINIÇÃO de MENÇÃO — e a distinção é o índice inteiro. */
 export function parseIndex(pages: readonly string[]): ManualIndex {
   const fields: FieldEntry[] = [];
   const seenField = new Set<string>();
@@ -81,9 +54,6 @@ export function parseIndex(pages: readonly string[]): ManualIndex {
       const code = withName?.[1] ?? alone?.[1];
       if (code === undefined || seenField.has(code)) return;
 
-      // Nome inline quando a célula não quebrou; senão, a primeira linha não-vazia seguinte. Uma
-      // entrada sem nome legível entra mesmo assim: a página é o que o agente precisa, e omitir o
-      // campo por causa da coluna cosmética esconderia a âncora que ele foi buscar.
       const inline = withName?.[2];
       const next = lines.slice(li + 1).find((l) => l !== '');
       const name = (inline ?? next ?? '').replace(/\s+/g, ' ');
@@ -96,18 +66,7 @@ export function parseIndex(pages: readonly string[]): ManualIndex {
   return { fields, occurrences: parseOccurrences(pages, fields) };
 }
 
-/**
- * Ocorrências G059, e SÓ as do G059 — a delimitação por faixa é o ponto desta função.
- *
- * A sintaxe `'01' = Nome` não é exclusiva do G059: a tabela de códigos de movimento de COBRANÇA
- * usa a mesma forma, e uma varredura do PDF inteiro devolve `'01' = Entrada de Títulos` ao lado de
- * `'01' = Insuficiência de Fundos`. Os dois são reais, significam coisas opostas, e o segundo é o
- * único que responde por que uma remessa de PAGAMENTO foi recusada.
- *
- * É o defeito registrado neste repositório como "o handbook propagou segmento de cobrança em
- * pagamento", cometido de novo por um regex sem noção de seção. A faixa fecha isso: a seção do
- * G059 vai da página onde ele é definido até a página do PRÓXIMO campo definido depois dele.
- */
+/** Ocorrências G059, e SÓ as do G059 — a delimitação por faixa é o ponto desta função. */
 export function parseOccurrences(
   pages: readonly string[],
   fields: readonly FieldEntry[],
@@ -115,8 +74,6 @@ export function parseOccurrences(
   const g059 = fields.find((f) => f.code === 'G059');
   if (g059 === undefined) return [];
 
-  // O primeiro campo definido DEPOIS do G059 fecha a seção. Sem ele — G059 sendo o último do
-  // manual — a seção vai até o fim, que é o comportamento correto e não um caso de erro.
   const after = fields
     .filter((f) => f.page > g059.page)
     .reduce<number>((min, f) => Math.min(min, f.page), pages.length + 1);
@@ -188,9 +145,6 @@ const MANUAL = 'handbook/guidelines/bradesco_guideline/jun-19-layout-multipag.pd
 const OUTPUT = '.claude/skills/cnab240-bradesco/referencias/00-indice-campos.md';
 
 export function extractPages(pdfPath: string): readonly string[] {
-  // `execFileSync`, nunca `exec`: sem shell não há caminho para interpretação de metacaractere no
-  // nome do arquivo. `-layout` preserva a ordem de leitura das duas colunas — sem ele, o nome do
-  // campo se descola do código e o índice sai com nomes trocados.
   const raw = execFileSync('pdftotext', ['-layout', pdfPath, '-'], {
     encoding: 'utf-8',
     maxBuffer: 64 * 1024 * 1024,
@@ -200,26 +154,8 @@ export function extractPages(pdfPath: string): readonly string[] {
 
 /**
  * O que fazer quando o PDF não está no disco — que é o caso NORMAL fora da máquina de quem tem a
- * documentação Bradesco: `handbook/guidelines/` está no `.gitignore`, então CI, clone novo e
- * `git archive` não têm a fonte, embora tenham o `00-indice-campos.md` commitado.
- *
- * Em `--check`, ausência da fonte não é falha: um gate que exige arquivo que o ambiente não pode
- * ter fica vermelho por motivo alheio ao diff, e vermelho crônico é vermelho que se aprende a
- * ignorar. Devolve exit 0 com aviso explícito — a ausência aparece no log, não no status.
- *
- * Na REGENERAÇÃO, exit 1 — e a assimetria com o `--check` é o ponto.
- *
- * Ali a ausência do PDF é o estado esperado do ambiente; aqui é a frustração de uma intenção
- * declarada: alguém digitou `pnpm run cnab:index` e não há fonte para indexar. Exit code não é
- * lido por humanos, é lido por `&&`, `set -e` e CI — devolver 0 faz o script afirmar "índice
- * atualizado" sobre algo que não aconteceu, e a próxima etapa de qualquer cadeia continua sobre
- * essa afirmação falsa. O `00-indice-campos.md` fica com o conteúdo antigo enquanto todo mundo
- * acredita que ele foi regerado — que é exatamente o defeito que este script existe para não
- * cometer.
- *
- * O preço aceito é quem rodar o comando por engano num clone sem a documentação levar um exit 1.
- * Comando que falha com mensagem clara custa uma leitura; comando que mente custa uma remessa
- * ancorada na edição errada do manual.
+ * documentação Bradesco: `handbook/guidelines/` está no `.gitignore`, então CI, clone novo e `git
+ * archive` não têm a fonte, embora tenham o `00-indice-campos.md` commitado.
  */
 export function handleMissingManual(pdfPath: string, check: boolean): number {
   process.stderr.write(
@@ -250,7 +186,7 @@ function main(): void {
   }
 
   const next = renderIndex(parseIndex(extractPages(pdfPath)), MANUAL);
-  const current = existsSync(outPath) ? readFileSync(outPath, 'utf-8') : '';
+  const current = readTextOrEmpty(outPath);
 
   if (check) {
     if (current !== next) {

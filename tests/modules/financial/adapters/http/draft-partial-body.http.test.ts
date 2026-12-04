@@ -1,11 +1,3 @@
-/**
- * FIN-DRAFT-PARTIAL-SCHEMA — W0 (RED) — #534: rascunho parcial deve ser aceito na borda HTTP.
- *
- * `createDocumentBodySchema` exige 5 campos mesmo com `asDraft:true`, mas o domínio `saveDraft`
- * aceita rascunho parcial. Hoje um corpo parcial com `asDraft:true` toma 400 antes de chegar no
- * domínio — o botão "Salvar rascunho" fica travado. Cobre CA1..CA3 via fastify.inject (memory).
- */
-
 import { describe, it, before, after } from 'node:test';
 import { strict as assert } from 'node:assert';
 import type { preHandlerAsyncHookHandler } from 'fastify';

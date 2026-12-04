@@ -9,10 +9,8 @@ export type SearchPaidPayablesDeps = Readonly<{
   payables: Pick<PayableReconciliationView, 'searchPaid'>;
 }>;
 
-// Sem filtros nesta fatia (US2): a borda expõe só `?status=Paid`. Filtros (conta/período) entram no read-model #139.
 export type SearchPaidPayablesInput = Readonly<Record<string, never>>;
 
-// Read puro: repassa o Result do view (await explícito p/ satisfazer promise-function-async).
 export const searchPaidPayables =
   (deps: SearchPaidPayablesDeps) =>
   async (

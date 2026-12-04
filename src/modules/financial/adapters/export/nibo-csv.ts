@@ -1,14 +1,3 @@
-/**
- * Serializador puro do layout de Importação em Lotes do Nibo (#146) — 15 colunas, `;`, BOM, CRLF.
- *
- * Projeção concreta (EXPORT-ABSTRACTION-DESIGN): recebe linhas planas já enriquecidas pelo use-case
- * e devolve string. Sem IO, sem domínio. Reusa `escapeCsvCell`/`BOM` do util compartilhado.
- *
- * Segurança CSV: células de TEXTO passam por `escapeCsvCell` (anti-fórmula OWASP + RFC 4180). A célula
- * `Valor` é emitida RAW — é um número gerado por nós (centavos → "-2000,00"), não input do usuário; a
- * neutralização anti-fórmula a corromperia (`'-2000,00`) e o Nibo a leria como texto.
- */
-
 import { escapeCsvCell, BOM, LINE_TERMINATOR } from '#src/shared/utils/csv.ts';
 import type {
   NiboExportRow,
@@ -18,7 +7,6 @@ import type {
 
 const SEP = ';';
 
-// Cabeçalho idêntico ao template Nibo (ordem fixa — CA1).
 const NIBO_HEADERS: readonly string[] = [
   'Tipo de transação',
   'Nome do contato',
@@ -37,7 +25,6 @@ const NIBO_HEADERS: readonly string[] = [
   'Anotação',
 ];
 
-// A projeção (NiboExportRow/NiboTransactionType) vive no port (application); o adapter só serializa.
 export type { NiboExportRow, NiboTransactionType };
 
 /** dd/MM/aaaa (UTC) — formato aceito pelo Nibo na importação CSV; `null` → célula vazia. */
@@ -58,7 +45,7 @@ const toNiboLine = (r: NiboExportRow): string => {
     t(r.contactName),
     t(r.description),
     t(r.category),
-    fmtValue(r.valueCents), // raw — número controlado, não input (ver cabeçalho)
+    fmtValue(r.valueCents),
     fmtDate(r.dueDate),
     fmtDate(r.forecastDate),
     fmtDate(r.competencia),
@@ -77,5 +64,4 @@ export const toNiboCsv = (rows: readonly NiboExportRow[]): string => {
   return BOM + lines.join(LINE_TERMINATOR) + LINE_TERMINATOR;
 };
 
-// Implementação do port NiboExporter (composição injeta no use-case).
 export const niboExporter: NiboExporter = { export: toNiboCsv };

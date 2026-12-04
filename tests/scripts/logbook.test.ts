@@ -1,14 +1,3 @@
-/**
- * LOGBOOK — o diário de bordo das sessões, e a ausência que denuncia a queda.
- *
- * O valor deste artefato não é registrar que a sessão começou — é tornar consultável o caso em que
- * ela NÃO terminou. Sessão que cai (529 do provedor, crash, kill) não emite `SessionEnd`: apenas
- * para. Em 18/08/2026 descobrir isso custou garimpar 5,1 MB de transcript; o diário responde com
- * uma linha e o horário do óbito, que é o que se cruza com o status do provedor.
- *
- * Por isso os testes de "sem fim" são o núcleo desta suíte, não um caso de borda.
- */
-
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
@@ -99,7 +88,12 @@ describe('logbook — a ausência de SessionEnd é o sinal de queda', () => {
   it('a saída diz onde investigar, não só que caiu', () => {
     const saida = render(summarize(morta));
     assert.match(saida, /SEM FIM/);
-    assert.match(saida, /status\.claude\.com/, 'precisa apontar o provedor');
+    assert.ok(
+      saida
+        .split('\n')
+        .some((printed) => printed.startsWith('óbito: cruze com status.claude.com e com')),
+      'precisa apontar o provedor',
+    );
     assert.match(saida, /API Error/, 'precisa apontar como confirmar no transcript');
   });
 
@@ -121,8 +115,6 @@ describe('logbook — contagens e robustez', () => {
     assert.equal(s.compactions, 1);
   });
 
-  // A rotação corta o arquivo pela metade; a primeira linha do resultado pode estar partida. Um
-  // leitor que abortasse aí perderia todo o diário justamente depois de uma sessão longa.
   it('ignora linha corrompida em vez de abortar', () => {
     const s = summarize([
       '{"ts":"2026-08-18T10:00:00-03:00","sess',

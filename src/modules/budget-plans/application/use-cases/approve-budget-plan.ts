@@ -34,10 +34,6 @@ export type ApproveBudgetPlanDeps = Readonly<{
   clock: Clock;
 }>;
 
-// US4/CA2 — aprova o plano (transição → APROVADO; bloqueia edição via guard de status a jusante).
-// PROMOÇÃO (decisão 2026-07-09): semântica limpa — aprovar o filho o torna a versão vigente; o pai
-// permanece como histórico. NÃO replicamos o `copy` do legado (que apaga+reclona o pai e deixa pai
-// e filho ambos APROVADO com conteúdo duplicado — dívida do legado, descartada de propósito).
 export const approveBudgetPlan =
   (deps: ApproveBudgetPlanDeps) =>
   async (

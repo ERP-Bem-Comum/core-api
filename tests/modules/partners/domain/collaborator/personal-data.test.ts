@@ -1,13 +1,3 @@
-/**
- * #1072 — dado pessoal do colaborador: normalização e "preenche uma vez" num ponto único do
- * agregado, valendo para TODO comando que escreve (register, edit, completeRegistration).
- *
- * Os asserts conferem o VALOR gravado, não só o `ok`: o defeito que originou a issue passava
- * verde justamente por um teste que só olhava `r.ok`.
- *
- * Fixtures sintéticas: RG, datas e CPF de teste, nenhum dado de pessoa real.
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 import { is } from 'drizzle-orm';
@@ -64,7 +54,6 @@ const preRegistered = (): CollaboratorEntity => {
   return r.value.collaborator;
 };
 
-// PreRegistration com RG, nascimento e raça JÁ gravados pelo PUT (fluxo do #1070).
 const preRegisteredWithPersonal = (): CollaboratorEntity => {
   const r = Collaborator.edit(
     preRegistered(),
@@ -202,8 +191,6 @@ describe("#1072 CA2 — `''` gravado conta como vazio", () => {
   });
 });
 
-// A normalização na escrita não pode virar linha de auditoria: o histórico é atribuído a quem fez o
-// PUT, e "RG: '' → null" diria que a pessoa de RH mexeu num dado que ela nem enviou.
 describe('#1072 — normalizar não gera histórico fantasma', () => {
   const rgChanges = (before: CollaboratorEntity, after: CollaboratorEntity) =>
     diffCollaborator(before, after).filter((c) => c.fieldName === 'rg');
@@ -272,8 +259,6 @@ describe('#1072 CA4 — limites no domínio (sem a borda), erro nomeado', () => 
   const rg21 = '1'.repeat(PersonalData.RG_MAX_LENGTH + 1);
   const desc121 = 'x'.repeat(PersonalData.GENDER_IDENTITY_DESCRIPTION_MAX_LENGTH + 1);
 
-  // Amarra o domínio ao schema de persistência sem que um importe o outro: quem liga os dois é o
-  // teste. Comparar com literais (20, 120) só provaria que o número foi digitado duas vezes.
   it('o teto do RG é o varchar de par_collaborators.rg', () => {
     const column = parCollaborators.rg;
     assert.ok(is(column, MySqlVarChar), 'rg deveria ser varchar');
@@ -382,7 +367,7 @@ describe('#1072 CA5 — nascimento é dia civil', () => {
   it('ano abaixo do piso do DATETIME do MySQL → collaborator-date-of-birth-invalid (não 503)', () => {
     for (const year of [500, 50]) {
       const d = new Date(0);
-      d.setUTCFullYear(year, 0, 1); // `Date.UTC(50, …)` daria 1950 — o caso tem de ser o ano 50.
+      d.setUTCFullYear(year, 0, 1);
       const r = Collaborator.edit(completed(), editInput({ dateOfBirth: d }), LATER);
       assert.equal(r.ok ? null : r.error, 'collaborator-date-of-birth-invalid', `ano ${year}`);
     }

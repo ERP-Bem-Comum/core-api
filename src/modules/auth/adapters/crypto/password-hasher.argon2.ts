@@ -1,11 +1,3 @@
-/**
- * Adapter argon2id de PasswordHasher (modulo auth) - via hash-wasm (WASM puro, DD-CRYPTO-01).
- *
- * Params OWASP: memorySize 19456 KiB, iterations 2, parallelism 1, hashLength 32, salt 16 bytes.
- * `outputType: 'encoded'` -> string PHC ($argon2id$...). `try/catch -> Result` na borda (regra adapters).
- * A senha em claro nunca e logada nem incluida no erro. ASCII puro.
- */
-
 import { argon2id, argon2Verify } from 'hash-wasm';
 import { randomBytes } from 'node:crypto';
 import { ok, err } from '../../../../shared/primitives/result.ts';

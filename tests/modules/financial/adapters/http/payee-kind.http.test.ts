@@ -1,15 +1,3 @@
-/**
- * FIN-PAYEE-KIND (#90) — rastreio do tipo do favorecido (payeeKind) no documento.
- *
- * O backend já aceita qualquer UUID de parceiro no supplierRef (validação só de formato);
- * o gap é registrar QUAL tipo de parceiro é o favorecido. Esta suíte cobre:
- *  - CA1: create com payeeKind='financier' → GET ecoa payeeKind.
- *  - CA2: create sem payeeKind → default 'supplier' (back-compat).
- *  - CA4: payeeKind inválido → 400 na borda.
- *
- * Driver memory + hooks de auth FAKE (espelha financial-documents.http.test.ts).
- */
-
 import { describe, it, before, after } from 'node:test';
 import { strict as assert } from 'node:assert';
 import type { preHandlerAsyncHookHandler } from 'fastify';
@@ -47,7 +35,7 @@ const authorize =
 const baseBody = (overrides: Record<string, unknown> = {}) => ({
   type: 'NFS-e',
   documentNumber: 'NFS-PAYEE-001',
-  supplierRef: FINANCIER, // favorecido é um financiador (id de parceiro qualquer — formato UUID)
+  supplierRef: FINANCIER,
   paymentMethod: 'PIX',
   grossValueCents: '100000',
   sourceDiscountsCents: '0',

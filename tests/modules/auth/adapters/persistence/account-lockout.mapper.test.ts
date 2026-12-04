@@ -1,7 +1,3 @@
-/**
- * CTR-AUTH-LOCKOUT-PERSISTENCE — mapper AccountLockout row<->domínio (BE-REC-001). ASCII puro.
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 
@@ -23,7 +19,6 @@ describe('account-lockout mapper', () => {
     };
 
     const row = accountLockoutToInsert(lockout);
-    // o row de insert vira um row de select equivalente (mode:'date' já entrega Date)
     const back = accountLockoutFromRow({
       userId: row.userId,
       failedAttempts: row.failedAttempts,

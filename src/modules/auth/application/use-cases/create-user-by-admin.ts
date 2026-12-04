@@ -1,23 +1,3 @@
-/**
- * createUserByAdmin - use case do modulo auth (spec 005, US3; FR-005/006/007/016).
- * Imperative Shell (async, Result). Design: security-backend-expert.
- *
- * Sequencia: validate (Email/Cpf/Telephone/name) -> unicidade de email -> domain (User.create)
- * -> persist -> emitir token de ativacao -> enviar convite. Perfil completo na criacao; a senha
- * NUNCA e definida pelo admin.
- *
- * Seguranca:
- * - `unusablePasswordHash`: hash de bytes aleatorios gerado no composition root e injetado aqui.
- *   Ninguem conhece o plaintext; authenticate-user.verify() retorna false -> invalid-credentials.
- *   Apos o convite concluido (confirmPasswordReset), User.changePassword substitui o placeholder.
- * - Unicidade de email ANTES de persistir (SELECT-then-INSERT, ADR-0020); conflito visivel ao admin
- *   (autenticado + user:create) nao e enumeracao de endpoint publico.
- * - Convite disparado dentro do use case (fail-closed): erro no envio propaga.
- * - `activationUrl` construida de `activationBaseUrl` confiavel (config), NUNCA de header Host.
- * - `createdByAdminId` no evento para auditoria (sem PII/hash no payload, DD-USER-05).
- * ASCII puro.
- */
-
 import { type Result, ok, err } from '../../../../shared/primitives/result.ts';
 import type { Clock } from '../../../../shared/ports/clock.ts';
 import * as Email from '../../domain/identity/email.ts';
@@ -59,11 +39,7 @@ export type CreateUserByAdminCommand = Readonly<{
   email: string;
   telephone: string;
   photo?: ProfilePhotoRef | null;
-  /**
-   * Concessao da capacidade "Aprovador em Massa" (AUTH-MASS-APPROVE-SETTABLE).
-   * Ausente -> nao mexe na permissao (fluxo atual). true -> concede a role etl:mass-approver;
-   * false -> nao concede. Setar a flag exige `user:assign-role` no ator (fail-closed).
-   */
+  /** Concessao da capacidade "Aprovador em Massa". */
   massApprovalPermission?: boolean;
 }>;
 
@@ -88,18 +64,16 @@ type Deps = Readonly<{
   resetTokenRepo: PasswordResetTokenRepository;
   minter: PasswordResetTokenMinter;
   clock: Clock;
-  /** Hash placeholder (composition root). Nunca autentica; nunca logado/exposto. */
+  /** Hash placeholder (composition root). */
   unusablePasswordHash: PasswordHash;
-  /** TTL do token de ativacao (s). Convite e mais generoso que reset (ex.: 7 dias). */
+  /** TTL do token de ativacao (s). */
   inviteTtlSeconds: number;
-  /** Origem confiavel do link (config). NUNCA header Host (anti Host-Header-Injection). */
+  /** Origem confiavel do link (config). */
   activationBaseUrl: string;
-  /** ADR-0052 — em bypass, conceder a alçada de aprovação não exige `user:assign-role`. */
+  /** Em bypass, conceder a alçada de aprovação não exige `user:assign-role`. */
   rbacMode: RbacMode;
 }>;
 
-// AUTH-MASS-APPROVE-SETTABLE: fail-closed. Carrega o ator, exige active + `user:assign-role`
-// (mesma permission do motor assignRole/revokeRole). Em bypass (ADR-0052), a permissão é dispensada.
 const authorizeMassApproval = async (
   deps: Pick<Deps, 'userReader' | 'rbacMode'>,
   actorId: UserIdType,
@@ -132,9 +106,6 @@ export const createUserByAdmin =
     if (!existing.ok) return existing;
     if (existing.value !== null) return err('email-already-registered');
 
-    // AUTH-MASS-APPROVE-SETTABLE: setar a flag (true OU false) exige `user:assign-role` no ator.
-    // Fail-closed: a autorizacao roda ANTES de qualquer escrita (criar o user / token / convite).
-    // Flag ausente -> nenhuma carga de ator nem acesso a roleRepo (zero regressao no fluxo atual).
     if (cmd.massApprovalPermission !== undefined) {
       const authorized = await authorizeMassApproval(deps, cmd.adminId);
       if (!authorized.ok) return err(authorized.error);
@@ -157,8 +128,6 @@ export const createUserByAdmin =
       now,
     );
 
-    // AUTH-MASS-APPROVE-SETTABLE: quando true, concede a role etl:mass-approver ao novo user
-    // (idempotente). O user nasce sem roles, logo false e no-op (nada a revogar).
     let toSave: ActiveUser = user;
     if (cmd.massApprovalPermission === true) {
       const roleR = await resolveMassApproverRole({ roleRepo: deps.roleRepo });
@@ -169,7 +138,6 @@ export const createUserByAdmin =
     const saved = await deps.userRepo.save(toSave);
     if (!saved.ok) return saved;
 
-    // Token de ativacao (mesmo mecanismo do reset). Usuario novo -> sem tokens pendentes.
     const secret = deps.minter.mint();
     const issued = ResetToken.issue({
       id: ResetTokenId.generate(),
@@ -180,16 +148,8 @@ export const createUserByAdmin =
     });
     if (!issued.ok) return err('password-reset-token-repo-unavailable');
 
-    // URL de ativacao de origem confiavel (config), nunca derivada de header Host.
     const activationUrl = `${deps.activationBaseUrl}?token=${secret.token}`;
 
-    // ADR-0047 (fatia 02): grava o invite-token E o evento UserInvited na MESMA tx
-    // (atomicidade — ADR-0015). Payload autocontido (destinatario + link de ativacao + nome);
-    // sensivel, nunca logado.
-    //
-    // O ENVIO do convite NAO acontece mais aqui: e responsabilidade do consumidor (worker
-    // `email-dispatch`), que le o auth_outbox e envia via EmailSender. Sem chamada sincrona de
-    // mailer => sem duplicacao (CA5).
     const invitedEvent = userInvitedMessage({
       userId: String(newUserId),
       email: cmd.email,
@@ -200,6 +160,5 @@ export const createUserByAdmin =
     const savedToken = await deps.resetTokenRepo.saveWithEvents(issued.value, [invitedEvent]);
     if (!savedToken.ok) return savedToken;
 
-    // Retorna o user efetivamente salvo (com a role, se concedida); o detalhe deriva a flag das roles.
     return ok({ user: toSave, event });
   };

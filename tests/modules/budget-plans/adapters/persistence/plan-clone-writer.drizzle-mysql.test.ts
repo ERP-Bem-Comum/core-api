@@ -1,14 +1,3 @@
-// #1092 — `createDrizzlePlanCloneWriter` contra MySQL 8.4 real: a cópia de um plano (cabeçalho +
-// budgets + outbox, árvore de custos, lançamentos) grava TUDO OU NADA.
-//   - Caminho feliz: 50 subcategorias × 12 meses = 600 lançamentos, mais que um lote de INSERT (500),
-//                    voltam inteiros, com o total certo.
-//   - Rollback:      o último passo falha DENTRO da tx (dois lançamentos com a mesma chave
-//                    budget × subcategoria × mês batem na UNIQUE) DEPOIS de plano e árvore já terem
-//                    sido inseridos -> nada fica gravado: nem plano, nem árvore, nem lançamento.
-//
-// GATE: MYSQL_INTEGRATION=1 (registrado no runner, suíte budget-plans). Sem o env, só o teste
-// estrutural roda no `pnpm test` puro.
-
 import { describe, it, before, after, beforeEach } from 'node:test';
 import { strict as assert } from 'node:assert';
 import process from 'node:process';
@@ -53,8 +42,6 @@ describe('createDrizzlePlanCloneWriter — shape', () => {
   });
 });
 
-// Plano novo (RASCUNHO, com evento) + 1 rede + árvore com `subcategoryCount` subcategorias + 12 meses
-// de lançamento em cada uma, todos de 100 centavos.
 const buildContent = (subcategoryCount: number) => {
   const planId = BudgetPlanId.generate();
   const programRef = ProgramRef.rehydrate(PROGRAM);
@@ -148,7 +135,6 @@ if (integrationEnabled()) {
     }
   });
 
-  // Limpa na ENTRADA, por tabela (rule testing.md). FK auto-ref: filhos antes dos pais.
   beforeEach(async () => {
     if (handle === null) throw new Error('fixture: handle não inicializado');
     const h = handle;
@@ -190,8 +176,6 @@ if (integrationEnabled()) {
     const content = buildContent(2);
     const first = content.results[0];
     assert.ok(first !== undefined);
-    // Mesma chave (budget × subcategoria × mês) com id novo: a UNIQUE recusa o INSERT dos
-    // lançamentos, que roda DEPOIS do plano e da árvore dentro da mesma transação.
     const duplicated = { ...first, id: BudgetResultId.generate() };
 
     const written = await createDrizzlePlanCloneWriter(handle).write({

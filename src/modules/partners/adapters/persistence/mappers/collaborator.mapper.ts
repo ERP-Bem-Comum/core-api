@@ -1,13 +1,3 @@
-// Mapper Collaborator: row MySQL ↔ agregado Collaborator (módulo partners).
-//
-//   - collaboratorToInsert(c, now): NewCollaboratorRow — enums/pessoais achatados em
-//     colunas; active/deactivated_at/disable_by derivados do soft-delete; `now` injetado.
-//   - collaboratorFromRow(row): Result<Collaborator, CollaboratorMapperError> — reidrata
-//     id/cpf/enums (nullable) na borda, valida registration_status, delega a
-//     Collaborator.rehydrate (reaplica coerência registro × soft-delete).
-//
-// ADR-0020: enums são varchar (sem ENUM nativo). ADR-0014: só par_*. Zero throw na borda.
-
 import { type Result, ok, err } from '#src/shared/primitives/result.ts';
 import * as Cpf from '#src/shared/kernel/cpf.ts';
 import * as CollaboratorId from '#src/modules/partners/domain/collaborator/collaborator-id.ts';
@@ -45,7 +35,6 @@ const REGISTRATION_STATUSES: ReadonlySet<string> = new Set<RegistrationStatus>([
 
 type ParseFn<T> = (raw: string) => Result<T, string>;
 
-// Enum opcional: ausência (null) é válida; presença inválida → erro do mapper.
 const parseNullable = <T>(
   raw: string | null,
   parse: ParseFn<T>,
@@ -106,7 +95,6 @@ export const collaboratorToInsert = (c: CollaboratorEntity, now: Date): NewColla
   updatedAt: now,
 });
 
-// Reconstrói BankAccount/PixKey da row. Ausência total → ok(null). Erro de VO → err.
 const bankFromRow = (
   row: Readonly<CollaboratorRow>,
 ): Result<BankAccount | null, 'collaborator-mapper-invalid-payment-target'> => {
@@ -128,7 +116,6 @@ const pixFromRow = (
   return r.ok ? { ok: true, value: r.value } : err('collaborator-mapper-invalid-payment-target');
 };
 
-// childrenAges persistido como CSV (`5,8,12`). Vazio/null → null; ignora tokens não-numéricos.
 const parseChildrenAges = (raw: string | null): readonly number[] | null => {
   if (raw === null || raw.trim() === '') return null;
   const parsed = raw

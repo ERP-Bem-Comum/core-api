@@ -1,15 +1,3 @@
-/**
- * CTR-HTTP-CONTRACT-LIST-FILTERS — W0 (RED) — GET /contracts com filtros + paginação.
- *
- * DEVE FALHAR: a rota `GET /api/v2/contracts` ainda devolve um array cru (sem `meta`) e
- * não valida query params. GREEN quando o W1 entregar: querystring Zod
- * (page/limit/search/status/order), response `{ items, meta }`, filtragem via use case
- * paginado, e OpenAPI atualizado.
- *
- * Driver memory (sem Docker). Seed de contratos via composition; token com `contract:read`
- * via seed RBAC do auth.
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 

@@ -1,11 +1,3 @@
-/**
- * CTR-AMENDMENT-SIGNEDAT-AND-NUMBER — W0 (RED) — G2: `signedAt` por aditivo.
- *
- * DEVE FALHAR: hoje `Amendment.attachSignedDocument` não recebe `signedAt` e o agregado não o expõe.
- * GREEN no W1, quando o attach captura `signedAt` (data de negócio) → presente em
- * PendingWithDocument + Homologated; ausente em PendingWithoutDocument.
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 
@@ -38,8 +30,6 @@ const unwrap = <T>(r: { ok: true; value: T } | { ok: false; error: unknown }, l:
 const CONTRACT_ID = '11111111-1111-4111-8111-111111111111';
 const USER = '66666666-6666-4666-8666-666666666666';
 const SIGNED_AT = '2026-02-15';
-
-// ─── Domínio ────────────────────────────────────────────────────────────────
 
 describe('Amendment.attachSignedDocument — captura signedAt (G2)', () => {
   const pending = () =>
@@ -79,8 +69,6 @@ describe('Amendment.attachSignedDocument — captura signedAt (G2)', () => {
     assert.equal(r.value.amendment.signedAt.getTime(), signedAt.getTime());
   });
 });
-
-// ─── Use case ───────────────────────────────────────────────────────────────
 
 const signedAmendmentDoc = (amendmentId: string) =>
   unwrap(

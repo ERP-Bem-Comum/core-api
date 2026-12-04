@@ -1,15 +1,3 @@
-/**
- * CTR-HTTP-CONTRACT-LIST-FILTERS — W0 (RED) — listPaged no InMemoryContractRepository.
- *
- * DEVE FALHAR: `ContractRepository.listPaged` ainda não existe (nem na interface nem
- * no adapter InMemory). GREEN quando o W1 adicionar o método à interface + InMemory
- * (filtra/ordena/pagina em memória, espelhando o comportamento que o Drizzle fará no SQL).
- *
- * Cobre: paginação (page/limit + meta total/totalPages), busca textual
- * (title/objective/sequentialNumber, case-insensitive), filtro por status, ordenação
- * (ASC|DESC por sequentialNumber), e defaults.
- */
-
 import { describe, it, beforeEach } from 'node:test';
 import { strict as assert } from 'node:assert';
 
@@ -23,7 +11,6 @@ import {
   someContractor,
 } from './fixtures.ts';
 
-// IDs estáveis (UUID v4) — um por contrato semeado.
 const ID = {
   alpha: 'a1111111-1111-4111-8111-111111111111',
   beta: 'b2222222-2222-4222-8222-222222222222',
@@ -33,7 +20,6 @@ const ID = {
 } as const;
 
 const seedFive = async (repo: ContractRepository): Promise<void> => {
-  // 5 contratos com sequentialNumber distintos e títulos/objetivos variados.
   await repo.save(
     buildContract({
       id: ID.alpha,
@@ -61,7 +47,6 @@ const seedFive = async (repo: ContractRepository): Promise<void> => {
     }),
     [],
   );
-  // Um Expired e um Terminated para os filtros de status.
   await repo.save(
     buildExpiredContract({ id: ID.delta, sequentialNumber: '004/2026', title: 'Obra antiga' }),
     [],
@@ -114,7 +99,6 @@ describe('ContractRepository.listPaged (InMemory) — CTR-HTTP-CONTRACT-LIST-FIL
     const r = await repo.listPaged({ page: 1, limit: 50, order: 'ASC', search: 'limpeza' });
     assert.ok(r.ok);
     if (!r.ok) return;
-    // "Limpeza predial" (title) + "Auditoria de LIMPEZA fiscal" (objective) = 2.
     assert.equal(r.value.total, 2);
     const nums = r.value.items.map((c) => c.sequentialNumber).sort();
     assert.deepEqual(nums, ['001/2026', '003/2026']);
@@ -132,7 +116,7 @@ describe('ContractRepository.listPaged (InMemory) — CTR-HTTP-CONTRACT-LIST-FIL
     const active = await repo.listPaged({ page: 1, limit: 50, order: 'ASC', status: 'Active' });
     assert.ok(active.ok);
     if (!active.ok) return;
-    assert.equal(active.value.total, 3); // alpha, beta, gamma
+    assert.equal(active.value.total, 3);
     assert.ok(active.value.items.every((c) => c.status === 'Active'));
 
     const expired = await repo.listPaged({ page: 1, limit: 50, order: 'ASC', status: 'Expired' });
@@ -161,7 +145,6 @@ describe('ContractRepository.listPaged (InMemory) — CTR-HTTP-CONTRACT-LIST-FIL
     });
     assert.ok(r.ok);
     if (!r.ok) return;
-    // 2 matches de "limpeza", ambos Active.
     assert.equal(r.value.total, 2);
   });
 

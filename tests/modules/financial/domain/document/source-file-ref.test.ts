@@ -2,7 +2,6 @@ import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 
 import type { Result } from '#src/shared/primitives/result.ts';
-// W0 RED: o VO SourceFileRef ainda não existe (value import → ERR_MODULE_NOT_FOUND).
 import * as SourceFileRef from '#src/modules/financial/domain/document/source-file-ref.ts';
 import * as DocumentId from '#src/modules/financial/domain/shared/document-id.ts';
 import { saveDraft } from '#src/modules/financial/domain/document/document.ts';
@@ -16,7 +15,6 @@ const must = <T, E>(r: Result<T, E>): T => {
   return r.value;
 };
 
-// A row de INSERT (NewDocumentRow) casa com o SELECT após persistida — o repo real faz insert→select.
 type DocRow = Parameters<typeof mapRowToDocument>[0]['documentRow'];
 const asDocRow = (r: Record<string, unknown>): DocRow => r as unknown as DocRow;
 
@@ -109,7 +107,7 @@ describe('financial/domain/document/source-file-ref', () => {
   });
 
   it('CA3: corrupção parcial (bucket NULL + irmã preenchida) → err, não perda silenciosa', () => {
-    const draft = must(saveDraft({ id: DocumentId.generate() })).document; // sem comprovante
+    const draft = must(saveDraft({ id: DocumentId.generate() })).document;
     const row = asDocRow({
       ...mapDocumentToRow(draft, 0),
       sourceFileBucket: null,

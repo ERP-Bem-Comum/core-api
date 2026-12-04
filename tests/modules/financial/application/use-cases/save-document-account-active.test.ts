@@ -1,9 +1,3 @@
-/**
- * #293 (FIN-PAYABLE-ACCOUNT-ACTIVE) — W0 RED.
- * O lançamento não pode usar conta-débito encerrada: conta `Closed` → err('cedente-account-closed');
- * conta `Active` → segue normal. Driver memory; conta semeada via domínio.
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 

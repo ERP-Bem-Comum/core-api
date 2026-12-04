@@ -1,22 +1,3 @@
-/**
- * Diário de bordo das sessões do Claude Code — leitor.
- *
- * O hook `.claude/hooks/logbook.sh` grava uma linha JSON por evento de operação da sessão
- * (SessionStart, SessionEnd, PreCompact, PostCompact, Stop). Este script transforma isso na
- * pergunta que interessa quando há instabilidade: **quais sessões morreram, e a que horas?**
- *
- * O sinal é uma AUSÊNCIA. Sessão que cai não emite `SessionEnd` — ela para. Uma sessão sem
- * `session_end` cujo último evento ficou para trás no tempo morreu ali; esse timestamp é o que se
- * cruza com status.claude.com ou com o horário de um incidente. Foi assim que se descobriu, em
- * 18/08/2026, que a queda daquele dia era um 529 do provedor 11 minutos após o início de um
- * incidente aberto — e não um problema desta máquina.
- *
- * Uso:
- *   node scripts/claude/logbook.ts            # todas as sessões
- *   node scripts/claude/logbook.ts --dead     # só as que não fecharam
- *   node scripts/claude/logbook.ts <arquivo>  # outro diário
- */
-
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 
@@ -34,7 +15,7 @@ export interface SessionSummary {
   readonly session: string;
   readonly start: string;
   readonly last: string;
-  /** `false` = não emitiu SessionEnd. É o sinal de queda. */
+  /** `false` = não emitiu SessionEnd. */
   readonly closed: boolean;
   readonly turns: number;
   readonly compactions: number;

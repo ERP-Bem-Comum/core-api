@@ -1,9 +1,3 @@
-/**
- * CTR-AUTH-MYSQL-INTEGRATION-VALIDATE — integração MySQL dos repos Drizzle novos (BE-REC-001/003).
- * Gated por MYSQL_INTEGRATION=1. Exercita save/find reais de password reset token + account lockout
- * (schema auth_password_reset / auth_login_lockout + migrations 0001/0002). ASCII puro.
- */
-
 import { describe, it, before, after } from 'node:test';
 import { strict as assert } from 'node:assert';
 
@@ -101,7 +95,6 @@ if (integrationEnabled()) {
       assert.equal(got.ok, true);
       if (got.ok && got.value !== null) assert.equal(got.value.failedAttempts, 1);
 
-      // upsert: nova falha sobrescreve a mesma linha (PK = user_id)
       const second = AccountLockout.registerFailure(first, NOW, POLICY);
       assert.equal((await repository.save(second)).ok, true);
 

@@ -1,14 +1,3 @@
-/**
- * W0 (RED) - AUTH-ASSIGN-REVOKE-ROLE: POST/DELETE /api/v1/users/:id/roles[/:roleId] (US4 spec 006).
- *
- * DEVE FALHAR em W0 - as rotas de escrita ainda nao existem. Driver memory; fastify.inject.
- * O use case autoriza internamente (user:assign-role); a rota so exige requireAuth. Cobre
- * idempotencia (2o POST/DELETE -> 200) e a protecao FR-010 (auto-lockout -> 422). ASCII puro.
- *
- * Seed: o admin recebe um role de gestao (user:assign-role + role:read). O role-alvo a atribuir/
- * revogar e o role 'seed:<assignable>' (permissions vazias), descoberto via GET /api/v1/roles.
- */
-
 import { describe, it, before, after } from 'node:test';
 import { strict as assert } from 'node:assert';
 
@@ -109,9 +98,7 @@ describe('AUTH-ASSIGN-REVOKE-ROLE — POST/DELETE /api/v1/users/:id/roles', () =
   let teardown: () => Promise<void>;
   let adminToken: string;
   let adminId: string;
-  // Role-alvo (permissions vazias) que pode ser atribuido/revogado sem afetar a gestao.
   let assignableRoleId: string;
-  // Role de gestao do admin (contem user:assign-role) -> auto-revoke deve dar lockout.
   let managementRoleId: string;
 
   before(async () => {
@@ -170,7 +157,6 @@ describe('AUTH-ASSIGN-REVOKE-ROLE — POST/DELETE /api/v1/users/:id/roles', () =
   });
 
   it('200 DELETE revoga role, idempotente no 2o DELETE', async () => {
-    // Garante o role atribuido antes (idempotente).
     await app.inject({
       method: 'POST',
       url: `/api/v1/users/${adminId}/roles`,

@@ -5,7 +5,6 @@ import * as Money from '#src/shared/kernel/money.ts';
 import { SupplierRef } from '#src/modules/partners/public-api/refs.ts';
 import { DocumentId } from '#src/modules/financial/domain/shared/ids.ts';
 import * as Document from '#src/modules/financial/domain/document/document.ts';
-// API RED — ainda não existe (W0): domain/timeline/projection.ts (ADR-0001 — diff por função pura).
 import { diffDocument, projectEntry } from '#src/modules/financial/domain/timeline/projection.ts';
 
 const money = (n: number): Money.Money => {
@@ -95,7 +94,6 @@ describe('financial/domain/timeline/projection — diff por função pura (ADR-0
     assert.ok(docEntry, 'deve haver entrada com alvo Document');
     assert.equal(docEntry.occurredAt.getTime(), at.getTime());
     assert.ok(docEntry.changes.some((c) => c.field === 'grossValue'));
-    // #56a: o discriminador de evento da entry é `eventType` (não `kind`). RED enquanto o campo for `kind`.
     assert.equal(docEntry.eventType, 'DocumentSaved');
   });
 });

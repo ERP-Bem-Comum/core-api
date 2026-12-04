@@ -1,11 +1,3 @@
-/**
- * CA10 (#123) — testes HTTP da borda /api/v2/financial/reconciliations + /payables (US2/US3/US4).
- *
- * Driver: memory com stores SEMEADOS diretamente (não há rota que põe título em `Paid` — isso é a 016).
- * Monta `FinancialHttpDeps` reaproveitando a base e sobrescrevendo os deps de conciliação com repos
- * in-memory semeados (transação Pending + título Paid + conta Active). Auth via hooks FAKE.
- */
-
 import { describe, it, before, after } from 'node:test';
 import { strict as assert } from 'node:assert';
 import type { preHandlerAsyncHookHandler } from 'fastify';
@@ -166,7 +158,6 @@ before(async () => {
     ...base,
     listStatementTransactions: statementRepo.listTransactions,
     confirmReconciliation: confirmReconciliation({
-      // M2: inertes — esta suíte não exercita a reclassificação.
       ...m2DepsStub,
       reconciliationRepo: reconRepo,
       payables: payableView,

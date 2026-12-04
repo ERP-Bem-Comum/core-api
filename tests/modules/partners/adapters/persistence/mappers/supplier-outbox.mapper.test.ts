@@ -1,14 +1,3 @@
-/**
- * PAR-SUPPLIER-EVENTS · W0 — unit do mapper `supplierEventsToOutboxMessages`.
- *
- * Contrato de integração `partners → financial` (ADR-0043): só `SupplierRegistered`
- * e `SupplierEdited` viram OutboxMessage; `SupplierDeactivated`/`SupplierReactivated`
- * são filtrados (0 mensagens). Payload autocontido `{ supplierRef, name, document, occurredAt }`
- * montado a partir do agregado (snapshot). `eventId` = UUID v4 novo; `aggregateType` = 'Supplier'.
- *
- * DEVE FALHAR em W0 (supplierEventsToOutboxMessages inexistente).
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 

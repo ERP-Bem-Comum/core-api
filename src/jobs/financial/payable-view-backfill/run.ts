@@ -1,12 +1,3 @@
-// Job one-shot (ADR-0041) — backfill do read-model de payables (#236). COMPOSITION ROOT.
-//
-// Lê `fin_payables ⋈ fin_documents` (fonte-de-verdade) e popula `fin_payable_view`. Cobre o GAP do
-// worker: payables SEM evento no `fin_outbox` (pré-#127 ou podados). Idempotente (upsert por
-// payableId); NÃO clobbera `status` de linha existente (o upsert preserva — status é do worker).
-// Disparado manualmente / por cron externo. Sai com exit code.
-//
-// Config por env: FINANCIAL_DATABASE_URL.
-
 import process from 'node:process';
 
 import { ClockReal } from '#src/shared/adapters/clock-real.ts';
@@ -15,7 +6,7 @@ import { createDrizzlePayableViewStore } from '#src/modules/financial/adapters/p
 import { readPayableBackfillRecords } from './reader.ts';
 import { backfillPayableViews } from './backfill.ts';
 
-const EX_CONFIG = 78; // sysexits.h — erro de configuração.
+const EX_CONFIG = 78;
 const TAG = '[payable-view-backfill] ';
 
 const main = async (): Promise<number> => {
@@ -43,8 +34,6 @@ const main = async (): Promise<number> => {
     }
     const clock = ClockReal();
     const store = createDrizzlePayableViewStore(handle, clock);
-    // #894: o backfill leu a fonte de verdade AGORA — carimba `now` como recência para que a
-    // reposição vença eventos antigos e perca para eventos futuros. Mesmo relógio do store.
     const result = await backfillPayableViews(source.value.records, store, clock.now());
     if (!result.ok) return 1;
     process.stderr.write(

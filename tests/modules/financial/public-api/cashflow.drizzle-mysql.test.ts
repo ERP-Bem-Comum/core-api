@@ -1,14 +1,3 @@
-/**
- * Integração (REP · #590 · Slice A) — openCashflowReader (financial public-api).
- * Agrega `fin_payable_view` por Categoria × Subcategoria em 2 baldes:
- *  - EXPECTED = Σ(value_cents) WHERE status IN ('Open','Approved')
- *  - REALIZED = Σ(value_cents) WHERE status = 'Paid'
- * `Cancelled` sempre fora. Valida contra MySQL real (OrbStack).
- *
- * GATE: só roda com MYSQL_INTEGRATION=1 (suíte `financial`).
- * W0 RED: `openCashflowReader` ainda não existe.
- */
-
 import { describe, it, before, after, beforeEach } from 'node:test';
 import { strict as assert } from 'node:assert';
 import process from 'node:process';
@@ -26,7 +15,6 @@ const connectionString =
 
 const NOW = new Date('2026-07-14T12:00:00.000Z');
 
-// Taxonomia: CAT1 é a categoria; SUB1/SUB2 são subcategorias (folhas auto-referentes por parent_id).
 const CAT1 = 'ca000000-0000-4000-8000-0000000000d1';
 const SUB1 = '5b000000-0000-4000-8000-0000005b00d1';
 const SUB2 = '5b000000-0000-4000-8000-0000005b00d2';
@@ -50,12 +38,8 @@ if (!process.env['MYSQL_INTEGRATION']) {
     });
 
     beforeEach(async () => {
-      // Read-models sem seed de migration → o teste é dono da tabela inteira.
       await handle.db.delete(handle.schema.finPayableView);
-      // O filtro de status faz JOIN em fin_documents — dono da tabela inteira na entrada.
       await handle.db.delete(handle.schema.finDocuments);
-      // `fin_categories` TÊM seed (migration 0012) do qual outros testes dependem — limpar só os ids
-      // deste teste, nunca a tabela.
       await handle.db
         .delete(handle.schema.finCategories)
         .where(inArray(handle.schema.finCategories.id, [CAT1, SUB1, SUB2]));
@@ -101,7 +85,6 @@ if (!process.env['MYSQL_INTEGRATION']) {
       ]);
 
       await handle.db.insert(handle.schema.finPayableView).values([
-        // grupo CAT1/SUB1: EXPECTED = Open 100000 + Approved 200000 = 300000; REALIZED = Paid 150000.
         payable({
           payableId: '11000000-0000-4000-8000-000000000011',
           categoryRef: CAT1,
@@ -123,7 +106,6 @@ if (!process.env['MYSQL_INTEGRATION']) {
           valueCents: 150000,
           status: 'Paid',
         }),
-        // Cancelled → NUNCA entra em nenhum balde.
         payable({
           payableId: '41000000-0000-4000-8000-000000000041',
           categoryRef: CAT1,
@@ -131,7 +113,6 @@ if (!process.env['MYSQL_INTEGRATION']) {
           valueCents: 999,
           status: 'Cancelled',
         }),
-        // grupo CAT1/SUB2: só REALIZED (Paid 70000).
         payable({
           payableId: '51000000-0000-4000-8000-000000000051',
           categoryRef: CAT1,
@@ -139,7 +120,6 @@ if (!process.env['MYSQL_INTEGRATION']) {
           valueCents: 70000,
           status: 'Paid',
         }),
-        // grupo (null, null): EXPECTED = Open 5000.
         payable({
           payableId: '61000000-0000-4000-8000-000000000061',
           categoryRef: null,
@@ -193,8 +173,8 @@ if (!process.env['MYSQL_INTEGRATION']) {
         costCenter: 'cc000000-0000-4000-8000-0000000cc0b1',
         supplier: 'aa000000-0000-4000-8000-00000000b0b1',
       };
-      const DOC_RECON = 'd0000000-0000-4000-8000-00000000dc01'; // status vivo Reconciled
-      const DOC_PAID = 'd0000000-0000-4000-8000-00000000dc02'; // status vivo Paid
+      const DOC_RECON = 'd0000000-0000-4000-8000-00000000dc01';
+      const DOC_PAID = 'd0000000-0000-4000-8000-00000000dc02';
       const DUE = '2026-03-15';
       const DUE_BEFORE = '2025-12-01';
       const DUE_AFTER = '2026-08-01';
@@ -208,8 +188,6 @@ if (!process.env['MYSQL_INTEGRATION']) {
         { id: DOC_PAID, status: 'Paid', createdAt: NOW },
       ]);
 
-      // Todas as medidas caem no balde EXPECTED (view status 'Open'), value 100000 — somar
-      // expectedCents das rows devolvidas conta quantos payables o filtro deixou passar.
       let seq = 0;
       const pv = (
         over: Partial<{
@@ -240,17 +218,19 @@ if (!process.env['MYSQL_INTEGRATION']) {
         });
       };
 
-      await handle.db.insert(handle.schema.finPayableView).values([
-        pv({}), // P_MATCH — casa todos os filtros positivos
-        pv({ programRef: B.program }),
-        pv({ budgetPlanRef: B.budgetPlan }),
-        pv({ debitAccountRef: B.account }),
-        pv({ costCenterRef: B.costCenter }),
-        pv({ supplierRef: B.supplier }),
-        pv({ documentId: DOC_PAID }), // distrator de status (doc Paid, não Reconciled)
-        pv({ dueDate: DUE_BEFORE }),
-        pv({ dueDate: DUE_AFTER }),
-      ]);
+      await handle.db
+        .insert(handle.schema.finPayableView)
+        .values([
+          pv({}),
+          pv({ programRef: B.program }),
+          pv({ budgetPlanRef: B.budgetPlan }),
+          pv({ debitAccountRef: B.account }),
+          pv({ costCenterRef: B.costCenter }),
+          pv({ supplierRef: B.supplier }),
+          pv({ documentId: DOC_PAID }),
+          pv({ dueDate: DUE_BEFORE }),
+          pv({ dueDate: DUE_AFTER }),
+        ]);
 
       const readerR = await openCashflowReader({ connectionString });
       assert.equal(readerR.ok, true, JSON.stringify(readerR));
@@ -293,7 +273,6 @@ if (!process.env['MYSQL_INTEGRATION']) {
         'subcategoryRef casa todos',
       );
 
-      // status granular via JOIN em fin_documents: Reconciled (8 docs) vs Paid (1 doc).
       assert.equal(
         await sumExpected({ status: 'Reconciled' }),
         800_000,
@@ -305,14 +284,12 @@ if (!process.env['MYSQL_INTEGRATION']) {
         'status=Paid isola só o payable do documento Paid',
       );
 
-      // Janela half-open [dueFrom, dueTo): exclui o de antes e o de depois → 7 payables.
       assert.equal(
         await sumExpected({ dueFrom: '2026-01-01', dueTo: '2026-07-01' }),
         700_000,
         'janela de vencimento half-open restringe',
       );
 
-      // Combinação = AND: todos os filtros positivos → só P_MATCH sobrevive.
       assert.equal(
         await sumExpected({
           programRef: A.program,

@@ -1,11 +1,3 @@
-/**
- * W0 (RED) - GET /api/v1/users/:id/photo (USR-ME-PHOTO-DISPLAY, lado admin).
- *
- * DEVE FALHAR em W0 - a rota GET nao existe. Mesma permissao de leitura do GET /users/:id
- * (`user:read`); 200 bytes para alvo com foto; 403 sem permissao; 404 para alvo sem foto ou
- * inexistente; 400 id malformado. Driver memory. fastify.inject. ASCII puro.
- */
-
 import { describe, it, before, after } from 'node:test';
 import { strict as assert } from 'node:assert';
 import { randomUUID } from 'node:crypto';
@@ -90,7 +82,6 @@ const createUser = async (app: AppHandle, token: string): Promise<string> => {
     headers: { authorization: `Bearer ${token}` },
     payload: {
       name: 'Foto Display User',
-      // cpf derivado do MESMO `seq` que ja torna o e-mail unico (UNIQUE auth_user_cpf_idx).
       cpf: syntheticCpf(seq),
       email: `foto.display${seq}@example.com`,
       telephone: '15997133502',

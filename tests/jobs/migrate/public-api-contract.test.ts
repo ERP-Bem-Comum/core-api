@@ -1,14 +1,3 @@
-/**
- * CORE-MIGRATE-JOB — Slice A — Wave W0 (RED) — CA1
- *
- * Cada módulo com persistência expõe `applyMigrations(connStr)` no seu public-api
- * (`public-api/migrate.ts`) — único ponto público de migração (ADR-0006, não vaza
- * adapters). Aqui validamos só o CONTRATO (é função); o comportamento real (migra
- * de fato) é integração gated nos testes `*.integration.test.ts` de cada driver.
- *
- * RED esperado: nenhum `public-api/migrate.ts` existe ainda → o import falha.
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 

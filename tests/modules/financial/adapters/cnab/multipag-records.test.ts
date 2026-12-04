@@ -2,7 +2,6 @@ import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 
 import { isErr, isOk } from '#src/shared/index.ts';
-// W0 RED: os registros de envelope (header/trailer) do Multipag ainda não existem.
 import {
   fileHeader,
   batchHeader,
@@ -15,9 +14,6 @@ const CEDENTE: CedenteHeaderData = {
   bankCode: '237',
   documentType: '2',
   document: '12345678000199',
-  // Seis dígitos, e é o máximo representável (#804): o validador do banco lê o convênio apenas em
-  // 033-038 e exige 039-052 em branco. `000000` é a máscara reservada — ver
-  // `tests/cleanup/bank-fixture-masking.test.ts`.
   convenio: '000000',
   agency: '1234',
   agencyDigit: '5',
@@ -29,8 +25,6 @@ const CEDENTE: CedenteHeaderData = {
 
 const AT = new Date(Date.UTC(2026, 7, 10, 14, 5, 9));
 
-// Serviço, forma, versão do layout e indicativo chegam JUNTOS, do perfil da rota: são a parte do
-// envelope que muda de uma seção do manual para outra.
 const TRANSFER_PROFILE = {
   serviceType: '20',
   launchForm: '41',
@@ -38,8 +32,6 @@ const TRANSFER_PROFILE = {
   paymentIndicator: '01',
 } as const;
 
-// Campo do CNAB é 1-indexed e inclusivo nas duas pontas — o helper fala a mesma língua do layout,
-// para o teste poder ser conferido contra o PDF sem conversão mental.
 const at = (line: string, from: number, to: number): string => line.slice(from - 1, to);
 
 const line = (r: ReturnType<typeof fileHeader>): string => {
@@ -75,19 +67,12 @@ describe('Multipag — Header de Arquivo (tipo 0)', () => {
     assert.equal(at(record, 59, 70), '000000567890');
   });
 
-  // #804, defeito 1. O layout declara G007 com 20 posições Alfa (033-052) — e o emissor era
-  // aderente a ele. O Validador Universal, porém, lê o convênio SÓ em 033-038 e exige o resto em
-  // branco: um convênio mais longo era silenciosamente truncado pelo banco, que processava o
-  // arquivo sob outro contrato. Layout e validador divergem, e é o validador quem paga.
   it('escreve o convênio em 033-038 e deixa 039-052 em branco', () => {
     assert.equal(at(record, 33, 38), '000000');
     assert.equal(at(record, 39, 52), ' '.repeat(14));
     assert.equal(record.length, 240);
   });
 
-  // Truncar é o modo de falha caro: o arquivo sai bem formado, o banco aceita, e o pagamento corre
-  // sob um convênio que não é o nosso. Recusar na emissão é a mesma disciplina que `positional.ts`
-  // já aplica a campo numérico que estoura.
   it('recusa convênio que não cabe em 6 posições, em vez de deixar o banco truncar', () => {
     const r = fileHeader({
       cedente: { ...CEDENTE, convenio: '0000001' },
@@ -97,15 +82,9 @@ describe('Multipag — Header de Arquivo (tipo 0)', () => {
       pixIdentification: null,
     });
     assert.ok(isErr(r));
-    // O erro tem nome PRÓPRIO, e não um `numeric-field-*` emprestado: o convênio é campo Alfa, e
-    // quem recebe a recusa precisa saber que o problema é o cadastro do convênio — não um número
-    // que estourou. É o que permite a borda dizer ao operador o que corrigir.
     assert.equal(r.error, 'convenio-field-overflow');
   });
 
-  // Convênio vazio produzia 20 brancos e seguia adiante: arquivo aceito pelo banco, processado sem
-  // contrato identificado. Distinto do overflow de propósito — ali há convênio e ele não cabe;
-  // aqui não há convênio, e a ação de quem corrige é outra.
   it('recusa convênio ausente, em vez de emitir o campo em branco', () => {
     const r = fileHeader({
       cedente: { ...CEDENTE, convenio: '   ' },
@@ -118,8 +97,6 @@ describe('Multipag — Header de Arquivo (tipo 0)', () => {
     assert.equal(r.error, 'convenio-field-empty');
   });
 
-  // #804, defeito 2. G020 tem domínio fechado no manual, e o emissor escrevia `00000` — valor fora
-  // do domínio, que o validador recusa. Não é campo livre.
   it('declara densidade de gravação dentro do domínio do layout', () => {
     assert.equal(at(record, 167, 171), '01600');
   });
@@ -135,17 +112,6 @@ describe('Multipag — Header de Arquivo (tipo 0)', () => {
     assert.equal(at(record, 164, 166), '089');
   });
 
-  // ── Identificação de Pix (G021, 172-174) — CA4 da #838 ────────────────────────────────────────
-  //
-  // O campo 22 se PARTE em duas (pág. 15): 172-174 identificação + 175-191 reservado ao banco. O
-  // emissor escrevia `blanks(20)` num bloco só — aderente ao arquivo não-Pix por ACIDENTE, porque
-  // ali as duas metades são brancas. A fronteira só aparece quando uma delas é preenchida.
-  //
-  // As duas asserções medidas nos goldens do banco (01/09/2026): o de Pix traz [PIX] em 172-174 e
-  // 17 brancos em 175-191; o de TED traz brancos nos dois trechos.
-  //
-  // ⚠️ Este par de testes é o que impede a regressão cara: escrever `PIX` sem encurtar a metade
-  // vizinha produz registro de 243 posições, e a asserção de comprimento é a testemunha honesta.
   it('deixa 172-191 em branco no arquivo que não é de Pix', () => {
     assert.equal(at(record, 172, 174), '   ');
     assert.equal(at(record, 175, 191), ' '.repeat(17));
@@ -165,13 +131,9 @@ describe('Multipag — Header de Arquivo (tipo 0)', () => {
 
     assert.equal(at(pixRecord, 172, 174), 'PIX');
     assert.equal(at(pixRecord, 175, 191), ' '.repeat(17));
-    // O registro NÃO cresceu: 17 e não 20 na metade reservada é a diferença entre 240 e 243.
     assert.equal(pixRecord.length, 240);
   });
 
-  // O resto do header não sabe que o arquivo é de Pix: a identificação é o ÚNICO campo que muda.
-  // Sem esta prova, uma variante que também mexesse em densidade, versão de layout ou convênio
-  // passaria despercebida — e o arquivo de Pix é o que menos gente confere a olho.
   it('não muda mais nada do header por ser arquivo de Pix', () => {
     const pixRecord = line(
       fileHeader({
@@ -213,9 +175,6 @@ describe('Multipag — Header de Lote (tipo 1)', () => {
     assert.equal(at(record, 8, 8), '1');
   });
 
-  // O convênio aparece DUAS vezes no arquivo, nas mesmas posições (033-052), e o laudo do
-  // validador acusou as duas. Corrigir só o header de arquivo deixaria metade do defeito de pé —
-  // por isso a regra é conferida aqui também, e não por herança do teste anterior.
   it('escreve o convênio em 033-038 e deixa 039-052 em branco', () => {
     assert.equal(at(record, 33, 38), '000000');
     assert.equal(at(record, 39, 52), ' '.repeat(14));
@@ -232,7 +191,6 @@ describe('Multipag — Header de Lote (tipo 1)', () => {
     assert.equal(r.error, 'convenio-field-overflow');
   });
 
-  // Mesmo campo, mesmo erro, outro registro: a regra não é do header de arquivo, é do convênio.
   it('recusa convênio ausente, em vez de emitir o campo em branco', () => {
     const r = batchHeader({
       cedente: { ...CEDENTE, convenio: '' },
@@ -250,8 +208,6 @@ describe('Multipag — Header de Lote (tipo 1)', () => {
     assert.equal(at(record, 14, 16), TRANSFER_PROFILE.batchLayoutVersion);
   });
 
-  // A versão do layout do lote NÃO é constante do módulo: cada seção do manual declara a sua, e
-  // era ser uma constante única que fazia o header parecer um formato só (#711).
   it('a versão do layout acompanha o perfil, não uma constante do módulo', () => {
     const collection = line(
       batchHeader({
@@ -263,8 +219,6 @@ describe('Multipag — Header de Lote (tipo 1)', () => {
     assert.equal(at(collection, 14, 16), '040');
   });
 
-  // O indicativo existe na seção de pagamentos e não existe na de cobrança, onde aquelas oito
-  // posições são brancos. Emiti-lo sempre preencheria campo que a seção do boleto não prevê.
   it('emite o indicativo quando a seção o tem, e brancos quando não tem', () => {
     assert.equal(at(record, 223, 224), '01');
     assert.equal(at(record, 225, 230), ' '.repeat(6));
@@ -317,9 +271,6 @@ describe('Multipag — Trailer de Arquivo (tipo 9)', () => {
 });
 
 describe('Multipag — o envelope fecha sobre si mesmo', () => {
-  // A contagem do trailer de arquivo inclui TODOS os registros, envelope incluído. Um lote com
-  // 2 detalhes fecha em 6: header de arquivo + header de lote + 2 detalhes + trailer de lote +
-  // trailer de arquivo. Errar essa conta é rejeição na recepção, não erro de conteúdo.
   it('a contagem declarada bate com as linhas efetivamente emitidas', () => {
     const detailCount = 2;
     const records = [

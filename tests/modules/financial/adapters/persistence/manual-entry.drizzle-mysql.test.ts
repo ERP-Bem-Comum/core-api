@@ -1,8 +1,3 @@
-// CA6 (#124) — integração do lançamento manual (Drizzle + MySQL, migration 0007).
-// Unit-of-work: fin_manual_entries + fin_reconciliations + transação `Pending→Reconciled` na mesma tx.
-//
-// GATE: só roda com `MYSQL_INTEGRATION=1` (ver `package.json §test:integration:financial`).
-
 import { describe, it, before, after } from 'node:test';
 import { strict as assert } from 'node:assert';
 import process from 'node:process';
@@ -122,7 +117,6 @@ if (!process.env['MYSQL_INTEGRATION']) {
       assert.equal(r.ok, true, JSON.stringify(r));
       if (!r.ok) return;
 
-      // fin_manual_entries persistido com o valor da transação.
       const rows = await handle.db
         .select()
         .from(finManualEntries)
@@ -131,7 +125,6 @@ if (!process.env['MYSQL_INTEGRATION']) {
       assert.equal(rows[0]?.type, 'FeePenaltyInterest');
       assert.equal(rows[0]?.valueCents, 990);
 
-      // Transação marcada Reconciled na mesma tx.
       const tx = await statementRepo.findTransaction(txId);
       assert.equal(tx.ok && tx.value?.transaction.reconciliationStatus === 'Reconciled', true);
     });

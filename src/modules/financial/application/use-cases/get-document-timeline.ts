@@ -1,12 +1,3 @@
-// Use case de LEITURA da trilha (Time Travel — GET /timeline).
-//
-// Query side (ts-domain-modeler §3.L.5 bloco F): valida o id, delega ao port de
-// leitura. NÃO valida existência do documento — a trilha simplesmente retorna vazia
-// se não houver entries (contrato do FinancialTimelineRepository.findByDocument).
-//
-// Imperative Shell: async + port. Estratégia α (early return) — id é dependência do
-// findByDocument, então não há composição paralela aqui.
-
 import { type Result, err } from '../../../../shared/primitives/result.ts';
 import * as DocumentId from '../../domain/shared/document-id.ts';
 import type {

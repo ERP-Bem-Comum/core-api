@@ -1,4 +1,3 @@
-// BDG-PLAN-LIFECYCLE (US4/CA2) — approveBudgetPlan: transição → APROVADO + guards.
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 
@@ -14,7 +13,6 @@ import { approveBudgetPlan } from '#src/modules/budget-plans/application/use-cas
 
 const NOW = new Date('2026-07-09T12:00:00.000Z');
 const PROGRAM = '11111111-1111-4111-8111-111111111111';
-// Ator padrão dos testes (BGP-UPDATED-BY-AUDIT/#373).
 const ACTOR_REF = '00000000-0000-4000-8000-000000000001';
 const ACTOR = (() => {
   const r = UserRef.rehydrate(ACTOR_REF);

@@ -1,18 +1,3 @@
-/**
- * W0 (RED) - updateUserProfile (modulo auth, US4 da spec 005).
- *
- * Ticket: AUTH-USECASE-UPDATE-PROFILE. Cobre CA1..CA7:
- *   CA1: altera nome/telefone -> save recebe os novos valores; demais preservados
- *   CA2: id inexistente -> err('user-not-found'); save nao chamado
- *   CA3: email de OUTRO usuario -> err('email-already-registered'); save nao chamado
- *   CA4: email do PROPRIO usuario -> sucesso, sem conflito
- *   CA5: campo invalido (cpf) -> erro do VO; save nao chamado (atomicidade)
- *   CA6: patch parcial (so nome) -> cpf/telephone/email preservados
- *   CA7: UserProfileUpdated emitido com userId; sem valores de perfil no payload
- *
- * DEVE FALHAR em W0 - update-user-profile.ts ainda nao existe. ASCII puro.
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 
@@ -72,7 +57,6 @@ const makeDeps = (users: readonly User[]) => {
       return Promise.resolve(ok(undefined));
     },
   };
-  // roleRepo nunca tocado nestes casos (flag ausente); fornecido so para satisfazer a dep.
   const roleRepo = makeInMemoryRoleStore().repository;
   return {
     deps: { userReader, userRepo, roleRepo, clock: ClockFixed(AT), rbacMode: 'enforced' as const },
@@ -100,7 +84,6 @@ describe('updateUserProfile', () => {
     assert.ok(captured.saved !== null);
     assert.equal(captured.saved?.name, 'Amanda Souza');
     assert.equal(String(captured.saved?.telephone), '15991111111');
-    // preservados
     assert.equal(String(captured.saved?.email), 'amanda@x.com');
     assert.equal(String(captured.saved?.cpf), '52998224725');
   });
@@ -208,11 +191,6 @@ describe('updateUserProfile', () => {
   });
 });
 
-// ---------------------------------------------------------------------------
-// AUTH-MASS-APPROVE-SETTABLE - flag massApprovalPermission setavel na edicao.
-// Usa stores InMemory reais para exercitar o motor RBAC (assign/revoke + resolve role).
-// ---------------------------------------------------------------------------
-
 const makeRole = (name: string, permissions: readonly string[]): RoleType => {
   const perms = permissions.map((p) => {
     const parsed = Permission.parse(p);
@@ -243,7 +221,6 @@ describe('updateUserProfile - massApprovalPermission (AUTH-MASS-APPROVE-SETTABLE
     if (!r.ok) throw new Error('save user fixture');
   };
 
-  // Ator com user:assign-role.
   const makeAuthorizedActor = async (
     ctx: ReturnType<typeof makeRbacCtx>,
     email: string,
@@ -262,7 +239,6 @@ describe('updateUserProfile - massApprovalPermission (AUTH-MASS-APPROVE-SETTABLE
     return withRole.id;
   };
 
-  // Ator sem user:assign-role (so user:update).
   const makeUnprivilegedActor = async (
     ctx: ReturnType<typeof makeRbacCtx>,
     email: string,
@@ -317,7 +293,6 @@ describe('updateUserProfile - massApprovalPermission (AUTH-MASS-APPROVE-SETTABLE
     assert.equal(r1.ok, true);
     assert.equal(await massApproveOf(ctx, targetId), true);
 
-    // Idempotente: setar de novo segue ok e nao duplica.
     const r2 = await ctx.update({ id: String(targetId), actorId, massApprovalPermission: true });
     assert.equal(r2.ok, true);
     const found = await ctx.userStore.reader.findById(targetId);
@@ -342,7 +317,6 @@ describe('updateUserProfile - massApprovalPermission (AUTH-MASS-APPROVE-SETTABLE
     assert.equal(r1.ok, true);
     assert.equal(await massApproveOf(ctx, targetId), false);
 
-    // Idempotente: revogar de novo segue ok.
     const r2 = await ctx.update({ id: String(targetId), actorId, massApprovalPermission: false });
     assert.equal(r2.ok, true);
     assert.equal(await massApproveOf(ctx, targetId), false);
@@ -357,7 +331,6 @@ describe('updateUserProfile - massApprovalPermission (AUTH-MASS-APPROVE-SETTABLE
 
     const r = await ctx.update({ id: String(targetId), actorId, name: 'Novo Nome' });
     assert.equal(r.ok, true);
-    // permissao preservada (continua true) mesmo sem a flag.
     assert.equal(await massApproveOf(ctx, targetId), true);
   });
 

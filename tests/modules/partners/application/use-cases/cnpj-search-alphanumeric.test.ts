@@ -1,19 +1,3 @@
-/**
- * Busca por CNPJ ALFANUMÉRICO em `list-suppliers` e `list-financiers` (ADR-0044).
- *
- * Desde 07/2026 a Receita emite CNPJ com letras: 12 alfanuméricos + 2 DVs numéricos,
- * `^[0-9A-Z]{12}[0-9]{2}$`. `12ABC34501DE35` é um CNPJ válido — o VO do kernel o aceita.
- *
- * Os dois use cases normalizavam o termo de busca com `replace(/\D/g,'')`, herdado de quando o
- * CNPJ era numérico. Com isso, procurar `12ABC34501DE35` virava `123450135`, que não é substring
- * do CNPJ armazenado: **a busca não encontrava o cadastro que existe**. O sintoma é pior que um
- * erro — não há mensagem, só um resultado vazio que parece "não cadastrado".
- *
- * A normalização correta remove apenas MÁSCARA (pontuação e espaço) e compara em uppercase,
- * porque o VO guarda o valor uppercase sem máscara. Os casos numéricos legados seguem funcionando
- * pelo mesmo caminho — daí as asserções de regressão.
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 
@@ -25,7 +9,7 @@ import * as FinancierId from '#src/modules/partners/domain/financier/financier-i
 import * as Financier from '#src/modules/partners/domain/financier/financier.ts';
 import { financierMatchesFilter } from '#src/modules/partners/application/use-cases/list-financiers.ts';
 
-/** CNPJ alfanumérico válido (12 alfanuméricos + 2 DVs), citado no ADR-0044. */
+/** CNPJ alfanumérico válido (12 alfanuméricos + 2 DVs). */
 const ALPHA_CNPJ = '12ABC34501DE35';
 /** CNPJ numérico legado — continua válido e precisa seguir buscável. */
 const LEGACY_CNPJ = '11222333000181';

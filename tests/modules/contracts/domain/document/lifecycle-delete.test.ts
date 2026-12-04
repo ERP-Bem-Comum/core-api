@@ -1,19 +1,3 @@
-/**
- * W0 (RED) - Tests para Document.logicallyDelete.
- *
- * Ticket: CTR-DOCUMENT-LIFECYCLE-DELETE.
- *
- * Cobre CA-D1..D6:
- *   D1 - logicallyDelete valido retorna ok(DeleteResult) status='LogicallyDeleted' + 3 campos
- *   D2 - reason vazio retorna err document-empty-delete-reason
- *   D3 - reason > 500 chars retorna err document-delete-reason-too-long
- *   D4 - at < uploadedAt retorna err document-delete-before-upload
- *   D5 - evento ContractDocumentDeleted com payload completo
- *   D6 - smoke type: logicallyDelete aceita apenas ActiveContractDocument
- *
- * ASCII puro.
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 
@@ -78,7 +62,6 @@ describe('Document.logicallyDelete', () => {
       assert.equal(doc.deletedAt.toISOString(), deletedAt.toISOString());
       assert.equal(doc.deletedBy, user());
       assert.equal(doc.deletedReason, 'documento substituido');
-      // Campos do core preservados
       assert.equal(doc.id, active.id);
       assert.equal(doc.fileName, active.fileName);
     }
@@ -101,7 +84,7 @@ describe('Document.logicallyDelete', () => {
 
   it('CA-D4: at < uploadedAt retorna err document-delete-before-upload', () => {
     const active = buildActive();
-    const tooEarly = new Date('2026-05-21T10:00:00.000Z'); // pre upload (2026-05-22)
+    const tooEarly = new Date('2026-05-21T10:00:00.000Z');
     const r = Document.logicallyDelete(active, 'motivo', user(), tooEarly);
     assert.equal(r.ok, false);
     if (!r.ok) assert.equal(r.error, 'document-delete-before-upload');
@@ -126,8 +109,6 @@ describe('Document.logicallyDelete', () => {
 
   it('CA-D6: smoke type - logicallyDelete aceita ActiveContractDocument', () => {
     const active = buildActive();
-    // Esta linha so compila se a signature aceitar ActiveContractDocument.
-    // Em runtime, valida que retorna sem throw.
     const r = Document.logicallyDelete(active, 'ok', user(), new Date('2026-06-01'));
     assert.equal(typeof r, 'object');
     assert.equal(r.ok, true);

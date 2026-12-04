@@ -1,7 +1,3 @@
-// BGP-MONTH-VO (#413) — W0 RED. VO ExerciseMonth: mês do exercício do plano (1..12).
-// O FR-005 exige rejeitar mês fora do exercício, e a regra é de DOMÍNIO — daí o VO com smart
-// constructor + branded type, não `number` cru (domain.md §"Branded types"). Zero throw: todo
-// caminho de erro devolve Result (domain.md §"throw proibido").
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 
@@ -46,8 +42,6 @@ describe('ExerciseMonth.rehydrate — row → domínio (CA6)', () => {
     if (r.ok) assert.equal(r.value, 7);
   });
 
-  // O domínio rejeita estado inválido vindo do banco (adapters.md §"mappers devolvem Result").
-  // Blinda contra row corrompida mesmo com o CHECK do MySQL no lugar.
   it('row fora de 1..12 → exercise-month-invalid (não confia no banco)', () => {
     for (const raw of [0, 13, -5, 2.5]) {
       const r = ExerciseMonth.rehydrate(raw);

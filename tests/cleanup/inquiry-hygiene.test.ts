@@ -1,29 +1,3 @@
-/**
- * INQUIRY-HYGIENE — o acervo de investigação declara seu estado, e o índice bate com o disco.
- *
- * Molde: tests/cleanup/*.test.ts (varrem o fonte e exigem um estado desejado).
- *
- * Origem: levantamento de 2026-08-06 sobre as 29 inquiries. Dois defeitos, ambos de higiene:
- *
- *   1. SEIS rótulos de status ad-hoc no disco ("Decided", "Concluída", "Watch", "Deferred",
- *      "⚠️ OBSOLETA", "Open — aguardando…") contra os 7 canônicos que o README define — nenhum
- *      dos dois conjuntos casando com o outro. Status em prosa livre não é consultável: não dá
- *      para perguntar "o que está aberto?" a um campo que cada arquivo preenche do seu jeito.
- *   2. O INDEX.md contava 8 abertas e o disco tinha 9. Índice mantido à mão diverge — foi assim
- *      que a colisão de numeração que o `handbook-numbering` hoje barra passou despercebida.
- *
- * A correção foi frontmatter YAML com estado de um conjunto FECHADO (modelo dos estados de RFD
- * da Oxide, reduzido aos cinco que este repositório usa). Este teste é o que impede a volta ao
- * estado anterior: rótulo novo inventado falha, e arquivo fora do índice falha.
- *
- * TERCEIRO DEFEITO, encontrado em 2026-08-07: o `PERGUNTAS-EM-ABERTO.md` — o checklist executivo
- * de "o que ainda espera resposta" — passou TRÊS MESES divergindo do disco sem que nada acusasse.
- * Cobria 4 inquiries quando 8 estavam abertas; ainda descrevia como pendente uma pergunta que um
- * ADR havia fechado; e apontava para uma inquiry que nunca existiu. O INDEX.md não tinha esse
- * problema porque este arquivo já o cobria — a lição é que índice sem gate apodrece, e a correção
- * é a mesma: cobrar a propriedade em vez de confiar na disciplina.
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 import { readFileSync, readdirSync } from 'node:fs';
@@ -40,24 +14,13 @@ import {
 const HERE = import.meta.dirname;
 const DIR = resolve(HERE, '..', '..', 'handbook/inquiries');
 
-/** Conjunto FECHADO. Um estado novo exige editar este teste — que é o ponto. */
+/** Conjunto FECHADO. */
 const STATES = ['open', 'blocked', 'decided', 'deferred', 'superseded'] as const;
 
 /** Os dois estados que ainda esperam resposta de alguém — os que o checklist executivo cobre. */
 const AWAITING = ['open', 'blocked'] as const;
 
-/**
- * Janela de frescor, em dias, para inquiry que ainda espera resposta (Fase 6 da spec 041).
- *
- * 90 dias não é arbitrário: as inquiries 0011 e 0012 esperam a MESMA banca interna desde maio de
- * 2026, e ninguém percebeu porque `last_reviewed` era um campo que as 29 inquiries preenchiam e
- * nada lia. A janela é generosa de propósito — inquiry bloqueada em terceiro não anda por vontade
- * própria, e um alarme mensal viraria ruído que se aprende a silenciar.
- *
- * Revisar NÃO é carimbar a data. É reler e responder: ainda está bloqueada pelo mesmo motivo? o
- * terceiro ainda é o mesmo? a pergunta ainda faz sentido? Se a resposta a alguma for "não", o
- * trabalho é editar a inquiry — a data é consequência, não o objetivo.
- */
+/** Janela de frescor, em dias, para inquiry que ainda espera resposta (Fase 6 da spec 041). */
 const REVIEW_WINDOW_DAYS = 90;
 
 const CHECKLIST = 'PERGUNTAS-EM-ABERTO.md';
@@ -126,15 +89,6 @@ describe('INQUIRY-HYGIENE — cada inquiry declara um estado consultável', () =
   });
 });
 
-/**
- * O `INDEX.md` e o cabeçalho do checklist passaram a ser GERADOS (Fase 1 da spec 041), então as três
- * asserções que viviam aqui — toda inquiry tem linha, uma linha por inquiry, nenhuma linha órfã —
- * deixaram de ser verificações e viraram propriedades do gerador. Elas continuam cobradas, mas em
- * `tests/scripts/inquiry-index.test.ts`, contra fixture, onde é possível provocá-las.
- *
- * O que sobra aqui é a única pergunta que o disco ainda pode responder errado: o derivado commitado
- * é o que o gerador produz hoje? Sem isto, editar o índice à mão volta a passar em silêncio.
- */
 describe('INQUIRY-HYGIENE — o que espera resposta não envelhece em silêncio', () => {
   const awaiting = (): readonly string[] =>
     files().filter((f) => {
@@ -142,7 +96,6 @@ describe('INQUIRY-HYGIENE — o que espera resposta não envelhece em silêncio'
       return s !== undefined && AWAITING.includes(s as (typeof AWAITING)[number]);
     });
 
-  /** Dias corridos entre a data ISO e hoje. Negativo se a data está no futuro. */
   const daysSince = (iso: string): number => (Date.now() - Date.parse(iso)) / 86_400_000;
 
   it(`toda inquiry open/blocked foi revisada nos últimos ${String(REVIEW_WINDOW_DAYS)} dias`, () => {
@@ -164,8 +117,6 @@ describe('INQUIRY-HYGIENE — o que espera resposta não envelhece em silêncio'
   });
 
   it('last_reviewed não está no futuro', () => {
-    // O jeito óbvio de burlar a janela é carimbar uma data adiante e ganhar meses de silêncio.
-    // Barato de checar, e a ausência da checagem é o que transforma o gate em teatro.
     const future = files()
       .map((f) => ({ f, reviewed: frontmatter(f)['last_reviewed'] }))
       .filter((x) => x.reviewed !== undefined && daysSince(x.reviewed) < -1)
@@ -204,12 +155,6 @@ describe('INQUIRY-HYGIENE — os derivados estão em dia', () => {
 describe('INQUIRY-HYGIENE — o checklist executivo cobre o que ainda espera resposta', () => {
   const doc = (): string => readFileSync(join(DIR, CHECKLIST), 'utf-8');
 
-  /**
-   * Um bloco é uma SEÇÃO (`## Inquiry-0011 — …`), nunca uma menção. O checklist cita 0013 e 0018
-   * em prosa de propósito — como referência cruzada, não como cobertura. Um `includes('0013')`
-   * leria a citação como bloco e ficaria verde sobre um documento que não cobre nada: é a
-   * confusão uso × menção que já produziu falso-verde neste repositório mais de uma vez.
-   */
   const blocks = (): ReadonlyMap<string, string> => {
     const text = doc();
     const heads = [...text.matchAll(/^## Inquiry-(\d{4})\b/gm)];
@@ -222,7 +167,6 @@ describe('INQUIRY-HYGIENE — o checklist executivo cobre o que ainda espera res
     return out;
   };
 
-  /** As inquiries que, pelo frontmatter, ainda esperam resposta de alguém. */
   const awaiting = (): readonly string[] =>
     files()
       .filter((f) => {
@@ -232,7 +176,6 @@ describe('INQUIRY-HYGIENE — o checklist executivo cobre o que ainda espera res
       .map((f) => f.slice(0, 4))
       .sort();
 
-  /** O número que a tabela de visão geral declara na coluna final de cada linha. */
   const declared = (): ReadonlyMap<string, number> => {
     const out = new Map<string, number>();
     for (const m of doc().matchAll(/^\| \[(\d{4})\]\(#[^)]*\) \|.*\|\s*(\d+)\s*\|$/gm)) {
@@ -297,11 +240,6 @@ describe('INQUIRY-HYGIENE — o checklist executivo cobre o que ainda espera res
       .sort();
     assert.deepEqual(bad, [], 'visão geral divergindo do corpo do documento:\n' + bad.join('\n'));
   });
-
-  // A asserção "o total do topo é a soma dos blocos" morreu aqui na Fase 1 da spec 041: o total
-  // passou a ser GERADO a partir dessa mesma soma, então testá-lo comparava o gerador consigo
-  // mesmo. Tautologia em suíte é pior que ausência — custa tempo e dá sensação de cobertura.
-  // O que protege o número agora é o gate de derivado em dia, acima.
 
   it('a varredura enxerga blocos (guarda contra verde por vacuidade)', () => {
     assert.ok(

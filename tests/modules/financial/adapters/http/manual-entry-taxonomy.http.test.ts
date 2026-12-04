@@ -1,24 +1,3 @@
-/**
- * W0 RED (FIN-MANUAL-ENTRY-TAXONOMY · S2 do épico Taxonomia Planejável Unificada, #502) —
- * o carimbo Plano + Subcategoria no título MANUAL, na borda HTTP (driver `memory`).
- *
- * Espelha `financial-manual-entry.http.test.ts` (US5): mesmo wiring de auth FAKE, mesmo extrato
- * semeado com transações `Pending`. A borda passa a ACEITAR `budgetPlanRef`/`subcategoryRef` no body
- * e a ECOAR os dois no DTO de resposta — como os refs já fazem no documento (S1).
- *
- * DEVE FALHAR em W0 (pelo motivo certo):
- *  - CA2/CA6: `POST /manual-entry { budgetPlanRef, subcategoryRef }` — hoje o Zod
- *    (`manualEntryBodySchema`) NÃO conhece os campos → `z.object` DESCARTA as chaves → o use-case
- *    nunca as vê → o DTO de resposta (`manualEntryResponseSchema`) não tem os campos → `undefined`.
- *  - CA4: sem os campos, o eco `null` também é `undefined` → asserção falha.
- *  - CA5 (borda): ref malformado é descartado (não validado) → hoje devolve 201, não 400.
- *
- * Roda em `pnpm test` puro (sem MySQL) — UNIT/borda com repositórios InMemory. Regressão zero (CA8):
- * NÃO edita nenhuma suíte existente; os fluxos manual-entry/batch seguem intactos.
- *
- * Código EN, comentários PT-BR.
- */
-
 import { describe, it, before, after } from 'node:test';
 import { strict as assert } from 'node:assert';
 import type { preHandlerAsyncHookHandler } from 'fastify';
@@ -49,7 +28,6 @@ import { confirmBatch } from '#src/modules/financial/application/use-cases/confi
 const WRITER = 'reconciliation:write,reconciliation:read';
 const TEST_USER_ID = '99999999-9999-4999-8999-999999999999';
 
-// UUID v4 VÁLIDOS (grupo 3 começa com '4', grupo 4 com 8/9/a/b). Sem caractere não-hex.
 const BUDGET = 'b1b1b1b1-b1b1-4b1b-8b1b-b1b1b1b1b1b1';
 const SUBCATEGORY = '5abca7e9-0000-4000-8000-000000000001';
 
@@ -166,9 +144,6 @@ after(async () => {
   await handle.teardown();
 });
 
-// Classificação default p/ tipos classificáveis (regra P.O.: categoria + centro de custo obrigatórios
-// ao conciliar; realocação isenta). O payload do caso sobrescreve — casos de borda com ref malformado
-// seguem sendo rejeitados no Zod pelo campo inválido.
 const withClassification = (payload: Record<string, unknown>): Record<string, unknown> => {
   const type = payload['type'];
   if (type === 'Transfer' || type === 'Investment' || type === 'Redemption') return payload;

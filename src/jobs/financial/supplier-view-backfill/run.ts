@@ -1,11 +1,3 @@
-// Job one-shot (ADR-0041) — backfill do read-model de fornecedor (US2 #47). COMPOSITION ROOT.
-//
-// Lista os fornecedores existentes no `partners` (via public-api) e popula o `fin_supplier_view`
-// do `financial`, com `occurredAt` antigo (eventos reais sempre vencem o guard de recência).
-// Disparado manualmente / por cron externo; idempotente (re-rodar é seguro). Sai com exit code.
-//
-// Config por env: PARTNERS_DATABASE_URL + FINANCIAL_DATABASE_URL.
-
 import process from 'node:process';
 
 import { ClockReal } from '#src/shared/adapters/clock-real.ts';
@@ -16,7 +8,6 @@ import { backfillSupplierViews } from './backfill.ts';
 
 const EX_CONFIG = 78;
 const TAG = '[supplier-view-backfill] ';
-// occurredAt antigo: o backfill nunca regride um snapshot vindo de evento real (guard de recência).
 const BACKFILL_OCCURRED_AT = new Date('2000-01-01T00:00:00.000Z');
 
 const main = async (): Promise<number> => {

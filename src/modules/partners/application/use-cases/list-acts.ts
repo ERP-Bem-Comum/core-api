@@ -1,11 +1,3 @@
-/**
- * Query `listActs` — lista Acordos com filtro multifiltro opcional.
- *
- * Filtragem na application (predicado puro sobre `repo.list()`) — cardinalidade modesta;
- * migrar para WHERE quando crescer. `actMatchesFilter` é reusada pela borda HTTP.
- * Semântica: AND entre campos. `search` casa actNumber/corporateName/name.
- */
-
 import { type Result, ok } from '#src/shared/index.ts';
 import type { Act } from '#src/modules/partners/domain/act/types.ts';
 import type {
@@ -17,11 +9,9 @@ export type ActListFilter = Readonly<{
   search?: string;
   active?: boolean;
   hasFinancialTransfer?: boolean;
-  // `string` cru da query; área inexistente simplesmente não casa nenhum acordo.
   occupationArea?: string;
 }>;
 
-// `search` casa actNumber, corporateName ou name (substring case-insensitive).
 const matchesSearch = (a: Act, search: string | undefined): boolean => {
   const q = search?.trim().toLowerCase() ?? '';
   if (q === '') return true;

@@ -1,8 +1,3 @@
-/**
- * Suite de contrato compartilhada para RefreshTokenRepository (modulo auth).
- * Parametrizada; NAO executa direto. Setup sync-ou-async. ASCII puro.
- */
-
 import { describe, it, beforeEach } from 'node:test';
 import { strict as assert } from 'node:assert';
 
@@ -14,8 +9,6 @@ import * as UserId from '#src/modules/auth/domain/identity/user-id.ts';
 
 interface RefreshTokenRepoSetup {
   repository: RefreshTokenRepository;
-  // Insere o auth_user pai (FK auth_rt_user_fk). Idempotente. Drizzle implementa; InMemory no-op.
-  // Padrão do amendment-repository.suite.ts (seedContract). Chamado antes de cada save.
   seedUser: (userId: UserId.UserId) => Promise<void>;
   teardown?: () => Promise<void>;
 }
@@ -26,7 +19,6 @@ export interface RefreshTokenRepoFactory {
 
 const ISSUED = new Date('2026-05-27T12:00:00.000Z');
 const EXPIRES = new Date('2026-05-27T12:15:00.000Z');
-// Janela inteiramente no passado relativo a ISSUED -> token "expirado" mas com revokedAt === null.
 const PAST_ISSUED = new Date('2026-05-27T11:00:00.000Z');
 const PAST_EXPIRES = new Date('2026-05-27T11:15:00.000Z');
 
@@ -69,7 +61,6 @@ export const runRefreshTokenRepositoryContract = (
       if (teardown) await teardown();
     };
 
-    // Seedeia o auth_user pai (FK) antes de salvar o token. Idempotente.
     const seedAndSave = async (token: RefreshToken): ReturnType<RefreshTokenRepository['save']> => {
       await seedUser(token.userId);
       return repository.save(token);

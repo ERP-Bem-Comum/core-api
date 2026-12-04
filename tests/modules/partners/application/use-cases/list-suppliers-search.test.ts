@@ -26,8 +26,6 @@ const supplier = (over: Partial<ReturnType<typeof baseInput>> = {}) => {
   return r.value.supplier;
 };
 
-// #288 — busca de fornecedor deve cobrir fantasyName (apelido) e corporateName (razão social),
-// além de name + cnpj. W0 RED: matchesSearch hoje só casa name + cnpj.
 describe('partners/list-suppliers — busca por nome fantasia / razão social (#288)', () => {
   it('CA1: casa por fantasyName (apelido)', () => {
     const s = supplier({ name: 'ACME Alimentos', fantasyName: 'Padaria do Zé' });

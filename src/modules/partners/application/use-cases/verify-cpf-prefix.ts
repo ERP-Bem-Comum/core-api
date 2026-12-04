@@ -1,11 +1,3 @@
-/**
- * `verifyCpfPrefix` — verificação leve de identidade do fluxo público de auto-cadastro:
- * confere os 3 primeiros dígitos do CPF informados contra o CPF cadastrado (legado
- * `check-first-three-numbers-cpf`). Puro, sem IO.
- *
- * Aceita máscara no prefixo (normaliza para dígitos). Exige exatamente 3 dígitos.
- */
-
 import { type Result, ok, err } from '#src/shared/index.ts';
 import type { Cpf } from '#src/shared/kernel/cpf.ts';
 

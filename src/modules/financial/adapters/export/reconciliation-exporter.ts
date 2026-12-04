@@ -1,6 +1,3 @@
-// Exportador da conciliação (US6) — OFX/CSV em texto, Node puro sem lib (D-FORMATS). CSV via util
-// compartilhado (RFC 4180 + anti-injeção). Pure: Result<string, 'unsupported-export-format'>.
-
 import { type Result, ok, err } from '#src/shared/primitives/result.ts';
 import { toCsv } from '#src/shared/utils/csv.ts';
 import type {
@@ -25,7 +22,6 @@ const toCsvExport = (data: ReconciliationExportData): string => {
     t.reconciliationStatus,
   ]);
   const total = data.transactions.reduce((acc, t) => acc + t.valueCents, 0);
-  // Linha de totalização (D-EXPORT): nº de transações + soma dos valores em centavos.
   rows.push([
     'TOTAL',
     '',

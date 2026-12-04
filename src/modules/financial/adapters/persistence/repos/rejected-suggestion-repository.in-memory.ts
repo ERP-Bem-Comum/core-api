@@ -5,7 +5,6 @@ import type {
   RejectSuggestionRecord,
 } from '#src/modules/financial/application/ports/rejected-suggestion-repository.ts';
 
-// transactionId → conjunto de payableIds rejeitados. Idempotente por construção (Set).
 export type RejectedSuggestionStore = Map<string, Set<string>>;
 
 export const createInMemoryRejectedSuggestionRepository = (

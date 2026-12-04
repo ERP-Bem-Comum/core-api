@@ -1,18 +1,3 @@
-/**
- * CONTRACTS-CONTRACTOR-METADATA-DOMAIN — W0 (RED) — integração MySQL.
- *
- * Verifica, no MySQL real, que `ctr_contracts` persiste `contractor_*` (NOT NULL +
- * CHECK do tipo) e os metadados nullable — via round-trip pelo repo Drizzle.
- *
- * Opt-in `MYSQL_INTEGRATION=1` (padrão #3, igual a `drizzle-mysql.test.ts`). Sem o
- * env var (gate default `pnpm test`), o corpo é no-op — NÃO polui o gate puro
- * (política de regressão zero / anti-padrão #14). W1 inclui este arquivo no glob
- * de `pnpm run test:integration`.
- *
- * RED por inexistência: até o W1 criar `ContractorRef`, as colunas e o mapeamento
- * row↔domínio, o round-trip do contractor/metadados falha.
- */
-
 import { describe, it, before, after } from 'node:test';
 import { strict as assert } from 'node:assert';
 

@@ -1,12 +1,3 @@
-// W0 RED (024 · #127 · Fatia A) — atomicidade estado+evento do DOCUMENTO (Drizzle + MySQL real).
-//
-// `DocumentRepository.save(agg, entries, expectedVersion?, events?)` grava o documento E os eventos
-// no fin_outbox na MESMA db.transaction (ADR-0015). Caminho feliz → evento durável; falha no outbox
-// → tx inteira reverte (documento não persiste, fin_outbox == baseline).
-//
-// DEVE FALHAR em W0: `save` ainda não aceita `events`/não escreve no fin_outbox.
-// GATE: MYSQL_INTEGRATION=1 (na lista do runner). ASCII puro.
-
 import { describe, before, after, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 import process from 'node:process';
@@ -111,7 +102,6 @@ if (!process.env['MYSQL_INTEGRATION']) {
       const repo = createDrizzleDocumentRepository(handle);
       const out = build('NFS-OUTBOX-FAIL');
       const id = out.document.id as unknown as string;
-      // Evento malformado → CHECK fin_outbox_event_type_nonempty_chk rejeita o INSERT do outbox.
       const badEvent = {
         type: '',
         documentId: out.document.id,

@@ -96,7 +96,6 @@ describe('supplier.mapper — supplierFromRow', () => {
     ratingComment: null,
     createdAt: NOW,
     updatedAt: NOW,
-    legacyId: null,
   };
 
   it('reconstrói Active com bankAccount', () => {

@@ -1,13 +1,3 @@
-/**
- * Composition root do módulo auth para a borda HTTP (ADR-0006/0028).
- *
- * Monta os adapters concretos por driver (memory|mysql) e instancia os use cases.
- * `AuthHttpDeps` expõe os use cases prontos — o plugin HTTP só os invoca, sem conhecer
- * adapter algum. Espelha o padrão `contracts/cli/{context,drivers}`.
- *
- * Chaves ES256 (DD-TOKEN-01): carregadas de env (PKCS8/SPKI) ou geradas efêmeras em dev.
- */
-
 import { randomBytes } from 'node:crypto';
 import { generateKeyPair } from 'jose';
 
@@ -80,7 +70,6 @@ import type { LoginLockoutStore } from '../../application/ports/login-lockout-st
 import type { UserQuery } from '../../application/ports/user-query.ts';
 import type { Clock } from '#src/shared/ports/clock.ts';
 
-// Seed RBAC (CONTRACTS-HTTP-READS C1, D4): bootstrap de permissões para dev/test.
 import type { FastifyRequest, preHandlerAsyncHookHandler } from 'fastify';
 import * as Email from '../../domain/identity/email.ts';
 import * as Password from '../../domain/credential/password-policy.ts';
@@ -94,14 +83,14 @@ import type { RbacMode } from './rbac-mode.ts';
 
 export type AuthDriver = 'memory' | 'mysql';
 
-/** Usuário semeado no bootstrap RBAC (C1 D4). Recebe um Role inline com `permissions`. */
+/** Usuário semeado no bootstrap RBAC (C1 D4). */
 export type AuthSeedUser = Readonly<{
   email: string;
   password: string;
   permissions: readonly string[];
 }>;
 
-/** Seed RBAC — dev/test. Resolve o bootstrap (registerUser cria `roles:[]`; assignRole exige ator privilegiado). */
+/** Seed RBAC — dev/test. */
 export type AuthSeed = Readonly<{ users: readonly AuthSeedUser[] }>;
 
 export type AuthCompositionConfig = Readonly<{
@@ -111,33 +100,23 @@ export type AuthCompositionConfig = Readonly<{
   issuer?: string;
   accessTtlSeconds?: number;
   refreshTtlSeconds?: number;
-  /** Seed RBAC inline (dev/test). Aplicado após os stores; cria users com Role embutido. */
+  /** Seed RBAC inline (dev/test). */
   seed?: AuthSeed;
-  /**
-   * Rate-limit dedicado e mais restritivo das rotas sensíveis (`/login`, `/refresh`) — BE-REC-001,
-   * OWASP WSTG-ATHN-03. Separado do teto global (200/min). Default: 5 por minuto.
-   */
+  /** Rate-limit dedicado e mais restritivo das rotas sensíveis (`/login`, `/refresh`). */
   sensitiveRateLimit?: Readonly<{ max: number; timeWindow: string }>;
-  /** Política do account lockout (BE-REC-001). Default: 5 falhas → 1/5/15/60min progressivo. */
+  /** Política do account lockout. */
   lockoutPolicy?: LockoutPolicy;
-  /** Origem confiável do link de reset (BE-REC-003). Nunca derivada do header Host. */
+  /** Origem confiável do link de reset. */
   resetBaseUrl?: string;
-  /** TTL do token de reset em segundos (BE-REC-003). Default: 900 (15min). */
+  /** TTL do token de reset em segundos. */
   resetTtlSeconds?: number;
-  /** Origem confiável do link de ativação (spec 005 US3). Nunca derivada do header Host. */
+  /** Origem confiável do link de ativação (spec 005 US3). */
   activationBaseUrl?: string;
-  /** TTL do token de ativação em segundos (spec 005 US3). Default: 604800 (7 dias). */
+  /** TTL do token de ativação em segundos (spec 005 US3). */
   inviteTtlSeconds?: number;
-  /**
-   * Modo do RBAC (ADR-0052). Default `enforced`. Em `bypass`, `authorize` vira no-op e
-   * `hasPermission` sempre `true` — todo autenticado é super-usuário. `requireAuth` NÃO é afetado.
-   */
+  /** Modo do RBAC. */
   rbacMode?: RbacMode;
-  /**
-   * Par ES256 já resolvido do ambiente pelo composition root (#515). Ausente → par efêmero gerado
-   * no boot (dev/test). Em produção o `server.ts` derruba o boot antes de chegar aqui quando a
-   * chave falta, então "ausente" nunca significa produção sem chave.
-   */
+  /** Par ES256 já resolvido do ambiente pelo composition root. */
   jwtKeys?: AuthJwtKeys;
 }>;
 
@@ -168,26 +147,22 @@ export type AuthHttpDeps = Readonly<{
   revokeAllSessionsForUser: ReturnType<typeof revokeAllSessionsForUser>;
   /** Verificador de access JWT — consumido pelo preHandler `requireAuth`. */
   verifyAccessToken: TokenIssuer['verifyAccessToken'];
-  /**
-   * Fábrica de preHandler RBAC por NOME de permissão (C1 D1). Recebe `string` (não o VO
-   * `Permission`) para não vazar `auth/domain` a outros módulos (ADR-0006); valida internamente.
-   */
-  /** Fábrica de preHandler RBAC. Sob `bypass` vira no-op — em todas as rotas, sem exceção. */
+  /** Fábrica de preHandler RBAC. */
   authorize: (permissionName: string) => preHandlerAsyncHookHandler;
   /**
-   * Checagem CONSULTÁVEL de permissão (não-preHandler): `(req, permissionName) => Promise<boolean>`.
-   * Para autorização condicional no handler (ex.: editar campo vital). Nega por padrão em falha.
+   * Checagem CONSULTÁVEL de permissão (não-preHandler): `(req, permissionName) =>
+   * Promise<boolean>`.
    */
   hasPermission: (req: FastifyRequest, permissionName: string) => Promise<boolean>;
-  /** Config do rate-limit dedicado das rotas sensíveis (login/refresh) — BE-REC-001. */
+  /** Config do rate-limit dedicado das rotas sensíveis (login/refresh). */
   sensitiveRateLimit: Readonly<{ max: number; timeWindow: string }>;
-  /** Use case do fluxo de reset (BE-REC-003), consumido pela rota /forgot-password. */
+  /** Use case do fluxo de reset, consumido pela rota /forgot-password. */
   requestPasswordReset: ReturnType<typeof requestPasswordReset>;
-  /** Confirma o reset (BE-REC-003), consumido pela rota /reset-password. */
+  /** Confirma o reset, consumido pela rota /reset-password. */
   confirmPasswordReset: ReturnType<typeof confirmPasswordReset>;
-  /** Listagem administrativa de usuários (spec 005 US1, ADR-0037) — consumido por GET /api/v1/users. */
+  /** Listagem administrativa de usuários — consumido por GET /api/v1/users. */
   listUsers: ReturnType<typeof listUsers>;
-  /** Listagem de aprovadores (#148) — usuários com `payable:approve`; consumido por GET /api/v1/approvers. */
+  /** Listagem de aprovadores — usuários com `payable:approve`; consumido por GET /api/v1/approvers. */
   listUsersByPermission: UserQuery['listByPermission'];
   /** Detalhe administrativo de usuário (spec 005 US2) — consumido por GET /api/v1/users/:id. */
   getUser: ReturnType<typeof getUser>;
@@ -203,22 +178,19 @@ export type AuthHttpDeps = Readonly<{
   setProfilePhoto: ReturnType<typeof setProfilePhoto>;
   /** Remoção de foto de perfil (spec 005 US6) — consumido por DELETE /api/v1/users/:id/photo. */
   removeProfilePhoto: ReturnType<typeof removeProfilePhoto>;
-  /** Leitura dos bytes da foto (USR-ME-PHOTO-DISPLAY) — GET /api/v1/me/photo e /users/:id/photo. */
+  /** Leitura dos bytes da foto — GET /api/v1/me/photo e /users/:id/photo. */
   getProfilePhoto: ReturnType<typeof getProfilePhoto>;
   shutdown: () => Promise<void>;
 }>;
 
 const DEFAULT_ISSUER = 'core-api';
-const DEFAULT_ACCESS_TTL = 900; // 15 min
-const DEFAULT_REFRESH_TTL = 2_592_000; // 30 dias
-// BE-REC-001: poucas tentativas por minuto num endpoint de senha (vs 200/min global).
+const DEFAULT_ACCESS_TTL = 900;
+const DEFAULT_REFRESH_TTL = 2_592_000;
 const DEFAULT_SENSITIVE_RATE_LIMIT = { max: 5, timeWindow: '1 minute' } as const;
-// BE-REC-001: cooldown por conta — 5 falhas → 1min, depois 5/15min, cap 60min. Sempre temporário.
 const DEFAULT_LOCKOUT_POLICY: LockoutPolicy = { threshold: 5, stepsMinutes: [1, 5, 15, 60] };
-// BE-REC-003: TTL curto do token de reset + origem default (dev). Prod sobrepõe via config/env.
-const DEFAULT_RESET_TTL = 900; // 15 min
+const DEFAULT_RESET_TTL = 900;
 const DEFAULT_RESET_BASE_URL = 'http://localhost:3000/reset-password';
-const DEFAULT_INVITE_TTL = 604_800; // 7 dias (convite mais generoso que reset)
+const DEFAULT_INVITE_TTL = 604_800;
 const DEFAULT_ACTIVATION_BASE_URL = 'http://localhost:3000/activate';
 
 type Stores = Readonly<{
@@ -233,17 +205,11 @@ type Stores = Readonly<{
   shutdown: () => Promise<void>;
 }>;
 
-// Storage da foto (spec 005 US6): S3/MinIO se S3_ENDPOINT + S3_BUCKET presentes; senao in-memory
-// (fallback SEGURO p/ dev/test sem storage). ADR-0019.
-// Credenciais: ambas presentes -> estaticas (dev/MinIO/Magalu); ambas ausentes -> provider chain
-// (IAM Role ECS/IMDS — prod AWS). XOR (uma sem a outra) -> erro de config (fall-through p/ in-memory
-// com aviso de config invalida — fail-safe conservador).
 const buildProfilePhotoStorage = (env: Readonly<NodeJS.ProcessEnv>): ProfilePhotoStorage => {
   const endpoint = env['S3_ENDPOINT'];
   const region = env['S3_REGION'];
   const bucket = env['S3_BUCKET'];
 
-  // Minimo: endpoint + bucket (region tem default us-east-1 no SDK).
   if (
     endpoint === undefined ||
     endpoint.length === 0 ||
@@ -258,12 +224,10 @@ const buildProfilePhotoStorage = (env: Readonly<NodeJS.ProcessEnv>): ProfilePhot
   const hasKey = accessKeyId !== undefined && accessKeyId.length > 0;
   const hasSecret = secretAccessKey !== undefined && secretAccessKey.length > 0;
 
-  // XOR: config pela metade e erro — fall-safe p/ in-memory em vez de montar credencial errada.
   if (hasKey !== hasSecret) {
     return makeInMemoryProfilePhotoStorage();
   }
 
-  // Credenciais: ambas presentes -> estaticas; ambas ausentes -> provider chain.
   const credentialFields: Readonly<{
     accessKeyId?: string;
     secretAccessKey?: string;
@@ -279,18 +243,13 @@ const buildProfilePhotoStorage = (env: Readonly<NodeJS.ProcessEnv>): ProfilePhot
 };
 
 /**
- * #515: a leitura do ambiente saiu daqui para `readAuthJwtKeys` (guarda de boot pura, rodada pelo
- * `server.ts` antes de qualquer handle abrir). Aqui resta só a decisão binária — usar o par
- * resolvido, ou gerar um efêmero.
- *
- * Antes, esta função lia `process.env` direto e, se a chave faltasse, gerava par efêmero em
- * SILÊNCIO — inclusive em produção. Ver `jwt-key-config.ts`.
+ * A leitura do ambiente saiu daqui para `readAuthJwtKeys` (guarda de boot pura, rodada pelo
+ * `server.ts` antes de qualquer handle abrir).
  */
 const resolveKeys = async (
   keys: AuthJwtKeys | undefined,
 ): Promise<Pick<Es256Config, 'privateKey' | 'publicKey'>> => {
   if (keys !== undefined) return keys;
-  // Dev/test: par efêmero — tokens não sobrevivem a restart (aceitável fora de prod).
   return generateKeyPair('ES256', { extractable: false });
 };
 
@@ -299,9 +258,6 @@ const buildStores = async (config: AuthCompositionConfig): Promise<Stores> => {
     const userStore = makeInMemoryUserStore();
     const refreshStore = makeInMemoryRefreshTokenStore();
     const roleStore = makeInMemoryRoleStore();
-    // AUTH-DOMAIN-OUTBOX (ADR-0047): outbox de eventos de dominio (dark-launch — sem consumidor).
-    // No driver memory injetamos um InMemoryAuthOutbox no store de reset/invite-token para que
-    // saveWithEvents acumule PasswordResetRequested/UserInvited (paridade com o Drizzle).
     const authOutbox = InMemoryAuthOutbox();
     return {
       userReader: userStore.reader,
@@ -321,8 +277,6 @@ const buildStores = async (config: AuthCompositionConfig): Promise<Stores> => {
   }
   const handleR = await openAuthMysql({
     connectionString: config.connectionString,
-    // Boot NÃO migra (CORE-MIGRATE-BOOT-INVERT): o schema é provisionado pelo job
-    // `migrate` antes do deploy — evita race multi-instância (M5 do mysql-driver).
     applyMigrations: false,
   });
   if (!handleR.ok) throw new Error(`auth-composition: falha ao abrir MySQL (${handleR.error})`);
@@ -344,11 +298,6 @@ const buildStores = async (config: AuthCompositionConfig): Promise<Stores> => {
   };
 };
 
-// Bootstrap RBAC (C1 D4): cria cada seed user com um Role contendo as permissions, bypassa o use
-// case `assignRole` (que exige ator com `user:assign-role` — chicken-and-egg).
-// O Role é PERSISTIDO no `roleRepo` ANTES do `userRepo.save`: em mysql a FK `auth_user_role.role_id`
-// → `auth_role.id` exige o role já gravado (em memory não há FK, mas persistir mantém o invariante).
-// `throw` aqui é erro de configuração no boot (dev/test), convertido pelo last-resort handler do server.
 type SeedDeps = Readonly<{
   userRepo: UserRepository;
   userReader: UserReader;
@@ -369,7 +318,6 @@ const applyRbacSeed = async (seed: AuthSeed, deps: SeedDeps): Promise<void> => {
       );
     }
     if (existingUser.value !== null) {
-      // Usuario ja existe no banco, pula o seed para este usuario
       continue;
     }
 
@@ -404,15 +352,11 @@ const applyRbacSeed = async (seed: AuthSeed, deps: SeedDeps): Promise<void> => {
   }
 };
 
-// ADR-0047 (fatia 02b — NOTIF-EMAIL-OUTBOX-RETIRE): os builders sincronos de mailer de reset/convite
-// foram REMOVIDOS. O envio de e-mail e do consumidor (worker `email-dispatch`); o produtor (auth)
-// apenas EMITE o evento na tx (auth_outbox). O composition nao monta mais nenhum mailer sincrono.
-
 export const buildAuthHttpDeps = async (config: AuthCompositionConfig): Promise<AuthHttpDeps> => {
   const issuer = config.issuer ?? DEFAULT_ISSUER;
   const accessTtlSeconds = config.accessTtlSeconds ?? DEFAULT_ACCESS_TTL;
   const refreshTtlSeconds = config.refreshTtlSeconds ?? DEFAULT_REFRESH_TTL;
-  const rbacMode: RbacMode = config.rbacMode ?? 'enforced'; // ADR-0052 — default seguro.
+  const rbacMode: RbacMode = config.rbacMode ?? 'enforced';
 
   const stores = await buildStores(config);
   const keys = await resolveKeys(config.jwtKeys);
@@ -421,23 +365,15 @@ export const buildAuthHttpDeps = async (config: AuthCompositionConfig): Promise<
   const refreshTokenMinter = makeNodeRefreshTokenMinter();
   const clock = ClockReal();
 
-  // Hash dummy do login anti-timing (BE-REC-002): computado uma vez no boot a partir de uma senha
-  // aleatoria (nunca corresponde a credencial real). Custo de setup unico; o verify por request usa-o.
   const dummyPlain = Password.parse(randomBytes(24).toString('base64'));
   if (!dummyPlain.ok) throw new Error('auth-composition: falha ao gerar dummy password');
   const dummyHashR = await passwordHasher.hash(dummyPlain.value);
   if (!dummyHashR.ok) throw new Error('auth-composition: falha ao gerar dummy hash');
   const dummyPasswordHash = dummyHashR.value;
 
-  // BE-REC-001: store do cooldown por conta — InMemory (memory) ou Drizzle (mysql), via buildStores.
   const lockoutStore = stores.lockoutStore;
   const lockoutPolicy = config.lockoutPolicy ?? DEFAULT_LOCKOUT_POLICY;
 
-  // ADR-0047 (fatia 02 — NOTIF-EMAIL-EVENT-CONSUMER): o ENVIO de e-mail (reset/convite) deixou de
-  // ser sincrono no use case. O produtor (auth) apenas EMITE o evento na tx (auth_outbox); o envio
-  // e do consumidor (worker `email-dispatch`). Por isso o composition NAO monta mais `resetMailer`/
-  // `inviteMailer` para os use cases — sem chamada sincrona => sem duplicacao. Os builders sincronos
-  // legados foram removidos na fatia 02b (`NOTIF-EMAIL-OUTBOX-RETIRE`).
   const resetMinter = makeNodePasswordResetTokenMinter();
   const resetBaseUrl = config.resetBaseUrl ?? DEFAULT_RESET_BASE_URL;
   const resetTtlSeconds = config.resetTtlSeconds ?? DEFAULT_RESET_TTL;
@@ -487,12 +423,7 @@ export const buildAuthHttpDeps = async (config: AuthCompositionConfig): Promise<
       refreshTokenRepo: stores.refreshTokenRepo,
       clock,
     }),
-    // rbacMode: em bypass o /me anuncia o catalogo inteiro (ADR-0052 — todo autenticado e
-    // super-usuario), senao o front esconde modulos que o backend liberaria.
     listUserPermissions: listUserPermissions({ userReader: stores.userReader, rbacMode }),
-    // getUserPermissions NAO recebe rbacMode de proposito: e consulta ADMINISTRATIVA das permissoes
-    // ATRIBUIDAS a um usuario (spec 006 US1). Em bypass tem de seguir mostrando a verdade dos
-    // papeis — senao a tela de gestao de acessos mente.
     getUserPermissions: getUserPermissions({ userReader: stores.userReader }),
     listPermissionCatalog: listPermissionCatalog(),
     listRoles: listRoles({ roleRepository: stores.roleRepo }),
@@ -591,16 +522,6 @@ export const buildAuthHttpDeps = async (config: AuthCompositionConfig): Promise<
     }),
     verifyAccessToken: tokenIssuer.verifyAccessToken,
     sensitiveRateLimit: config.sensitiveRateLimit ?? DEFAULT_SENSITIVE_RATE_LIMIT,
-    // ADR-0052 — ponto ÚNICO do bypass: todos os módulos herdam `authorize`/`hasPermission` daqui.
-    // Em `bypass`, a autorização por permissão é neutralizada; a autenticação (`requireAuth`, injetado
-    // à parte) permanece. A validação do nome da permissão continua no wiring mesmo no bypass — um
-    // nome inválido é bug de código, não de runtime, e deve estourar no boot em qualquer modo.
-    //
-    // ⚠️ SEM EXCEÇÃO — nem para a rota que move dinheiro. Decisão do dono (Gabriel, 25/08/2026):
-    // enquanto o modelo de permissões não for validado com a gerência e o time de negócio, TODO
-    // usuário autenticado é super-usuário em TODA rota, inclusive `POST /financial/remittances`.
-    // Colocar permissão numa rota antes desse acordo é fixar em código um desenho que ainda vai
-    // mudar. O gatilho para reabrir é o aceite de negócio, não uma decisão técnica.
     authorize: (permissionName: string): preHandlerAsyncHookHandler => {
       const parsed = Permission.parse(permissionName);
       if (!parsed.ok) {
@@ -613,8 +534,6 @@ export const buildAuthHttpDeps = async (config: AuthCompositionConfig): Promise<
       rbacMode === 'bypass'
         ? async (): Promise<boolean> => true
         : makeHasPermission(stores.userReader),
-    // ADR-0047 (fatia 02): o composition nao monta mais os mailers (envio e do worker
-    // `email-dispatch`); nao ha pool de outbox de e-mail para fechar aqui.
     shutdown: async () => {
       await stores.shutdown();
     },

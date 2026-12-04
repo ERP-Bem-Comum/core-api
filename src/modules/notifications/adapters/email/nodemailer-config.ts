@@ -1,24 +1,3 @@
-/**
- * parseSmtpConfig - parser puro de NodeJS.ProcessEnv para SmtpConfig.
- *
- * Ticket: CTR-EMAIL-ADAPTER-NODEMAILER (W1).
- *
- * Sem leitura de process.env interna - injection explicita. Permite testes
- * deterministicos via objeto literal.
- *
- * Env vars (ADR-0010):
- *   SMTP_HOST       required
- *   SMTP_PORT       required, int positivo
- *   SMTP_SECURE     required, 'true'|outro
- *   SMTP_USER       required
- *   SMTP_PASS       required
- *   SMTP_POOL       opcional, default true; 'false' desliga
- *   SMTP_MAX_CONNS  opcional, default 5; int >= 1
- *   SMTP_REQUIRE_TLS opcional, default fail-secure (!secure); so 'false' desativa
- *
- * ASCII puro.
- */
-
 import { type Result, ok, err } from '../../../../shared/primitives/result.ts';
 
 export type SmtpConfig = Readonly<{
@@ -77,7 +56,6 @@ export const parseSmtpConfig = (
   const pool = env['SMTP_POOL'] === 'false' ? false : DEFAULT_POOL;
 
   const secure = env['SMTP_SECURE'] === 'true';
-  // Fail-secure: so a string exata 'false' desativa; qualquer typo mantem TLS exigido.
   const requireTLS = env['SMTP_REQUIRE_TLS'] === 'false' ? false : !secure;
 
   return ok({

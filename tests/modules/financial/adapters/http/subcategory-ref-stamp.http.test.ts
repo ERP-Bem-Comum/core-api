@@ -1,24 +1,3 @@
-/**
- * W0 RED (FIN-DOC-SUBCATEGORY-STAMP · S1 do épico Taxonomia Planejável Unificada, #502) —
- * o CARIMBO da subcategoria no documento financeiro, ponta a ponta na borda HTTP (driver `memory`).
- *
- * Espelha `create-categorization-refs.http.test.ts` (#147): mesmo wiring de auth FAKE, mesmo
- * driver `memory`. A folha da árvore do plano (`subcategoryRef`) passa a ser aceita no create,
- * gravada e ecoada no detalhe — exatamente como `budgetPlanRef`/`categoryRef`/`costCenterRef`.
- *
- * DEVE FALHAR em W0 (pelo motivo certo):
- *  - CA2/CA6: `POST /documents { subcategoryRef }` — hoje o Zod (`createDocumentBodySchema`) NÃO
- *    conhece o campo → `z.object` DESCARTA a chave desconhecida → o use case nunca a vê → o DTO de
- *    resposta não tem `subcategoryRef`. `GET` devolve `undefined`, não o UUID → asserção falha.
- *  - CA4: sem o campo no create, o eco `null` (nasce nulo) também é `undefined` → falha.
- *  - CA5 (borda): `subcategoryRef` malformado é descartado (não validado) → hoje devolve 201, não 400.
- *
- * Este arquivo roda em `pnpm test` puro (sem MySQL) — é UNIT/borda com repositório InMemory.
- * Regressão zero (CA8): NÃO edita nenhuma suíte existente; os fluxos create/get seguem intactos.
- *
- * Código EN, comentários PT-BR.
- */
-
 import { describe, it, before, after } from 'node:test';
 import { strict as assert } from 'node:assert';
 import type { preHandlerAsyncHookHandler } from 'fastify';
@@ -36,10 +15,6 @@ const TEST_USER_ID = '99999999-9999-4999-8999-999999999999';
 const SUPPLIER = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 const CATEGORY = 'c1c1c1c1-c1c1-4c1c-8c1c-c1c1c1c1c1c1';
 const BUDGET = 'b1b1b1b1-b1b1-4b1b-8b1b-b1b1b1b1b1b1';
-// A folha da árvore do plano — o carimbo deste ticket.
-// W1: o literal original do W0 (`5ubca7e9-...`) tinha um `u` não-hexadecimal → `z.uuid()`/`isUuidV4`
-// rejeitavam (400), tornando CA2/CA3 insatisfazíveis. Corrigido para UUID v4 válido (typo de fixture,
-// não mudança de contrato — a validação de formato UUID v4 é a regra do ref opaco, CA5/CA7).
 const SUBCATEGORY = '5abca7e9-0000-4000-8000-000000000001';
 
 const requireAuth: preHandlerAsyncHookHandler = async (req, reply) => {

@@ -1,10 +1,3 @@
-/**
- * PAR-PARTNER-BANK-PIX (US1). Banco/PIX (opcionais) no Colaborador.
- *
- * Em driver memory o reader e o writer são stores distintos; o POST testa a escrita (201/422)
- * e o detalhe é verificado por um seed no reader.
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 
@@ -60,7 +53,7 @@ const seedWithBankPix = (): { id: string; record: CollaboratorReadRecord } => {
   assert.ok(r.ok, `fixture register: ${r.ok ? '' : r.error}`);
   return {
     id: String(id),
-    record: { collaborator: r.value.collaborator, legacyId: 11, createdAt: NOW, updatedAt: NOW },
+    record: { collaborator: r.value.collaborator, createdAt: NOW, updatedAt: NOW },
   };
 };
 

@@ -1,26 +1,3 @@
-/**
- * CTR-DB-COMPOSE-MYSQL — Wave W0 (RED)
- *
- * Valida os 19 critérios de aceite do ticket `000-request.md` contra a config
- * canônica do compose+conf.d+initdb.d+secrets descrita no ADR-0020.
- *
- * Esta suite é descoberta automaticamente por `pnpm test` (pattern `tests/**`/*.test.ts`).
- * Skip-guard em DOIS níveis (FIN-TEST-INFRA-SKIP-GUARD + opt-in explícito):
- *   - Sintaxe (CA-1): pulada sem o plugin `docker compose` no PATH.
- *   - Bootstrap (CA-2..19): exige opt-in `COMPOSE_INTEGRATION=1` E daemon vivo. Sem o opt-in,
- *     `pnpm test` marca a suite `skipped` — NUNCA `failed`, mesmo com o daemon ligado e a porta
- *     3306 ocupada pelo stack de dev (a razão das falhas antes do gate por env var).
- * O bootstrap roda via `pnpm run test:integration:infra` (seta `COMPOSE_INTEGRATION=1`). Como o
- * `composeUp` aplica o override `compose.ci.yaml` (`ports: !reset null`) e todas as queries usam
- * `docker exec` (não a porta do host), a suite coexiste com o stack de dev sem conflito de porta.
- *
- * Convenção:
- *   - Testes de sintaxe (CA-1) podem rodar sem subir container.
- *   - Testes de bootstrap (CA-3..19) sobem o container UMA VEZ em `before()`,
- *     reusam o mesmo estado, e fazem cleanup completo em `after()`.
- *   - Senhas usadas: dummies fixas só para esta suite (não vão pra prod).
- */
-
 import { describe, it, before, after } from 'node:test';
 import { strict as assert } from 'node:assert';
 import { spawnSync } from 'node:child_process';
@@ -29,24 +6,19 @@ import { resolve, join } from 'node:path';
 
 import { TEST_COMPOSE_ENV, TEST_COMPOSE_PROJECT } from '../../scripts/ci/compose-project.ts';
 
-// ─── Paths ────────────────────────────────────────────────────────────────
 const HERE = import.meta.dirname;
 const PROJECT_ROOT = resolve(HERE, '..', '..');
 const COMPOSE_YAML = join(PROJECT_ROOT, 'compose.yaml');
 const COMPOSE_CI_YAML = join(PROJECT_ROOT, 'compose.ci.yaml');
 const SECRETS_DIR = join(PROJECT_ROOT, TEST_COMPOSE_ENV['CORE_API_SECRETS_DIR'] ?? 'secrets-test');
 
-// ─── Constants ────────────────────────────────────────────────────────────
-// Projeto e nomes de TESTE: o `down -v` desta suíte, no projeto default, apagaria o volume do dev.
 const COMPOSE = `docker compose -p ${TEST_COMPOSE_PROJECT}`;
 const CONTAINER = `${TEST_COMPOSE_ENV['CORE_API_NAME_PREFIX'] ?? TEST_COMPOSE_PROJECT}-mysql`;
 
-// Senhas dummies só para esta suite — sobrescritas em cada `before()`.
 const DUMMY_ROOT_PWD = 'rootpw-test-only-do-not-use-elsewhere';
 const DUMMY_APP_PWD = 'apppw-test-only-do-not-use-elsewhere';
 const DUMMY_RO_PWD = 'ropw-test-only-do-not-use-elsewhere';
 
-// ─── Helpers ──────────────────────────────────────────────────────────────
 interface ExecOk {
   readonly code: number;
   readonly stdout: string;
@@ -70,19 +42,10 @@ const sh = (
   };
 };
 
-// Dois níveis de disponibilidade do Docker:
-//   - CLI: o plugin `docker compose` existe (parseia compose.yaml, não toca o daemon).
-//   - daemon: além do CLI, o daemon responde a `docker info` — necessário para subir containers.
-// `docker compose version` retorna 0 mesmo com o daemon parado; por isso o bootstrap
-// precisa do gate adicional `docker info`.
 const dockerCliAvailable = (): boolean => sh('docker compose version').code === 0;
 const dockerDaemonAvailable = (): boolean =>
   dockerCliAvailable() && sh('docker info', { timeoutMs: 5_000 }).code === 0;
 
-// Avaliados uma única vez no carregamento do módulo (evita ~30 spawns repetidos).
-// Sintaxe (CA-1) só exige o CLI; bootstrap (CA-2..19) exige opt-in explícito + daemon vivo.
-// O opt-in segue a convenção do repo (MYSQL_INTEGRATION/STORAGE_INTEGRATION/...): integração
-// nunca roda em `pnpm test` puro — só nos scripts `test:integration:*` que setam a env var.
 const composeIntegration = process.env['COMPOSE_INTEGRATION'] === '1';
 const skipSyntax = dockerCliAvailable() ? false : 'Docker CLI (plugin compose) ausente no PATH';
 const skipBootstrap = !composeIntegration
@@ -96,9 +59,6 @@ const writeSecrets = (): void => {
   writeFileSync(join(SECRETS_DIR, 'mysql_root_password.txt'), DUMMY_ROOT_PWD);
   writeFileSync(join(SECRETS_DIR, 'mysql_app_password.txt'), DUMMY_APP_PWD);
   writeFileSync(join(SECRETS_DIR, 'mysql_readonly_password.txt'), DUMMY_RO_PWD);
-  // 0644, não 0600 — o initdb script roda como o user `mysql` (uid 999) e lê
-  // /run/secrets/mysql_readonly_password via `cat`. Espelha o modo de
-  // `scripts/setup-secrets.ts`. Ver CTR-INFRA-READONLY-BI-AUTH.
   chmodSync(join(SECRETS_DIR, 'mysql_root_password.txt'), 0o644);
   chmodSync(join(SECRETS_DIR, 'mysql_app_password.txt'), 0o644);
   chmodSync(join(SECRETS_DIR, 'mysql_readonly_password.txt'), 0o644);
@@ -115,8 +75,6 @@ const removeSecrets = (): void => {
   }
 };
 
-// Override CI (`compose.ci.yaml`: `ports: !reset null`) remove o bind do host → sem conflito
-// com a 3306 do stack de dev. Todas as queries usam `docker exec`, nunca a porta do host.
 const composeUp = (): ExecOk =>
   sh(`${COMPOSE} -f compose.yaml -f compose.ci.yaml up -d mysql`, { timeoutMs: 120_000 });
 const composeDown = (volumes = false): ExecOk =>
@@ -132,21 +90,17 @@ const waitHealthy = (deadlineMs = 90_000): boolean => {
   return false;
 };
 
-// Roda mysql DENTRO do container — host pode não ter o cliente instalado.
-// `docker exec` é mais robusto e funciona idêntico em CI.
 const mysqlExec = (user: string, password: string, sql: string, database = 'core'): ExecOk => {
-  const escapedSql = sql.replace(/"/g, '\\"');
+  const escapedSql = sql.replace(/[\\"]/g, '\\$&');
   return sh(
     `docker exec ${CONTAINER} mysql -u ${user} -p"${password}" -N -B -e "${escapedSql}" ${database}`,
     { timeoutMs: 10_000 },
   );
 };
 
-// Conveniência: query como root no database mysql (acesso total).
 const dockerExecMysql = (sql: string, database = 'mysql'): ExecOk =>
   mysqlExec('root', DUMMY_ROOT_PWD, sql, database);
 
-// ─── CA-1 — Sintaxe Compose ───────────────────────────────────────────────
 describe('CTR-DB-COMPOSE-MYSQL — CA-1: sintaxe compose', { skip: skipSyntax }, () => {
   it('CA-1a: docker compose -f compose.yaml config retorna exit 0', () => {
     const r = sh(`docker compose -f "${COMPOSE_YAML}" config --quiet`);
@@ -173,7 +127,6 @@ describe('CTR-DB-COMPOSE-MYSQL — CA-1: sintaxe compose', { skip: skipSyntax },
   });
 });
 
-// ─── CA-2 — Falha rápida sem secrets ──────────────────────────────────────
 describe('CTR-DB-COMPOSE-MYSQL — CA-2: falha sem secrets', { skip: skipBootstrap }, () => {
   before(() => {
     composeDown(true);
@@ -191,7 +144,6 @@ describe('CTR-DB-COMPOSE-MYSQL — CA-2: falha sem secrets', { skip: skipBootstr
   });
 });
 
-// ─── CA-3 a CA-19 — Bootstrap completo ────────────────────────────────────
 describe('CTR-DB-COMPOSE-MYSQL — bootstrap completo (CA-3..CA-19)', { skip: skipBootstrap }, () => {
   let healthyAt: number | null = null;
 
@@ -200,7 +152,7 @@ describe('CTR-DB-COMPOSE-MYSQL — bootstrap completo (CA-3..CA-19)', { skip: sk
     writeSecrets();
     const t0 = Date.now();
     const up = composeUp();
-    if (up.code !== 0) return; // testes vão falhar com mensagem clara
+    if (up.code !== 0) return;
     const ok = waitHealthy(90_000);
     if (ok) healthyAt = Date.now() - t0;
   });
@@ -228,11 +180,6 @@ describe('CTR-DB-COMPOSE-MYSQL — bootstrap completo (CA-3..CA-19)', { skip: sk
   });
 
   it('CA-6: readonly_bi recebe privilege-denied (não auth-denied) ao CREATE TABLE', () => {
-    // Anti-falso-positivo (CTR-INFRA-READONLY-BI-AUTH): se readonly_bi falhasse
-    // no login, o CREATE TABLE retornaria "Access denied ... using password"
-    // antes de checar privilégio — satisfazendo um /denied/ frouxo sem nunca
-    // exercitar o GRANT. Exigimos ER_TABLEACCESS_DENIED_ERROR (1142) para provar
-    // que a autenticação ocorreu e só o privilégio foi negado.
     const r = mysqlExec('readonly_bi', DUMMY_RO_PWD, 'CREATE TABLE t_should_fail (id INT);');
     assert.notEqual(r.code, 0, 'CREATE TABLE deveria ter falhado');
     assert.match(
@@ -303,7 +250,6 @@ describe('CTR-DB-COMPOSE-MYSQL — bootstrap completo (CA-3..CA-19)', { skip: sk
   });
 
   it('CA-15: time zone America/Sao_Paulo carregada', () => {
-    // mysql.* só é acessível por root — usar dockerExecMysql.
     const r = dockerExecMysql(
       "SELECT COUNT(*) FROM mysql.time_zone_name WHERE Name = 'America/Sao_Paulo';",
     );
@@ -314,9 +260,6 @@ describe('CTR-DB-COMPOSE-MYSQL — bootstrap completo (CA-3..CA-19)', { skip: sk
   it('CA-16: /run/secrets/mysql_root_password tem modo restrito (sem world/group write)', () => {
     const r = sh(`docker exec ${CONTAINER} stat -c '%a' /run/secrets/mysql_root_password`);
     assert.equal(r.code, 0, `stat falhou: ${r.stderr}`);
-    // Docker Compose standalone monta secrets como 0444 ou 0600 (depende da
-    // versão e do storage driver). O crítico é: dígito 2 (group) ≤ 4, dígito 3
-    // (world) ≤ 4 — ou seja, sem permissão de escrita para nada além do owner.
     const mode = r.stdout.trim();
     assert.match(
       mode,
@@ -333,7 +276,6 @@ describe('CTR-DB-COMPOSE-MYSQL — bootstrap completo (CA-3..CA-19)', { skip: sk
     assert.doesNotMatch(joined, new RegExp(DUMMY_ROOT_PWD), 'root password leakou em env');
     assert.doesNotMatch(joined, new RegExp(DUMMY_APP_PWD), 'app password leakou em env');
     assert.doesNotMatch(joined, new RegExp(DUMMY_RO_PWD), 'readonly password leakou em env');
-    // Mas as *_FILE devem existir
     assert.match(joined, /MYSQL_ROOT_PASSWORD_FILE/, 'esperado MYSQL_ROOT_PASSWORD_FILE no env');
     assert.match(joined, /MYSQL_PASSWORD_FILE/, 'esperado MYSQL_PASSWORD_FILE no env');
   });
@@ -350,7 +292,6 @@ describe('CTR-DB-COMPOSE-MYSQL — bootstrap completo (CA-3..CA-19)', { skip: sk
 
   it('CA-19: down -v apaga o volume e força init scripts na próxima subida', () => {
     composeDown(true);
-    // Sem volume, próximo up vai rodar init scripts e deve criar users novamente
     const up = composeUp();
     assert.equal(up.code, 0, `up pós down -v falhou: ${up.stderr}`);
     assert.ok(waitHealthy(90_000), 'não ficou healthy após down -v');

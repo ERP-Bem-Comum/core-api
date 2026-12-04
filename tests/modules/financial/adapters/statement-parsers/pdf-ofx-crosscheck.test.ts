@@ -1,12 +1,3 @@
-/**
- * FIN-PDF-STATEMENT-PARSER — validação de GABARITO (spec §"Validações automáticas"): o PDF produz
- * EXATAMENTE o mesmo `ParsedStatement` que o OFX do mesmo extrato. Par real fictício (conta-corrente
- * julho/2026): 23 transações, cruzadas por `documento`=FITID (valor, tipo e data idênticos).
- *
- * É a prova de "o PDF replica o OFX": se um extrato novo divergir, este teste quebra.
- * Roda no `pnpm test` puro (unpdf in-process; OFX é texto).
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 import { readFileSync } from 'node:fs';

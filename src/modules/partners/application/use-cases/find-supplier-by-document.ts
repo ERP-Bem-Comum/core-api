@@ -1,8 +1,3 @@
-/**
- * Query `findSupplierByDocument` — busca single por documento (CPF ou CNPJ — #1022). Valida o
- * documento na borda (`SupplierDocument.parse`); `null` é o "não encontrado" canônico (não-erro).
- */
-
 import type { Result } from '#src/shared/index.ts';
 import * as SupplierDocument from '#src/modules/partners/domain/supplier/supplier-document.ts';
 import type { SupplierDocumentError } from '#src/modules/partners/domain/supplier/supplier-document.ts';

@@ -14,9 +14,6 @@ import type {
   NewExpectedCounterpartRow,
 } from '#src/modules/financial/adapters/persistence/schemas/mysql.ts';
 
-// Mapper row ↔ domínio (`.claude/rules/adapters.md`): `toDomain` retorna `Result` — o domínio rejeita
-// estado inválido vindo do banco (id não-UUID, status/type/movement fora do union). `valueCents` é
-// bigint no domínio e number na row (bigint mode:'number'); converte nos dois sentidos.
 export type ExpectedCounterpartMapperError =
   | 'invalid-expected-counterpart-id'
   | 'invalid-expected-counterpart-destination'

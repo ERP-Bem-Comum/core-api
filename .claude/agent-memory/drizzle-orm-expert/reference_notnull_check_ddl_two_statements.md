@@ -26,8 +26,8 @@ O caminho seguro está na `contracts/.../0013_yielding_adam_warlock.sql`: declar
 `.default('CT')` junto do `.notNull()`, o que emite `ADD ... DEFAULT 'CT' NOT NULL` e faz o backfill
 implícito satisfazer o CHECK.
 
-Não existe migration de rollback neste repositório: 124 arquivos `.sql`, todos forward-only. O
-único `DROP COLUMN` (`budget-plans/0008`) é uma migration de avanço, não um down.
+Não existe migration de rollback neste repositório: as migrations são todas forward-only. Um
+`DROP COLUMN` (`budget-plans/0008`) é migration de avanço, não um down.
 
 Precedente relacionado: a mesma `0020` documenta que o gerador emitiu `ADD PRIMARY KEY` ANTES do
 `ADD COLUMN` que a PK referencia — ordem inaplicável, corrigida à mão. O SQL emitido não é

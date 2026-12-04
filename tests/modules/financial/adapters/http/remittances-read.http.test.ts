@@ -1,14 +1,3 @@
-/**
- * REMITTANCES-READ (#728) — borda HTTP: GET /api/v2/financial/remittances (lista paginada) e
- * GET /api/v2/financial/remittances/:id (detalhe).
- *
- * Read-only: a tela de acompanhamento lê o registro que o generate/worker já mantém. Não consome
- * NSA nem toca no bucket — por isso a permissão é `remittance:read`.
- *
- * Driver memory (sem Docker); auth via hooks FAKE (o "token" Bearer carrega as permissões por
- * vírgula). O repo de remessa é semeado via seam de composição e injetado por `config.remittanceRepo`.
- */
-
 import { describe, it, before, after } from 'node:test';
 import { strict as assert } from 'node:assert';
 import type { preHandlerAsyncHookHandler } from 'fastify';
@@ -26,7 +15,7 @@ import * as CedenteAccountId from '#src/modules/financial/domain/cedente/cedente
 import { create, confirmTransmitted } from '#src/modules/financial/domain/remittance/remittance.ts';
 
 const READER = 'remittance:read';
-const PLAIN = 'none'; // token válido, sem a permissão de remessa → 403 (não 401)
+const PLAIN = 'none';
 const TEST_USER_ID = '99999999-9999-4999-8999-999999999999';
 
 const LIST_URL = '/api/v2/financial/remittances';
@@ -52,8 +41,6 @@ const authorize =
 
 const bearer = (perms: string) => ({ authorization: `Bearer ${perms}` });
 
-// Três remessas com `generatedAt` distintos e ids fixos, semeadas na ordem de geração (crescente).
-// A leitura tem de devolvê-las na ordem INVERSA (mais recente primeiro).
 const REM_OLDEST = '11111111-1111-4111-8111-111111111111';
 const REM_MIDDLE = '22222222-2222-4222-8222-222222222222';
 const REM_NEWEST = '33333333-3333-4333-8333-333333333333';
@@ -70,7 +57,6 @@ const build = (id: string, nsa: number, generatedAt: string, documentIds: readon
     nsa,
     fileName: `PAG_1.11082026140000_${String(nsa).padStart(6, '0')}.REM`,
     contentHash: 'a'.repeat(64),
-    // #752: NSA + posição. O NSA distingue as remessas do fixture entre si.
     payables: documentIds.map((payableId, i) => ({
       payableId,
       documentId: payableId,
@@ -82,16 +68,6 @@ const build = (id: string, nsa: number, generatedAt: string, documentIds: readon
   return r.value;
 };
 
-// ⚠️ Um título por remessa, sem compartilhamento — e isso é invariante, não arrumação.
-//
-// Até a #789 esta fixture semeava DOC_A em duas remessas vivas e DOC_B em outras duas, montando o
-// estado que a trava anti-dupla-emissão existe justamente para impedir: o mesmo título a caminho do
-// banco duas vezes. Passava porque o `save` aceitava tudo; com a reserva no `save`, o próprio setup
-// passou a ser recusado — que é o sinal correto.
-//
-// Nenhum destes casos precisava do compartilhamento: eles medem ordenação, paginação, contagem e
-// detalhe. O que a fixture precisa entregar é uma remessa com DOIS títulos (para `payableCount`), e
-// isso se faz com dois títulos PRÓPRIOS.
 const DOC_A = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 const DOC_B = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
 const DOC_C = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc';
@@ -126,9 +102,6 @@ type DetailBody = ListItem &
   Readonly<{ payableIds: readonly string[]; documentIds: readonly string[] }>;
 
 before(async () => {
-  // As remessas da fixture são criadas pelo `save`, que desde o ADR-0065 §2 transiciona os títulos
-  // por CAS — título não declarado seria recusado, e não haveria remessa nenhuma a listar. Este
-  // arquivo mede a LEITURA (lista e detalhe); o estado dos títulos é pressuposto, não objeto.
   const repo = createInMemoryRemittanceRepository({
     payableStatuses: Object.fromEntries(
       [DOC_A, DOC_B, DOC_C, DOC_D].map((id) => [id, 'Approved' as const]),
@@ -138,7 +111,6 @@ before(async () => {
   await repo.save(build(REM_OLDEST, 1, '2026-08-11T14:00:00.000Z', [DOC_A]));
   await repo.save(build(REM_MIDDLE, 2, '2026-08-12T14:00:00.000Z', [DOC_B, DOC_C]));
 
-  // A mais recente é transmitida → carrega settledAt/detail (não-null no contrato).
   const newest = build(REM_NEWEST, 3, '2026-08-13T14:00:00.000Z', [DOC_D]);
   const transmitted = confirmTransmitted(newest, '2026-08-13T15:00:00.000Z', 'consta em BACKUP');
   assert.ok(isOk(transmitted));

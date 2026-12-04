@@ -1,5 +1,3 @@
-// Achado 7 — `importFromYear === year` só é recusado depois de idas ao repositório.
-// Ocorrência = algum método do planRepo foi chamado antes da resposta `budget-plan-import-same-year`.
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 import type { BudgetPlanRepository } from '#src/modules/budget-plans/domain/budget-plan/repository.ts';

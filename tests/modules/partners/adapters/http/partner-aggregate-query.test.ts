@@ -1,13 +1,3 @@
-/**
- * PARTNERS-AGGREGATOR-HTTP — W0 (RED) — agregador (função pura).
- *
- * `aggregatePartners(records, query, opts?)` projeta os 4 tipos para `PartnerListItem`,
- * filtra (`search`/`type`), faz merge, ordena `(name, type, id)`, pagina (meta canônico
- * do partners) e aplica o cap `MAX_TOTAL` (→ err `partners-aggregate-too-large`).
- *
- * RED por inexistência: `partner-aggregate-query.ts` ainda não existe.
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 
@@ -95,18 +85,15 @@ const anAct = (name: string, actNumber: string) =>
     }),
   ).act;
 
-// Records dos 4 tipos (o adapter envolve o agregado em *ReadRecord; aqui usamos o shape mínimo).
 const seed = () => ({
   suppliers: [
     {
       supplier: aSupplier('Alpha', '11.222.333/0001-81'),
-      legacyId: null,
       createdAt: NOW,
       updatedAt: NOW,
     },
     {
       supplier: aSupplier('Zeta', '11.444.777/0001-61'),
-      legacyId: null,
       createdAt: NOW,
       updatedAt: NOW,
     },
@@ -114,7 +101,6 @@ const seed = () => ({
   financiers: [
     {
       financier: aFinancier('Beta', '11.444.777/0001-61'),
-      legacyId: null,
       createdAt: NOW,
       updatedAt: NOW,
     },
@@ -122,12 +108,11 @@ const seed = () => ({
   collaborators: [
     {
       collaborator: aCollaborator('Gama', '111.444.777-35'),
-      legacyId: null,
       createdAt: NOW,
       updatedAt: NOW,
     },
   ],
-  acts: [{ act: anAct('Delta', 'ACT-2026-010'), legacyId: null, createdAt: NOW, updatedAt: NOW }],
+  acts: [{ act: anAct('Delta', 'ACT-2026-010'), createdAt: NOW, updatedAt: NOW }],
 });
 
 const DEFAULT_QUERY = { page: 1, limit: 20 } as const;
@@ -137,15 +122,11 @@ describe('aggregatePartners — projeção + merge + sort', () => {
     const r = aggregatePartners(seed(), DEFAULT_QUERY);
     assert.equal(isOk(r), true);
     if (!r.ok) return;
-    // ACT identifica-se pela razão social (CON-ACT-CONTRACTOR-RAZAO-SOCIAL): o item de
-    // `anAct('Delta')` projeta `corporateName = 'Delta Instituição LTDA'`. Ordem (name,type,id)
-    // inalterada: 'Delta Instituição LTDA' segue entre 'Beta' e 'Gama' (D < G).
     assert.deepEqual(
       r.value.items.map((i) => i.name),
       ['Alpha', 'Beta', 'Delta Instituição LTDA', 'Gama', 'Zeta'],
     );
     assert.equal(r.value.meta.totalItems, 5);
-    // projeção plana
     const alpha = r.value.items[0];
     assert.equal(alpha?.type, 'supplier');
     assert.equal(alpha?.document, '11222333000181');
@@ -203,10 +184,6 @@ describe('aggregatePartners — safety cap', () => {
   });
 });
 
-// CON-ACT-CONTRACTOR-RAZAO-SOCIAL — W0 RED — item de ACT identifica-se pela razão social.
-// `actItem` deve projetar `name = act.corporateName ?? act.name` (a inclusão de contrato
-// seleciona o ACT pela razão social). RED por inexistência: hoje `actItem` usa `act.name`
-// (= objeto do acordo). O seed cria `anAct('Delta')` com `corporateName='Delta Instituição LTDA'`.
 describe('aggregatePartners — ACT identificado pela razão social (corporateName)', () => {
   it('item de ACT tem name = corporateName (razão social), não o objeto do acordo', () => {
     const r = aggregatePartners(seed(), { ...DEFAULT_QUERY, type: 'act' });

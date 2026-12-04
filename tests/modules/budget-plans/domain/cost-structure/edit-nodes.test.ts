@@ -1,17 +1,3 @@
-// BGP-COST-STRUCTURE-EDIT (#454 gap 3) — W0 RED — CA1/CA2/CA3/CA4/CA5/CA7.
-//
-// Renomear e desativar os 3 níveis da árvore. Funções puras sobre CostStructure, como os `add*`.
-//
-// D2 (decisão do Gabriel, 2026-07-15): desativar um Centro NÃO grava nos filhos — eles ficam
-// inativos por HERANÇA, e a leitura entrega o estado efetivo. Cascata na escrita destruiria
-// informação: ao reativar o Centro, ou tudo volta (revivendo nós desativados de propósito) ou nada
-// volta. O CA4 é o teste que separa as duas semânticas.
-//
-// D1: não há exclusão de nó — `bgp_budget_results.subcategory_id` não tem FK e apagar deixaria
-// lançamento órfão. Só soft.
-//
-// RED esperado: `rename*`/`setActive*`/`withInheritedActive` ainda não existem.
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 
@@ -27,7 +13,6 @@ const CAT = CategoryId.generate();
 const SUB = SubcategoryId.generate();
 const CAT2 = CategoryId.generate();
 
-// Árvore 1×1×1 + uma 2ª categoria irmã (para provar que a herança não vaza entre irmãos).
 const tree = (): Tree => {
   const s0 = CostStructure.empty(BudgetPlanId.generate());
   const r1 = CostStructure.addCostCenter(
@@ -100,9 +85,6 @@ describe('CostStructure — renomear (#454 gap 3, CA1/CA7)', () => {
     assert.equal(r.error, 'cost-node-name-required');
   });
 
-  // Os 3 níveis, porque cada um tem o seu próprio guard de existência: cobrir só o centro deixaria
-  // `patchCategory`/`patchSubcategory` livres para devolver `ok` com a árvore intacta — 200 mudo em
-  // vez de 404 — sem nenhum teste cair.
   it('CA6: nó inexistente → cost-node-not-found nos 3 níveis', () => {
     const t = tree();
     const cc = CostStructure.renameCostCenter(t, CostCenterId.generate(), 'X', 'RASCUNHO');
@@ -160,7 +142,6 @@ describe('CostStructure — desativar/reativar (#454 gap 3, CA2/CA5)', () => {
     assert.equal(findSub(on.value)?.active, true);
   });
 
-  // D2: a escrita toca SÓ o alvo. Se algum dia alguém trocar por cascata na escrita, este teste cai.
   it('D2: desativar o Centro NÃO grava active=false nos filhos', () => {
     const t = tree();
     const r = CostStructure.setCostCenterActive(t, CC, false, 'RASCUNHO');
@@ -200,7 +181,6 @@ describe('CostStructure.withInheritedActive — estado efetivo (#454 gap 3, CA3/
     assert.equal(findCat(view, CAT2)?.active, true, 'a irmã não é afetada');
   });
 
-  // CA4 — é isto que a cascata-na-escrita perderia: a intenção individual do nó.
   it('CA4: reativar o Centro devolve cada filho ao que ELE era (o desativado à mão segue inativo)', () => {
     const t = tree();
     const subOff = CostStructure.setSubcategoryActive(t, SUB, false, 'RASCUNHO');

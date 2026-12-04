@@ -1,15 +1,3 @@
-// #505 (fechado dentro da M2 · RN-M2-12) — o lote de lançamento manual carrega os CINCO níveis.
-//
-// O defeito: `ConfirmBatchInput.template` declarava três dos cinco refs, e o handler HTTP mapeava só
-// esses três. `budgetPlanRef` e `subcategoryRef` chegavam ao Zod (o `manualEntryBodySchema` sempre os
-// aceitou) e eram descartados no caminho até o `recordManualEntry` — que também sempre os aceitou.
-//
-// Por isso não havia erro a investigar: o lote gravava classificação incompleta e respondia 201. O
-// que aparecia, muito depois, era um relatório agrupado por plano ou por subcategoria com um balde
-// vazio que ninguém conseguia explicar.
-//
-// A M2 precisa dos 5 no caminho de escrita irmão; corrigir aqui é a mesma correção, num lugar só.
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 
@@ -49,7 +37,6 @@ describe('financial/application — confirmBatch: threading dos 5 refs (#505)', 
     assert.equal(passed?.programRef, PROGRAM);
     assert.equal(passed?.costCenterRef, COST_CENTER);
     assert.equal(passed?.categoryRef, CATEGORY);
-    // Os dois que o #505 descartava. Se este par voltar a sumir, é a regressão exata da issue.
     assert.equal(passed?.budgetPlanRef, PLAN);
     assert.equal(passed?.subcategoryRef, SUBCATEGORY);
   });
@@ -67,7 +54,6 @@ describe('financial/application — confirmBatch: threading dos 5 refs (#505)', 
       reconciledBy: 'u1',
     });
 
-    // `exactOptionalPropertyTypes`: a chave não existe, e não existe valendo `undefined`.
     assert.equal('budgetPlanRef' in (seen[0] ?? {}), false);
     assert.equal('subcategoryRef' in (seen[0] ?? {}), false);
   });

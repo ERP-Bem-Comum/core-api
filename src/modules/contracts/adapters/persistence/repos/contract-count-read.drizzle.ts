@@ -1,9 +1,3 @@
-// Read store Drizzle da contagem de contratos vivos por contraparte (#110 —
-// PAR-CONTRACT-COUNT-BACKFILL). `GROUP BY contractorId` sobre `ctr_contracts`, filtrado aos status
-// vivos ('Pending','Active') — mesma semântica do worker incremental `applyContractCountEvent`
-// (ContractCreated → +1, ContractEnded/ContractCancelled → −1). Aproveita o índice composto
-// `ctr_contracts_contractor_idx` (contractorId, status). Read-only; zero throw cruzando a borda.
-
 import { count, inArray } from 'drizzle-orm';
 import process from 'node:process';
 
@@ -22,7 +16,7 @@ const logRead = (scope: string, cause: unknown): void => {
 };
 
 export const createDrizzleContractCountReadStore = (
-  handle: MysqlHandle, // eslint-disable-line @typescript-eslint/prefer-readonly-parameter-types
+  handle: MysqlHandle,
 ): ContractCountReadPort => ({
   listActiveContractCountsByContractor: async (): Promise<
     Result<readonly ContractCountByContractor[], ContractCountReadError>
@@ -31,7 +25,6 @@ export const createDrizzleContractCountReadStore = (
       const rows = await handle.db
         .select({
           contractorId: handle.schema.contracts.contractorId,
-          // count() do drizzle-orm mapeia COUNT(*) direto para number (select.mdx §"count").
           activeCount: count(),
         })
         .from(handle.schema.contracts)

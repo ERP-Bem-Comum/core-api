@@ -1,8 +1,6 @@
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 
-// W0 RED (020 · US2): o read store in-memory ainda não existe.
-// `CostCenterReadPort.list()` (data-model.md:41) retorna só `active=true`, ordenado por `code`.
 import * as CostCenter from '#src/modules/financial/domain/cost-center/cost-center.ts';
 import * as CostCenterId from '#src/modules/financial/domain/cost-center/cost-center-id.ts';
 import { createInMemoryCostCenterReadStore } from '#src/modules/financial/adapters/persistence/repos/cost-center-read.in-memory.ts';

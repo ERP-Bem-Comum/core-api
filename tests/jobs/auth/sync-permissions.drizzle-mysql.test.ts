@@ -1,16 +1,3 @@
-/**
- * AUTH-SYNC-PERMISSIONS-JOB (#462) — CA1/CA2/CA3/CA7 — `syncPermissionCatalog` contra MySQL real.
- *
- * ⚠️ Exige banco DESCARTÁVEL, via `AUTH_SYNC_TEST_DATABASE_URL` explícita — deliberadamente SEM o
- * default `127.0.0.1:3306/core` que os outros testes de integração usam. Motivo: os fixtures aqui
- * limpam `auth_role`/`auth_permission`/`auth_user_role`/`auth_role_permission` inteiras (CA7 exige
- * ausência da role `admin-sistema`, que a função resolve por nome fixo). Com o default, um
- * `MYSQL_INTEGRATION=1 pnpm test` apagaria o RBAC da infra dev — e o `admin-sistema` recriado com id
- * novo deixaria os `auth_user_role` existentes órfãos, tirando o acesso do admin local.
- * O teste de contract-count-backfill deleta só os próprios refs; este não tem esse luxo, então a
- * proteção é não existir caminho acidental até um banco com dados.
- */
-
 import { describe, it, before, after } from 'node:test';
 import { strict as assert } from 'node:assert';
 import { eq } from 'drizzle-orm';
@@ -23,13 +10,11 @@ import * as PermissionCatalog from '#src/modules/auth/domain/authorization/permi
 
 const ADMIN_ROLE_NAME = 'admin-sistema';
 
-// Sem `?? default`: URL ausente ⇒ os casos de banco não rodam. Ver o aviso no topo.
 const VALID_CONN = process.env['AUTH_SYNC_TEST_DATABASE_URL'] ?? '';
 
 const integrationEnabled = (): boolean =>
   process.env['MYSQL_INTEGRATION'] === '1' && VALID_CONN.length > 0;
 
-// Estrutural — sempre roda (mesmo sem DB).
 describe('syncPermissionCatalog — shape', () => {
   it('é uma função', () => {
     assert.equal(typeof syncPermissionCatalog, 'function');
@@ -72,7 +57,6 @@ if (integrationEnabled()) {
     const r = await openAuthMysql({ connectionString: VALID_CONN, applyMigrations: true });
     if (!r.ok) throw new Error(`fixture: openAuthMysql falhou — ${r.error}`);
     handle = r.value;
-    // Estado inicial: banco limpo de RBAC (o job precisa funcionar do zero — CA7).
     await handle.db.delete(schema.authRolePermission);
     await handle.db.delete(schema.authUserRole);
     await handle.db.delete(schema.authPermission);
@@ -87,7 +71,6 @@ if (integrationEnabled()) {
   });
 
   describe('syncPermissionCatalog — Drizzle/MySQL real (#462)', () => {
-    // CA7 + CA1: do zero, cria a role e TODAS as permissões do catálogo.
     it('CA7/CA1: banco sem role → cria admin-sistema com o catálogo inteiro', async () => {
       const r = await syncPermissionCatalog(VALID_CONN);
       assert.ok(r.ok, `esperado ok — ${JSON.stringify(r)}`);
@@ -105,7 +88,6 @@ if (integrationEnabled()) {
       );
     });
 
-    // CA2: o coração do job — roda no deploy, então precisa ser seguro repetir.
     it('CA2: rodar de novo é idempotente — nada muda', async () => {
       const antes = await countPermissions();
       const antesRole = await rolePermissionCount();
@@ -117,10 +99,8 @@ if (integrationEnabled()) {
       assert.equal(await rolePermissionCount(), antesRole, 'não duplica atribuição');
     });
 
-    // CA1 — o caso REAL do #462: o ambiente ficou para trás do catálogo (QA tinha 42 de 44).
     it('CA1: ambiente atrás do catálogo → job traz de volta ao total', async () => {
       if (handle === null) throw new Error('fixture');
-      // Simula o drift: remove 2 permissões do ambiente (como se tivessem entrado no código depois).
       const rows = await handle.db
         .select({ id: schema.authPermission.id, name: schema.authPermission.name })
         .from(schema.authPermission)
@@ -144,12 +124,6 @@ if (integrationEnabled()) {
       assert.equal(await rolePermissionCount(), PermissionCatalog.all.length);
     });
 
-    // CA3: ≠ do seed:admin — este job NÃO cria nem altera usuário.
-    //
-    // O que realmente ameaça produção não é perder a linha do usuário: é o job RECRIAR a role com
-    // id novo. O `auth_user_role` aponta para o id antigo e o admin perde acesso — trocaríamos um
-    // 403 por outro. Por isso aqui não basta contar usuários: o vínculo tem que continuar
-    // resolvendo para a MESMA role, com o catálogo inteiro.
     it('CA3: usuário e seu vínculo com a role sobrevivem — a role é reusada, não recriada', async () => {
       if (handle === null) throw new Error('fixture');
 
@@ -180,7 +154,6 @@ if (integrationEnabled()) {
 
       assert.equal(await adminRoleId(), roleBefore, 'a role foi reusada — id preservado');
 
-      // O vínculo continua de pé e aponta para a role que existe.
       const links = await handle.db
         .select({ roleId: schema.authUserRole.roleId })
         .from(schema.authUserRole)

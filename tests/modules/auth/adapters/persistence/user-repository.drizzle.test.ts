@@ -1,24 +1,3 @@
-/**
- * AUTH-DB-REPO-USER — W1b (Drizzle/MySQL) — gated MYSQL_INTEGRATION=1.
- *
- * CA7: roda a contract-suite (CA1-CA6) contra o adapter Drizzle.
- * CA8: fixture SQL (auth_role + auth_permission + auth_role_permission); salva User
- *      com esse role; findById reidrata roles[] com permissions[].
- * CA9: salvar User com roleId inexistente em auth_role -> erro (violacao FK auth_urt_role_fk).
- *
- * VALID_CONN: `AUTH_DATABASE_URL` quando definida, senao a conn derivada do helper canonico
- * (`mysqlTestUrl`, que honra MYSQL_TEST_URL/MYSQL_PORT) — mesma precedencia que o contracts usa com
- * `CONTRACTS_DATABASE_URL`. Sem env nenhuma o valor e identico ao de antes; o override existe para
- * apontar a suite a um MySQL qualquer (p.ex. a infra de dev compartilhada), e nao so ao container
- * do `test:integration`.
- *
- * ⚠️ Este arquivo faz DELETE em todas as tabelas auth_* no beforeEach. Apontar `AUTH_DATABASE_URL`
- * para um banco com dado que importa o APAGA — usar sempre um database descartavel.
- * Truncate em ordem FK no beforeEach (auth_user_role -> auth_role_permission ->
- * auth_refresh_token -> auth_user -> auth_role -> auth_permission).
- * ASCII puro.
- */
-
 import { describe, it, before, after, beforeEach } from 'node:test';
 import { strict as assert } from 'node:assert';
 
@@ -42,25 +21,14 @@ const VALID_CONN = process.env['AUTH_DATABASE_URL'] ?? mysqlTestUrl();
 
 const integrationEnabled = (): boolean => process.env['MYSQL_INTEGRATION'] === '1';
 
-// Clock fixo para testes (injetado no factory do store).
 const FIXED_NOW = new Date('2026-05-27T12:00:00.000Z');
 const fixedClock = ClockFixed(FIXED_NOW);
 
-// ─── Truncate em ordem FK ─────────────────────────────────────────────────────
-// Filhas antes das pais. FK chain:
-//   auth_user_role    -> auth_user, auth_role
-//   auth_role_permission -> auth_role, auth_permission
-//   auth_refresh_token -> auth_user
-//   auth_user
-//   auth_role
-//   auth_permission
 const truncateAll = async (handle: AuthMysqlHandle): Promise<void> => {
   const { db, schema } = handle;
-  // Filhas primeiro
   await db.delete(schema.authUserRole);
   await db.delete(schema.authRolePermission);
   await db.delete(schema.authRefreshToken);
-  // Pais
   await db.delete(schema.authUser);
   await db.delete(schema.authRole);
   await db.delete(schema.authPermission);
@@ -77,7 +45,6 @@ if (integrationEnabled()) {
     handle = r.value;
   });
 
-  // CRITICO: sem este after o pool mysql2 mantem conexoes abertas e o processo nao termina.
   after(async () => {
     if (handle !== null) {
       await handle.close();
@@ -85,8 +52,6 @@ if (integrationEnabled()) {
     }
   });
 
-  // CA7 — Suite contratual (CA1-CA6) contra o adapter Drizzle.
-  // Cada make() trunca as tabelas para isolar o cenario.
   runUserRepositoryContract('Drizzle/MySQL (truncated)', {
     make: async () => {
       if (handle === null) throw new Error('fixture: handle MySQL nao inicializado');
@@ -95,14 +60,10 @@ if (integrationEnabled()) {
       return {
         repository,
         reader,
-        teardown: async () => {
-          // Sem teardown especifico — truncateAll roda no proximo beforeEach.
-        },
+        teardown: () => Promise.resolve(),
       };
     },
   });
-
-  // ─── CA8 + CA9 — Especificos do Drizzle ─────────────────────────────────────
 
   describe('AUTH-DB-REPO-USER — CA8/CA9: Drizzle especifico', () => {
     beforeEach(async () => {
@@ -116,7 +77,6 @@ if (integrationEnabled()) {
       const { db, schema } = handle;
       const { repository, reader } = createDrizzleUserStore(handle, fixedClock);
 
-      // Fixture: criar auth_permission, auth_role, auth_role_permission via SQL direto.
       const permId = 'aaaaaaaa-1111-4111-8111-aaaaaaaaaaaa';
       const roleId = 'bbbbbbbb-2222-4222-8222-bbbbbbbbbbbb';
 
@@ -139,7 +99,6 @@ if (integrationEnabled()) {
         permissionId: permId,
       });
 
-      // Criar User com esse role via domain + save.
       const emailR = Email.parse('ca8@example.com');
       const hashR = PasswordHash.fromString('$argon2id$ca8');
       const roleIdBrandedR = RoleId.rehydrate(roleId);
@@ -168,7 +127,6 @@ if (integrationEnabled()) {
       const savedR = await repository.save(user);
       assert.ok(savedR.ok, `save falhou: ${!savedR.ok ? savedR.error : ''}`);
 
-      // findById deve reidratar roles[] com permissions[].
       const foundR = await reader.findById(user.id);
       assert.ok(foundR.ok, `findById falhou: ${!foundR.ok ? foundR.error : ''}`);
       if (!foundR.ok || foundR.value === null) {
@@ -199,7 +157,6 @@ if (integrationEnabled()) {
 
       const { repository } = createDrizzleUserStore(handle, fixedClock);
 
-      // RoleId valido como UUID v4 mas que NAO existe em auth_role.
       const fakeRoleId = RoleId.generate();
       const fakePermR = Permission.parse('contract:write');
       assert.ok(fakePermR.ok, 'fixture permission invalida');
@@ -229,8 +186,6 @@ if (integrationEnabled()) {
       );
 
       const savedR = await repository.save(user);
-      // FK auth_urt_role_fk -> auth_role.id RESTRICT: errno 1452 (ER_NO_REFERENCED_ROW_2)
-      // Nao e ER_DUP_ENTRY, entao cai em user-repo-unavailable.
       assert.equal(savedR.ok, false, 'save com roleId inexistente deveria falhar');
       if (!savedR.ok) {
         assert.equal(savedR.error, 'user-repo-unavailable', 'erro esperado: user-repo-unavailable');

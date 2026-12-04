@@ -1,12 +1,3 @@
-/**
- * W0 RED — FIN-COUNTERPART-MATCH (US2 · spec 029 · #269). Application: `suggestCounterpartMatches` —
- * ao importar o extrato da conta de destino B, casar a transação real × contrapartida esperada
- * (valor exato + janela ~5d, movimento igual ao esperado). RED por inexistência do use-case.
- *
- * CA1: transação de B casa com a contrapartida Pending → sugestão (kind counterpart).
- * CA4: empate → contrapartida mais antiga (expectedDate) primeiro.
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 
@@ -34,7 +25,7 @@ const fitidOf = (raw: string) => {
 const creditTx = (raw: string, valueCents: number): ParsedTransaction => ({
   fitid: fitidOf(raw),
   date: D,
-  movement: 'Credit', // a perna esperada em B
+  movement: 'Credit',
   entryType: 'TED',
   payeeName: 'TRANSFERENCIA',
   memo: 'transf entre contas',
@@ -109,8 +100,8 @@ const buildWorld = async (counterparts: readonly { valueCents: bigint; expectedD
 describe('financial/application — suggestCounterpartMatches (US2 · #269)', () => {
   it('CA1: casa por valor exato + janela; ignora a de valor divergente', async () => {
     const w = await buildWorld([
-      { valueCents: 150000n, expectedDate: daysFrom(D, -1) }, // casa
-      { valueCents: 999n, expectedDate: D }, // valor ≠ → não casa
+      { valueCents: 150000n, expectedDate: daysFrom(D, -1) },
+      { valueCents: 999n, expectedDate: D },
     ]);
     const r = await w.suggest(w.txId);
     assert.equal(r.ok, true, JSON.stringify(r));
@@ -122,7 +113,7 @@ describe('financial/application — suggestCounterpartMatches (US2 · #269)', ()
   it('CA4: empate (mesmo valor, janela) → mais antiga (expectedDate) primeiro', async () => {
     const older = { valueCents: 150000n, expectedDate: daysFrom(D, -3) };
     const newer = { valueCents: 150000n, expectedDate: daysFrom(D, -1) };
-    const w = await buildWorld([newer, older]); // inserida newer antes; ordenação deve trazer older 1º
+    const w = await buildWorld([newer, older]);
     const r = await w.suggest(w.txId);
     assert.equal(r.ok, true);
     if (!r.ok) return;

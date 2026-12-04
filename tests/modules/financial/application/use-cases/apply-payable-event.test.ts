@@ -1,26 +1,15 @@
-/**
- * #235 (FIN-PAYABLE-READMODEL) — W0 RED · CA2/CA3/CA4.
- * O projetor `applyPayableEvent` alimenta o read-model fin_payable_view a partir do payload
- * tipado dos eventos (ADR-0022). Cria linhas em DocumentSaved, atualiza status nas transições,
- * e é idempotente (reprocessar o mesmo evento não duplica nem corrompe — operações set-based).
- * API ainda não existe → RED por inexistência.
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 
 import { applyPayableEvent } from '#src/modules/financial/application/use-cases/apply-payable-event.ts';
 import { createInMemoryPayableViewStore } from '#src/modules/financial/adapters/persistence/repos/payable-view-store.in-memory.ts';
 
-// #894: instante do evento — o guard de recência do read-model o exige. Valor fixo: estes casos
-// não exercitam ordenação, e um `new Date()` por chamada tornaria o teste dependente do relógio.
 const OCCURRED_AT = new Date('2026-01-01T00:00:00.000Z');
 
 const DOC = 'dddddddd-dddd-4ddd-8ddd-dddddddddddd';
 const P1 = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 const SUP = '11111111-1111-4111-8111-111111111111';
 const CAT = '22222222-2222-4222-8222-222222222222';
-// #446 (REP-3 / Slice B): Plano Orçamentário carimbado no documento (#502) que flui até o read-model.
 const BPR = '33333333-3333-4333-8333-333333333333';
 
 const documentSaved = () =>
@@ -44,7 +33,6 @@ const documentSaved = () =>
     ],
   });
 
-// #239: PayableManuallyPaid carrega paidAt (o evento real sempre tem); os demais ignoram.
 const statusEvent = (payableId: string) =>
   JSON.stringify({
     documentId: DOC,
@@ -70,7 +58,6 @@ describe('financial/application — applyPayableEvent projeta fin_payable_view (
       assert.equal(row?.payableId, P1);
       assert.equal(row?.supplierRef, SUP);
       assert.equal(row?.categoryRef, CAT);
-      // #446 (REP-3 / Slice B): o budgetPlanRef do documento aparece projetado no read-model.
       assert.equal(row?.budgetPlanRef, BPR);
       assert.equal(row?.valueCents, 77500);
       assert.equal(row?.status, 'Open');
@@ -195,8 +182,6 @@ describe('financial/application — applyPayableEvent projeta fin_payable_view (
     if (l.ok) assert.equal(l.value.length, 0);
   });
 
-  // M1 (W2): descarte de rascunho emite DocumentCancelled com payableIds VAZIO (cancelDraft) —
-  // é operação válida → no-op no read-model, NÃO payload-invalid (evitar retry/DLQ inócuo).
   it('M1: DocumentCancelled com payableIds vazio (descarte de rascunho) → ok, no-op', async () => {
     const store = createInMemoryPayableViewStore();
     const r = await applyPayableEvent({ store })({
@@ -207,7 +192,6 @@ describe('financial/application — applyPayableEvent projeta fin_payable_view (
     assert.equal(r.ok, true);
   });
 
-  // m4 (W2): array de ids populado com entrada não-string = payload corrompido → rejeita (não dropa).
   it('m4: payableIds com entrada não-string → payload-invalid', async () => {
     const store = createInMemoryPayableViewStore();
     const r = await applyPayableEvent({ store })({
@@ -218,11 +202,6 @@ describe('financial/application — applyPayableEvent projeta fin_payable_view (
     assert.equal(r.ok, false);
   });
 
-  // #792 / ADR-0065 §5 — o read-model DEIXOU de colapsar `Transmitted` em `Approved`.
-  //
-  // O colapso era o defeito visível da issue: o operador gerava a remessa, o pagamento ia para o
-  // banco, e o grid seguia dizendo "Aprovado". Os dois casos abaixo medem as duas metades disso — a
-  // projeção pelo evento (título que transiciona) e pelo snapshot (documento salvo/backfill).
   it('#792: PayableTransmitted projeta o título como Transmitted, não Approved', async () => {
     const store = createInMemoryPayableViewStore();
     const deps = { store };
@@ -292,12 +271,6 @@ describe('financial/application — applyPayableEvent projeta fin_payable_view (
     assert.equal(l.value[0]?.status, 'Transmitted');
   });
 
-  // m2 (#307): status do snapshot é DocumentStatus (8 valores); mapa explícito → PayableViewStatus.
-  // Reconciled é settled → 'Paid' (não mais rejeitado silenciosamente).
-  //
-  // ⚠️ Este caso e o de cima acima NÃO se contradizem, e a diferença é a régua do ADR-0065 §5:
-  // `PartiallyReconciled`/`Reconciled` são refinamentos de "já foi pago" e o read-model não promete
-  // distingui-los; `Transmitted` é outro MOMENTO do ciclo, não um refinamento de `Approved`.
   it('m2: snapshot com DocumentStatus fora dos 5 read-model (Reconciled) → mapeado a Paid', async () => {
     const store = createInMemoryPayableViewStore();
     const payload = JSON.stringify({
@@ -332,8 +305,6 @@ describe('financial/application — applyPayableEvent projeta fin_payable_view (
   });
 });
 
-// #61 — os desfazimentos no read-model. Sem estes ramos o evento caía no "fora do contrato → skip",
-// e o título seguia `Paid` no `fin_payable_view` — de onde Dashboard, fluxo de caixa e realizado somam.
 describe('financial/application — applyPayableEvent: desfazimentos (#61)', () => {
   const paidRow = async () => {
     const store = createInMemoryPayableViewStore();

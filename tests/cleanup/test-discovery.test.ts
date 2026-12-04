@@ -1,25 +1,3 @@
-/**
- * TEST-DISCOVERY — todo teste escrito é teste executado.
- *
- * Molde: tests/cleanup/*.test.ts (varrem o fonte e exigem um estado desejado).
- *
- * O runner descobre exatamente um glob: `tests/**‍/*.test.ts` (script `test` do package.json).
- * Um arquivo `.test.ts` escrito em `src/` ou `scripts/` é sintaticamente válido, passa no
- * typecheck, passa no lint — e **nunca roda**. O autor vê verde e conclui que cobriu o caso.
- *
- * Esse é o pior modo de falha de uma suíte, porque é silencioso nos dois sentidos: o teste não
- * acusa o bug que deveria pegar, e a ausência dele não acusa nada. Um teste que não roda é pior
- * que teste nenhum — teste nenhum ao menos não gera confiança falsa.
- *
- * A segunda asserção protege o outro lado da mesma moeda: os smokes e2e NÃO são descobertos pelo
- * runner de propósito — rodam por `scripts/e2e/*.pl` (`pnpm run test:e2e:*`), contra um servidor
- * de verdade. Quem escrever um e2e esperando o gate do `pnpm test` fica sem cobertura e sem aviso;
- * mantê-los confinados a `tests/e2e/` é o que torna a distinção visível no próprio caminho.
- *
- * Desde 2026-11-19 os smokes são Perl caixa-preta (`.e2e.pl`, só HTTP); a regra vale para os dois
- * sufixos, para que um `.e2e.ts` novo não escape do confinamento por ser da forma antiga.
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 import { readFileSync } from 'node:fs';

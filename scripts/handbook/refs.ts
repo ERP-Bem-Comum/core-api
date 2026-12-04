@@ -5,26 +5,8 @@ import { fileURLToPath } from 'node:url';
 
 import { markdownFiles, stripCode } from './link-scan.ts';
 
-// Fase 5 do plano `handbook/specs/041-handbook-reference-integrity/plan.md`.
-//
-// O defeito estrutural que as fases anteriores só contiveram: o caminho do arquivo virou API
-// pública sem nunca ter sido declarado como tal. Uma citação por caminho acopla identidade,
-// localização e título num token só — mudar qualquer um quebra todas as citações, e dentro de ADR
-// aceito não há conserto possível, porque o texto é imutável.
-//
-// A referência por IDENTIFICADOR desacopla: `adr-0017` é o que o documento É; onde ele mora e como
-// se chama o arquivo passam a ser detalhe. É o mesmo movimento que a Oxide fez nos RFDs (`[rfd5]`).
-//
-// LIMITAÇÃO DECLARADA, não resolvida aqui: `[[adr-0017]]` não é clicável no GitHub. O ganho é que
-// renomear deixa de quebrar; o custo é um clique. Enquanto a expansão para link markdown não for
-// decidida, a recomendação é usar ID onde o alvo é volátil (inquiry, spec) e caminho onde é
-// estável e a navegação importa.
-//
-// A SINTAXE COLIDE, e por isso o padrão é restritivo. `[[` … `]]` aparece no repositório em teste
-// de bash (`[[ "$x" == y ]]`) e em array aninhado de exemplo (`[['a','b']]`). O regex exige
-// `tipo-numero` em minúsculas, sem espaço nem aspas — nenhum dos dois casos casa.
 
-/** `adr-0017`, `inquiry-0011`, `spec-041`. Minúsculas, hífen único, 3 ou 4 dígitos. */
+/** `adr-0017`, `inquiry-0011`, `spec-041`. */
 export const REF_PATTERN = /\[\[([a-z]+-\d{3,4})\]\]/g;
 
 export interface RefSource {
@@ -42,11 +24,7 @@ export const REF_SOURCES: readonly RefSource[] = [
   { kind: 'spec', dir: 'handbook/specs', directories: true },
 ];
 
-/**
- * Constrói o registro id → caminho. O número vem do PREFIXO do nome, que já é convenção cobrada
- * por `tests/cleanup/handbook-numbering.test.ts` — este registro não inventa identidade nova, só
- * torna endereçável a que já existe.
- */
+/** Constrói o registro id → caminho. */
 export function buildRegistry(
   root: string,
   sources: readonly RefSource[] = REF_SOURCES,
@@ -62,8 +40,6 @@ export function buildRegistry(
       const num = m?.[1];
       if (num === undefined) continue;
       const id = `${src.kind}-${num}`;
-      // Primeiro vence: `handbook-numbering` já barra colisão de prefixo, então dois arquivos com
-      // o mesmo número aqui indicam que aquele gate foi contornado — o teste de refs acusa.
       if (!out.has(id)) out.set(id, relative(root, full));
     }
   }

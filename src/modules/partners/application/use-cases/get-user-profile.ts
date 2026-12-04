@@ -1,7 +1,3 @@
-/**
- * Query `getUserProfile` — busca o perfil por `userRef`. `null` = não encontrado (não-erro).
- */
-
 import { type Result, err } from '#src/shared/index.ts';
 import * as UserRef from '#src/shared/kernel/user-ref.ts';
 import type { UserProfile } from '#src/modules/partners/domain/user-profile/types.ts';

@@ -1,12 +1,3 @@
-/**
- * #1024 — número do contrato informável na criação (use cases `createContract` e
- * `createPendingContract`, repo em memória).
- *
- * Regra da P.O. (01/10): opcional; vazio segue o sequencial; qualquer ano; normalizado para
- * `NNNN/AAAA`; repetido → `contract-sequential-number-duplicated`. O gerador PULA os números
- * informados à mão, e um número de 2027 digitado não move o início de 2027 (`0001/2027`).
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 
@@ -148,9 +139,6 @@ describe('#1024 — o gerador pula números informados à mão', () => {
 });
 
 describe('#1024 — corrida: dois POSTs com o mesmo número', () => {
-  // A checagem prévia não vê o concorrente (os dois leem "não existe"); quem perde bate no
-  // UNIQUE e o repositório devolve `contract-repo-conflict`. O use case responde o 409 de
-  // número repetido — não o 503 de repositório indisponível.
   const blindRepo = (inner: ContractRepository): ContractRepository => ({
     ...inner,
     findBySequentialNumber: () => Promise.resolve(ok(null)),
@@ -175,8 +163,6 @@ describe('#1024 — corrida: dois POSTs com o mesmo número', () => {
 });
 
 describe('#1071 (CA3) — número GERADO que colide é gerado de novo', () => {
-  // A corrida do issue: o gerador entrega N; entre essa entrega e o `save`, outra criação com N
-  // DIGITADO commita primeiro. Quem deixou o campo vazio não digitou nada — não pode levar 409.
   const racedByTypedNumber = (deps: ReturnType<typeof setup>['deps'], steals: number) => {
     let calls = 0;
     const contractRepo: ContractRepository = {
