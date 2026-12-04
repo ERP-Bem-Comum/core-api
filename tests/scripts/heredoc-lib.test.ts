@@ -192,6 +192,15 @@ describe('strip_heredoc_bodies — léxico sobre o texto inteiro', () => {
     ['python3 dentro de $( ) com pipe', "x=$(git log | python3 - <<'PY'\nprint(1)\nPY\n)"],
     ['cat alimenta um shell', "cat <<'EOF' | bash\nsed -i src/a.ts\nEOF"],
     ['ssh', "ssh host <<'EOF'\nsed -i src/a.ts\nEOF"],
+    ['eval "$(cat ...)"', 'eval "$(cat <<\'EOF\'\nsed -i src/a.ts\nEOF\n)"'],
+    ['bash -c "$(cat ...)"', 'bash -c "$(cat <<\'EOF\'\nsed -i src/a.ts\nEOF\n)"'],
+    ['sh -c "$(cat ...)"', 'sh -c "$(cat <<\'EOF\'\nsed -i src/a.ts\nEOF\n)"'],
+    ['node -e "$(cat ...)"', 'node -e "$(cat <<EOF\nsed -i src/a.ts\nEOF\n)"'],
+    ['python3 -c "$(cat ...)"', 'python3 -c "$(cat <<\'EOF\'\nsed -i src/a.ts\nEOF\n)"'],
+    ['source <(cat ...)', "source <(cat <<'EOF'\nsed -i src/a.ts\nEOF\n)"],
+    ['. <(cat ...)', ". <(cat <<'EOF'\nsed -i src/a.ts\nEOF\n)"],
+    ['xargs bash -c "$(cat ...)"', 'xargs bash -c "$(cat <<\'EOF\'\nsed -i src/a.ts\nEOF\n)"'],
+    ['eval aninhado em $( )', 'echo "$(eval "$(cat <<\'EOF\'\nsed -i src/a.ts\nEOF\n)")"'],
     ['aspas duplas multilinha', 'git commit -m "fix\n\nexplica o <<EOF\n"\nsed -i src/a.ts\nEOF'],
     ['aspas simples multilinha', "echo 'a\nb <<X\n'\nsed -i s/a/b/ src/a.ts\nX"],
     ['EOF; não fecha o heredoc', "cat <<'EOF'\nsed -i src/a.ts\nEOF;"],
@@ -262,6 +271,16 @@ describe('strip_heredoc_bodies — léxico sobre o texto inteiro', () => {
       'aspa solta no corpo não afeta o que vem depois',
       "cat <<'EOF'\ndon't\nEOF\nsed -i src/a.ts",
       "cat <<'EOF'\nsed -i src/a.ts",
+    ],
+    [
+      'echo "$(cat <<EOF)" não executa a saída',
+      'echo "$(cat <<\'EOF\'\nsed -i src/a.ts\nEOF\n)"\nls',
+      'echo "$(cat <<\'EOF\'\n)"\nls',
+    ],
+    [
+      'diff <(cat <<EOF) não executa a saída',
+      "diff <(cat <<'EOF'\nsed -i src/a.ts\nEOF\n) f\nls",
+      "diff <(cat <<'EOF'\n) f\nls",
     ],
     ['dois heredocs na mesma linha', 'cat <<A <<B\nx\nA\ny\nB\nls', 'cat <<A <<B\nls'],
     ['delimitador no fim do texto', "cat <<'EOF'\nsed -i x\nEOF", "cat <<'EOF'"],
@@ -349,6 +368,9 @@ describe('block-bash-file-io ponta a ponta — substituição e escape não cega
     ['expansão de $( ) no corpo', 'cat <<EOF\n$(sed -i s/a/b/ src/a.ts)\nEOF'],
     ['sh lê o corpo', 'sh <<EOF\nsed -i s/a/b/ src/a.ts\nEOF'],
     ['bash dentro de $( )', 'x=$(bash <<EOF\nsed -i s/a/b/ src/a.ts\nEOF\n)'],
+    ['eval "$(cat ...)"', 'eval "$(cat <<\'EOF\'\nsed -i s/a/b/ src/a.ts\nEOF\n)"'],
+    ['bash -c "$(cat ...)"', 'bash -c "$(cat <<\'EOF\'\nsed -i s/a/b/ src/a.ts\nEOF\n)"'],
+    ['source <(cat ...)', "source <(cat <<'EOF'\nsed -i s/a/b/ src/a.ts\nEOF\n)"],
   ] as const) {
     it(`recusa sed -i no corpo que o shell executa: ${name}`, () => {
       assert.equal(decide(cmd), 'deny');

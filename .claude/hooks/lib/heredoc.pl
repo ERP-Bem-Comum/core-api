@@ -26,7 +26,10 @@
 # início (depois de `VAR=x` e de prefixos como `sudo`/`env`/`xargs`) ou um comando adiante na mesma
 # linha (`cat <<EOF | bash`) é shell ou interpretador (`bash`, `sh`, `python3`, `node`, `ssh`...),
 # ou quando o delimitador não está entre aspas/escapado e o corpo tem `$(` ou crase (o bash expande
-# e executa). Comando que não dá para determinar também mantém o corpo.
+# e executa). Comando que não dá para determinar também mantém o corpo. A palavra de comando é
+# conferida em CADA nível da pilha: `eval "$(cat <<EOF ...)"`, `bash -c "$(...)"` e `source <(...)`
+# executam a saída do `cat`, então o comando envolvente também conta. `<(` e `>(` abrem frame como
+# `$(`.
 #
 # LIMITAÇÃO conhecida (fail closed): `case ... esac` dentro de `$( )` (o `pat)` desbalancearia a
 # pilha) e `${...}` que contenha aspas, crase ou `$( )` não são interpretados com segurança; nesses
@@ -199,11 +202,17 @@ sub _command_is_shell {
 }
 
 sub _runs_code {
-  my ($s, $from, $to, $after) = @_;
+  my ($s, $from, $to, $after, $stack) = @_;
   my $n   = length $s;
   my $len = $to - $from;
   return 1 if $len > 512;
   return 1 if _command_is_shell(substr($s, $from, $len));
+  for my $frame (reverse @$stack) {
+    my $outer = $frame->{open} - $frame->{saved};
+    return 1 if $outer > 512;
+    my $text = substr($s, $frame->{saved}, $outer) . ($frame->{ret} ? '"' : '');
+    return 1 if _command_is_shell($text);
+  }
   my $e    = index($s, "\n", $after);
   my $rest = $e < 0 ? $n - $after : $e - $after;
   return 1 if $rest > 512;
@@ -251,7 +260,8 @@ sub strip_heredoc_bodies {
         $i = $j;
       } elsif (substr($s, $i + 1, 1) eq '(') {
         my $arith = _char_at($s, $i + 2) eq '(';
-        push @stack, { ret => 1, depth => $arith ? 1 : 0, arith => $arith, saved => $cmd_start };
+        push @stack,
+          { ret => 1, depth => $arith ? 1 : 0, arith => $arith, saved => $cmd_start, open => $i };
         $dq = 0;
         $i += $arith ? 3 : 2;
         $cmd_start = $i;
@@ -331,7 +341,8 @@ sub strip_heredoc_bodies {
       my $next = substr($s, $i + 1, 1);
       if ($next eq '(') {
         my $arith = _char_at($s, $i + 2) eq '(';
-        push @stack, { ret => 0, depth => $arith ? 1 : 0, arith => $arith, saved => $cmd_start };
+        push @stack,
+          { ret => 0, depth => $arith ? 1 : 0, arith => $arith, saved => $cmd_start, open => $i };
         $i += $arith ? 3 : 2;
         $cmd_start = $i;
       } elsif ($next eq "'") {
@@ -347,8 +358,12 @@ sub strip_heredoc_bodies {
       }
     } elsif ($c eq '(') {
       if (substr($s, $i + 1, 1) eq '(') {
-        push @stack, { ret => 0, depth => 1, arith => 1, saved => $cmd_start };
+        push @stack, { ret => 0, depth => 1, arith => 1, saved => $cmd_start, open => $i };
         $i += 2;
+        $cmd_start = $i;
+      } elsif ($i > 0 && substr($s, $i - 1, 1) =~ /[<>]/) {
+        push @stack, { ret => 0, depth => 0, arith => 0, saved => $cmd_start, open => $i };
+        $i++;
         $cmd_start = $i;
       } else {
         $stack[-1]{depth}++ if @stack;
@@ -399,7 +414,7 @@ sub strip_heredoc_bodies {
               delim  => $delim,
               strip  => $strip,
               quoted => $quoted,
-              keep   => _runs_code($s, $cmd_start, $i, $after),
+              keep   => _runs_code($s, $cmd_start, $i, $after, \@stack),
             };
           $i = $after;
           next;
