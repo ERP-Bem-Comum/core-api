@@ -88,7 +88,12 @@ describe('logbook — a ausência de SessionEnd é o sinal de queda', () => {
   it('a saída diz onde investigar, não só que caiu', () => {
     const saida = render(summarize(morta));
     assert.match(saida, /SEM FIM/);
-    assert.ok(saida.includes('status.claude.com'), 'precisa apontar o provedor');
+    assert.ok(
+      saida
+        .split('\n')
+        .some((printed) => printed.startsWith('óbito: cruze com status.claude.com e com')),
+      'precisa apontar o provedor',
+    );
     assert.match(saida, /API Error/, 'precisa apontar como confirmar no transcript');
   });
 
