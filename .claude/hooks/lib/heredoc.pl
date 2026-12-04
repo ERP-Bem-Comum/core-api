@@ -21,6 +21,52 @@
 use strict;
 use warnings;
 
+# Troca por espaços (mantendo o comprimento) o que o bash não executa como início de heredoc:
+# texto entre aspas simples ou duplas e comentário `#` (no começo da linha ou após espaço).
+# O delimitador quotado logo após `<<-?` fica intacto. Aspas sem fechamento mascaram até o fim da
+# linha: o início some e o corpo não é removido.
+sub mask_quotes_and_comments {
+  my ($line) = @_;
+  my $n = length $line;
+  my $m = '';
+  my $i = 0;
+  while ($i < $n) {
+    my $c    = substr($line, $i, 1);
+    my $prev = $i > 0 ? substr($line, $i - 1, 1) : '';
+    if ($c eq '\\') {
+      $m .= substr($line, $i, 2);
+      $i += 2;
+      next;
+    }
+    if ($c eq '<' && $prev ne '<'
+      && substr($line, $i) =~ /^(<<(?![<=])-?[ \t]*(?:"[^"\n]+"|'[^'\n]+'))/) {
+      $m .= $1;
+      $i += length $1;
+      next;
+    }
+    if ($c eq "'" || $c eq '"') {
+      my $j = $i + 1;
+      while ($j < $n) {
+        my $d = substr($line, $j, 1);
+        if ($c eq '"' && $d eq '\\') { $j += 2; next; }
+        last if $d eq $c;
+        $j++;
+      }
+      my $end = $j < $n ? $j : $n - 1;
+      $m .= ' ' x ($end - $i + 1);
+      $i = $end + 1;
+      next;
+    }
+    if ($c eq '#' && ($i == 0 || $prev =~ /\s/)) {
+      $m .= ' ' x ($n - $i);
+      last;
+    }
+    $m .= $c;
+    $i++;
+  }
+  return $m;
+}
+
 # ⚠️ FAIL CLOSED — na dúvida, analisar a mais. Um corpo só some quando (1) o início é inequívoco e
 # (2) a linha de fechamento existe. Sem fechamento, nada é removido: o texto todo segue para a
 # varredura. Inícios que NÃO são heredoc:
@@ -38,7 +84,7 @@ sub strip_heredoc_bodies {
     push @out, $line;
     $i++;
 
-    my $masked = $line;
+    my $masked = mask_quotes_and_comments($line);
     $masked =~ s/\(\(.*?\)\)/' ' x length($&)/ge;
     $masked =~ s/\(\(.*$/' ' x length($&)/e;
 

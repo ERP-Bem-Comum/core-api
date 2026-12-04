@@ -76,6 +76,57 @@ describe('strip_heredoc_bodies — heredoc legítimo segue com o corpo removido'
   });
 });
 
+describe('strip_heredoc_bodies — aspas e comentário não abrem heredoc', () => {
+  it('aspas simples com <<X não abrem heredoc', () => {
+    const cmd = "echo '<<X'\nsed -i src/a.ts\nX";
+    assert.equal(strip(cmd), cmd);
+  });
+
+  it('aspas duplas com <<X não abrem heredoc', () => {
+    const cmd = 'echo "<<X"\ngit push\nX';
+    assert.equal(strip(cmd), cmd);
+  });
+
+  it('comentário com <<X não abre heredoc', () => {
+    const cmd = 'true # <<X\nsed -i src/a.ts\nX';
+    assert.equal(strip(cmd), cmd);
+  });
+
+  it('aspas sem fechamento mascaram até o fim da linha (fail closed)', () => {
+    const cmd = 'echo "abc <<X\nsed -i src/a.ts\nX';
+    assert.equal(strip(cmd), cmd);
+  });
+
+  it('aspas antes do opener real não impedem o heredoc', () => {
+    assert.equal(strip('echo "a" <<EOF\nsed -i x\nEOF\nls'), 'echo "a" <<EOF\nls');
+  });
+
+  it('delimitador quotado segue abrindo heredoc e o corpo some', () => {
+    assert.equal(
+      strip("git commit -F - <<'EOF'\nmenciona sed -i\nEOF\nls"),
+      "git commit -F - <<'EOF'\nls",
+    );
+    assert.equal(strip('cat <<"EOF"\nmenciona sed -i\nEOF\nls'), 'cat <<"EOF"\nls');
+  });
+
+  it('# dentro de $#, ${#x} e a#b não é comentário', () => {
+    assert.equal(
+      strip('echo $# ${#x} a#b <<EOF\nsed -i x\nEOF\nls'),
+      'echo $# ${#x} a#b <<EOF\nls',
+    );
+  });
+});
+
+describe('block-bash-file-io ponta a ponta — aspas e comentário não cegam o hook', () => {
+  it('recusa sed -i depois de <<X entre aspas simples', () => {
+    assert.equal(decide("echo '<<X'\nsed -i s/a/b/ src/a.ts\nX"), 'deny');
+  });
+
+  it('recusa sed -i depois de <<X em comentário', () => {
+    assert.equal(decide('true # <<X\nsed -i s/a/b/ src/a.ts\nX'), 'deny');
+  });
+});
+
 describe('block-bash-file-io ponta a ponta — here-string e shift não cegam o hook', () => {
   it('recusa sed -i em código depois de here-string', () => {
     assert.equal(decide('cat <<< "x"\nsed -i s/a/b/ src/a.ts'), 'deny');
