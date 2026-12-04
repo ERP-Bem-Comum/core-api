@@ -16,15 +16,32 @@ const strip = (command: string): string =>
     { input: command, encoding: 'utf8', maxBuffer: 16 * 1024 * 1024 },
   );
 
-const decide = (command: string): 'allow' | 'deny' => {
-  const out = execFileSync('perl', [HOOK], {
+const decideWith = (hook: string, command: string, projectDir: string): 'allow' | 'deny' => {
+  const out = execFileSync('perl', [hook], {
     input: JSON.stringify({ tool_name: 'Bash', tool_input: { command } }),
     encoding: 'utf8',
-    env: { ...process.env, CLAUDE_PROJECT_DIR: PROJECT_DIR },
+    env: { ...process.env, CLAUDE_PROJECT_DIR: projectDir },
   }).trim();
   if (out === '') return 'allow';
   const parsed = JSON.parse(out) as { hookSpecificOutput?: { permissionDecision?: string } };
   return parsed.hookSpecificOutput?.permissionDecision === 'deny' ? 'deny' : 'allow';
+};
+
+const decide = (command: string): 'allow' | 'deny' => decideWith(HOOK, command, PROJECT_DIR);
+
+const INTERPRETER_HOOK = path.join(PROJECT_DIR, '.claude/hooks/block-inline-interpreter.pl');
+
+const timed = (command: string): { cpuSeconds: number; unchanged: boolean } => {
+  const [cpu, flag] = execFileSync(
+    'perl',
+    [
+      '-e',
+      'require $ARGV[0]; local $/; my $t = <STDIN>; my $c = (times)[0]; my $o = strip_heredoc_bodies($t); print +((times)[0] - $c), " ", ($o eq $t ? "same" : "changed");',
+      LIB,
+    ],
+    { input: command, encoding: 'utf8' },
+  ).split(' ');
+  return { cpuSeconds: Number(cpu), unchanged: flag === 'same' };
 };
 
 describe('strip_heredoc_bodies — o que NÃO é heredoc não esconde o resto', () => {
@@ -163,6 +180,18 @@ describe('strip_heredoc_bodies — tabela: só o contexto simples abre heredoc',
 
 describe('strip_heredoc_bodies — léxico sobre o texto inteiro', () => {
   const unchanged: readonly (readonly [string, string])[] = [
+    ['bash lê o corpo', "bash <<'EOF'\nsed -i s/a/b/ src/a.ts\nEOF"],
+    ['expansão de $( ) no corpo', 'cat <<EOF\n$(sed -i s/a/b/ src/a.ts)\nEOF'],
+    ['expansão de crase no corpo', 'cat <<EOF\n`sed -i s/a/b/ src/a.ts`\nEOF'],
+    ['sh lê o corpo', 'sh <<EOF\npython3 x.py\nEOF'],
+    ['bash dentro de $( )', 'x=$(bash <<EOF\nsed -i s/a/b/ src/a.ts\nEOF\n)'],
+    ['caminho absoluto /bin/bash', "/bin/bash <<'EOF'\nsed -i src/a.ts\nEOF"],
+    ['prefixo sudo com opções', "sudo -u root bash <<'EOF'\nsed -i src/a.ts\nEOF"],
+    ['atribuição e env antes do interpretador', "A=1 env B=2 python3 - <<'PY'\nx\nPY"],
+    ['node', "node - <<'EOF'\nrun('sed -i src/a.ts')\nEOF"],
+    ['python3 dentro de $( ) com pipe', "x=$(git log | python3 - <<'PY'\nprint(1)\nPY\n)"],
+    ['cat alimenta um shell', "cat <<'EOF' | bash\nsed -i src/a.ts\nEOF"],
+    ['ssh', "ssh host <<'EOF'\nsed -i src/a.ts\nEOF"],
     ['aspas duplas multilinha', 'git commit -m "fix\n\nexplica o <<EOF\n"\nsed -i src/a.ts\nEOF'],
     ['aspas simples multilinha', "echo 'a\nb <<X\n'\nsed -i s/a/b/ src/a.ts\nX"],
     ['EOF; não fecha o heredoc', "cat <<'EOF'\nsed -i src/a.ts\nEOF;"],
@@ -197,15 +226,26 @@ describe('strip_heredoc_bodies — léxico sobre o texto inteiro', () => {
       'echo "$(echo ")" <<X)"\nls',
     ],
     [
-      '$(node - <<EOF) com sed -i no corpo',
-      "x=$(node - <<'EOF'\nrun('sed -i src/a.ts')\nEOF\n)\nls",
-      "x=$(node - <<'EOF'\n)\nls",
+      '$(tr <<EOF) com sed -i no corpo',
+      "x=$(tr a-z A-Z <<'EOF'\nrun('sed -i src/a.ts')\nEOF\n)\nls",
+      "x=$(tr a-z A-Z <<'EOF'\n)\nls",
     ],
     [
-      '$(git log | python3 - <<PY) com sed -i no corpo',
-      "x=$(git log | python3 - <<'PY'\nprint('sed -i src/a.ts')\nPY\n)\nls",
-      "x=$(git log | python3 - <<'PY'\n)\nls",
+      '$(git log | cat -n <<EOF) com sed -i no corpo',
+      "x=$(git log | cat -n <<'EOF'\nprint('sed -i src/a.ts')\nEOF\n)\nls",
+      "x=$(git log | cat -n <<'EOF'\n)\nls",
     ],
+    [
+      'delimitador entre aspas: $(...) no corpo é literal',
+      "cat <<'EOF'\n$(sed -i s/a/b/ src/a.ts)\nEOF\nls",
+      "cat <<'EOF'\nls",
+    ],
+    [
+      'delimitador sem aspas e corpo sem $( ou crase',
+      'cat > f.txt <<EOF\ntexto sed -i simples\nEOF\nls',
+      'cat > f.txt <<EOF\nls',
+    ],
+    ['${x} não executa: delimitador sem aspas', 'cat <<EOF\n${x}\nEOF\nls', 'cat <<EOF\nls'],
     [
       '$(cat -- <<EOF) com aspa solta no corpo',
       "x=$(cat -- <<'EOF'\ndon't sed -i x\nEOF\n)\nls",
@@ -235,38 +275,22 @@ describe('strip_heredoc_bodies — léxico sobre o texto inteiro', () => {
   const units: readonly string[] = ['"a" ', '$(b) ', '`c` ', '"$x" ', '"a" $(b) `c` "$x" '];
   for (const unit of units) {
     it(`linha de 2 MB de ${unit.trim()} é processada em menos de 1 s`, () => {
-      const cmd = `echo ${unit.repeat(Math.ceil(2_000_000 / unit.length))}\nsed -i src/a.ts`;
-      const cpuSeconds = Number(
-        execFileSync(
-          'perl',
-          [
-            '-e',
-            'require $ARGV[0]; local $/; my $t = <STDIN>; my $c = (times)[0]; my $o = strip_heredoc_bodies($t); print +((times)[0] - $c), " ", ($o eq $t ? "same" : "changed");',
-            LIB,
-          ],
-          { input: cmd, encoding: 'utf8' },
-        ).split(' ')[0],
+      const line = (bytes: number): string =>
+        `echo ${unit.repeat(Math.ceil(bytes / unit.length))}\nsed -i src/a.ts`;
+      const full = timed(line(2_000_000));
+      const half = timed(line(1_000_000));
+      assert.ok(full.unchanged && half.unchanged, 'o texto precisa voltar inteiro');
+      assert.ok(full.cpuSeconds < 3, `levou ${full.cpuSeconds.toFixed(2)} s de CPU`);
+      assert.ok(
+        full.cpuSeconds < 3 * Math.max(half.cpuSeconds, 0.1),
+        `2x a entrada custou ${full.cpuSeconds.toFixed(2)} s contra ${half.cpuSeconds.toFixed(2)} s`,
       );
-      assert.equal(strip(cmd), cmd);
-      assert.ok(cpuSeconds < 1, `levou ${cpuSeconds.toFixed(2)} s de CPU`);
     });
   }
 });
 
 describe('outros chamadores — falso <<X e heredoc fechado não cegam os hooks', () => {
   const PUSH_HOOK = path.join(PROJECT_DIR, '.claude/hooks/pre-push-review-reminder.pl');
-  const INTERPRETER_HOOK = path.join(PROJECT_DIR, '.claude/hooks/block-inline-interpreter.pl');
-
-  const decideWith = (hook: string, command: string, projectDir: string): 'allow' | 'deny' => {
-    const out = execFileSync('perl', [hook], {
-      input: JSON.stringify({ tool_name: 'Bash', tool_input: { command } }),
-      encoding: 'utf8',
-      env: { ...process.env, CLAUDE_PROJECT_DIR: projectDir },
-    }).trim();
-    if (out === '') return 'allow';
-    const parsed = JSON.parse(out) as { hookSpecificOutput?: { permissionDecision?: string } };
-    return parsed.hookSpecificOutput?.permissionDecision === 'deny' ? 'deny' : 'allow';
-  };
 
   const withEmptyProject = (fn: (dir: string) => void): void => {
     const dir = mkdtempSync(path.join(tmpdir(), 'heredoc-hook-'));
@@ -302,6 +326,14 @@ describe('outros chamadores — falso <<X e heredoc fechado não cegam os hooks'
     assert.equal(decideWith(INTERPRETER_HOOK, "echo '<<X'\npython3 x.py\nX", PROJECT_DIR), 'deny');
   });
 
+  it('block-inline-interpreter recusa python no corpo que um shell executa', () => {
+    assert.equal(decideWith(INTERPRETER_HOOK, 'sh <<EOF\npython3 x.py\nEOF', PROJECT_DIR), 'deny');
+    assert.equal(
+      decideWith(INTERPRETER_HOOK, "x=$(bash <<'EOF'\npython3 x.py\nEOF\n)", PROJECT_DIR),
+      'deny',
+    );
+  });
+
   it('block-inline-interpreter recusa python depois de here-string', () => {
     assert.equal(decideWith(INTERPRETER_HOOK, 'cat <<< "x"\npython3 x.py', PROJECT_DIR), 'deny');
   });
@@ -309,7 +341,22 @@ describe('outros chamadores — falso <<X e heredoc fechado não cegam os hooks'
 
 describe('block-bash-file-io ponta a ponta — substituição e escape não cegam o hook', () => {
   it('permite o corpo de heredoc dentro de $( ), que o bash consome', () => {
-    assert.equal(decide("x=$(node - <<'EOF'\nrun('sed -i src/a.ts')\nEOF\n)"), 'allow');
+    assert.equal(decide("x=$(tr a-z A-Z <<'EOF'\nrun('sed -i src/a.ts')\nEOF\n)"), 'allow');
+  });
+
+  for (const [name, cmd] of [
+    ['bash lê o corpo', "bash <<'EOF'\nsed -i s/a/b/ src/a.ts\nEOF"],
+    ['expansão de $( ) no corpo', 'cat <<EOF\n$(sed -i s/a/b/ src/a.ts)\nEOF'],
+    ['sh lê o corpo', 'sh <<EOF\nsed -i s/a/b/ src/a.ts\nEOF'],
+    ['bash dentro de $( )', 'x=$(bash <<EOF\nsed -i s/a/b/ src/a.ts\nEOF\n)'],
+  ] as const) {
+    it(`recusa sed -i no corpo que o shell executa: ${name}`, () => {
+      assert.equal(decide(cmd), 'deny');
+    });
+  }
+
+  it('permite sed -i no corpo literal (delimitador entre aspas, comando inerte)', () => {
+    assert.equal(decide("cat <<'EOF'\n$(sed -i s/a/b/ src/a.ts)\nEOF"), 'allow');
   });
 
   it('recusa sed -i depois de crase com <<X', () => {

@@ -22,6 +22,12 @@
 # `$(( ))`/`(( ))` nunca abrem heredoc. O fechamento é a linha exatamente igual ao delimitador
 # (`EOF;` NÃO fecha, como no bash).
 #
+# CORPO QUE O SHELL EXECUTA fica no texto varrido (fail closed): quando a palavra de comando do
+# início (depois de `VAR=x` e de prefixos como `sudo`/`env`/`xargs`) ou um comando adiante na mesma
+# linha (`cat <<EOF | bash`) é shell ou interpretador (`bash`, `sh`, `python3`, `node`, `ssh`...),
+# ou quando o delimitador não está entre aspas/escapado e o corpo tem `$(` ou crase (o bash expande
+# e executa). Comando que não dá para determinar também mantém o corpo.
+#
 # LIMITAÇÃO conhecida (fail closed): `case ... esac` dentro de `$( )` (o `pat)` desbalancearia a
 # pilha) e `${...}` que contenha aspas, crase ou `$( )` não são interpretados com segurança; nesses
 # casos o texto volta INTEIRO. O delimitador é lido como palavra inteira (aspas e `\`
@@ -108,7 +114,8 @@ sub _skip_braces {
 sub _read_delimiter {
   my ($s, $j) = @_;
   my $n     = length $s;
-  my $delim = '';
+  my $delim  = '';
+  my $quoted = 0;
   while ($j < $n) {
     pos($s) = $j;
     if ($s =~ /\G([^\s;&|()<>'"\\\$`]+)/gc) {
@@ -121,18 +128,21 @@ sub _read_delimiter {
       my $e = index($s, "'", $j + 1);
       return unless $e >= 0;
       $delim .= substr($s, $j + 1, $e - $j - 1);
-      $j = $e + 1;
+      $quoted = 1;
+      $j      = $e + 1;
     } elsif ($ch eq '"') {
       my $e = index($s, '"', $j + 1);
       return unless $e >= 0;
       my $inner = substr($s, $j + 1, $e - $j - 1);
       return if $inner =~ /[\\\$`]/;
       $delim .= $inner;
-      $j = $e + 1;
+      $quoted = 1;
+      $j      = $e + 1;
     } elsif ($ch eq '\\') {
       my $next = $j + 1 < $n ? substr($s, $j + 1, 1) : '';
       return if $next eq '' || $next eq "\n";
       $delim .= $next;
+      $quoted = 1;
       $j += 2;
     } elsif ($ch =~ /[\$`]/) {
       return;
@@ -141,7 +151,68 @@ sub _read_delimiter {
     }
   }
   return if $delim eq '';
-  return ($delim, $j);
+  return ($delim, $j, $quoted);
+}
+
+my $SHELLS = qr/\A(?:bash|sh|zsh|dash|ksh|csh|tcsh|ash|fish|busybox|eval|source|\.|python[0-9.]*|node|perl|ruby|php[0-9.]*|deno|bun|tsx|ts-node|osascript|ssh)\z/;
+my $PREFIXES = qr/\A(?:sudo|doas|env|command|builtin|exec|time|nohup|xargs|nice|ionice|timeout|stdbuf|setsid|\{|!|if|then|do|else|elif|while|until)\z/;
+
+sub _base_word {
+  my ($w) = @_;
+  $w =~ s/^["']//;
+  $w =~ s/["']\z//;
+  $w =~ s{.*/}{};
+  return $w;
+}
+
+sub _command_is_shell {
+  my ($seg) = @_;
+  my @tok;
+  while ($seg =~ /\G\s*((?:[^\s'"\\]|'[^']*'|"[^"]*"|\\.)+)/gc) {
+    push @tok, $1;
+    last if @tok >= 40;
+  }
+  $seg =~ /\G\s*/gc;
+  return 1 if pos($seg) < length $seg;
+  my $k = 0;
+  while ($k < @tok) {
+    my $t = $tok[$k];
+    if ($t =~ /\A[A-Za-z_][A-Za-z0-9_]*=/) {
+      $k++;
+    } elsif ($t =~ /\A[0-9]*(?:>>?|<|>&|<&)\z/) {
+      $k += 2;
+    } elsif ($t =~ /\A[0-9]*[<>]/) {
+      $k++;
+    } else {
+      last;
+    }
+  }
+  return 0 if $k >= @tok;
+  my $word = _base_word($tok[$k]);
+  return 1 if $word =~ $SHELLS;
+  if ($word =~ $PREFIXES) {
+    for my $t (@tok[$k + 1 .. $#tok]) {
+      return 1 if _base_word($t) =~ $SHELLS;
+    }
+  }
+  return 0;
+}
+
+sub _runs_code {
+  my ($s, $from, $to, $after) = @_;
+  my $n   = length $s;
+  my $len = $to - $from;
+  return 1 if $len > 512;
+  return 1 if _command_is_shell(substr($s, $from, $len));
+  my $e    = index($s, "\n", $after);
+  my $rest = $e < 0 ? $n - $after : $e - $after;
+  return 1 if $rest > 512;
+  my @pieces = split /(?:[;|]|(?<![<>])&(?!>))+/, substr($s, $after, $rest);
+  shift @pieces;
+  for my $piece (@pieces) {
+    return 1 if _command_is_shell($piece);
+  }
+  return 0;
 }
 
 sub strip_heredoc_bodies {
@@ -150,7 +221,8 @@ sub strip_heredoc_bodies {
   my $i  = 0;
   my $dq = 0;
   my (@stack, @pending, @cuts);
-  my $case_re = qr/(?:\A|[\s;&|])case\s/;
+  my $case_re   = qr/(?:\A|[\s;&|])case\s/;
+  my $cmd_start = 0;
 
   while ($i < $n) {
     pos($s) = $i;
@@ -179,9 +251,10 @@ sub strip_heredoc_bodies {
         $i = $j;
       } elsif (substr($s, $i + 1, 1) eq '(') {
         my $arith = _char_at($s, $i + 2) eq '(';
-        push @stack, { ret => 1, depth => $arith ? 1 : 0, arith => $arith, start => $i + 2 };
+        push @stack, { ret => 1, depth => $arith ? 1 : 0, arith => $arith, saved => $cmd_start };
         $dq = 0;
         $i += $arith ? 3 : 2;
+        $cmd_start = $i;
       } elsif (substr($s, $i + 1, 1) eq '{') {
         my $j = _skip_braces($s, $i);
         return $_[0] unless defined $j;
@@ -193,7 +266,9 @@ sub strip_heredoc_bodies {
     }
 
     if ($s =~ /\G([^\\'"`\$()#<\n]+)/gc) {
-      return $_[0] if @stack && $1 =~ $case_re;
+      my $run = $1;
+      return $_[0] if @stack && $run =~ $case_re;
+      $cmd_start = $i + length $1 if $run =~ /\A(.*(?:[;|]|(?<![<>])&(?!>)))/s;
     }
     if ($s =~ /\G(?:"[^\\"`\$]*(?:\$[A-Za-z_][A-Za-z0-9_]*[^\\"`\$]*)*"|'[^']*'|`[^`\\]*`)/gc) {
       $i = pos($s);
@@ -211,6 +286,7 @@ sub strip_heredoc_bodies {
     if ($c eq "\n") {
       if (!@pending) {
         $i++;
+        $cmd_start = $i;
         next;
       }
       my $p = $i + 1;
@@ -224,7 +300,9 @@ sub strip_heredoc_bodies {
           $line =~ s/^\t+// if $h->{strip};
           my $next = $e < 0 ? $n : $e + 1;
           if ($line eq $h->{delim}) {
-            push @cuts, $e < 0 ? [$from - 1, $n] : [$from, $next];
+            my $executes = $h->{keep}
+              || (!$h->{quoted} && substr($s, $from, $p - $from) =~ /\$\(|`/);
+            push @cuts, $e < 0 ? [$from - 1, $n] : [$from, $next] unless $executes;
             $p     = $next;
             $found = 1;
             last;
@@ -233,8 +311,9 @@ sub strip_heredoc_bodies {
         }
         return $_[0] unless $found;
       }
-      @pending = ();
-      $i       = $p;
+      @pending   = ();
+      $i         = $p;
+      $cmd_start = $p;
     } elsif ($c eq '\\') {
       $i += 2;
     } elsif ($c eq "'") {
@@ -252,8 +331,9 @@ sub strip_heredoc_bodies {
       my $next = substr($s, $i + 1, 1);
       if ($next eq '(') {
         my $arith = _char_at($s, $i + 2) eq '(';
-        push @stack, { ret => 0, depth => $arith ? 1 : 0, arith => $arith, start => $i + 2 };
+        push @stack, { ret => 0, depth => $arith ? 1 : 0, arith => $arith, saved => $cmd_start };
         $i += $arith ? 3 : 2;
+        $cmd_start = $i;
       } elsif ($next eq "'") {
         my $j = _skip_ansi_quote($s, $i);
         return $_[0] unless defined $j;
@@ -267,21 +347,26 @@ sub strip_heredoc_bodies {
       }
     } elsif ($c eq '(') {
       if (substr($s, $i + 1, 1) eq '(') {
-        push @stack, { ret => 0, depth => 1, arith => 1, start => $i + 2 };
+        push @stack, { ret => 0, depth => 1, arith => 1, saved => $cmd_start };
         $i += 2;
+        $cmd_start = $i;
       } else {
         $stack[-1]{depth}++ if @stack;
         $i++;
+        $cmd_start = $i;
       }
     } elsif ($c eq ')') {
+      $i++;
+      $cmd_start = $i;
       if (@stack) {
         if ($stack[-1]{depth} == 0) {
-          $dq = (pop @stack)->{ret};
+          my $frame = pop @stack;
+          $dq        = $frame->{ret};
+          $cmd_start = $frame->{saved};
         } else {
           $stack[-1]{depth}--;
         }
       }
-      $i++;
     } elsif ($c eq '#') {
       my $prev = $i > 0 ? substr($s, $i - 1, 1) : '';
       if ($prev eq '' || $prev =~ /[\s;&|()<>]/) {
@@ -307,9 +392,15 @@ sub strip_heredoc_bodies {
       if ($allowed) {
         pos($s) = $j;
         $s =~ /\G[ \t]*/gc;
-        my ($delim, $after) = _read_delimiter($s, pos($s));
+        my ($delim, $after, $quoted) = _read_delimiter($s, pos($s));
         if (defined $delim) {
-          push @pending, { delim => $delim, strip => $strip };
+          push @pending,
+            {
+              delim  => $delim,
+              strip  => $strip,
+              quoted => $quoted,
+              keep   => _runs_code($s, $cmd_start, $i, $after),
+            };
           $i = $after;
           next;
         }
