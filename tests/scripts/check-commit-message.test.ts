@@ -99,6 +99,22 @@ describe('commit-msg — sem node no PATH, o fallback do fnm compara a versão p
     assert.match(chosen, /\/v26\.0\.0\/installation\/bin\/node$/);
   });
 
+  it('aceita metadado de build: v26.0.0+nightly é escolhido e empata abaixo de v26.0.0', () => {
+    assert.match(
+      nodeChosenByFallback(['v26.0.0+nightly']),
+      /\/v26\.0\.0\+nightly\/installation\/bin\/node$/,
+    );
+    assert.match(
+      nodeChosenByFallback(['v26.0.0+nightly', 'v26.0.0']),
+      /\/v26\.0\.0\/installation\/bin\/node$/,
+    );
+  });
+
+  it('sem nenhum diretório no formato de versão, cai no último do glob e roda o check', () => {
+    const chosen = nodeChosenByFallback(['lts-latest', 'system']);
+    assert.match(chosen, /\/system\/installation\/bin\/node$/);
+  });
+
   it('segue sem erro quando não há versão alguma do fnm', () => {
     assert.equal(nodeChosenByFallback([]), '');
   });

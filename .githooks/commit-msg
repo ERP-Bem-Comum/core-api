@@ -44,11 +44,13 @@ sub by_version {
 }
 
 unless ($node) {
+  my @all = glob("$ENV{HOME}/.local/share/fnm/node-versions/*/installation/bin");
   my @fnm = map { $_->[1] }
     sort by_version
-    map { m{/node-versions/v?(\d+(?:\.\d+)*)(-[^/]*)?/installation/bin\z} ? [[split /\./, $1], $_, ($2 // '') eq '' ? 1 : 0] : () }
-    glob("$ENV{HOME}/.local/share/fnm/node-versions/*/installation/bin");
-  $node = "$fnm[-1]/node" if @fnm;
+    map { m{/node-versions/v?(\d+(?:\.\d+)*)([-+][^/]*)?/installation/bin\z} ? [[split /\./, $1], $_, ($2 // '') eq '' ? 1 : 0] : () }
+    @all;
+  my @pick = @fnm ? @fnm : @all;
+  $node = "$pick[-1]/node" if @pick;
 }
 exit 0 unless length $node && -x $node;
 
