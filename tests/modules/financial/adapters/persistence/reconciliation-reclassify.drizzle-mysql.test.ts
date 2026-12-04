@@ -47,6 +47,7 @@ import { createInMemoryContractCategorizationReadStore } from '#src/modules/cont
 import { createInMemoryCedenteAccountStore } from '#src/modules/financial/adapters/persistence/repos/cedente-account-store.in-memory.ts';
 import { createInMemoryTaxonomyPathRead } from '#src/modules/financial/adapters/persistence/repos/taxonomy-path-read.in-memory.ts';
 import { saveDocument } from '#src/modules/financial/application/use-cases/save-document.ts';
+import { noDuplicateDocuments } from '#tests/support/no-duplicate-documents.ts';
 import { confirmReconciliation } from '#src/modules/financial/application/use-cases/confirm-reconciliation.ts';
 import { applyPayableEvent } from '#src/modules/financial/application/use-cases/apply-payable-event.ts';
 import { importStatement } from '#src/modules/financial/domain/statement/bank-statement.ts';
@@ -119,6 +120,7 @@ if (!process.env['MYSQL_INTEGRATION']) {
       const save = saveDocument({
         repo: createDrizzleDocumentRepository(handle),
         clock: ClockReal(),
+        documentIdentityReader: noDuplicateDocuments,
         contractCategorizationReader: createInMemoryContractCategorizationReadStore(),
         cedenteAccountStore: createInMemoryCedenteAccountStore(),
       });

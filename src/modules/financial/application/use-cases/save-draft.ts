@@ -24,11 +24,18 @@ import type {
   DocumentRepository,
   DocumentRepositoryError,
 } from '../../domain/document/repository.ts';
+import type { DuplicateDocumentError } from '../../domain/document/document-identity.ts';
+import type {
+  DocumentIdentityReader,
+  DocumentIdentityReadError,
+} from '../ports/document-identity-reader.ts';
+import { ensureNotDuplicate } from '../duplicate-document-guard.ts';
 import { buildTimelineEntries } from '../timeline-recording.ts';
 
 export type SaveDraftDeps = Readonly<{
   repo: DocumentRepository;
   clock: Clock;
+  documentIdentityReader: DocumentIdentityReader;
 }>;
 
 // Campos opcionais para o rascunho — qualquer campo pode ser nulo/omitido (US7).
@@ -76,7 +83,9 @@ export type SaveDraftError =
   | Money.MoneyError
   | Retention.RetentionError
   | RegisteredTax.RegisteredTaxError
-  | UserRef.UserRefError;
+  | UserRef.UserRefError
+  | DuplicateDocumentError
+  | DocumentIdentityReadError;
 
 const optionalMoney = (
   cents: number | null | undefined,
@@ -184,6 +193,9 @@ export const saveDraft =
       ...(sourceFileRef !== null ? { sourceFileRef } : {}),
     });
     if (!draft.ok) return err(draft.error);
+
+    const unique = await ensureNotDuplicate(deps.documentIdentityReader, draft.value.document);
+    if (!unique.ok) return err(unique.error);
 
     // Trilha: marco de rascunho. before/payables*=null (documento novo, sem títulos no Draft).
     const event = draft.value.events[0];

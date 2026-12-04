@@ -17,7 +17,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { summarize, render } from '../../scripts/claude/logbook.ts';
 
-const HOOK = path.resolve(import.meta.dirname, '../../.claude/hooks/logbook.sh');
+const HOOK = path.resolve(import.meta.dirname, '../../.claude/hooks/logbook.pl');
 
 interface Evt {
   ts: string;
@@ -38,7 +38,7 @@ describe('logbook — o hook grava o que precisa e nada além', () => {
   it('registra uma linha JSON com sessão e evento', () => {
     const dir = mkdtempSync(path.join(tmpdir(), 'logbook-'));
     mkdirSync(path.join(dir, '.claude'), { recursive: true });
-    execFileSync('bash', [HOOK], {
+    execFileSync('perl', [HOOK], {
       input: JSON.stringify({ session_id: 'ABC123', hook_event_name: 'SessionStart' }),
       encoding: 'utf8',
       env: { ...process.env, CLAUDE_PROJECT_DIR: dir },
@@ -53,7 +53,7 @@ describe('logbook — o hook grava o que precisa e nada além', () => {
   it('não grava nada sem session_id — linha órfã não ajuda ninguém', () => {
     const dir = mkdtempSync(path.join(tmpdir(), 'logbook-'));
     mkdirSync(path.join(dir, '.claude'), { recursive: true });
-    execFileSync('bash', [HOOK], {
+    execFileSync('perl', [HOOK], {
       input: JSON.stringify({ hook_event_name: 'Stop' }),
       encoding: 'utf8',
       env: { ...process.env, CLAUDE_PROJECT_DIR: dir },

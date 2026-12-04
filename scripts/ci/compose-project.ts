@@ -9,6 +9,25 @@
 
 export const TEST_COMPOSE_PROJECT = 'core-api-test';
 
+/**
+ * Ambiente do projeto de teste, passado ao `docker compose` e ao `node --test`: nomes de
+ * container, volume e rede com prefixo próprio, e portas de host fora das do dev.
+ *
+ * @see tests/scripts/compose-project.test.ts
+ */
+export const TEST_COMPOSE_ENV: Readonly<Record<string, string>> = {
+  CORE_API_NAME_PREFIX: TEST_COMPOSE_PROJECT,
+  CORE_API_SECRETS_DIR: './secrets-test',
+  MINIO_ROOT_USER: 'test-access-key',
+  MINIO_ROOT_PASSWORD: 'test-secret-key-min-8-chars',
+  MYSQL_PORT: '3316',
+  MINIO_API_PORT: '9100',
+  MINIO_CONSOLE_PORT: '9101',
+  MAILPIT_SMTP_PORT: '1125',
+  MAILPIT_UI_PORT: '8125',
+  S3_ENDPOINT: 'http://localhost:9100',
+};
+
 export const composeUpArgs = (services: readonly string[]): readonly string[] => [
   'compose',
   '-p',

@@ -423,5 +423,10 @@
     "to": null,
     "reason": "Debate do ambiente de dados, com réplica e medições — arquivado na discussão #968; debate é a forma que Discussions serve melhor que arquivo",
     "since": "2026-09-02"
+  },
+  ".claude/hooks/pre-commit-tombstone.sh": {
+    "to": ".claude/hooks/pre-commit-tombstone.pl",
+    "reason": "Hooks migrados de shell para Perl: mesmo gate de tombstone, nova extensão",
+    "since": "2026-11-18"
   }
 }

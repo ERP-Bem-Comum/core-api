@@ -3,7 +3,7 @@ inquiry: 0035
 title: 'Duas normas que a medição contradiz — migration "sempre gerada" e a proibição global de ODKU'
 state: open
 opened: 2026-09-01
-last_reviewed: 2026-09-01
+last_reviewed: 2026-12-02
 open_outputs: 4 # migrar para issue — ver README §Saídas
 ---
 
@@ -129,6 +129,87 @@ tables with multiple unique indexes**"_. O docblock leu como "evitar sempre".
   next-key lock por escrita; o repositório tem 42 call sites de `for('update')` e **apenas 2** de
   `withDeadlockRetry`, ambos no `financial`. Medir esse custo é trabalho não feito.
 
+### Revisão de 2026-12-02
+
+Revisão dos 90 dias, conferida contra o código do `dev` em `d6a020ae`. Nenhuma das quatro perguntas foi
+respondida pelo dono do repo e nenhuma das duas normas mudou. A revisão achou, porém, **dois erros na
+medição de 01/09** sobre a saída (b), e eles mudam a forma dela.
+
+**(a) Migrations: o volume cresceu, a forma não mudou.**
+
+- `CLAUDE.md:53` está idêntico: _"**Escrever migration à mão** — sempre `pnpm run db:generate`."_
+  Nenhum commit tocou a linha desde 01/09.
+- Universo: **136** `.sql` em `src/modules/*/adapters/persistence/migrations/mysql/` (auth 11 ·
+  budget-plans 10 · contracts 24 · financial 62 · notifications 2 · partners 25 · programs 2). Na árvore
+  do fim de 01/09 (`571a14d7`) eram 124, um a mais que os 123 do laudo; a diferença não foi investigada.
+  São **12 novas** desde então. A `financial/0060_thick_photon.sql` entrou e saiu no revert `ae6faa1f`.
+- Das 12 novas, **4 têm marca de edição manual**, achadas por grep, sem o oráculo `drizzle-kit export`,
+  que esta revisão não rodou: `financial/0057_lying_vindicator.sql` (comentário, `ENGINE=InnoDB` em `:13`,
+  backfill), `financial/0058_melodic_nick_fury.sql` (comentário), `partners/0020_mixed_randall.sql`
+  (comentário) e `partners/0023_fearless_spot.sql` (comentário e DML). **As 4 declaram a edição.** A
+  `0057:3-5` diz: _"ENGINE/CHARSET inseridos MANUALMENTE: o drizzle-kit 0.45.x não os emite"_. O padrão
+  que a (a1) quer promover continua sendo o que se pratica.
+- A razão 2 (`ENGINE`/`CHARSET`) continua valendo. O `drizzle-orm` instalado é o 0.45.2, e o próprio
+  schema manda inserir à mão (`src/modules/financial/adapters/persistence/schemas/mysql.ts:763-764`).
+- O gate da (a2) não existe. Nada em `tests/cleanup/` trata de migration: `git ls-files tests | grep -i
+  migrat` devolve só `tests/infra/`, `tests/jobs/migrate/` e
+  `tests/modules/contracts/adapters/persistence/migrations/mysql.test.ts`, e nenhum deles cobra a
+  declaração de edição.
+- As issues [#808](https://github.com/ERP-Bem-Comum/core-api/issues/808),
+  [#926](https://github.com/ERP-Bem-Comum/core-api/issues/926) e
+  [#927](https://github.com/ERP-Bem-Comum/core-api/issues/927) foram fechadas em 18/11 como
+  `NOT_PLANNED` no reset do quadro (label `reset-quadro-2026-11`), **sem PR**. Os defeitos não foram
+  corrigidos, só saíram do quadro. Continuam valendo como evidência na §6, mas não são trabalho em curso.
+
+**(b) ODKU: duas correções à medição de 01/09.**
+
+1. **O ADR-0020 não proíbe ODKU. Ele o libera.** Não existe §"Padrão de upsert" no
+   [ADR-0020](../architecture/adr/0020-mysql-only-supersedes-dual-dialect.md): o arquivo tem um commit
+   só (`bd1b8cce`) e nenhuma seção com esse nome. Em `0020-mysql-only-supersedes-dual-dialect.md:89-93`,
+   sob "🆕 Agora permitidas", ele diz sobre `ON DUPLICATE KEY UPDATE`: _"Sem SQLite, é a sintaxe
+   canônica."_ A proibição vive **só** em dois comentários de código que citam a seção inexistente:
+   `src/modules/financial/adapters/persistence/repos/document-repository.drizzle.ts:8-12` e
+   `src/modules/financial/adapters/persistence/repos/remittance-repository.drizzle.ts:187-192`.
+   - Consequência para a §5: **a (b2) não tem o que `supersede`.** O decidido, que é o ADR aceito, já
+     permite ODKU. O código de dois adapters proíbe por conta própria.
+   - A divergência é o inverso do que a §1 afirmou. Não é uma norma mais larga que o risco. Não há norma
+     decidida: há uma convenção local que cita um ADR que diz o contrário.
+   - Detalhe a mais: o ADR "prefere" `onConflictDoUpdate`, que o `drizzle-orm` 0.45.2 não tem em
+     `mysql-core`. O `mysql-core/query-builders/insert.d.ts` só expõe `onDuplicateKeyUpdate`.
+2. **"0 dos 47 call sites reúnem a condição" não vale para `fin_cedente_accounts`.** A tabela tem PK
+   `id` e `fin_cedente_accounts_natural_key_uq` (`schemas/mysql.ts:659` e `:729-735`), ou seja, duas
+   uniques.
+   - O laudo a descartou porque a PK é um UUID novo a cada chamada. Isso só vale na criação.
+   - A edição usa o mesmo `save` (`src/modules/financial/application/use-cases/edit-cedente-account.ts:189`).
+     Ela chega com o `id` existente, que colide na PK, e pode trocar banco, agência e conta (`:160-164`)
+     sem conferir a chave natural antes. Se a nova chave for de outra conta viva, as duas uniques colidem
+     com linhas diferentes. É a condição literal do Refman (`15-sql-statements.part02.md:2838`).
+   - A criação também colide pela chave natural, sem erro. O próprio adapter registra isso desde 18/08
+     (`cedente-account-store.drizzle.ts:148-153`): um INSERT de id novo vira UPDATE da conta que já existe.
+   - **Não foi medido** o que a edição faz em runtime (UPDATE silencioso ou erro 1062). Isso exige MySQL,
+     e esta revisão não subiu banco.
+
+Há também um viés de sobrevivência que a contagem por call site não enxerga: onde o risco do manual
+existe de verdade, ODKU **não** foi usado. O `remittance-repository.drizzle.ts:187-192` recusa ODKU porque
+`fin_remittances` tem PK e `fin_remittances_account_nsa_uq` (`schemas/mysql.ts:1322`), e registra que _"foi
+exatamente esse defeito que o teste de integração pegou"_. Contar só os lugares que usam ODKU mede a
+amostra que já passou pelo filtro.
+
+**Contagem atual:** 48 call sites de `onDuplicateKeyUpdate` em 15 arquivos de `src/` (eram 47). O único
+novo é `cedente-account-store.drizzle.ts:271`, sobre `fin_convenio_nsa`, que só tem PK
+(`schemas/mysql.ts:765-778`) e não reúne a condição.
+
+**A citação do Refman 8.0 continua sem correção.** O `document-repository.drizzle.ts` ainda cita §13.2.6.2
+em `:11`, §15.7 em `:12` e §15.7.2.4 em `:20`. O arquivo teve dois commits desde 01/09 (`5f646eb4` e
+`f23d9b2b`), nenhum no docblock.
+
+**(3) e (4)** são perguntas de análise, e o código não as responde. A correção 1 é mais um caso para a
+(4): a "proibição global" era ela mesma uma norma escrita em comentário e atribuída a um ADR que não a
+contém.
+
+**Estado: mantido `open`.** A inquiry não declara gatilho. Todas as saídas pedem decisão do dono do repo,
+e nenhuma foi tomada.
+
 ---
 
 ## 4. Análise interna
@@ -173,6 +254,11 @@ Nenhuma decisão tomada — as duas saídas mexem em norma, e a norma é do dono
       corrigir o **motivo escrito** em `document-repository.drizzle.ts:8-12` e a numeração do Refman.
 - [ ] **(b2)** Se não se sustenta: ADR novo que `supersede` a §"Padrão de upsert" do ADR-0020,
       declarando a condição real (tabela com ≥ 2 uniques colidíveis no mesmo caminho de escrita).
+
+> **Revisão de 2026-12-02:** a premissa da (b1) e da (b2) caiu. O ADR-0020 não tem §"Padrão de upsert" e
+> já lista ODKU entre as features permitidas (`0020-…md:89-93`). A proibição só existe em dois comentários
+> de adapter. E `fin_cedente_accounts` reúne a condição do manual no caminho de edição. Ver §3, "Revisão
+> de 2026-12-02".
 
 **O que NÃO se decide aqui:** o custo do substituto de ODKU em contenção — não foi medido, e medi-lo
 exige banco com dado, que a sessão não teve. O único banco alcançável tinha 26 das 67 tabelas e zero

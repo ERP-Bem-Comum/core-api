@@ -34,6 +34,8 @@ const NOT_FOUND_CODES: ReadonlySet<string> = new Set([
 ]);
 
 const CONFLICT_CODES: ReadonlySet<string> = new Set([
+  'document-duplicate-access-key',
+  'document-duplicate-number',
   'invalid-state-transition',
   'document-version-conflict',
   // O CAS por título não casou — outra escrita alcançou o título primeiro. É conflito de ESTADO,
@@ -206,6 +208,7 @@ const UNAVAILABLE_CODES: ReadonlySet<string> = new Set([
   // 422 — "regra de negócio inválida" —, mandando o operador procurar defeito num dado que está
   // certo, enquanto o problema é o banco.
   'van-quarantine-unavailable',
+  'document-identity-read-failure',
 ]);
 
 // NOTA (019): `cedente-account-not-found` NÃO está em NOT_FOUND_CODES de propósito → default 422.
@@ -385,6 +388,9 @@ const SLUG_MESSAGES: Readonly<Record<string, string>> = {
   'paid-at-in-future': 'A data de pagamento não pode ser futura.',
   'invalid-access-key': 'Chave de acesso inválida: informe os 44 dígitos da DANFE.',
   'access-key-required-for-danfe': 'A chave de acesso (44 dígitos) é obrigatória para DANFE.',
+  'document-duplicate-access-key': 'Já existe um documento lançado com esta chave de acesso.',
+  'document-duplicate-number':
+    'Já existe um documento lançado com este fornecedor, tipo, número e série.',
   'invalid-competencia': 'Competência inválida: informe o mês no formato AAAA-MM.',
   'transaction-already-reconciled': 'A transação já está conciliada.',
   'reconciliation-already-undone': 'A conciliação já foi desfeita.',

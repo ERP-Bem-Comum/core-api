@@ -12,6 +12,7 @@ import { ClockFixed } from '#src/shared/adapters/clock-fixed.ts';
 import { createInMemoryDocumentRepository } from '#src/modules/financial/adapters/persistence/repos/document-repository.in-memory.ts';
 import { createInMemoryOutbox } from '#src/modules/financial/adapters/outbox/outbox.in-memory.ts';
 import { saveDocument } from '#src/modules/financial/application/use-cases/save-document.ts';
+import { noDuplicateDocuments } from '#tests/support/no-duplicate-documents.ts';
 import { createInMemoryCedenteAccountStore } from '#src/modules/financial/adapters/persistence/repos/cedente-account-store.in-memory.ts';
 import { createInMemoryContractCategorizationReadStore } from '#src/modules/contracts/public-api/index.ts';
 import type { DocumentSaved } from '#src/modules/financial/domain/document/events.ts';
@@ -44,6 +45,7 @@ describe('financial/application — DocumentSaved enriquecido para projeção (#
     const result = await saveDocument({
       repo,
       clock: CLOCK,
+      documentIdentityReader: noDuplicateDocuments,
       contractCategorizationReader: emptyReader,
       cedenteAccountStore: emptyCedente,
     })(nfseCommand());

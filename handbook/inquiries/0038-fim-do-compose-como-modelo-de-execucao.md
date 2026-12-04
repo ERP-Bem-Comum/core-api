@@ -3,7 +3,7 @@ inquiry: 0038
 title: 'O fim do `compose.yaml` como modelo de execução — o que o substitui, e o que ele carregava sem estar declarado'
 state: open
 opened: 2026-09-04
-last_reviewed: 2026-09-04
+last_reviewed: 2026-12-02
 open_outputs: 2 # substituto da infra de teste (§9) · existe gerador compose→taskdef no ERP-INFRA? (§4)
 ---
 
@@ -168,6 +168,30 @@ Medição: as unidades não diferem no conteúdo da imagem, apenas em `command` 
 Questão aberta que acompanha: **manter algum caminho local de integração?** Os 4 scripts de e2e sobem MySQL via compose; se ele morrer inteiro, e2e e integração passam a existir apenas como job do Actions.
 
 ---
+
+### Revisão de 2026-12-02 — o papel (a) ficou isolável, e o papel (b) encolhe com o ADR-0077
+
+Revisão dos 90 dias, sobre `dev` em `7ed4ff74`. A decisão da §9 segue **pendente**, porque é do dono do repo.
+Dois fatos novos mudam o custo das opções:
+
+- **A infraestrutura de teste passou a coexistir com a de dev** (`dc691544`). Antes, o `compose.yaml` fixava
+  `container_name`, nome de volume e de rede, e lia os secrets de `./secrets`. Com o dev de pé, o projeto
+  `core-api-test` não subia. Sem o dev, ele reusaria o volume de dados dele. E durante a execução a troca de
+  `./secrets` deixava o MySQL de dev `unhealthy`. Hoje os nomes vêm de `CORE_API_NAME_PREFIX`, os secrets de
+  `CORE_API_SECRETS_DIR`, e o runner usa `core-api-test`, `./secrets-test` e portas próprias
+  (`scripts/ci/compose-project.ts`, `TEST_COMPOSE_ENV`). Medido com o dev de pé: storage 13/13, notifications
+  104/105, infra 21/21 e financial 223/223, com os secrets do dev idênticos byte a byte.
+  - **Para a §9:** a opção "compose reduzido só à infra" perde o principal custo operacional que tinha. A
+    integração local, que hoje funciona ao lado do dev, é um argumento a favor de manter algum caminho local.
+  - **Para a §6:** o backup e restore de `./secrets` deixou de existir. O runner escreve os fixtures numa
+    pasta só dele.
+- **O [ADR-0077](../architecture/adr/0077-background-work-in-process-supersedes-0041.md) (Accepted, 02/12) leva os
+  grupos de worker e os jobs periódicos para dentro do processo HTTP, ligados por configuração.** Quando for
+  executado, o papel (b) da §3.4 encolhe para um processo, e a linha `worker-runner-compose.test.ts` da §7
+  ("produção roda 1 processo por grupo") terá de ser revista junto.
+
+O item 5 dos próximos passos (achados colaterais) segue aberto. O `docker compose --profile workers up -d` ainda
+depende de `--profile app`.
 
 ## 10. Próximos passos registrados
 

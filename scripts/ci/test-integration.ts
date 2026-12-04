@@ -17,6 +17,7 @@ import {
   composeUpArgs,
   infraFailureMessage,
   inspectStateArgs,
+  TEST_COMPOSE_ENV,
 } from './compose-project.ts';
 import { backupAndWriteTestSecrets, restoreSecrets, type SecretBackup } from './secrets-vault.ts';
 import { mysqlTestConnectionString } from '#tests/support/mysql-conn.ts';
@@ -25,26 +26,27 @@ const EX_USAGE = 64; // sysexits.h — uso inválido.
 
 type Suite = Readonly<{
   services: readonly ('mysql' | 'minio' | 'mailpit')[];
-  secrets: boolean; // cria os secrets de teste do MySQL
   env: Readonly<Record<string, string>>;
   concurrency1: boolean; // --test-concurrency=1
   paths: readonly string[];
 }>;
 
-// Diretório dos secrets (o compose lê de `./secrets/*.txt`).
-const SECRETS_DIR = 'secrets';
+// Diretório dos secrets do projeto de teste: o compose lê de `CORE_API_SECRETS_DIR`, e o `./secrets`
+// do dev nunca é tocado.
+const SECRETS_DIR = TEST_COMPOSE_ENV['CORE_API_SECRETS_DIR'] ?? './secrets-test';
 
-// Secrets de TESTE (valores fixos, não-prod) — espelham o que os scripts inline criavam.
-// Chave = nome do arquivo (sem o prefixo `secrets/`); o `secrets-vault` resolve contra o `SECRETS_DIR`.
+// Secrets de TESTE (valores fixos, não-prod). Chave = nome do arquivo; o `secrets-vault` resolve contra
+// o `SECRETS_DIR`. As credenciais do MinIO são as mesmas que o `TEST_COMPOSE_ENV` exporta aos testes.
 const TEST_SECRETS: Readonly<Record<string, string>> = {
   'mysql_root_password.txt': 'rootpw-migration-test-only',
   'mysql_app_password.txt': 'apppw-migration-test-only',
   'mysql_readonly_password.txt': 'ropw-migration-test-only',
+  'minio_root_user.txt': TEST_COMPOSE_ENV['MINIO_ROOT_USER'] ?? '',
+  'minio_root_password.txt': TEST_COMPOSE_ENV['MINIO_ROOT_PASSWORD'] ?? '',
 };
 
 const mysqlSuite = (env: Readonly<Record<string, string>>, paths: readonly string[]): Suite => ({
   services: ['mysql'],
-  secrets: true,
   env,
   concurrency1: true,
   paths,
@@ -55,8 +57,14 @@ const mysqlSuite = (env: Readonly<Record<string, string>>, paths: readonly strin
 // de cada suite (helper load-fixture) — sem `compose.etl.yaml`. root já tem DROP/CREATE DATABASE.
 const ETL_DB_ENV: Readonly<Record<string, string>> = {
   PARTNERS_ETL_INTEGRATION: '1',
-  ETL_LEGACY_CONNECTION_STRING: mysqlTestConnectionString({ database: 'legacy' }),
-  ETL_CORE_CONNECTION_STRING: mysqlTestConnectionString({ database: 'core' }),
+  ETL_LEGACY_CONNECTION_STRING: mysqlTestConnectionString({
+    database: 'legacy',
+    env: TEST_COMPOSE_ENV,
+  }),
+  ETL_CORE_CONNECTION_STRING: mysqlTestConnectionString({
+    database: 'core',
+    env: TEST_COMPOSE_ENV,
+  }),
 };
 
 const SUITES: Readonly<Record<string, Suite>> = {
@@ -159,6 +167,8 @@ const SUITES: Readonly<Record<string, Suite>> = {
   ]),
   financial: mysqlSuite({ MYSQL_INTEGRATION: '1' }, [
     'tests/modules/financial/adapters/persistence/document-repository.drizzle-mysql.test.ts',
+    'tests/modules/financial/adapters/persistence/document-identity-reader.drizzle-mysql.test.ts',
+    'tests/modules/financial/adapters/persistence/document-identity-reservation.drizzle-mysql.test.ts',
     // FIN-DOC-SUBCATEGORY-STAMP (#502 · S1) — coluna subcategory_ref em fin_documents +
     // fin_payable_view (CA1 information_schema) + regressão dos refs irmãos (CA8). Não executado
     // nesta janela (#500); registrado para o ritual manual / quando o runner de integração fechar.
@@ -268,7 +278,6 @@ const SUITES: Readonly<Record<string, Suite>> = {
   'etl:budget-plans': mysqlSuite(ETL_DB_ENV, ['tests/etl/budget-plans/writer.integration.test.ts']),
   storage: {
     services: ['minio'],
-    secrets: false,
     env: { STORAGE_INTEGRATION: '1' },
     concurrency1: false,
     paths: [
@@ -280,21 +289,18 @@ const SUITES: Readonly<Record<string, Suite>> = {
   },
   photo: {
     services: ['minio'],
-    secrets: false,
     env: { STORAGE_INTEGRATION: '1' },
     concurrency1: false,
     paths: ['tests/modules/auth/adapters/storage/profile-photo-storage.s3.integration.test.ts'],
   },
   logo: {
     services: ['minio'],
-    secrets: false,
     env: { STORAGE_INTEGRATION: '1' },
     concurrency1: false,
     paths: ['tests/modules/programs/adapters/storage/logo-storage.s3.integration.test.ts'],
   },
   infra: {
     services: [],
-    secrets: false,
     env: { COMPOSE_INTEGRATION: '1' },
     concurrency1: true,
     paths: ['tests/infra/mysql-compose.test.ts'],
@@ -302,12 +308,11 @@ const SUITES: Readonly<Record<string, Suite>> = {
   notifications: {
     // sobe o Mailpit do compose (profile `mail`; nomeá-lo no `up` ativa o profile) — SMTP efêmero.
     services: ['mailpit'],
-    secrets: false,
     env: {
       NOTIFICATIONS_INTEGRATION: '1',
       EMAIL_PROVIDER: 'smtp',
       SMTP_HOST: '127.0.0.1',
-      SMTP_PORT: '1025',
+      SMTP_PORT: TEST_COMPOSE_ENV['MAILPIT_SMTP_PORT'] ?? '',
       SMTP_SECURE: 'false',
       SMTP_REQUIRE_TLS: 'false',
       // Mailpit aceita qualquer credencial (MP_SMTP_AUTH_ACCEPT_ANY) — valores dummy.
@@ -320,7 +325,6 @@ const SUITES: Readonly<Record<string, Suite>> = {
   },
   etl: {
     services: ['mysql'],
-    secrets: true,
     env: ETL_DB_ENV,
     // Os dois readers recriam o MESMO DB `legacy` (load-fixture) no MySQL de teste —
     // rodar em paralelo colide; serializa (ETL-CONTRACTS-WRITER).
@@ -332,8 +336,11 @@ const SUITES: Readonly<Record<string, Suite>> = {
   },
 };
 
+/** Ambiente de todo comando do projeto de teste: sem ele, o compose resolve os nomes do dev. */
+const composeEnv = (): NodeJS.ProcessEnv => ({ ...process.env, ...TEST_COMPOSE_ENV });
+
 const dockerUp = (services: readonly string[]): number =>
-  spawnSync('docker', composeUpArgs(services), { stdio: 'inherit' }).status ?? 1;
+  spawnSync('docker', composeUpArgs(services), { stdio: 'inherit', env: composeEnv() }).status ?? 1;
 
 // #1103 — despeja a evidência ANTES do `down` apagar os containers: estado de saúde (com a saída
 // das sondas) e log de cada serviço. Best-effort: falha aqui não mascara o exit code do `up`.
@@ -342,7 +349,7 @@ const diagnoseInfra = (services: readonly string[], status: number): void => {
   try {
     // O tipo diz `string`, mas `stdout` vem `null` quando o processo nem inicia (ENOENT,
     // ETIMEDOUT, maxBuffer) — o `TypeError` do `.split` cai no `catch` abaixo.
-    const ids = spawnSync('docker', composePsIdsArgs(), { encoding: 'utf-8' })
+    const ids = spawnSync('docker', composePsIdsArgs(), { encoding: 'utf-8', env: composeEnv() })
       .stdout.split('\n')
       .filter((id) => id.length > 0);
     if (ids.length > 0) {
@@ -350,14 +357,14 @@ const diagnoseInfra = (services: readonly string[], status: number): void => {
       spawnSync('docker', inspectStateArgs(ids), { stdio: 'inherit' });
     }
     process.stderr.write('── docker compose logs ──\n');
-    spawnSync('docker', composeLogsArgs(), { stdio: 'inherit' });
+    spawnSync('docker', composeLogsArgs(), { stdio: 'inherit', env: composeEnv() });
   } catch (error) {
     process.stderr.write(`(diagnóstico indisponível: ${String(error)})\n`);
   }
 };
 
 const dockerDown = (): void => {
-  spawnSync('docker', composeDownArgs(), { stdio: 'ignore' });
+  spawnSync('docker', composeDownArgs(), { stdio: 'ignore', env: composeEnv() });
 };
 
 const runNodeTest = (suite: Suite): number => {
@@ -373,7 +380,7 @@ const runNodeTest = (suite: Suite): number => {
   return (
     spawnSync('node', [...flags, ...suite.paths], {
       stdio: 'inherit',
-      env: { ...process.env, ...suite.env },
+      env: { ...composeEnv(), ...suite.env },
     }).status ?? 1
   );
 };
@@ -388,11 +395,9 @@ const main = (): number => {
     return EX_USAGE;
   }
 
-  // Backup dos secrets de dev preexistentes + escrita dos de teste (0o644). O restore roda no
-  // `finally` — mesmo que o `up` falhe ou o `node --test` saia com exit≠0 — devolvendo o dev intacto.
-  const backup: SecretBackup | undefined = suite.secrets
-    ? backupAndWriteTestSecrets(SECRETS_DIR, TEST_SECRETS)
-    : undefined;
+  // Escreve os secrets de teste (0o644) na pasta do projeto de teste; o restore do `finally` a deixa
+  // como estava, mesmo que o `up` falhe ou o `node --test` saia com exit≠0.
+  const backup: SecretBackup = backupAndWriteTestSecrets(SECRETS_DIR, TEST_SECRETS);
   try {
     if (suite.services.length > 0) {
       const up = dockerUp(suite.services);
@@ -404,7 +409,7 @@ const main = (): number => {
     return runNodeTest(suite);
   } finally {
     if (suite.services.length > 0) dockerDown();
-    if (backup !== undefined) restoreSecrets(backup);
+    restoreSecrets(backup);
   }
 };
 

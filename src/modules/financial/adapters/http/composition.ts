@@ -20,6 +20,9 @@ import {
   createInMemoryDocumentRepository,
   type DocumentStore,
 } from '../persistence/repos/document-repository.in-memory.ts';
+import { createInMemoryDocumentIdentityReader } from '../persistence/repos/document-identity-reader.in-memory.ts';
+import { createDrizzleDocumentIdentityReader } from '../persistence/repos/document-identity-reader.drizzle.ts';
+import type { DocumentIdentityReader } from '../../application/ports/document-identity-reader.ts';
 import { createInMemoryPayableRepository } from '../persistence/repos/payable-repository.in-memory.ts';
 import {
   createInMemoryPayableListView,
@@ -189,6 +192,7 @@ import {
 
 import { saveDocument } from '../../application/use-cases/save-document.ts';
 import { saveDraft } from '../../application/use-cases/save-draft.ts';
+import { findDuplicateDocument } from '../../application/use-cases/find-duplicate-document.ts';
 import { ingestDocument } from '../../application/use-cases/ingest-document.ts';
 import { parseDocument } from '../../application/use-cases/parse-document.ts';
 import { previewRemittance } from '../../application/use-cases/preview-remittance.ts';
@@ -318,6 +322,7 @@ export type FinancialCompositionConfig = Readonly<{
 export type FinancialHttpDeps = Readonly<{
   saveDocument: ReturnType<typeof saveDocument>;
   saveDraft: ReturnType<typeof saveDraft>;
+  findDuplicateDocument: ReturnType<typeof findDuplicateDocument>;
   ingestDocument: ReturnType<typeof ingestDocument>; // #62: ingestão (leitura + storage + rascunho)
   parseDocument: ReturnType<typeof parseDocument>; // #580: leitura pura (parse-only, sem persistir)
   adjustDocument: ReturnType<typeof adjustDocument>;
@@ -472,6 +477,8 @@ type Pools = Readonly<{
   // mysql: read-port de contracts na MESMA conexão (ctr_* no mesmo DB do monólito).
   contractCategorizationReader: ContractCategorizationReadPort;
   repo: DocumentRepository;
+  /** Leitura de identidade fiscal sobre o mesmo armazenamento do `repo`. */
+  documentIdentityReader: DocumentIdentityReader;
   // Fatia 1: escrita POR TÍTULO, separada do `repo`. Quem só muda um título não passa pelo `save`
   // do documento — ver `domain/payable/repository.ts`.
   payableRepo: PayableRepository;
@@ -664,6 +671,7 @@ const buildMemoryPools = (
     costCenterReader,
     programReader,
     repo,
+    documentIdentityReader: createInMemoryDocumentIdentityReader(documentStore),
     // Mesmo `documentStore` do `repo` — o title escrito aqui é o que o `findById` lê (#222).
     payableRepo: createInMemoryPayableRepository(documentStore, timelineStore),
     payableListView: createInMemoryPayableListView(documentSource),
@@ -919,6 +927,7 @@ const buildMysqlPools = async (config: FinancialCompositionConfig): Promise<Pool
   return {
     contractCategorizationReader: contractsReadPort,
     repo: createDrizzleDocumentRepository(handle),
+    documentIdentityReader: createDrizzleDocumentIdentityReader(handle),
     payableRepo: createDrizzlePayableRepository(handle),
     documentStorage: buildDocumentStorage(),
     payableListView: createDrizzlePayableListView(handle),
@@ -1000,6 +1009,7 @@ const makeDeps = (
   const deps = {
     cedenteAccountStore: pools.cedenteStore,
     repo: pools.repo,
+    documentIdentityReader: pools.documentIdentityReader,
     payableRepo: pools.payableRepo,
     clock,
     contractCategorizationReader: pools.contractCategorizationReader,
@@ -1049,6 +1059,9 @@ const makeDeps = (
   return {
     saveDocument: saveDocument(deps),
     saveDraft: saveDraftUseCase,
+    findDuplicateDocument: findDuplicateDocument({
+      documentIdentityReader: pools.documentIdentityReader,
+    }),
     ingestDocument: ingestDocument({
       reader: createDocumentReader(),
       storage: pools.documentStorage,

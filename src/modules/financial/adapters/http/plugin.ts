@@ -51,6 +51,8 @@ import type { CedenteAccount } from '../../domain/cedente/types.ts';
 import { allMetadata } from '../../domain/document/document-type-metadata.ts';
 import type { RetentionInput } from '../../domain/shared/retention.ts';
 import type { SaveDraftCommand } from '../../application/use-cases/save-draft.ts';
+import type { FindDuplicateDocumentQuery } from '../../application/use-cases/find-duplicate-document.ts';
+import type { DocumentType } from '../../domain/document/types.ts';
 import type { RegisteredTaxInput } from '../../domain/shared/registered-tax.ts';
 import { FINANCIAL_PERMISSION } from '../../public-api/permissions.ts';
 import {
@@ -179,6 +181,11 @@ import {
   parseDocumentQuerySchema,
   parseDocumentResponseSchema,
   ingestDocumentResponseSchema,
+  duplicateCheckQuerySchema,
+  duplicateCheckResponseSchema,
+  writeConflictResponseSchema,
+  type DuplicateCheckResponseDto,
+  type DuplicateReason,
 } from './schemas.ts';
 
 export type FinancialHttpHooks = Readonly<{
@@ -222,6 +229,104 @@ const sendBadRequest = (reply: FastifyReply, message: string): Promise<void> =>
     .send(
       toErrorEnvelope('validation', message, currentCorrelationId() ?? reply.request.id),
     ) as unknown as Promise<void>;
+
+type DocumentIdentityFields = Readonly<{
+  type?: DocumentType | null | undefined;
+  supplierRef?: string | null | undefined;
+  documentNumber?: string | null | undefined;
+  series?: string | null | undefined;
+  accessKey?: string | null | undefined;
+}>;
+
+const DUPLICATE_REASONS: ReadonlyMap<string, DuplicateReason> = new Map([
+  ['document-duplicate-access-key', 'access-key'],
+  ['document-duplicate-number', 'number'],
+]);
+
+const duplicateQueryOf = (
+  fields: DocumentIdentityFields,
+  documentId?: string,
+): FindDuplicateDocumentQuery | null =>
+  fields.type == null
+    ? null
+    : {
+        type: fields.type,
+        ...(fields.supplierRef != null ? { supplierRef: fields.supplierRef } : {}),
+        ...(fields.documentNumber != null ? { documentNumber: fields.documentNumber } : {}),
+        ...(fields.series != null ? { series: fields.series } : {}),
+        ...(fields.accessKey != null ? { accessKey: fields.accessKey } : {}),
+        ...(documentId !== undefined ? { documentId } : {}),
+      };
+
+const storedDuplicateQuery = async (
+  deps: FinancialHttpDeps,
+  rawId: string,
+): Promise<FindDuplicateDocumentQuery | null> => {
+  const id = DocumentId.rehydrate(rawId);
+  if (!id.ok) return null;
+  const found = await deps.findDocumentById(id.value);
+  if (!found.ok) return null;
+  const doc = found.value.document;
+  return duplicateQueryOf(
+    {
+      type: doc.type,
+      supplierRef: doc.supplier === null ? null : String(doc.supplier),
+      documentNumber: doc.documentNumber,
+      series: doc.series,
+      accessKey: doc.accessKey,
+    },
+    rawId,
+  );
+};
+
+const ingestDuplicateQuery = async (
+  deps: FinancialHttpDeps,
+  bytes: Uint8Array,
+  mimeType: string,
+): Promise<FindDuplicateDocumentQuery | null> => {
+  const parsed = await deps.parseDocument({ bytes, mimeType });
+  if (!parsed.ok) return null;
+  return duplicateQueryOf({
+    type: parsed.value.result?.type ?? null,
+    supplierRef: parsed.value.supplierRef,
+    documentNumber: parsed.value.result?.documentNumber ?? null,
+  });
+};
+
+/**
+ * Erro de escrita de documento. Na duplicidade, o 409 leva `duplicateReason` e, quando a consulta
+ * acha o documento já lançado, `existingDocumentId`; os demais erros saem no envelope comum.
+ *
+ * @param deps - dependências HTTP do módulo
+ * @param reply - resposta Fastify
+ * @param error - slug interno do erro
+ * @param identity - identidade do documento recusado, ou `null` quando não se conhece
+ * @returns a resposta enviada
+ * @see tests/modules/financial/adapters/http/document-duplicate.http.test.ts
+ */
+const sendWriteError = async (
+  deps: FinancialHttpDeps,
+  reply: FastifyReply,
+  error: string,
+  identity: FindDuplicateDocumentQuery | null,
+): Promise<void> => {
+  const duplicateReason = DUPLICATE_REASONS.get(error);
+  if (duplicateReason === undefined) return sendDomainError(reply, error);
+
+  const found = identity === null ? null : await deps.findDuplicateDocument(identity);
+  const existingId = found?.ok === true && found.value !== null ? found.value.existingId : null;
+
+  const requestId = currentCorrelationId() ?? reply.request.id;
+  reply.request.log.debug({ errorCode: error, requestId }, 'financial-domain-error-4xx');
+  const envelope = toErrorEnvelope(toPublicCode(error), toPublicMessage(error), requestId);
+  return reply.code(writeErrorStatus(error)).send({
+    error: {
+      ...envelope.error,
+      duplicateReason,
+      ...(existingId !== null ? { existingDocumentId: String(existingId) } : {}),
+    },
+  }) as unknown as Promise<void>;
+};
 
 // ─── Helper: carrega stored document e serializa ──────────────────────────────
 
@@ -462,7 +567,7 @@ const financialRoutes =
         schema: {
           querystring: ingestDocumentQuerySchema,
           body: octetStreamIngestBody(),
-          response: { 201: ingestDocumentResponseSchema },
+          response: { 201: ingestDocumentResponseSchema, 409: writeConflictResponseSchema },
         } satisfies FastifyZodOpenApiSchema,
         handler: async (req, reply) => {
           const bytes = req.body as unknown as Buffer;
@@ -476,7 +581,12 @@ const financialRoutes =
             mimeType: q.mimeType,
             uploadedBy: req.userId,
           });
-          if (!result.ok) return sendDomainError(reply, result.error);
+          if (!result.ok) {
+            const identity = DUPLICATE_REASONS.has(result.error)
+              ? await ingestDuplicateQuery(deps, bytes, q.mimeType)
+              : null;
+            return sendWriteError(deps, reply, result.error, identity);
+          }
           return reply.code(201).send({
             documentId: String(result.value.documentId),
             resolvedVia: result.value.resolvedVia,
@@ -522,7 +632,7 @@ const financialRoutes =
         preHandler: [hooks.requireAuth, hooks.authorize(FINANCIAL_PERMISSION.write)],
         schema: {
           body: createDocumentWithSourceFileBodySchema,
-          response: { 201: documentResponseSchema },
+          response: { 201: documentResponseSchema, 409: writeConflictResponseSchema },
         } satisfies FastifyZodOpenApiSchema,
         handler: async (req, reply) => {
           const body = req.body;
@@ -596,7 +706,7 @@ const financialRoutes =
             });
             if (!result.ok) {
               await compensate();
-              return sendDomainError(reply, result.error);
+              return sendWriteError(deps, reply, result.error, duplicateQueryOf(body));
             }
             const idStr = String(result.value.documentId);
             reply.header('location', `/api/v2/financial/documents/${idStr}`);
@@ -648,7 +758,7 @@ const financialRoutes =
           });
           if (!result.ok) {
             await compensate();
-            return sendDomainError(reply, result.error);
+            return sendWriteError(deps, reply, result.error, duplicateQueryOf(body));
           }
           const idStr = String(result.value.documentId);
           reply.header('location', `/api/v2/financial/documents/${idStr}`);
@@ -665,7 +775,7 @@ const financialRoutes =
       preHandler: [hooks.requireAuth, hooks.authorize(FINANCIAL_PERMISSION.write)],
       schema: {
         body: createDocumentBodySchema,
-        response: { 201: documentResponseSchema },
+        response: { 201: documentResponseSchema, 409: writeConflictResponseSchema },
       } satisfies FastifyZodOpenApiSchema,
       handler: async (req, reply) => {
         const body = req.body;
@@ -702,7 +812,9 @@ const financialRoutes =
             contaDebitoRef: body.contaDebitoRef ?? null,
             paymentDetail: body.paymentDetail ?? null,
           });
-          if (!result.ok) return sendDomainError(reply, result.error);
+          if (!result.ok) {
+            return sendWriteError(deps, reply, result.error, duplicateQueryOf(body));
+          }
           const idStr = String(result.value.documentId);
           reply.header('location', `/api/v2/financial/documents/${idStr}`);
           reply.code(201);
@@ -750,7 +862,9 @@ const financialRoutes =
           contaDebitoRef: body.contaDebitoRef ?? null,
           paymentDetail: body.paymentDetail ?? null,
         });
-        if (!result.ok) return sendDomainError(reply, result.error);
+        if (!result.ok) {
+          return sendWriteError(deps, reply, result.error, duplicateQueryOf(body));
+        }
         const idStr = String(result.value.documentId);
         reply.header('location', `/api/v2/financial/documents/${idStr}`);
         reply.code(201);
@@ -789,7 +903,7 @@ const financialRoutes =
       schema: {
         params: documentIdParamSchema,
         body: adjustDocumentBodySchema,
-        response: { 200: documentResponseSchema },
+        response: { 200: documentResponseSchema, 409: writeConflictResponseSchema },
       } satisfies FastifyZodOpenApiSchema,
       handler: async (req, reply) => {
         const body = req.body;
@@ -828,7 +942,12 @@ const financialRoutes =
         // evidência da recusa por título preso for ligada, é aqui que `kind === 'held-payables'`
         // ganha tratamento próprio — e é aqui que a exceção à regra de não vazar detalhe no body
         // (linhas 201-202) precisará da justificativa por escrito, ao lado dela.
-        if (!result.ok) return sendDomainError(reply, result.error.error);
+        if (!result.ok) {
+          const identity = DUPLICATE_REASONS.has(result.error.error)
+            ? await storedDuplicateQuery(deps, req.params.id)
+            : null;
+          return sendWriteError(deps, reply, result.error.error, identity);
+        }
         return loadAndSerialize(deps, reply, req.params.id);
       },
     });
@@ -961,7 +1080,7 @@ const financialRoutes =
       // SEM corpo — backward-compat; validado por safeParse abaixo).
       schema: {
         params: documentIdParamSchema,
-        response: { 200: documentResponseSchema },
+        response: { 200: documentResponseSchema, 409: writeConflictResponseSchema },
       } satisfies FastifyZodOpenApiSchema,
       handler: async (req, reply) => {
         // #579: promover NO LUGAR com os campos revisados (sem duplicata). Se o corpo traz campos,
@@ -995,11 +1114,19 @@ const financialRoutes =
                 }
               : {}),
           });
-          if (!draftResult.ok) return sendDomainError(reply, draftResult.error);
+          if (!draftResult.ok) {
+            const identity = duplicateQueryOf(parsed.data, req.params.id);
+            return sendWriteError(deps, reply, draftResult.error, identity);
+          }
         }
 
         const result = await deps.submitDraft({ documentId: req.params.id });
-        if (!result.ok) return sendDomainError(reply, result.error);
+        if (!result.ok) {
+          const identity = DUPLICATE_REASONS.has(result.error)
+            ? await storedDuplicateQuery(deps, req.params.id)
+            : null;
+          return sendWriteError(deps, reply, result.error, identity);
+        }
         return loadAndSerialize(deps, reply, req.params.id);
       },
     });
@@ -2180,6 +2307,34 @@ const financialRoutes =
         const result = await deps.listPrograms();
         if (!result.ok) return sendDomainError(reply, result.error);
         return sendResult(reply, ok(programsToDto(result.value)), { ok: 200 });
+      },
+    });
+
+    scope.route({
+      method: 'GET',
+      url: '/financial/documents/duplicate-check',
+      preHandler: [hooks.requireAuth, hooks.authorize(FINANCIAL_PERMISSION.read)],
+      schema: {
+        querystring: duplicateCheckQuerySchema,
+        response: { 200: duplicateCheckResponseSchema },
+      } satisfies FastifyZodOpenApiSchema,
+      handler: async (req, reply) => {
+        const q = req.query;
+        const identity = duplicateQueryOf(q, q.documentId);
+        if (identity === null) return sendDomainError(reply, 'document-incomplete');
+        const result = await deps.findDuplicateDocument(identity);
+        if (!result.ok) return sendDomainError(reply, result.error);
+        const finding = result.value;
+        const dto: DuplicateCheckResponseDto =
+          finding === null
+            ? { duplicate: false, reason: null, existingDocumentId: null, message: null }
+            : {
+                duplicate: true,
+                reason: finding.error === 'document-duplicate-access-key' ? 'access-key' : 'number',
+                existingDocumentId: String(finding.existingId),
+                message: toPublicMessage(finding.error),
+              };
+        return sendResult(reply, ok(dto), { ok: 200 });
       },
     });
 

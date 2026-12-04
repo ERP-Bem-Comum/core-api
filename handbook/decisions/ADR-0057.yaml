@@ -152,7 +152,7 @@ claims:
         Falta o mapa "regra textual → mecanismo que a cobre". Sem ele o teste não distingue duplicação
         de contexto legítimo, e vira grep por palavra — que acusaria o próprio anti-padrão #1, cujo
         texto MENCIONA `npm` justamente para proibir escrevê-lo.
-      enforced_by: ['.claude/hooks/block-npm.sh', 'tsconfig.json']
+      enforced_by: ['.claude/hooks/block-npm.pl', 'tsconfig.json']
     rule:
       status: proposed
       disposition: narrow

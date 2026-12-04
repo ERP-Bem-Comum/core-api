@@ -17,6 +17,7 @@
 
 import { describe, it, before, after } from 'node:test';
 import { strict as assert } from 'node:assert';
+import { randomUUID } from 'node:crypto';
 import type { preHandlerAsyncHookHandler } from 'fastify';
 
 import { buildApp } from '#src/shared/http/app.ts';
@@ -85,7 +86,7 @@ after(async () => {
 
 const nfseBody = (): Record<string, unknown> => ({
   type: 'NFS-e',
-  documentNumber: 'VER-001',
+  documentNumber: `VER-001-${randomUUID()}`,
   supplierRef: 'cccccccc-cccc-4ccc-8ccc-cccccccccccc',
   paymentMethod: 'PIX',
   grossValueCents: '100000',

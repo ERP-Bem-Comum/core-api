@@ -45,9 +45,16 @@ import type {
   ApproverAuthorityReader,
   ApproverAuthorityReadError,
 } from '../ports/approver-authority-reader.ts';
+import type { DuplicateDocumentError } from '../../domain/document/document-identity.ts';
+import type {
+  DocumentIdentityReader,
+  DocumentIdentityReadError,
+} from '../ports/document-identity-reader.ts';
+import { ensureNotDuplicate } from '../duplicate-document-guard.ts';
 import { buildTimelineEntries } from '../timeline-recording.ts';
 
 export type SaveDocumentDeps = Readonly<{
+  documentIdentityReader: DocumentIdentityReader;
   repo: DocumentRepository;
   clock: Clock;
   // #48: leitura cross-módulo (ADR-0006) p/ herdar a categorização do contrato vinculado.
@@ -113,7 +120,9 @@ export type SaveDocumentError =
   | 'cedente-account-closed'
   | ApprovalError
   | ApproverAuthorityReadError
-  | SourceFileRef.SourceFileRefError;
+  | SourceFileRef.SourceFileRefError
+  | DuplicateDocumentError
+  | DocumentIdentityReadError;
 
 // Imperative Shell: traduz primitivos → VOs (smart constructors), chama o domínio, persiste e publica.
 // Sequência canônica (.claude/rules/application.md): validar → domain → persist → publish.
@@ -252,6 +261,9 @@ export const saveDocument =
 
     const created = Document.create(createInput);
     if (!created.ok) return err(created.error);
+
+    const unique = await ensureNotDuplicate(deps.documentIdentityReader, created.value.document);
+    if (!unique.ok) return err(unique.error);
 
     // US1+US3 (#289): valida a alçada do aprovador indicado contra o líquido, antes de persistir.
     // Gate opt-in: só roda com aprovador informado e reader injetado (composição HTTP sempre injeta).

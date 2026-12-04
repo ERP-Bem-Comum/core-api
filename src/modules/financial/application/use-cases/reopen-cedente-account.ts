@@ -4,8 +4,8 @@ import { reopen } from '../../domain/cedente/cedente-account.ts';
 import type { CedenteAccount } from '../../domain/cedente/types.ts';
 import type { CedenteAccountIdError } from '../../domain/cedente/cedente-account-id.ts';
 import type {
+  CedenteAccountSaveError,
   CedenteAccountStore,
-  CedenteAccountStoreError,
 } from '../ports/cedente-account-store.ts';
 
 // Desfaz o encerramento (#995, B1). Irmão de `close-cedente-account.ts`, e deliberadamente do mesmo
@@ -22,7 +22,7 @@ export type ReopenCedenteAccountError =
   | 'cedente-account-not-found'
   | 'cedente-account-not-closed'
   | CedenteAccountIdError
-  | CedenteAccountStoreError;
+  | CedenteAccountSaveError;
 
 type Deps = Readonly<{ cedenteStore: CedenteAccountStore }>;
 

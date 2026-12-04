@@ -22,6 +22,7 @@ import { strict as assert } from 'node:assert';
 // tests/support/mysql-conn.ts não existir, ERR_MODULE_NOT_FOUND falha o arquivo inteiro.
 import {
   mysqlTestConnectionString,
+  mysqlTestContainer,
   mysqlTestUrl,
   MYSQL_TEST_HOST,
   MYSQL_TEST_DEFAULT_PORT,
@@ -134,5 +135,23 @@ describe('mysql-conn — constantes exportadas', () => {
 
   it('MYSQL_TEST_DEFAULT_PORT === "3306"', () => {
     assert.equal(MYSQL_TEST_DEFAULT_PORT, '3306');
+  });
+});
+
+// ─── Container alvo de `docker exec` ────────────────────────────────────────
+describe('mysqlTestContainer — nome do container pelo prefixo do projeto', () => {
+  it('sem CORE_API_NAME_PREFIX, é o container do dev', () => {
+    assert.equal(mysqlTestContainer({}), 'core-api-mysql');
+  });
+
+  it('CORE_API_NAME_PREFIX em branco cai no do dev', () => {
+    assert.equal(mysqlTestContainer({ CORE_API_NAME_PREFIX: '  ' }), 'core-api-mysql');
+  });
+
+  it('com o prefixo do projeto de teste, aponta para o container de teste', () => {
+    assert.equal(
+      mysqlTestContainer({ CORE_API_NAME_PREFIX: 'core-api-test' }),
+      'core-api-test-mysql',
+    );
   });
 });

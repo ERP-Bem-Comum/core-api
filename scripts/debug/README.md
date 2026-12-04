@@ -7,7 +7,7 @@ quem desenvolve, observá-la e reproduzir um ciclo de ponta a ponta — incluind
 **destrutivos** que jamais pertenceriam a um script de deploy.
 
 Separado de `scripts/e2e/` por natureza: lá vivem os **smoke tests** da borda, com convenção própria
-(`_e2e-env.sh` como helper único, projeto Docker isolado, `e2e_setup`/`e2e_teardown` que preservam
+(`_e2e-env.pl` como helper único, projeto Docker isolado, `e2e_setup`/`e2e_teardown` que preservam
 os secrets de dev), cobrada por `tests/scripts/e2e-scripts-non-destructive.test.ts`. Um wrapper de
 boot não satisfaz nem deveria satisfazer essa convenção — foi o gate que apontou a diferença.
 
@@ -23,13 +23,13 @@ do que já está aqui.
 
 ## O que há
 
-| Arquivo                    | Portável?       | O que é                                                                                                          |
-| :------------------------- | :-------------- | :--------------------------------------------------------------------------------------------------------------- |
-| `macos/local-e2e.swift`    | **não** (Swift) | orquestrador do ciclo: derruba → recria banco → sobe → espera → autentica 8 perfis → suíte Hurl → análise        |
-| `e2e-profiles.ts`          | sim             | gera `.tmp/e2e.env` com `CORE_API_E2E=1` e o `AUTH_SEED_JSON` dos 8 perfis, com permissões derivadas do catálogo |
-| `analyze-http-log.ts`      | sim             | correlaciona `req`/`res` do Pino por `reqId` e agrupa por rota e status                                          |
-| `run-http-with-e2e-env.sh` | sim             | sobe a borda aplicando o ambiente de E2E por **`source`**, não por `--env-file`                                  |
-| `Procfile.logged`          | sim             | mesma topologia do `Procfile`, com `tee` para `.tmp/logs/<proc>.jsonl`                                           |
+| Arquivo                    | Portável?       | O que é                                                                                                               |
+| :------------------------- | :-------------- | :-------------------------------------------------------------------------------------------------------------------- |
+| `macos/local-e2e.swift`    | **não** (Swift) | orquestrador do ciclo: derruba → recria banco → sobe → espera → autentica 8 perfis → suíte Hurl → análise             |
+| `e2e-profiles.ts`          | sim             | gera `.tmp/e2e.env` com `CORE_API_E2E=1` e o `AUTH_SEED_JSON` dos 8 perfis, com permissões derivadas do catálogo      |
+| `analyze-http-log.ts`      | sim             | correlaciona `req`/`res` do Pino por `reqId` e agrupa por rota e status                                               |
+| `run-http-with-e2e-env.pl` | sim             | sobe a borda aplicando o ambiente de E2E **sobrescrevendo** o env de processo (quoting de `sh`), não por `--env-file` |
+| `Procfile.logged`          | sim             | mesma topologia do `Procfile`, com `tee` para `.tmp/logs/<proc>.jsonl`                                                |
 
 ## Uso
 

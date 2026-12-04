@@ -20,7 +20,7 @@ import path from 'node:path';
 
 const HOOK = path.resolve(
   import.meta.dirname,
-  '../../.claude/hooks/post-compact-rules-reminder.sh',
+  '../../.claude/hooks/post-compact-rules-reminder.pl',
 );
 
 interface Entry {
@@ -36,7 +36,7 @@ const run = (lines: readonly string[], sessionId: string, event = 'PostCompact')
   const dir = mkdtempSync(path.join(tmpdir(), 'postcompact-'));
   mkdirSync(path.join(dir, '.claude'), { recursive: true });
   writeFileSync(path.join(dir, '.claude/.last-instructions.log'), lines.join('\n') + '\n');
-  return execFileSync('bash', [HOOK], {
+  return execFileSync('perl', [HOOK], {
     input: JSON.stringify({ session_id: sessionId, hook_event_name: event }),
     encoding: 'utf8',
     env: { ...process.env, CLAUDE_PROJECT_DIR: dir },
@@ -188,7 +188,7 @@ describe('post-compact-rules-reminder — cala a boca quando não há o que dize
         file_path: `${RULES_DIR}/domain.md`,
       }) + '\n',
     );
-    const out = execFileSync('bash', [HOOK], {
+    const out = execFileSync('perl', [HOOK], {
       input: JSON.stringify({ hook_event_name: 'PostCompact' }),
       encoding: 'utf8',
       env: { ...process.env, CLAUDE_PROJECT_DIR: dir },
@@ -198,7 +198,7 @@ describe('post-compact-rules-reminder — cala a boca quando não há o que dize
 
   it('silencia quando o log não existe — clone novo não pode quebrar', () => {
     const dir = mkdtempSync(path.join(tmpdir(), 'postcompact-'));
-    const out = execFileSync('bash', [HOOK], {
+    const out = execFileSync('perl', [HOOK], {
       input: JSON.stringify({ session_id: 'S1', hook_event_name: 'PostCompact' }),
       encoding: 'utf8',
       env: { ...process.env, CLAUDE_PROJECT_DIR: dir },

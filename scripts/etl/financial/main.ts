@@ -59,6 +59,7 @@ import { saveDraft } from '#src/modules/financial/application/use-cases/save-dra
 import { approveDocument } from '#src/modules/financial/application/use-cases/approve-document.ts';
 import { createCedenteAccount } from '#src/modules/financial/application/use-cases/create-cedente-account.ts';
 import type { ContractCategorizationReadPort } from '#src/modules/contracts/public-api/index.ts';
+import type { DocumentIdentityReader } from '#src/modules/financial/application/ports/document-identity-reader.ts';
 
 import { readLegacyFinancialData } from '#scripts/etl/financial/reader.ts';
 import {
@@ -151,6 +152,15 @@ const stubCategorizationReader: ContractCategorizationReadPort = {
   getCategorization: async () => Promise.resolve(ok(null)),
 };
 
+/**
+ * A migração preserva o legado como ele é: documento repetido no legado entra repetido, sem
+ * passar pela regra de duplicidade da tela nem reservar identidade fiscal (o repositório da ETL
+ * usa `identityReservation: 'skip'`). O saneamento é feito depois, sobre o dado migrado.
+ */
+const legacyImportsAsIs: DocumentIdentityReader = {
+  findByIdentities: async () => Promise.resolve(ok([])),
+};
+
 const loadContractsDepara = async (
   path: string,
 ): Promise<Result<ReadonlyMap<number, string>, string>> => {
@@ -226,7 +236,9 @@ export const runFinancialEtl = async (
   try {
     // Le o legado direto pela ETL_LEGACY_CONNECTION_STRING (sem Docker/dump).
     const data = await readLegacyFinancialData();
-    const documentRepo = createDrizzleDocumentRepository(finHandle);
+    const documentRepo = createDrizzleDocumentRepository(finHandle, {
+      identityReservation: 'skip',
+    });
     const cedenteStore = createDrizzleCedenteAccountStore(finHandle);
 
     // ── Cedentes (accounts) ────────────────────────────────────────────────
@@ -598,6 +610,7 @@ export const runFinancialEtl = async (
           const draft = plan.value.draft;
           const saved = await saveDraft({
             repo: documentRepo,
+            documentIdentityReader: legacyImportsAsIs,
             clock: ClockFixed(plan.value.createdAtLegacy),
           })({
             documentNumber: draft?.documentNumber ?? null,
@@ -630,6 +643,7 @@ export const runFinancialEtl = async (
         }
         const saved = await saveDocument({
           repo: documentRepo,
+          documentIdentityReader: legacyImportsAsIs,
           clock: ClockFixed(plan.value.createdAtLegacy),
           contractCategorizationReader: stubCategorizationReader,
           cedenteAccountStore: cedenteStore,

@@ -88,12 +88,12 @@ Vermelho: cole a saída **literal**, sem resumir. Verde: uma linha por comando b
 
 ## Onde o gate é mecânico (não depende desta skill)
 
-- **Hook `Stop`** — `.claude/hooks/stop-quality-gate.sh` roda o gate ao fim do turno quando o diff
+- **Hook `Stop`** — `.claude/hooks/stop-quality-gate.pl` roda o gate ao fim do turno quando o diff
   toca `.ts`, um arquivo de config do gate ou uma `.claude/rules/*.md`, e devolve exit 2 no
   vermelho. Log em `.claude/.last-quality-gate.log`.
-- **`.githooks/pre-commit`** — delega para `.claude/hooks/pre-commit-typecheck.sh` sobre o `.ts`
+- **`.githooks/pre-commit`** — delega para `.claude/hooks/pre-commit-typecheck.pl` sobre o `.ts`
   staged. Exige `git config core.hooksPath .githooks`; o hook `SessionStart`
-  (`ensure-git-hookspath.sh`) garante isso a cada sessão.
+  (`ensure-git-hookspath.pl`) garante isso a cada sessão.
 
 Esta skill é para quando você quer o veredito **agora**, no meio do trabalho — não substitui os dois.
 

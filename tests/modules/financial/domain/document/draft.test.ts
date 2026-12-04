@@ -60,4 +60,61 @@ describe('financial/domain/document — rascunho (US7)', () => {
     assert.equal(isErr(r), true);
     if (!r.ok) assert.equal(r.error, 'document-incomplete');
   });
+
+  it('submeter rascunho de DANFE preserva a chave de acesso', () => {
+    const accessKey = '35261200000000000100550010000012451000012459';
+    const draft = Document.saveDraft({
+      id: DocumentId.generate(),
+      documentNumber: '1245',
+      series: '1',
+      type: 'DANFE',
+      supplier: supplier(),
+      paymentMethod: 'TED',
+      grossValue: money(842000),
+      dueDate: new Date('2026-12-30'),
+      accessKey,
+    });
+    if (!draft.ok) throw new Error('saveDraft falhou');
+
+    const r = Document.submit(draft.value.document);
+
+    assert.ok(r.ok, r.ok ? '' : r.error);
+    assert.equal(r.value.document.accessKey, accessKey);
+  });
+
+  it('rascunho com chave de acesso parcial é recusado já ao salvar', () => {
+    const r = Document.saveDraft({
+      id: DocumentId.generate(),
+      type: 'DANFE',
+      accessKey: '3526120000000000010055',
+    });
+
+    assert.deepEqual(r, { ok: false, error: 'invalid-access-key' });
+  });
+
+  it('rascunho com chave mascarada guarda só os 44 dígitos', () => {
+    const r = Document.saveDraft({
+      id: DocumentId.generate(),
+      type: 'DANFE',
+      accessKey: '3526 1200 0000 0000 0100 5500 1000 0012 4510 0001 2459',
+    });
+
+    assert.ok(r.ok);
+    assert.equal(r.value.document.accessKey, '35261200000000000100550010000012451000012459');
+  });
+
+  it('rascunho com chave sem dígito algum é recusado', () => {
+    const r = Document.saveDraft({ id: DocumentId.generate(), accessKey: 'abc' });
+
+    assert.deepEqual(r, { ok: false, error: 'invalid-access-key' });
+  });
+
+  it('rascunho com chave vazia ou ausente é salvo como veio', () => {
+    const empty = Document.saveDraft({ id: DocumentId.generate(), accessKey: '' });
+    const absent = Document.saveDraft({ id: DocumentId.generate() });
+
+    assert.ok(empty.ok && absent.ok);
+    assert.equal(empty.value.document.accessKey, '');
+    assert.equal(absent.value.document.accessKey, null);
+  });
 });

@@ -4,8 +4,8 @@ import { softDelete } from '../../domain/cedente/cedente-account.ts';
 import type { CedenteAccount } from '../../domain/cedente/types.ts';
 import type { CedenteAccountIdError } from '../../domain/cedente/cedente-account-id.ts';
 import type {
+  CedenteAccountSaveError,
   CedenteAccountStore,
-  CedenteAccountStoreError,
 } from '../ports/cedente-account-store.ts';
 
 // Exclui a conta-cedente (#995, B3) — SOFT DELETE, obrigatoriamente.
@@ -31,7 +31,7 @@ export type DeleteCedenteAccountError =
   | 'cedente-account-not-closed-for-delete'
   | 'cedente-account-already-deleted'
   | CedenteAccountIdError
-  | CedenteAccountStoreError;
+  | CedenteAccountSaveError;
 
 type Deps = Readonly<{ cedenteStore: CedenteAccountStore }>;
 

@@ -5,7 +5,11 @@ import { isErr, isOk } from '#src/shared/index.ts';
 import type { CedenteAccountStore } from '#src/modules/financial/application/ports/cedente-account-store.ts';
 import type { CedenteAccount } from '#src/modules/financial/domain/cedente/types.ts';
 import * as CedenteAccountId from '#src/modules/financial/domain/cedente/cedente-account-id.ts';
-import { create, close } from '#src/modules/financial/domain/cedente/cedente-account.ts';
+import {
+  create,
+  close,
+  softDelete,
+} from '#src/modules/financial/domain/cedente/cedente-account.ts';
 
 // Suíte de CONTRATO do `CedenteAccountStore`: todo adapter (in-memory, Drizzle+MySQL) consome esta
 // função e deve passar. NÃO é executada direto (sufixo `.contract.ts` — ver `.claude/rules/testing.md`
@@ -13,14 +17,14 @@ import { create, close } from '#src/modules/financial/domain/cedente/cedente-acc
 //
 // O que este arquivo cobra é o contrato OBSERVÁVEL de `save` e `allocateNsa` — inclusive a regra que
 // hoje só existe como comentário nos dois adapters: **o contador tem um único caminho de escrita, e é
-// `allocateNsa`**. `save` nunca o move. Sem esta suíte, reintroduzir `nextNsa` no `set` do
-// `ON DUPLICATE KEY UPDATE` deixa a suíte inteira verde.
+// `allocateNsa`**. `save` nunca o move. Sem esta suíte, reintroduzir `nextNsa` no UPDATE do `save`
+// deixa a suíte inteira verde.
 //
 // O que este arquivo NÃO cobra, por desenho:
 //   - ATOMICIDADE sob concorrência real → só `nsa-allocation.drizzle-mysql.test.ts` prova (lock de
 //     linha do InnoDB). Um fake sequencial nunca a demonstra.
-//   - Colisão do upsert pela CHAVE NATURAL (`ON DUPLICATE KEY UPDATE` dispara em qualquer UNIQUE,
-//     não só na PK) → comportamento do InnoDB que o `Map` do fake não modela; vive no arquivo MySQL.
+//   - Colisão de chave natural sob CONCORRÊNCIA → só o índice único do MySQL a recusa; vive no
+//     arquivo MySQL.
 
 // Espaço de chave natural EXCLUSIVO desta suíte. Os arquivos irmãos de cedente usam outras agências
 // (`1234`, `4321`, `4444`, `7777`, `0001`); num backend compartilhado o UNIQUE de FR-016 colidiria se
@@ -181,15 +185,8 @@ export const cedenteAccountStoreContract = (
     /*
      * ⚠️ O UPDATE É CONFERIDO CAMPO A CAMPO, e a razão é um defeito medido (#856).
      *
-     * O adapter Drizzle faz `onDuplicateKeyUpdate({ set: {...} })` com a lista de colunas escrita À
-     * MÃO. O `values(row)` do INSERT vem de `toRow` e ganha coluna nova de graça; o `set` não. Uma
-     * coluna esquecida ali é gravada na conta NOVA e descartada na EDIÇÃO — o use case devolve 200
-     * com o valor ecoado do agregado em memória, e a coluna fica NULL.
-     *
-     * E o compilador não cobra: `$inferInsert` torna coluna nullable OPCIONAL no tipo. Nem o fake
-     * cobra: o in-memory substitui o objeto inteiro por spread, então ele acerta sempre. O caso
-     * acima passava verde asserindo `status` e `nickname` — por acaso, as duas colunas que ESTAVAM
-     * na lista.
+     * Uma coluna que o UPDATE do adapter Drizzle não grave sai certa na conta NOVA e some na EDIÇÃO.
+     * O fake não reproduz isso: o in-memory substitui o objeto inteiro por spread.
      *
      * Este caso é a rede: ele varre o snapshot inteiro, então toda coluna futura entra sozinha.
      */
@@ -204,16 +201,46 @@ export const cedenteAccountStoreContract = (
         nickname: 'apelido novo',
         bankName: 'BANCO NOVO',
         convenio: '123456',
+        typeLabel: 'Rótulo novo',
       };
       assert.ok(isOk(await store.save(edited)));
 
       const found = await store.findById(account.id);
       assert.ok(isOk(found) && found.value !== null);
-      assert.deepEqual(
-        found.value,
-        edited,
-        'algum campo do agregado não sobreviveu ao UPDATE — confira o `set` do onDuplicateKeyUpdate',
-      );
+      assert.deepEqual(found.value, edited, 'algum campo do agregado não sobreviveu ao UPDATE');
+    });
+
+    it('save recusa levar a conta A para a chave natural da conta B viva, sem alterar nenhuma das duas', async () => {
+      const a = await seed();
+      const b = await seed();
+
+      const moved = await store.save({
+        ...a,
+        accountNumber: b.accountNumber,
+        nickname: 'A editada',
+      });
+      assert.deepEqual(moved, { ok: false, error: 'cedente-account-duplicate' });
+
+      const foundA = await store.findById(a.id);
+      const foundB = await store.findById(b.id);
+      assert.ok(isOk(foundA) && isOk(foundB));
+      assert.deepEqual(foundA.value, a);
+      assert.deepEqual(foundB.value, b);
+    });
+
+    it('save de conta excluída libera a chave natural para um cadastro novo', async () => {
+      const closedAccount = await seed({}, 'Closed');
+      const deleted = softDelete(closedAccount);
+      assert.ok(isOk(deleted));
+      assert.ok(isOk(await store.save(deleted.value)));
+
+      const found = await store.findById(closedAccount.id);
+      assert.ok(isOk(found) && found.value !== null);
+      assert.equal(found.value.status, 'Deleted');
+
+      const recreated = create({ ...closedAccount, id: CedenteAccountId.generate() });
+      assert.ok(isOk(recreated));
+      assert.ok(isOk(await store.save(recreated.value)));
     });
 
     // O caso que justifica esta suíte existir — regressão do lost update em produção.
@@ -268,6 +295,10 @@ export const cedenteAccountStoreContract = (
       // Para CIMA e para BAIXO: os dois são ignorados, porque o campo da conta não é mais o contador.
       assert.ok(isOk(await store.save({ ...account, nextNsa: 40 })));
       assert.ok(isOk(await store.save({ ...account, nextNsa: 2 })));
+
+      const persisted = await store.findById(account.id);
+      assert.ok(isOk(persisted) && persisted.value !== null);
+      assert.equal(persisted.value.nextNsa, account.nextNsa, 'o UPDATE do save gravou next_nsa');
 
       // A sequência do convênio nunca foi tocada: continua no primeiro número.
       const next = await store.allocateNsa(account.id);

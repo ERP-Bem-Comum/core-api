@@ -33,6 +33,7 @@ import type { DocumentEvent, PayableSnapshot, PaymentOrigin } from './events.ts'
 import type { DocumentError } from './errors.ts';
 import { computeNetValue } from './financial-data.ts';
 import { allowedRetentionsFor } from './document-type-metadata.ts';
+import { normalizeAccessKey } from './document-identity.ts';
 // A MESMA régua que o pré-voo e o gerador da remessa usam (#708). Uma segunda definição de "este
 // título paga?" divergiria da primeira, e a divergência apareceria como título que uma camada
 // aprova e a outra recusa.
@@ -1127,8 +1128,27 @@ export type SaveDraftOutput = Readonly<{
   events: readonly DocumentEvent[];
 }>;
 
+/** Quantidade de dígitos da chave de acesso da DANFE. */
+const ACCESS_KEY_LENGTH = 44;
+
+/**
+ * A chave de acesso do rascunho: vazia ou ausente passa como veio; preenchida, é guardada só com os
+ * dígitos e precisa ter 44.
+ *
+ * @param raw - chave como informada
+ * @returns a chave a guardar, ou `invalid-access-key`
+ * @see tests/modules/financial/domain/document/draft.test.ts
+ */
+const draftAccessKey = (raw: string | null): Result<string | null, 'invalid-access-key'> => {
+  if (raw === null || raw === '') return ok(raw);
+  const digits = normalizeAccessKey(raw);
+  return digits.length === ACCESS_KEY_LENGTH ? ok(digits) : err('invalid-access-key');
+};
+
 // Rascunho (US7): persistência parcial, sem validação plena (autosave é responsabilidade do cliente). Não gera títulos.
 export const saveDraft = (input: SaveDraftInput): Result<SaveDraftOutput, DocumentError> => {
+  const accessKey = draftAccessKey(input.accessKey ?? null);
+  if (!accessKey.ok) return err(accessKey.error);
   const document: DraftDocument = immutable<DraftDocument>({
     id: input.id,
     status: 'Draft',
@@ -1155,7 +1175,7 @@ export const saveDraft = (input: SaveDraftInput): Result<SaveDraftOutput, Docume
     description: input.description ?? null,
     issueDate: input.issueDate ?? null,
     approverRef: input.approverRef ?? null,
-    accessKey: input.accessKey ?? null,
+    accessKey: accessKey.value,
     competencia: input.competencia ?? null,
     debitAccountRef: input.debitAccountRef ?? null,
     paymentDetail: input.paymentDetail ?? null,
@@ -1207,6 +1227,7 @@ export const submit = (
     dueDate,
     description: draft.description,
     approverRef: approverRefOverride ?? draft.approverRef,
+    accessKey: draft.accessKey,
     paymentDetail: draft.paymentDetail,
     sourceFileRef: draft.sourceFileRef, // #62: o documento submetido mantém o comprovante-fonte
   });

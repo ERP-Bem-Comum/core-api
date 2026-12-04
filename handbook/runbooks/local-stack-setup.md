@@ -264,7 +264,7 @@ o seed jamais é lido. Cada usuário semeado recebe um **Role inline** com exata
 { "users": [{ "email": "...", "password": "...", "permissions": ["resource:action", "..."] }] }
 ```
 
-**Exemplo real** (de `scripts/e2e/contracts.sh`) — um operador só com contratos:
+**Exemplo real** (do env que `scripts/e2e/contracts.pl` passa ao servidor) — um operador só com contratos:
 
 ```bash
 CORE_API_E2E=1 \
@@ -337,7 +337,7 @@ docker compose --profile app up -d --build      # sobe mysql + minio + app já c
 - `src/modules/auth/domain/authorization/permission-catalog.ts` — catálogo fixo de permissões.
 - `src/modules/auth/adapters/http/e2e-seed.ts` — parser do seed (guarda `CORE_API_E2E` + `AUTH_SEED_JSON`).
 - `src/modules/auth/adapters/http/composition.ts` — bootstrap RBAC (Role inline por usuário semeado).
-- `scripts/e2e/contracts.sh` — exemplo real de `AUTH_SEED_JSON` em uso.
+- `scripts/e2e/contracts.pl` — exemplo real de `AUTH_SEED_JSON` em uso.
 - `handbook/tickets/todo/USR-SEED-PERMISSIONS.md` — gap do admin de dev (`user:*`/`program:*`).
 - `compose.yaml` — serviços minio/mysql, volumes, bootstrap do bucket.
 - `scripts/setup/secrets.ts` — gera os secrets.

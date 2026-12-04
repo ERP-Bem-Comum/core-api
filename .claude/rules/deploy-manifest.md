@@ -45,7 +45,7 @@ verify:
   | `set -a; . arquivo` | quoting de **shell** | **sim** |
   | inline no Procfile | shell | **sim** |
 
-  Como o template declara `AUTH_SEED_JSON=""` e `CORE_API_E2E="false"` — corretos para ele —, um `--env-file` com o valor real **nunca vence**: a guarda lê string vazia, devolve `undefined` (o caminho **certo** de produção) e o sintoma aparece oito requests depois. E trocar para `source` sem requotar fez o shell comer as aspas duplas de um JSON: **2255 caracteres viraram 1999**, exatamente as 256 aspas, e o valor chegou presente e corrompido. Para sobrescrever o que o `.env` declara, use `source` (molde: `scripts/debug/run-http-with-e2e-env.sh`) ou inline — nunca `--env-file`.
+  Como o template declara `AUTH_SEED_JSON=""` e `CORE_API_E2E="false"` — corretos para ele —, um `--env-file` com o valor real **nunca vence**: a guarda lê string vazia, devolve `undefined` (o caminho **certo** de produção) e o sintoma aparece oito requests depois. E trocar para `source` sem requotar fez o shell comer as aspas duplas de um JSON: **2255 caracteres viraram 1999**, exatamente as 256 aspas, e o valor chegou presente e corrompido. Para sobrescrever o que o `.env` declara, use um carregador que sobrescreva com a semântica de quoting do `sh` (molde: `scripts/debug/run-http-with-e2e-env.pl`) ou inline — nunca `--env-file`.
 
 - **Variável comparada como string literal não aceita sinônimo.** `CORE_API_E2E` passa a guarda só com `'1'`: `true`, `yes` ou `on` deixam o seed **inerte, sem aviso**. Ao declarar flag nova no catálogo, escreva na `description` **qual valor liga** — "booleano" não basta quando a comparação é literal.
 

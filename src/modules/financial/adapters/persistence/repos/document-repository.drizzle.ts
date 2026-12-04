@@ -5,19 +5,18 @@
 //
 // Decisões de implementação:
 //
-// Upsert via SELECT-then-UPDATE-or-INSERT (ADR-0020 §"Padrão de upsert"):
-//   INSERT...ON DUPLICATE KEY UPDATE (ODKU) é proibido sem ADR nesta camada —
-//   ele atua em QUALQUER UNIQUE violada, podendo sobrescrever rows alheias
-//   silenciosamente (Refman §13.2.6.2). O padrão SELECT-then-UPDATE-or-INSERT
-//   com `.for('update')` serializa escritas concorrentes via next-key lock (Refman §15.7).
+// Upsert via SELECT-then-UPDATE-or-INSERT, sem INSERT...ON DUPLICATE KEY UPDATE (ODKU):
+//   `fin_documents` tem dois índices únicos (PK e `fin_documents_legacy_id_uq`), caso em que o
+//   ODKU atualiza a linha de QUALQUER UNIQUE violada e o Refman 8.4 §15.2.7.2 recomenda evitá-lo. O padrão SELECT-then-UPDATE-or-INSERT
+//   com `.for('update')` serializa escritas concorrentes via lock de linha (Refman 8.4 §17.7).
 //
 // Optimistic lock (FR-009 / feature 010):
 //   save(agg, entries, expectedVersion) com expectedVersion definido:
 //     UPDATE WHERE id=? AND version=expectedVersion → version = expectedVersion+1.
-//     mysql2 retorna affectedRows=0 se o WHERE não casa (Refman §13.2.17).
+//     mysql2 retorna affectedRows=0 se o WHERE não casa (Refman 8.4 §15.2.17).
 //     → err('document-version-conflict').
 //   save(agg, entries) sem expectedVersion (criação): INSERT com version=0.
-//   SELECT FOR UPDATE antes do UPDATE serializa txs concorrentes (Refman §15.7.2.4).
+//   SELECT FOR UPDATE antes do UPDATE serializa txs concorrentes (Refman 8.4 §17.7.2.4).
 //
 // Transação única para todo o boundary (ADR-0015 + Evans §"AGGREGATE BOUNDARY"):
 //   save() abre UMA transação que persiste:
@@ -50,6 +49,11 @@ import type {
 import type { DocumentId } from '../../../domain/shared/document-id.ts';
 import type { DocumentListFilter, DocumentListItem, Page } from '../../../domain/document/query.ts';
 import type { DocumentStatus, DocumentType } from '../../../domain/document/types.ts';
+import {
+  duplicateErrorOf,
+  identityReservationsOf,
+  type DocumentIdentityKind,
+} from '../../../domain/document/document-identity.ts';
 import type { FinancialTimelineEntry } from '../../../domain/timeline/types.ts';
 import type { FinancialMysqlHandle } from '../drivers/mysql-driver.ts';
 import {
@@ -62,7 +66,10 @@ import {
 } from '../mappers/document.mapper.ts';
 import { mapEntryToRows } from '../mappers/timeline.mapper.ts';
 import { appendFinOutboxInTx } from './fin-outbox-helpers.ts';
-import { describeDriverError } from '../../../../../shared/persistence/driver-error.ts';
+import {
+  describeDriverError,
+  isDuplicateEntry,
+} from '../../../../../shared/persistence/driver-error.ts';
 import { withDeadlockRetry } from '../../../../../shared/persistence/retry-on-deadlock.ts';
 import { sameIdSet, sameRowSet, taxLikeKey, payableKey } from './child-rows-diff.ts';
 import { makeVersionConflict, isVersionConflict } from './version-conflict.ts';
@@ -89,12 +96,42 @@ const safe = async <T>(
 // M2 (#893) passou a escrever `fin_documents` por outro adapter. Símbolo único compartilhado — dois
 // símbolos distintos fariam cada arquivo reconhecer só a própria sentinela.
 
+const DUPLICATE_IDENTITY_SYMBOL = Symbol('duplicate-identity');
+
+type DuplicateIdentitySentinel = Error &
+  Readonly<{ [DUPLICATE_IDENTITY_SYMBOL]: DocumentIdentityKind }>;
+
+const makeDuplicateIdentity = (kind: DocumentIdentityKind): DuplicateIdentitySentinel => {
+  const e = new Error(`duplicate-identity:${kind}`) as DuplicateIdentitySentinel;
+  (e as unknown as Record<symbol, DocumentIdentityKind>)[DUPLICATE_IDENTITY_SYMBOL] = kind;
+  return e;
+};
+
+const duplicateIdentityKindOf = (cause: unknown): DocumentIdentityKind | null => {
+  if (!(cause instanceof Error)) return null;
+  const kind = (cause as unknown as Record<symbol, unknown>)[DUPLICATE_IDENTITY_SYMBOL];
+  return kind === 'access-key' || kind === 'supplier-number' ? kind : null;
+};
+
+/** Opções do repositório Drizzle de documentos. */
+export type DrizzleDocumentRepositoryOptions = Readonly<{
+  /**
+   * `enforce`: o `save` grava as reservas de identidade fiscal do documento e recusa a que outro
+   * documento já ocupa. `skip`: o `save` não toca as reservas.
+   *
+   * @defaultValue 'enforce'
+   */
+  identityReservation?: 'enforce' | 'skip';
+}>;
+
 // `MySql2Database` expõe interface mutável internamente. Handle é read-only
 // do ponto de vista deste módulo — não mutamos o objeto em si.
 export const createDrizzleDocumentRepository = (
   handle: FinancialMysqlHandle, // eslint-disable-line @typescript-eslint/prefer-readonly-parameter-types
+  options: DrizzleDocumentRepositoryOptions = {},
 ): DocumentRepository => {
   const { db, schema } = handle;
+  const reserveIdentities = options.identityReservation !== 'skip';
 
   // ─── findById ──────────────────────────────────────────────────────────────
   //
@@ -168,7 +205,7 @@ export const createDrizzleDocumentRepository = (
   //     inesperada (erro genérico). Não compara versão.
   //
   //   number    → mutação (adjust/approve/undo): o UPDATE usa
-  //     AND version = expectedVersion no WHERE. Refman MySQL 8.4 §13.2.17 (UPDATE):
+  //     AND version = expectedVersion no WHERE. Refman MySQL 8.4 §15.2.17 (UPDATE):
   //     "The affected-rows value reflects the number of rows actually changed."
   //     Com InnoDB, mysql2 retorna affectedRows = 0 quando o WHERE não casa nenhuma
   //     row — seja porque o doc não existe ou porque a versão foi incrementada por
@@ -176,7 +213,7 @@ export const createDrizzleDocumentRepository = (
   //     significa necessariamente que a versão divergiu → err('document-version-conflict').
   //     O SELECT FOR UPDATE ainda é emitido para serializar leituras concorrentes
   //     (next-key lock na PK) antes do UPDATE, evitando que duas txs leiam a mesma
-  //     versão e tentem incrementar em paralelo (Refman §15.7.2.4).
+  //     versão e tentem incrementar em paralelo (Refman 8.4 §17.7.2.4).
   //
   // `timelineEntries`: gravadas NA MESMA transação (SC-004/NFR-001 — Vernon:3257:
   //   "update synchronously [...] in the same transaction"). Quem não tem trilha
@@ -196,15 +233,15 @@ export const createDrizzleDocumentRepository = (
     // Mecanismo de optimistic lock (FR-009):
     //   expectedVersion === undefined → caminho de criação: INSERT com version=0.
     //   expectedVersion definido → caminho de mutação: UPDATE WHERE id=? AND version=?
-    //     Refman MySQL 8.4 §13.2.17 (UPDATE): "The affected-rows value reflects the
+    //     Refman MySQL 8.4 §15.2.17 (UPDATE): "The affected-rows value reflects the
     //     number of rows actually changed." mysql2 expõe como ResultSetHeader.affectedRows.
     //     InnoDB com REPEATABLE READ: o WHERE compara o valor FÍSICO da coluna (não a
-    //     snapshot de leitura), garantindo detecção de concurrent writes (Refman §15.7.2.3).
+    //     snapshot de leitura), garantindo detecção de concurrent writes (Refman 8.4 §17.7.2.3).
     //     affectedRows=0 com id existente → versão divergiu → 'document-version-conflict'.
     //
     // SELECT FOR UPDATE antes do UPDATE (em ambos os caminhos):
     //   Adquire next-key lock exclusivo na PK antes de qualquer escrita.
-    //   Refman MySQL 8.4 §15.7.2.4: "SELECT...FOR UPDATE sets an exclusive next-key
+    //   Refman MySQL 8.4 §17.7.2.4: "SELECT...FOR UPDATE sets an exclusive next-key
     //   lock on every index record the search encounters."
     //   Isso serializa duas txs que chegam simultaneamente ao mesmo documento,
     //   evitando leituras de versão idênticas seguidas de dois UPDATEs concorrentes.
@@ -268,6 +305,32 @@ export const createDrizzleDocumentRepository = (
             void currentVersion;
           }
 
+          if (reserveIdentities) {
+            const ids = schema.finDocumentIdentities;
+            const wanted = identityReservationsOf(document);
+            const current = await tx
+              .select({ identityKey: ids.identityKey })
+              .from(ids)
+              .where(eq(ids.documentId, documentId));
+
+            const wantedKeys = new Set(wanted.map((r) => r.key));
+            const stale = current.map((r) => r.identityKey).filter((k) => !wantedKeys.has(k));
+            if (stale.length > 0) await tx.delete(ids).where(inArray(ids.identityKey, stale));
+
+            const currentKeys = new Set(current.map((r) => r.identityKey));
+            for (const reservation of wanted) {
+              if (currentKeys.has(reservation.key)) continue;
+              try {
+                await tx
+                  .insert(ids)
+                  .values({ identityKey: reservation.key, documentId, kind: reservation.kind });
+              } catch (cause) {
+                if (isDuplicateEntry(cause)) throw makeDuplicateIdentity(reservation.kind);
+                throw cause;
+              }
+            }
+          }
+
           // 2+3. Substituição das tabelas filhas SEM gap lock (#803).
           //
           // O contrato do hard replace (R8.1) NÃO muda: o estado final é o mesmo. O que muda é
@@ -286,7 +349,7 @@ export const createDrizzleDocumentRepository = (
           //        a tabela, e não há faixa a disputar. É o caminho comum de um PATCH de
           //        vencimento, onde as retenções não mudam.
           //   E2 — quando muda, o DELETE vai por PK (`id IN (…)`). Condição sobre índice único
-          //        pede apenas record lock, sem gap (Refman 8.4 §15.7.1).
+          //        pede apenas record lock, sem gap (Refman 8.4 §17.7.1).
           //
           // O SELECT que lê o estado atual é consistent read: sob REPEATABLE READ não adquire
           // lock algum, então ler antes de decidir não custa contenção nenhuma.
@@ -426,6 +489,8 @@ export const createDrizzleDocumentRepository = (
       if (isVersionConflict(cause)) {
         return err('document-version-conflict');
       }
+      const duplicateKind = duplicateIdentityKindOf(cause);
+      if (duplicateKind !== null) return err(duplicateErrorOf(duplicateKind));
       process.stderr.write(`[document-repo:save] ${describeDriverError(cause)}\n`);
       return err('document-repository-failure');
     }

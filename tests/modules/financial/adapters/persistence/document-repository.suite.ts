@@ -4,6 +4,7 @@ import { strict as assert } from 'node:assert';
 import { isOk } from '#src/shared/index.ts';
 import * as Money from '#src/shared/kernel/money.ts';
 import * as UserRef from '#src/shared/kernel/user-ref.ts';
+import { newUuid } from '#src/shared/utils/id.ts';
 import { SupplierRef } from '#src/modules/partners/public-api/refs.ts';
 import { DocumentId } from '#src/modules/financial/domain/shared/ids.ts';
 import * as Retention from '#src/modules/financial/domain/shared/retention.ts';
@@ -19,7 +20,7 @@ const money = (n: number): Money.Money => {
   return r.value;
 };
 const supplier = (): SupplierRef => {
-  const r = SupplierRef.rehydrate('11111111-1111-4111-8111-111111111111');
+  const r = SupplierRef.rehydrate(newUuid());
   if (!r.ok) throw new Error('test setup: supplier');
   return r.value;
 };

@@ -18,6 +18,7 @@ import { createInMemoryDocumentRepository } from '#src/modules/financial/adapter
 import { createInMemoryOutbox } from '#src/modules/financial/adapters/outbox/outbox.in-memory.ts';
 import type { DocumentRepository } from '#src/modules/financial/domain/document/repository.ts';
 import { submitDraft } from '#src/modules/financial/application/use-cases/submit-draft.ts';
+import { noDuplicateDocuments } from '#tests/support/no-duplicate-documents.ts';
 import type { ApproverAuthority } from '#src/modules/financial/domain/document/approval-policy.ts';
 import type { ApproverAuthorityReader } from '#src/modules/financial/application/ports/approver-authority-reader.ts';
 
@@ -89,7 +90,12 @@ describe('financial/application — submitDraft cascata de alçada (#297)', () =
       ]),
     );
 
-    const result = await submitDraft({ repo, clock: CLOCK, approverAuthorityReader: reader })({
+    const result = await submitDraft({
+      repo,
+      clock: CLOCK,
+      documentIdentityReader: noDuplicateDocuments,
+      approverAuthorityReader: reader,
+    })({
       documentId: id,
     });
 
@@ -115,7 +121,12 @@ describe('financial/application — submitDraft cascata de alçada (#297)', () =
       ]),
     );
 
-    const result = await submitDraft({ repo, clock: CLOCK, approverAuthorityReader: reader })({
+    const result = await submitDraft({
+      repo,
+      clock: CLOCK,
+      documentIdentityReader: noDuplicateDocuments,
+      approverAuthorityReader: reader,
+    })({
       documentId: id,
     });
 
@@ -132,7 +143,12 @@ describe('financial/application — submitDraft cascata de alçada (#297)', () =
     const id = await seedDraft(repo, A);
     const reader = cascadeReader(new Map([[A, cand(A, true, 200000)]]));
 
-    const result = await submitDraft({ repo, clock: CLOCK, approverAuthorityReader: reader })({
+    const result = await submitDraft({
+      repo,
+      clock: CLOCK,
+      documentIdentityReader: noDuplicateDocuments,
+      approverAuthorityReader: reader,
+    })({
       documentId: id,
     });
 

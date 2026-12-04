@@ -50,6 +50,7 @@ import { sql, type SQL } from 'drizzle-orm';
 
 import {
   documentStorageKey,
+  fiscalIdentityKey,
   objectStorageKey,
   opaqueKey,
   sha256HexKey,
@@ -226,8 +227,34 @@ export const finDocuments = mysqlTable(
     index('fin_documents_issue_date_idx').on(t.issueDate),
     // document_number: busca por nota fiscal / nº do documento.
     index('fin_documents_doc_number_idx').on(t.documentNumber),
+    index('fin_documents_access_key_idx').on(t.accessKey),
+    index('fin_documents_supplier_type_number_idx').on(t.supplierRef, t.type, t.documentNumber),
     // Idempotência da ETL (múltiplos NULL convivem no InnoDB — precedente par_*).
     uniqueIndex('fin_documents_legacy_id_uq').on(t.legacyId),
+  ],
+);
+
+/**
+ * Reserva das identidades fiscais de cada documento, uma linha por identidade: a PK `identity_key`
+ * impede que dois documentos ocupem a mesma, e a linha sai junto com o documento.
+ *
+ * @see tests/modules/financial/adapters/persistence/document-identity-reservation.drizzle-mysql.test.ts
+ */
+export const finDocumentIdentities = mysqlTable(
+  'fin_document_identities',
+  {
+    identityKey: fiscalIdentityKey('identity_key').primaryKey().notNull(),
+    documentId: uuidKey('document_id').notNull(),
+    kind: varchar('kind', { length: 16 }).notNull(),
+  },
+  (t) => [
+    check('fin_document_identities_kind_chk', sql`${t.kind} IN ('access-key','supplier-number')`),
+    foreignKey({
+      name: 'fin_document_identities_document_id_fk',
+      columns: [t.documentId],
+      foreignColumns: [finDocuments.id],
+    }).onDelete('cascade'),
+    index('fin_document_identities_document_id_idx').on(t.documentId),
   ],
 );
 

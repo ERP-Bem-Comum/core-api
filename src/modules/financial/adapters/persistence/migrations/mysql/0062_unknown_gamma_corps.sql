@@ -1,0 +1,2 @@
+CREATE INDEX `fin_documents_access_key_idx` ON `fin_documents` (`access_key`);--> statement-breakpoint
+CREATE INDEX `fin_documents_supplier_type_number_idx` ON `fin_documents` (`supplier_ref`,`type`,`document_number`);

@@ -5,6 +5,7 @@
 
 import { describe, it, before, after } from 'node:test';
 import { strict as assert } from 'node:assert';
+import { randomUUID } from 'node:crypto';
 import type { preHandlerAsyncHookHandler } from 'fastify';
 
 import { buildApp } from '#src/shared/http/app.ts';
@@ -38,7 +39,7 @@ const authorize =
 
 const openNfseBody = () => ({
   type: 'NFS-e',
-  documentNumber: 'NFS-PAY-1',
+  documentNumber: `NFS-PAY-${randomUUID()}`,
   supplierRef: SUP,
   paymentMethod: 'PIX',
   grossValueCents: '1000000',

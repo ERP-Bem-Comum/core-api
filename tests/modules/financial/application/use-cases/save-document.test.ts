@@ -6,6 +6,7 @@ import { ClockFixed } from '#src/shared/adapters/clock-fixed.ts';
 import { createInMemoryDocumentRepository } from '#src/modules/financial/adapters/persistence/repos/document-repository.in-memory.ts';
 import { createInMemoryOutbox } from '#src/modules/financial/adapters/outbox/outbox.in-memory.ts';
 import { saveDocument } from '#src/modules/financial/application/use-cases/save-document.ts';
+import { noDuplicateDocuments } from '#tests/support/no-duplicate-documents.ts';
 import { createInMemoryCedenteAccountStore } from '#src/modules/financial/adapters/persistence/repos/cedente-account-store.in-memory.ts';
 import {
   createInMemoryContractCategorizationReadStore,
@@ -40,6 +41,7 @@ describe('financial/application — saveDocument', () => {
     const result = await saveDocument({
       repo,
       clock: CLOCK,
+      documentIdentityReader: noDuplicateDocuments,
       contractCategorizationReader: emptyReader,
       cedenteAccountStore: emptyCedente,
     })(nfseCommand());
@@ -65,6 +67,7 @@ describe('financial/application — saveDocument', () => {
     const result = await saveDocument({
       repo,
       clock: CLOCK,
+      documentIdentityReader: noDuplicateDocuments,
       contractCategorizationReader: emptyReader,
       cedenteAccountStore: emptyCedente,
     })({
@@ -81,6 +84,7 @@ describe('financial/application — saveDocument', () => {
     const result = await saveDocument({
       repo,
       clock: CLOCK,
+      documentIdentityReader: noDuplicateDocuments,
       contractCategorizationReader: emptyReader,
       cedenteAccountStore: emptyCedente,
     })({
@@ -114,6 +118,7 @@ describe('financial/application — saveDocument', () => {
     const result = await saveDocument({
       repo,
       clock: CLOCK,
+      documentIdentityReader: noDuplicateDocuments,
       contractCategorizationReader: reader,
       cedenteAccountStore: emptyCedente,
     })({ ...nfseCommand(), contractRef: CONTRACT });
@@ -135,6 +140,7 @@ describe('financial/application — saveDocument', () => {
     const result = await saveDocument({
       repo,
       clock: CLOCK,
+      documentIdentityReader: noDuplicateDocuments,
       contractCategorizationReader: emptyReader,
       cedenteAccountStore: emptyCedente,
     })({ ...nfseCommand(), costCenterRef: COST_CENTER });
@@ -154,6 +160,7 @@ describe('financial/application — saveDocument', () => {
     const result = await saveDocument({
       repo,
       clock: CLOCK,
+      documentIdentityReader: noDuplicateDocuments,
       contractCategorizationReader: emptyReader,
       cedenteAccountStore: emptyCedente,
     })({ ...nfseCommand(), costCenterRef: 'not-a-uuid' });
@@ -167,6 +174,7 @@ describe('financial/application — saveDocument', () => {
     const result = await saveDocument({
       repo,
       clock: CLOCK,
+      documentIdentityReader: noDuplicateDocuments,
       contractCategorizationReader: emptyReader,
       cedenteAccountStore: emptyCedente,
     })({ ...nfseCommand(), payeeKind: 'financier' });
@@ -185,6 +193,7 @@ describe('financial/application — saveDocument', () => {
     const result = await saveDocument({
       repo,
       clock: CLOCK,
+      documentIdentityReader: noDuplicateDocuments,
       contractCategorizationReader: emptyReader,
       cedenteAccountStore: emptyCedente,
     })(nfseCommand());
@@ -213,6 +222,7 @@ describe('financial/application — saveDocument', () => {
     const result = await saveDocument({
       repo,
       clock: CLOCK,
+      documentIdentityReader: noDuplicateDocuments,
       contractCategorizationReader: reader,
       cedenteAccountStore: emptyCedente,
     })({ ...nfseCommand(), contractRef: CONTRACT, programRef: FRONT_PROGRAM });

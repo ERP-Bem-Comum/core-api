@@ -18,11 +18,18 @@ import type {
   ApproverAuthorityReader,
   ApproverAuthorityReadError,
 } from '../ports/approver-authority-reader.ts';
+import type { DuplicateDocumentError } from '../../domain/document/document-identity.ts';
+import type {
+  DocumentIdentityReader,
+  DocumentIdentityReadError,
+} from '../ports/document-identity-reader.ts';
+import { ensureNotDuplicate } from '../duplicate-document-guard.ts';
 import { buildTimelineEntries } from '../timeline-recording.ts';
 
 export type SubmitDraftDeps = Readonly<{
   repo: DocumentRepository;
   clock: Clock;
+  documentIdentityReader: DocumentIdentityReader;
   // #289 (CA7): leitura cross-módulo da alçada do aprovador (auth/public-api). Opt-in — espelha
   // o gate de save-document.ts; ausente ⇒ a submissão não valida alçada.
   approverAuthorityReader?: ApproverAuthorityReader;
@@ -34,7 +41,9 @@ export type SubmitDraftError =
   | DocumentId.DocumentIdError
   | ApprovalError
   | ApproverAuthorityReadError
-  | UserRef.UserRefError;
+  | UserRef.UserRefError
+  | DuplicateDocumentError
+  | DocumentIdentityReadError;
 
 export const submitDraft =
   (deps: SubmitDraftDeps) =>
@@ -50,6 +59,9 @@ export const submitDraft =
 
     const submitted = Document.submit(draft.value);
     if (!submitted.ok) return err(submitted.error);
+
+    const unique = await ensureNotDuplicate(deps.documentIdentityReader, submitted.value.document);
+    if (!unique.ok) return err(unique.error);
 
     // CA7 (#289) + cascata US3 (#297): valida a alçada do indicado contra o líquido; em
     // `approver-limit-exceeded`, reencaminha ao próximo aprovador apto (paridade com save-document.ts).
