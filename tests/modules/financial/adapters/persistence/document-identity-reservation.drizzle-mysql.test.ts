@@ -183,6 +183,102 @@ if (!process.env['MYSQL_INTEGRATION']) {
       });
     });
 
+    describe('par legado com a mesma chave e sem reserva', () => {
+      const legacyPair = async () => {
+        const legacyRepo = createDrizzleDocumentRepository(handle, { identityReservation: 'skip' });
+        const supplier = freshSupplier();
+        const number = `L${String(randomInt(1_000_000))}`;
+        const a = draftReceipt(supplier, number);
+        const b = draftReceipt(supplier, number);
+        assert.equal((await legacyRepo.save(a, [])).ok, true);
+        assert.equal((await legacyRepo.save(b, [])).ok, true);
+        return { supplier, number, a, b };
+      };
+
+      it('o save de uma transição do primeiro reserva a chave gravada quando ela está livre', async () => {
+        const repo = createDrizzleDocumentRepository(handle);
+        const { a } = await legacyPair();
+
+        assert.equal((await repo.save(a, [], 0)).ok, true);
+
+        assert.equal((await reservationsOf(a.document.id)).length, 1);
+      });
+
+      it('o segundo segue transitando sem erro de duplicidade e sem tomar a reserva do primeiro', async () => {
+        const repo = createDrizzleDocumentRepository(handle);
+        const { a, b } = await legacyPair();
+        assert.equal((await repo.save(a, [], 0)).ok, true);
+
+        const saved = await repo.save(b, [], 0);
+
+        assert.deepEqual(saved, { ok: true, value: undefined });
+        assert.deepEqual(await reservationsOf(b.document.id), []);
+        assert.equal((await reservationsOf(a.document.id)).length, 1);
+      });
+
+      it('o legado que ficou sem reserva a assume quando o dono da chave é recusado', async () => {
+        const repo = createDrizzleDocumentRepository(handle);
+        const legacyRepo = createDrizzleDocumentRepository(handle, { identityReservation: 'skip' });
+        const accessKey = freshAccessKey();
+        const a = openDanfe(freshSupplier(), accessKey, '1');
+        const b = openDanfe(freshSupplier(), accessKey, '2');
+        assert.equal((await legacyRepo.save(a, [])).ok, true);
+        assert.equal((await legacyRepo.save(b, [])).ok, true);
+        assert.equal((await repo.save(a, [], 0)).ok, true);
+        const refused = { ...a.document, status: 'Refused' } as unknown as AnyDocument;
+        assert.equal((await repo.save({ document: refused, payables: null }, [], 1)).ok, true);
+
+        assert.equal((await repo.save(b, [], 0)).ok, true);
+
+        const kinds = (await reservationsOf(b.document.id)).map((r) => r.kind);
+        assert.ok(kinds.includes('access-key'));
+        assert.deepEqual(await repo.save(openDanfe(freshSupplier(), accessKey, '3'), []), {
+          ok: false,
+          error: 'document-duplicate-access-key',
+        });
+      });
+
+      it('documento novo com a chave do legado continua recusado quando a reserva existe', async () => {
+        const repo = createDrizzleDocumentRepository(handle);
+        const supplier = freshSupplier();
+        const first = draftReceipt(supplier, '501');
+        assert.equal((await repo.save(first, [])).ok, true);
+
+        assert.deepEqual(await repo.save(draftReceipt(supplier, '501'), []), {
+          ok: false,
+          error: 'document-duplicate-number',
+        });
+      });
+
+      it('mudar para uma chave já reservada por outro documento é recusado', async () => {
+        const repo = createDrizzleDocumentRepository(handle);
+        const supplier = freshSupplier();
+        const first = draftReceipt(supplier, '601');
+        const second = draftReceipt(supplier, '602');
+        assert.equal((await repo.save(first, [])).ok, true);
+        assert.equal((await repo.save(second, [])).ok, true);
+        const renumbered = { ...second.document, documentNumber: '601' };
+
+        const saved = await repo.save({ document: renumbered, payables: null }, [], 0);
+
+        assert.deepEqual(saved, { ok: false, error: 'document-duplicate-number' });
+      });
+
+      it('mudar para uma chave livre reserva a nova e solta a antiga', async () => {
+        const repo = createDrizzleDocumentRepository(handle);
+        const supplier = freshSupplier();
+        const doc = draftReceipt(supplier, '701');
+        assert.equal((await repo.save(doc, [])).ok, true);
+        const renumbered = { ...doc.document, documentNumber: '702' };
+
+        assert.equal((await repo.save({ document: renumbered, payables: null }, [], 0)).ok, true);
+
+        const keys = (await reservationsOf(doc.document.id)).map((r) => r.identityKey);
+        assert.equal(keys.length, 1);
+        assert.match(keys[0] ?? '', /\|702\|$/);
+      });
+    });
+
     it('apagar o documento apaga as reservas dele', async () => {
       const repo = createDrizzleDocumentRepository(handle);
       const doc = openDanfe(freshSupplier(), freshAccessKey());
