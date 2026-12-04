@@ -11,7 +11,6 @@ export const collaboratorToDetailDto = (
   const c = record.collaborator;
   return {
     id: String(c.id),
-    legacyId: null,
     name: c.name,
     email: c.email,
     cpf: String(c.cpf),
