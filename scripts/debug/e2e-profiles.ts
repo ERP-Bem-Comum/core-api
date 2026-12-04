@@ -14,7 +14,6 @@ const ALL = [
   'contract:mass-approve',
   'contract:read',
   'contract:write',
-  'etl:mass-approver',
   'financier:read',
   'financier:write',
   'fiscal-document:cancel',
