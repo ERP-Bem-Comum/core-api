@@ -1,7 +1,20 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { accessSync, constants } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import {
+  accessSync,
+  constants,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
+import { tmpdir } from 'node:os';
 import path from 'node:path';
+
+import { gitFixtureEnv } from '../support/git-fixture.ts';
 
 import { checkCommitMessage, parseTrailers } from '#scripts/ci/check-commit-message.ts';
 import { ASSISTED_BY_FORMAT } from '#scripts/ci/check-commit-trailers.ts';
@@ -14,6 +27,65 @@ describe('commit-msg — o hook alcança este repositório', () => {
     assert.doesNotThrow(() => {
       accessSync(HOOK, constants.X_OK);
     }, `${HOOK} ausente ou sem bit +x — o git não o executa`);
+  });
+});
+
+const executableOnPath = (name: string): string => {
+  for (const dir of (process.env['PATH'] ?? '').split(path.delimiter)) {
+    const candidate = path.join(dir, name);
+    if (dir !== '' && existsSync(candidate)) return candidate;
+  }
+  throw new Error(`${name} não encontrado no PATH`);
+};
+
+const FAKE_NODE = '#!/bin/sh\necho "$0"\n';
+
+const nodeChosenByFallback = (fnmVersions: readonly string[]): string => {
+  const root = mkdtempSync(path.join(tmpdir(), 'commit-msg-fnm-'));
+  try {
+    const bin = path.join(root, 'bin');
+    mkdirSync(bin);
+    for (const tool of ['perl', 'git']) symlinkSync(executableOnPath(tool), path.join(bin, tool));
+    for (const version of fnmVersions) {
+      const nodeDir = path.join(
+        root,
+        'home/.local/share/fnm/node-versions',
+        version,
+        'installation/bin',
+      );
+      mkdirSync(nodeDir, { recursive: true });
+      writeFileSync(path.join(nodeDir, 'node'), FAKE_NODE, { mode: 0o755 });
+    }
+    const repo = path.join(root, 'repo');
+    mkdirSync(path.join(repo, 'scripts/ci'), { recursive: true });
+    writeFileSync(path.join(repo, 'scripts/ci/check-commit-message.ts'), '');
+    const env = { ...gitFixtureEnv(), HOME: path.join(root, 'home'), PATH: bin };
+    execFileSync(executableOnPath('git'), ['init', '-q'], { cwd: repo, env });
+    const msg = path.join(repo, 'msg.txt');
+    writeFileSync(msg, 'titulo\n');
+    return execFileSync(executableOnPath('perl'), [HOOK, msg], {
+      cwd: repo,
+      env,
+      encoding: 'utf8',
+    }).trim();
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+};
+
+describe('commit-msg — sem node no PATH, o fallback do fnm compara a versão por número', () => {
+  it('escolhe v26 e não v9, que ganharia como texto', () => {
+    const chosen = nodeChosenByFallback(['v9.11.2', 'v26.9.0', 'v18.20.4']);
+    assert.match(chosen, /\/v26\.9\.0\/installation\/bin\/node$/);
+  });
+
+  it('escolhe v26.10.0 e não v26.9.0, que ganharia como texto', () => {
+    const chosen = nodeChosenByFallback(['v26.9.0', 'v26.10.0', 'v9.11.2', 'v18.20.4']);
+    assert.match(chosen, /\/v26\.10\.0\/installation\/bin\/node$/);
+  });
+
+  it('segue sem erro quando não há versão alguma do fnm', () => {
+    assert.equal(nodeChosenByFallback([]), '');
   });
 });
 
