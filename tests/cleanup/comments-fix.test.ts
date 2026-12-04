@@ -285,7 +285,8 @@ describe('stripPaths — propriedades do que o fix devolve', () => {
   });
 
   it('devolve texto que o Prettier da config do repositório aprova, quando a entrada já era aprovada', async () => {
-    const config = (await prettier.resolveConfig(join(process.cwd(), 'src/x.ts'))) ?? {};
+    const config =
+      (await prettier.resolveConfig(join(import.meta.dirname, '../../src/x.ts'))) ?? {};
     const options = { ...config, parser: 'typescript' };
     let checked = 0;
     for (const [source, out] of fixed) {
