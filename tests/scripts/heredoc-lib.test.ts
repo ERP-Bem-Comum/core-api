@@ -1,0 +1,95 @@
+import { describe, it } from 'node:test';
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import path from 'node:path';
+
+const PROJECT_DIR = path.resolve(import.meta.dirname, '../..');
+const LIB = path.join(PROJECT_DIR, '.claude/hooks/lib/heredoc.pl');
+const HOOK = path.join(PROJECT_DIR, '.claude/hooks/block-bash-file-io.pl');
+
+const strip = (command: string): string =>
+  execFileSync(
+    'perl',
+    ['-e', 'require $ARGV[0]; local $/; my $t = <STDIN>; print strip_heredoc_bodies($t);', LIB],
+    { input: command, encoding: 'utf8' },
+  );
+
+const decide = (command: string): 'allow' | 'deny' => {
+  const out = execFileSync('perl', [HOOK], {
+    input: JSON.stringify({ tool_name: 'Bash', tool_input: { command } }),
+    encoding: 'utf8',
+    env: { ...process.env, CLAUDE_PROJECT_DIR: PROJECT_DIR },
+  }).trim();
+  if (out === '') return 'allow';
+  const parsed = JSON.parse(out) as { hookSpecificOutput?: { permissionDecision?: string } };
+  return parsed.hookSpecificOutput?.permissionDecision === 'deny' ? 'deny' : 'allow';
+};
+
+describe('strip_heredoc_bodies — o que NÃO é heredoc não esconde o resto', () => {
+  it('here-string com aspas não abre heredoc', () => {
+    const cmd = 'cat <<< "x"\nsed -i s/a/b/ src/a.ts';
+    assert.equal(strip(cmd), cmd);
+  });
+
+  it('here-string de palavra solta não abre heredoc', () => {
+    const cmd = 'cat <<<word\ngit push origin dev';
+    assert.equal(strip(cmd), cmd);
+  });
+
+  it('shift aritmético em $(( )) não abre heredoc', () => {
+    const cmd = 'echo $((1<<N))\nsed -i s/a/b/ src/a.ts';
+    assert.equal(strip(cmd), cmd);
+  });
+
+  it('shift aritmético em (( )) não abre heredoc', () => {
+    const cmd = '(( x <<= 2 ))\n(( y << Z ))\nsed -i s/a/b/ src/a.ts';
+    assert.equal(strip(cmd), cmd);
+  });
+
+  it('heredoc sem delimitador de fechamento não esconde o resto', () => {
+    const cmd = "cat <<'EOF'\nsed -i s/a/b/ src/a.ts\nfim sem fechar";
+    assert.equal(strip(cmd), cmd);
+  });
+});
+
+describe('strip_heredoc_bodies — heredoc legítimo segue com o corpo removido', () => {
+  it('fechado: some o corpo, fica a linha de abertura e o que vem depois', () => {
+    assert.equal(strip("cat <<'EOF'\nsed -i x\nEOF\nls"), "cat <<'EOF'\nls");
+  });
+
+  it('<<- aceita tabs antes do fechamento', () => {
+    assert.equal(strip('cat <<-EOF\n\tsed -i x\n\tEOF\nls'), 'cat <<-EOF\nls');
+  });
+
+  it('<<  sem -, tab antes do fechamento NÃO fecha (fail closed)', () => {
+    const cmd = 'cat <<EOF\nsed -i x\n\tEOF';
+    assert.equal(strip(cmd), cmd);
+  });
+
+  it('delimitador entre aspas duplas e com barra', () => {
+    assert.equal(strip('cat <<"EOF"\na\nEOF\nls'), 'cat <<"EOF"\nls');
+    assert.equal(strip('cat <<\\EOF\na\nEOF\nls'), 'cat <<\\EOF\nls');
+  });
+
+  it('here-string seguida de heredoc real: só o heredoc some', () => {
+    assert.equal(strip("cat <<< x; cat <<'E'\nsed -i\nE\nls"), "cat <<< x; cat <<'E'\nls");
+  });
+});
+
+describe('block-bash-file-io ponta a ponta — here-string e shift não cegam o hook', () => {
+  it('recusa sed -i em código depois de here-string', () => {
+    assert.equal(decide('cat <<< "x"\nsed -i s/a/b/ src/a.ts'), 'deny');
+  });
+
+  it('recusa sed -i em código depois de $((1<<4))', () => {
+    assert.equal(decide('echo $((1<<4))\nsed -i s/a/b/ src/a.ts'), 'deny');
+  });
+
+  it('recusa sed -i depois de heredoc sem fechamento', () => {
+    assert.equal(decide("cat <<'EOF'\nsed -i s/a/b/ src/a.ts"), 'deny');
+  });
+
+  it('continua permitindo a mensagem de commit em heredoc fechado', () => {
+    assert.equal(decide("git commit -F - <<'EOF'\nfix: menciona sed -i src/a.ts\nEOF"), 'allow');
+  });
+});

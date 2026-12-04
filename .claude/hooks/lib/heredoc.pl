@@ -21,22 +21,47 @@
 use strict;
 use warnings;
 
+# ⚠️ FAIL CLOSED — na dúvida, analisar a mais. Um corpo só some quando (1) o início é inequívoco e
+# (2) a linha de fechamento existe. Sem fechamento, nada é removido: o texto todo segue para a
+# varredura. Inícios que NÃO são heredoc:
+#   - `<<<` (here-string): não tem corpo. Maximal munch — `<<<` nunca vira `<<`.
+#   - `<<=` e `<<` dentro de `$(( ))`/`(( ))`: shift aritmético. Os trechos aritméticos da linha são
+#     mascarados antes de procurar o início; `((` sem `))` mascara até o fim da linha.
+# Delimitador: `<<EOF`, `<<'EOF'`, `<<"EOF"`, `<<\EOF`; `<<-` aceita tabs à frente do fechamento.
 sub strip_heredoc_bodies {
   my ($text) = @_;
+  my @lines = split /\n/, $text, -1;
   my @out;
-  my $delim;
-  for my $line (split /\n/, $text, -1) {
-    if (defined $delim) {
-      undef $delim if $line eq $delim || $line eq "$delim;";
-      next;
-    }
+  my $i = 0;
+  while ($i < @lines) {
+    my $line = $lines[$i];
     push @out, $line;
-    if ($line =~ /(<<-?[ \t]*"?'?[A-Za-z_][A-Za-z0-9_]*'?"?)/) {
-      my $d = $1;
-      $d =~ s/^<<-?[ \t]*//;
-      $d =~ s/["']//g;
-      $delim = $d;
+    $i++;
+
+    my $masked = $line;
+    $masked =~ s/\(\(.*?\)\)/' ' x length($&)/ge;
+    $masked =~ s/\(\(.*$/' ' x length($&)/e;
+
+    my @openers;
+    while ($masked =~ /(?<!<)<<(?![<=])(-?)[ \t]*(?:"([^"\n]+)"|'([^'\n]+)'|\\?([A-Za-z_][A-Za-z0-9_]*))/g) {
+      my $d = defined $2 ? $2 : defined $3 ? $3 : $4;
+      push @openers, { delim => $d, strip => ($1 eq '-') };
     }
+    next unless @openers;
+
+    my $cursor = $i;
+    my $ok     = 1;
+    for my $o (@openers) {
+      my $found;
+      for my $j ($cursor .. $#lines) {
+        my $l = $lines[$j];
+        $l =~ s/^\t+// if $o->{strip};
+        if ($l eq $o->{delim} || $l eq "$o->{delim};") { $found = $j; last; }
+      }
+      if (!defined $found) { $ok = 0; last; }
+      $cursor = $found + 1;
+    }
+    $i = $cursor if $ok;
   }
   return join "\n", @out;
 }
