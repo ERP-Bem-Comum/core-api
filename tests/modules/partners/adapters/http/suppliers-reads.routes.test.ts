@@ -199,6 +199,7 @@ describe('SUPPLIERS-HTTP-READS (S1) — GET /api/v1/suppliers/:id', () => {
       active: boolean;
     };
     assert.equal(dto.id, id);
+    assert.equal('legacyId' in dto, false);
     assert.equal(dto.document, '11222333000181');
     assert.equal(dto.personType, 'PJ');
     assert.equal(dto.cnpj, '11222333000181');
