@@ -21,48 +21,79 @@
 use strict;
 use warnings;
 
-# Troca por espaços (mantendo o comprimento) o que o bash não executa como início de heredoc:
-# texto entre aspas simples ou duplas e comentário `#` (no começo da linha ou após espaço).
-# O delimitador quotado logo após `<<-?` fica intacto. Aspas sem fechamento mascaram até o fim da
-# linha: o início some e o corpo não é removido.
+# Só o contexto simples reconhece início de heredoc; todo o resto é trocado por espaços (mantendo o
+# comprimento): aspas simples e duplas (com escapes), `$'...'`, `\x`, comentário `#`, crase e
+# `$( )` (contando parênteses). Mascarar um início só faz analisar a mais. Ficam intactos o
+# delimitador logo após `<<-?` e o padrão `$(cat <<DELIM`, o do commit `-m "$(cat <<'EOF' ...)"`.
+# Sem fechamento, mascara até o fim da linha: o início some e o corpo não é removido.
 sub mask_quotes_and_comments {
   my ($line) = @_;
   my $n = length $line;
-  my $m = '';
-  my $i = 0;
+  my $m  = '';
+  my $i  = 0;
+  my $dq = 0;
   while ($i < $n) {
     my $c    = substr($line, $i, 1);
     my $prev = $i > 0 ? substr($line, $i - 1, 1) : '';
+    my $rest = substr($line, $i);
+    my $next = $i + 1 < $n ? substr($line, $i + 1, 1) : '';
+    my $end;
+
     if ($c eq '\\') {
-      $m .= substr($line, $i, 2);
-      $i += 2;
-      next;
-    }
-    if ($c eq '<' && $prev ne '<'
-      && substr($line, $i) =~ /^(<<(?![<=])-?[ \t]*(?:"[^"\n]+"|'[^'\n]+'))/) {
+      $end = $i + 1 < $n ? $i + 1 : $n - 1;
+    } elsif ($rest =~ /^(\$\(\s*cat[ \t]+<<(?![<=])-?[ \t]*(?:"[^"\n]+"|'[^'\n]+'|\\?[A-Za-z_][A-Za-z0-9_]*))/) {
       $m .= $1;
       $i += length $1;
       next;
-    }
-    if ($c eq "'" || $c eq '"') {
+    } elsif ($c eq '<' && $prev ne '<' && !$dq
+      && $rest =~ /^(<<(?![<=])-?[ \t]*(?:"[^"\n]+"|'[^'\n]+'|\\?[A-Za-z_][A-Za-z0-9_]*))/) {
+      $m .= $1;
+      $i += length $1;
+      next;
+    } elsif ($c eq '$' && $next eq '(') {
+      my $depth = 1;
+      my $j     = $i + 2;
+      while ($j < $n && $depth > 0) {
+        my $d = substr($line, $j, 1);
+        $depth++ if $d eq '(';
+        $depth-- if $d eq ')';
+        $j++;
+      }
+      $end = $j - 1;
+    } elsif ($c eq '`') {
       my $j = $i + 1;
       while ($j < $n) {
         my $d = substr($line, $j, 1);
-        if ($c eq '"' && $d eq '\\') { $j += 2; next; }
-        last if $d eq $c;
+        if ($d eq '\\') { $j += 2; next; }
+        last if $d eq '`';
         $j++;
       }
-      my $end = $j < $n ? $j : $n - 1;
-      $m .= ' ' x ($end - $i + 1);
-      $i = $end + 1;
+      $end = $j < $n ? $j : $n - 1;
+    } elsif ($dq) {
+      $dq  = 0 if $c eq '"';
+      $end = $i;
+    } elsif ($c eq '"') {
+      $dq  = 1;
+      $end = $i;
+    } elsif ($c eq "'" || ($c eq '$' && $next eq "'")) {
+      my $ansi = $c eq '$';
+      my $j    = $i + ($ansi ? 2 : 1);
+      while ($j < $n) {
+        my $d = substr($line, $j, 1);
+        if ($ansi && $d eq '\\') { $j += 2; next; }
+        last if $d eq "'";
+        $j++;
+      }
+      $end = $j < $n ? $j : $n - 1;
+    } elsif ($c eq '#' && ($i == 0 || $prev =~ /\s/)) {
+      $end = $n - 1;
+    } else {
+      $m .= $c;
+      $i++;
       next;
     }
-    if ($c eq '#' && ($i == 0 || $prev =~ /\s/)) {
-      $m .= ' ' x ($n - $i);
-      last;
-    }
-    $m .= $c;
-    $i++;
+    $m .= ' ' x ($end - $i + 1);
+    $i = $end + 1;
   }
   return $m;
 }

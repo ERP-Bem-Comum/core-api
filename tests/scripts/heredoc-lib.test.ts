@@ -117,6 +117,70 @@ describe('strip_heredoc_bodies — aspas e comentário não abrem heredoc', () =
   });
 });
 
+describe('strip_heredoc_bodies — tabela: só o contexto simples abre heredoc', () => {
+  const bypasses: readonly (readonly [string, string])[] = [
+    ['aspas simples', "echo '<<X'\nsed -i src/a.ts\nX"],
+    ['aspas duplas', 'echo "<<X"\ngit push\nX'],
+    ['comentário', 'true # <<X\nsed -i src/a.ts\nX'],
+    ['barra antes do <<', 'echo a\\<<X\nsed -i src/a.ts\nX'],
+    ["$'...' com \\' escapado", "echo $'a\\' <<X'\nsed -i src/a.ts\nX"],
+    ['crase', 'echo `echo <<X`\nsed -i src/a.ts\nX'],
+    ['$( ) que não é cat', 'echo $(echo <<X)\nsed -i src/a.ts\nX'],
+    ['$( ) dentro de aspas duplas', 'echo "$(echo <<X)"\nsed -i src/a.ts\nX'],
+    ['aspas dentro de $( ) em aspas', 'echo "$(echo "<<X")"\nsed -i src/a.ts\nX'],
+  ];
+  for (const [name, cmd] of bypasses) {
+    it(`não esconde o resto: ${name}`, () => {
+      assert.equal(strip(cmd), cmd);
+    });
+  }
+
+  const legit: readonly (readonly [string, string, string])[] = [
+    ['<<EOF', 'cat <<EOF\nsed -i x\nEOF\nls', 'cat <<EOF\nls'],
+    ["<<'EOF'", "cat <<'EOF'\nsed -i x\nEOF\nls", "cat <<'EOF'\nls"],
+    ['<<"EOF"', 'cat <<"EOF"\nsed -i x\nEOF\nls', 'cat <<"EOF"\nls'],
+    ['<<\\EOF', 'cat <<\\EOF\nsed -i x\nEOF\nls', 'cat <<\\EOF\nls'],
+    ['<<-EOF com tab', 'cat <<-EOF\n\tsed -i x\n\tEOF\nls', 'cat <<-EOF\nls'],
+    [
+      'git commit -F -',
+      "git commit -F - <<'EOF'\nmenciona sed -i\nEOF\nls",
+      "git commit -F - <<'EOF'\nls",
+    ],
+    [
+      'git commit -m "$(cat <<\'EOF\' ...)"',
+      'git commit -m "$(cat <<\'EOF\'\nmenciona sed -i src/a.ts\nEOF\n)"',
+      'git commit -m "$(cat <<\'EOF\'\n)"',
+    ],
+    ['aspas antes do opener real', 'echo "a" <<EOF\nsed -i x\nEOF\nls', 'echo "a" <<EOF\nls'],
+  ];
+  for (const [name, cmd, expected] of legit) {
+    it(`remove o corpo: ${name}`, () => {
+      assert.equal(strip(cmd), expected);
+    });
+  }
+});
+
+describe('block-bash-file-io ponta a ponta — substituição e escape não cegam o hook', () => {
+  it('recusa sed -i depois de $(echo <<X)', () => {
+    assert.equal(decide('echo $(echo <<X)\nsed -i s/a/b/ src/a.ts\nX'), 'deny');
+  });
+
+  it('recusa sed -i depois de crase com <<X', () => {
+    assert.equal(decide('echo `echo <<X`\nsed -i s/a/b/ src/a.ts\nX'), 'deny');
+  });
+
+  it('recusa sed -i depois de \\<<X', () => {
+    assert.equal(decide('echo a\\<<X\nsed -i s/a/b/ src/a.ts\nX'), 'deny');
+  });
+
+  it('permite o commit padrão com $(cat <<EOF) cujo corpo cita sed -i', () => {
+    assert.equal(
+      decide('git commit -m "$(cat <<\'EOF\'\nmenciona sed -i src/a.ts\nEOF\n)"'),
+      'allow',
+    );
+  });
+});
+
 describe('block-bash-file-io ponta a ponta — aspas e comentário não cegam o hook', () => {
   it('recusa sed -i depois de <<X entre aspas simples', () => {
     assert.equal(decide("echo '<<X'\nsed -i s/a/b/ src/a.ts\nX"), 'deny');
