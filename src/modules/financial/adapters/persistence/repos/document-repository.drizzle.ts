@@ -19,7 +19,10 @@ import {
 } from '../../../domain/document/document-identity.ts';
 import type { FinancialTimelineEntry } from '../../../domain/timeline/types.ts';
 import type { FinancialMysqlHandle } from '../drivers/mysql-driver.ts';
+import { SupplierRef } from '#src/modules/partners/public-api/refs.ts';
 import {
+  isDocumentType,
+  isStatus,
   mapRowToDocument,
   mapPayableRows,
   mapDocumentToRow,
@@ -66,6 +69,43 @@ const duplicateIdentityKindOf = (cause: unknown): DocumentIdentityKind | null =>
   if (!(cause instanceof Error)) return null;
   const kind = (cause as unknown as Record<symbol, unknown>)[DUPLICATE_IDENTITY_SYMBOL];
   return kind === 'access-key' || kind === 'supplier-number' ? kind : null;
+};
+
+type PersistedIdentityColumns = Readonly<{
+  status: string;
+  type: string | null;
+  supplierRef: string | null;
+  documentNumber: string | null;
+  series: string | null;
+  accessKey: string | null;
+}>;
+
+/**
+ * As chaves de identidade fiscal da linha já gravada, derivadas pela mesma regra do domínio.
+ *
+ * @param id - id do documento da linha
+ * @param row - colunas gravadas que compõem a identidade
+ * @returns as chaves; vazio quando o fornecedor gravado não é uma referência válida
+ * @see tests/modules/financial/adapters/persistence/document-identity-reservation.drizzle-mysql.test.ts
+ */
+const persistedIdentityKeysOf = (
+  id: DocumentId,
+  row: PersistedIdentityColumns,
+): ReadonlySet<string> => {
+  const supplier = row.supplierRef === null ? null : SupplierRef.rehydrate(row.supplierRef);
+  if (!isStatus(row.status) || (row.type !== null && !isDocumentType(row.type))) return new Set();
+  if (supplier !== null && !supplier.ok) return new Set();
+  return new Set(
+    identityReservationsOf({
+      id,
+      status: row.status,
+      type: row.type,
+      supplier: supplier === null ? null : supplier.value,
+      documentNumber: row.documentNumber,
+      series: row.series,
+      accessKey: row.accessKey,
+    }).map((r) => r.key),
+  );
 };
 
 /** Opções do repositório Drizzle de documentos. */
@@ -145,12 +185,25 @@ export const createDrizzleDocumentRepository = (
       await withDeadlockRetry(async () =>
         db.transaction(async (tx) => {
           const existing = await tx
-            .select({ version: schema.finDocuments.version })
+            .select({
+              version: schema.finDocuments.version,
+              status: schema.finDocuments.status,
+              type: schema.finDocuments.type,
+              supplierRef: schema.finDocuments.supplierRef,
+              documentNumber: schema.finDocuments.documentNumber,
+              series: schema.finDocuments.series,
+              accessKey: schema.finDocuments.accessKey,
+            })
             .from(schema.finDocuments)
             .where(eq(schema.finDocuments.id, documentId))
             .for('update');
 
           const currentVersion = existing[0]?.version;
+          const persistedRow = existing[0];
+          const persistedKeys =
+            expectedVersion === undefined || persistedRow === undefined
+              ? new Set<string>()
+              : persistedIdentityKeysOf(document.id, persistedRow);
 
           if (expectedVersion === undefined) {
             const row = mapDocumentToRow(document, 0);
@@ -197,8 +250,13 @@ export const createDrizzleDocumentRepository = (
                   .insert(ids)
                   .values({ identityKey: reservation.key, documentId, kind: reservation.kind });
               } catch (cause) {
-                if (isDuplicateEntry(cause)) throw makeDuplicateIdentity(reservation.kind);
-                throw cause;
+                if (!isDuplicateEntry(cause)) throw cause;
+                if (!persistedKeys.has(reservation.key)) {
+                  throw makeDuplicateIdentity(reservation.kind);
+                }
+                process.stderr.write(
+                  `[document-repo:save] identidade gravada já reservada por outro documento: documentId=${documentId} kind=${reservation.kind}\n`,
+                );
               }
             }
           }
