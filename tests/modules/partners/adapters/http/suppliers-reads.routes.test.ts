@@ -152,13 +152,13 @@ describe('SUPPLIERS-HTTP-READS (S1) — GET /api/v1/suppliers', () => {
     await teardown();
   });
 
-  it('CA: 200 com meta legado e item = detalhe (legacyId, cnpj, payment target)', async () => {
+  it('CA: 200 com meta legado e item = detalhe (cnpj, payment target)', async () => {
     const { app, teardown } = await makeApp(seedRecords());
     const token = await login(app, READER_EMAIL);
     const body = await listing(app, token, '');
     assert.equal(body.meta.totalItems, 2);
     const first = body.items[0]!;
-    assert.ok('legacyId' in first);
+    assert.equal('legacyId' in first, false);
     assert.ok('document' in first);
     assert.ok('personType' in first);
     assert.ok('cnpj' in first);
