@@ -104,6 +104,7 @@ const SUITES: Readonly<Record<string, Suite>> = {
     'tests/modules/financial/adapters/persistence/document-repository-concurrency.drizzle-mysql.test.ts',
     'tests/modules/financial/adapters/persistence/document-identity-reader.drizzle-mysql.test.ts',
     'tests/modules/financial/adapters/persistence/document-identity-reservation.drizzle-mysql.test.ts',
+    'tests/modules/financial/adapters/persistence/document-identity-backfill.drizzle-mysql.test.ts',
     'tests/modules/financial/adapters/persistence/subcategory-ref-stamp.drizzle-mysql.test.ts',
     'tests/modules/financial/adapters/persistence/supplier-view-store.drizzle-mysql.test.ts',
     'tests/modules/financial/adapters/persistence/document-supplier-view-join.drizzle-mysql.test.ts',
