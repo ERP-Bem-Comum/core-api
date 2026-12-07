@@ -221,6 +221,7 @@ export const createDrizzleRoleStore = (
         return ok(undefined);
       });
     } catch (cause) {
+      if (isCollisionOn(cause, ROLE_NAME_INDEX)) return err('role-already-exists');
       process.stderr.write(`[role-repo:save] ${describeDriverError(cause)}\n`);
       return err('role-repo-unavailable');
     }

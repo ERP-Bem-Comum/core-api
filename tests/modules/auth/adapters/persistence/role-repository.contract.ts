@@ -130,5 +130,35 @@ export const runRoleRepositoryContract = (label: string, factory: RoleRepoFactor
       if (found.ok) assert.equal(found.value, null);
       await cleanup();
     });
+
+    it('CA9: create com nome de outro papel devolve role-already-exists e nao grava', async () => {
+      await repository.create(buildRole('Ocupado', [perm('contract:delete')]));
+      const twin = buildRole('Ocupado', [perm('user:register')]);
+
+      const created = await repository.create(twin);
+
+      assert.deepEqual(created, { ok: false, error: 'role-already-exists' });
+      const found = await repository.findById(twin.id);
+      assert.equal(found.ok, true);
+      if (found.ok) assert.equal(found.value, null);
+      await cleanup();
+    });
+
+    it('CA10: save que renomeia para o nome de outro papel devolve role-already-exists e nao altera', async () => {
+      await repository.create(buildRole('Tomado', [perm('contract:delete')]));
+      const role = buildRole('Livre', [perm('contract:delete')]);
+      await repository.create(role);
+
+      const renamed = Role.rename(role, 'Tomado');
+      if (!renamed.ok) throw new Error('fixture rename');
+
+      const saved = await repository.save(renamed.value);
+
+      assert.deepEqual(saved, { ok: false, error: 'role-already-exists' });
+      const found = await repository.findById(role.id);
+      assert.equal(found.ok, true);
+      if (found.ok) assert.equal(found.value?.name, 'Livre');
+      await cleanup();
+    });
   });
 };

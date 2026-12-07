@@ -194,12 +194,13 @@ export const createDrizzleUserStore = (
   const save = async (user: User): Promise<Result<void, UserSaveError>> => {
     const now = clock.now();
     const row = userToInsert(user, now);
+    const { id: _id, createdAt: _createdAt, ...updatable } = row;
 
     try {
       return await db.transaction(async (tx) => {
         const updated = await tx
           .update(schema.authUser)
-          .set(row)
+          .set(updatable)
           .where(eq(schema.authUser.id, row.id));
         if (matchedRowsOf(updated) === 0) return err('user-not-found');
 

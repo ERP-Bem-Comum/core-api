@@ -67,7 +67,9 @@ export const updateRole =
     }
 
     const saved = await deps.roleRepository.save(next);
-    if (!saved.ok) return saved;
+    if (!saved.ok) {
+      return err(saved.error === 'role-already-exists' ? 'role-name-duplicate' : saved.error);
+    }
 
     return ok(next);
   };

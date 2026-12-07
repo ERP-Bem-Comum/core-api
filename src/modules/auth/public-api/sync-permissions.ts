@@ -35,30 +35,50 @@ export const syncPermissionCatalog = async (
   try {
     const { repository } = createDrizzleRoleStore(handle, ClockReal());
 
-    const rolesR = await repository.list();
-    if (!rolesR.ok) return err(rolesR.error);
-    const existing = rolesR.value.find((r) => r.name === ADMIN_ROLE_NAME);
+    const findAdminRole = async (): Promise<Result<Role.Role | undefined, RoleRepositoryError>> => {
+      const rolesR = await repository.list();
+      if (!rolesR.ok) return err(rolesR.error);
+      return ok(rolesR.value.find((r) => r.name === ADMIN_ROLE_NAME));
+    };
 
-    const roleR =
-      existing === undefined
-        ? Role.create({
-            id: RoleId.generate(),
-            name: ADMIN_ROLE_NAME,
-            permissions: PermissionCatalog.all,
-          })
-        : Role.setPermissions(existing, PermissionCatalog.all);
-    if (!roleR.ok) return err(roleR.error);
-    const role = roleR.value;
+    const reconcile = async (
+      existing: Role.Role,
+    ): Promise<Result<SyncPermissionCatalogOutcome, SyncPermissionCatalogError>> => {
+      const roleR = Role.setPermissions(existing, PermissionCatalog.all);
+      if (!roleR.ok) return err(roleR.error);
+      const saved = await repository.save(roleR.value);
+      if (!saved.ok) return err(saved.error);
+      return ok({
+        roleId: roleR.value.id as unknown as string,
+        permissionsTotal: roleR.value.permissions.length,
+        roleCreated: false,
+      });
+    };
 
-    const saveR =
-      existing === undefined ? await repository.create(role) : await repository.save(role);
-    if (!saveR.ok) return err(saveR.error);
+    const found = await findAdminRole();
+    if (!found.ok) return err(found.error);
+    if (found.value !== undefined) return await reconcile(found.value);
 
-    return ok({
-      roleId: role.id as unknown as string,
-      permissionsTotal: role.permissions.length,
-      roleCreated: existing === undefined,
+    const roleR = Role.create({
+      id: RoleId.generate(),
+      name: ADMIN_ROLE_NAME,
+      permissions: PermissionCatalog.all,
     });
+    if (!roleR.ok) return err(roleR.error);
+
+    const created = await repository.create(roleR.value);
+    if (created.ok) {
+      return ok({
+        roleId: roleR.value.id as unknown as string,
+        permissionsTotal: roleR.value.permissions.length,
+        roleCreated: true,
+      });
+    }
+    if (created.error !== 'role-already-exists') return err(created.error);
+
+    const raced = await findAdminRole();
+    if (!raced.ok) return err(raced.error);
+    return raced.value === undefined ? err(created.error) : await reconcile(raced.value);
   } finally {
     await handle.close().catch(() => undefined);
   }

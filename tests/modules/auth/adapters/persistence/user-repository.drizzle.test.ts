@@ -71,6 +71,28 @@ if (integrationEnabled()) {
       await truncateAll(handle);
     });
 
+    it('save atualiza updated_at e preserva o created_at da criação', async () => {
+      if (handle === null) throw new Error('fixture: handle MySQL nao inicializado');
+      const { db, schema } = handle;
+      const later = new Date('2026-09-01T08:30:00.000Z');
+      const email = Email.parse('created-at@example.test');
+      const hash = PasswordHash.fromString('fake-sha256:seed');
+      if (!email.ok || !hash.ok) throw new Error('fixture user');
+      const user = User.register(
+        { id: UserId.generate(), email: email.value, passwordHash: hash.value, roles: [] },
+        FIXED_NOW,
+      ).user;
+      assert.ok((await createDrizzleUserStore(handle, fixedClock).repository.create(user)).ok);
+
+      const saved = await createDrizzleUserStore(handle, ClockFixed(later)).repository.save(user);
+      assert.ok(saved.ok);
+
+      const rows = await db
+        .select({ createdAt: schema.authUser.createdAt, updatedAt: schema.authUser.updatedAt })
+        .from(schema.authUser);
+      assert.deepEqual(rows, [{ createdAt: FIXED_NOW, updatedAt: later }]);
+    });
+
     it('CA8: findById reidrata roles[] com permissions[]', async () => {
       if (handle === null) throw new Error('fixture: handle MySQL nao inicializado');
 
