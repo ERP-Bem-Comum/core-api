@@ -53,7 +53,25 @@ export const InMemoryProgramRepository = (
       return ok(max + 1);
     },
 
+    create: async (program, events) => {
+      if (map.has(program.id)) return err('program-repo-conflict');
+      const taken = map
+        .values()
+        .some(
+          (p) =>
+            String(p.sigla) === String(program.sigla) || p.programNumber === program.programNumber,
+        );
+      if (taken) return err('program-repo-conflict');
+      map.set(program.id, program);
+      if (events.length > 0) {
+        const appended = await outbox.append(events);
+        if (!appended.ok) return err(appended.error);
+      }
+      return ok(undefined);
+    },
+
     save: async (program, events) => {
+      if (!map.has(program.id)) return err('program-not-found');
       map.set(program.id, program);
       if (events.length > 0) {
         const appended = await outbox.append(events);

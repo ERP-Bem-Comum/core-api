@@ -77,7 +77,7 @@ const buildWorld = async (
   const statementRepo = createInMemoryBankStatementRepository(statementStore);
 
   const cedenteStore = createInMemoryCedenteAccountStore();
-  await cedenteStore.save(accountB);
+  await cedenteStore.create(accountB);
 
   const counterpartMap = new Map<string, ExpectedCounterpartT>();
   const counterpartStore = createInMemoryExpectedCounterpartStore(counterpartMap);

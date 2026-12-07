@@ -1,4 +1,4 @@
-import { ok } from '../../../../../shared/primitives/result.ts';
+import { ok, err } from '../../../../../shared/primitives/result.ts';
 import type { RefreshTokenRepository } from '../../../domain/session/refresh-token-repository.ts';
 import type { RefreshToken } from '../../../domain/session/refresh-token.ts';
 import type { RefreshTokenId } from '../../../domain/session/refresh-token-id.ts';
@@ -12,7 +12,13 @@ export const makeInMemoryRefreshTokenStore = (): InMemoryRefreshTokenStore => {
   const map = new Map<RefreshTokenId, RefreshToken>();
 
   const repository: RefreshTokenRepository = {
+    create: async (token) => {
+      if (map.has(token.id)) return err('refresh-token-already-exists');
+      map.set(token.id, token);
+      return ok(undefined);
+    },
     save: async (token) => {
+      if (!map.has(token.id)) return err('refresh-token-not-found');
       map.set(token.id, token);
       return ok(undefined);
     },

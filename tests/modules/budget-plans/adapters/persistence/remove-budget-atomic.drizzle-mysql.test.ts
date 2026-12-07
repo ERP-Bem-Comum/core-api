@@ -98,7 +98,7 @@ if (integrationEnabled()) {
     );
     assert.ok(isOk(withBudget));
     const planWithBudget: BudgetPlanEntity = withBudget.value.plan;
-    assert.ok(isOk(await planRepo.save(planWithBudget, [])));
+    assert.ok(isOk(await planRepo.create(planWithBudget, [])));
 
     const resultR = BudgetResult.create({
       id: BudgetResultId.generate(),

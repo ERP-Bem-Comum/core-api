@@ -52,6 +52,7 @@ const makeDeps = (users: readonly User[]) => {
       Promise.resolve(ok(users.find((u) => String(u.email) === String(email)) ?? null)),
   };
   const userRepo: UserRepository = {
+    create: () => Promise.reject(new Error('create fora do escopo do teste')),
     save: (user) => {
       captured.saved = user;
       return Promise.resolve(ok(undefined));
@@ -217,7 +218,7 @@ describe('updateUserProfile - massApprovalPermission (AUTH-MASS-APPROVE-SETTABLE
   };
 
   const saveUser = async (ctx: ReturnType<typeof makeRbacCtx>, user: User): Promise<void> => {
-    const r = await ctx.userStore.repository.save(user);
+    const r = await ctx.userStore.repository.create(user);
     if (!r.ok) throw new Error('save user fixture');
   };
 
@@ -233,7 +234,7 @@ describe('updateUserProfile - massApprovalPermission (AUTH-MASS-APPROVE-SETTABLE
       AT,
     ).user;
     const role = makeRole('admin', ['user:update', 'user:assign-role']);
-    await ctx.roleStore.repository.save(role);
+    await ctx.roleStore.repository.create(role);
     const { user: withRole } = UserAgg.assignRole(base, role, AT);
     await saveUser(ctx, withRole);
     return withRole.id;
@@ -251,7 +252,7 @@ describe('updateUserProfile - massApprovalPermission (AUTH-MASS-APPROVE-SETTABLE
       AT,
     ).user;
     const role = makeRole('weak-admin', ['user:update']);
-    await ctx.roleStore.repository.save(role);
+    await ctx.roleStore.repository.create(role);
     const { user: withRole } = UserAgg.assignRole(base, role, AT);
     await saveUser(ctx, withRole);
     return withRole.id;
@@ -308,7 +309,7 @@ describe('updateUserProfile - massApprovalPermission (AUTH-MASS-APPROVE-SETTABLE
     const ctx = makeRbacCtx();
     const actorId = await makeAuthorizedActor(ctx, 'admin.ma4@x.com');
     const massRole = makeRole(MASS_APPROVER_ROLE_NAME, [CONTRACT_PERMISSION.massApprove]);
-    await ctx.roleStore.repository.save(massRole);
+    await ctx.roleStore.repository.create(massRole);
     const targetId = await makeTarget(ctx, 'target.ma4@x.com', [massRole]);
 
     assert.equal(await massApproveOf(ctx, targetId), true);
@@ -326,7 +327,7 @@ describe('updateUserProfile - massApprovalPermission (AUTH-MASS-APPROVE-SETTABLE
     const ctx = makeRbacCtx();
     const actorId = await makeAuthorizedActor(ctx, 'admin.ma5@x.com');
     const massRole = makeRole(MASS_APPROVER_ROLE_NAME, [CONTRACT_PERMISSION.massApprove]);
-    await ctx.roleStore.repository.save(massRole);
+    await ctx.roleStore.repository.create(massRole);
     const targetId = await makeTarget(ctx, 'target.ma5@x.com', [massRole]);
 
     const r = await ctx.update({ id: String(targetId), actorId, name: 'Novo Nome' });

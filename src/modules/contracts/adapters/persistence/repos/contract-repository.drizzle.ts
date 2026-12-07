@@ -15,6 +15,7 @@ import type { ContractsModuleEvent } from '../../../application/ports/event-bus.
 import type { MysqlHandle } from '../drivers/mysql-driver.ts';
 import { contractFromRow, contractToInsert, type ContractRow } from '../mappers/contract.mapper.ts';
 import { appendOutboxInTx } from './outbox-repository.drizzle.ts';
+import { duplicateKeyOf, isPrimaryKeyDup, matchedRowsOf } from './write-outcome.ts';
 import { contracts as contractsTable } from '../schemas/mysql.ts';
 import {
   firstFreeSequence,
@@ -24,7 +25,7 @@ import process from 'node:process';
 
 const SEQUENTIAL_NUMBER_UNIQUE = contractsTable.sequentialNumber.uniqueName;
 
-const DUP_KEY_RE = / for key '([^']+)'$/;
+const CONTRACTS_TABLE_NAME = 'ctr_contracts';
 
 /**
  * A violação é do `UNIQUE(sequential_number)` — e não da PK do contrato, da outbox ou
@@ -33,16 +34,11 @@ const DUP_KEY_RE = / for key '([^']+)'$/;
  */
 export const isSequentialNumberDup = (cause: unknown): boolean => {
   if (SEQUENTIAL_NUMBER_UNIQUE === undefined) return false;
-  const candidates: unknown[] = [cause];
-  if (cause instanceof Error && cause.cause !== undefined) candidates.push(cause.cause);
-  return candidates.some((c) => {
-    if (typeof c !== 'object' || c === null) return false;
-    const obj = c as Record<string, unknown>;
-    const sqlMessage = obj['sqlMessage'];
-    if (obj['errno'] !== 1062 || typeof sqlMessage !== 'string') return false;
-    const key = DUP_KEY_RE.exec(sqlMessage)?.[1];
-    return key === SEQUENTIAL_NUMBER_UNIQUE || key === `ctr_contracts.${SEQUENTIAL_NUMBER_UNIQUE}`;
-  });
+  const key = duplicateKeyOf(cause);
+  return (
+    key === SEQUENTIAL_NUMBER_UNIQUE ||
+    key === `${CONTRACTS_TABLE_NAME}.${SEQUENTIAL_NUMBER_UNIQUE}`
+  );
 };
 
 const safe = async <T>(
@@ -73,35 +69,37 @@ const buildContract = (
 export const createDrizzleContractRepository = (handle: MysqlHandle): ContractRepository => {
   const { db, schema } = handle;
 
-  const persistContractInTx = async (
-    tx: Parameters<Parameters<typeof db.transaction>[0]>[0],
-    c: Contract,
+  type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
+
+  const insertHomologatedLinksInTx = async (
+    tx: Tx,
+    contractId: string,
+    amendmentIds: readonly string[],
   ): Promise<void> => {
+    if (amendmentIds.length === 0) return;
+    await tx
+      .insert(schema.contractHomologatedAmendments)
+      .values(amendmentIds.map((amendmentId) => ({ contractId, amendmentId })));
+  };
+
+  const insertContractInTx = async (tx: Tx, c: Contract): Promise<void> => {
     const { row, homologatedAmendmentIds } = contractToInsert(c);
+    await tx.insert(schema.contracts).values(row);
+    await insertHomologatedLinksInTx(tx, row.id, homologatedAmendmentIds);
+  };
 
-    const existing = await tx
-      .select({ id: schema.contracts.id })
-      .from(schema.contracts)
-      .where(eq(schema.contracts.id, row.id))
-      .for('update');
-
-    if (existing.length > 0) {
-      await tx.update(schema.contracts).set(row).where(eq(schema.contracts.id, row.id));
-    } else {
-      await tx.insert(schema.contracts).values(row);
-    }
-
+  const updateContractInTx = async (tx: Tx, c: Contract): Promise<boolean> => {
+    const { row, homologatedAmendmentIds } = contractToInsert(c);
+    const updated = await tx
+      .update(schema.contracts)
+      .set(row)
+      .where(eq(schema.contracts.id, row.id));
+    if (matchedRowsOf(updated) === 0) return false;
     await tx
       .delete(schema.contractHomologatedAmendments)
       .where(eq(schema.contractHomologatedAmendments.contractId, row.id));
-    if (homologatedAmendmentIds.length > 0) {
-      await tx.insert(schema.contractHomologatedAmendments).values(
-        homologatedAmendmentIds.map((amendmentId) => ({
-          contractId: row.id,
-          amendmentId,
-        })),
-      );
-    }
+    await insertHomologatedLinksInTx(tx, row.id, homologatedAmendmentIds);
+    return true;
   };
 
   const loadContract = async (
@@ -278,13 +276,29 @@ export const createDrizzleContractRepository = (handle: MysqlHandle): ContractRe
         return { items: contracts as readonly Contract[], total };
       }),
 
-    save: async (contract: Contract, events: readonly ContractsModuleEvent[]) => {
+    create: async (contract: Contract, events: readonly ContractsModuleEvent[]) => {
       try {
         await db.transaction(async (tx) => {
-          await persistContractInTx(tx, contract);
+          await insertContractInTx(tx, contract);
           await appendOutboxInTx(tx, schema, events, contract.contractor);
         });
         return ok(undefined);
+      } catch (cause) {
+        if (isSequentialNumberDup(cause)) return err('contract-repo-conflict');
+        if (isPrimaryKeyDup(cause, CONTRACTS_TABLE_NAME)) return err('contract-repo-duplicate');
+        process.stderr.write(`[contract-repo:create] ${String(cause)}\n`);
+        return err('contract-repo-unavailable');
+      }
+    },
+
+    save: async (contract: Contract, events: readonly ContractsModuleEvent[]) => {
+      try {
+        const found = await db.transaction(async (tx) => {
+          if (!(await updateContractInTx(tx, contract))) return false;
+          await appendOutboxInTx(tx, schema, events, contract.contractor);
+          return true;
+        });
+        return found ? ok(undefined) : err('contract-repo-not-found');
       } catch (cause) {
         if (isSequentialNumberDup(cause)) return err('contract-repo-conflict');
         process.stderr.write(`[contract-repo:save] ${String(cause)}\n`);

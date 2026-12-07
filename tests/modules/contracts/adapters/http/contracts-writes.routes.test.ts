@@ -418,7 +418,7 @@ describe('#1024 — POST /contracts com sequentialNumber informado', () => {
     const inner = InMemoryContractRepository().repo;
     const alwaysConflict: ContractRepository = {
       ...inner,
-      save: () => Promise.resolve(err('contract-repo-conflict')),
+      create: () => Promise.resolve(err('contract-repo-conflict')),
     };
     const deps = { contractRepo: alwaysConflict, clock: ClockFixed(new Date('2026-03-15')) };
     const { app, teardown } = await makeApp((d) => ({
@@ -709,7 +709,7 @@ describe('CONTRACTS-HTTP-WRITES-CORE (C2) — POST /contracts/:id/amendments', (
   const FIXED_NOW = '2026-03-15T12:00:00.000Z';
   const createAmendmentWithFixedClock = async () => {
     const contractRepo = InMemoryContractRepository().repo;
-    const seeded = await contractRepo.save(
+    const seeded = await contractRepo.create(
       buildContract({ id: ACTIVE_ID, sequentialNumber: '001/2026' }),
       [],
     );

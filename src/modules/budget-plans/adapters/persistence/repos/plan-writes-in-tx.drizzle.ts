@@ -21,25 +21,33 @@ const replaceBudgetsInTx = async (tx: PlanTx, plan: BudgetPlan): Promise<void> =
   }
 };
 
-export const upsertPlanInTx = async (
+const matchedRowsOf = (result: unknown): number =>
+  (result as [{ affectedRows: number }])[0].affectedRows;
+
+/**
+ * Atualiza o plano já gravado, substitui seus orçamentos e grava os eventos, sem nunca inserir o
+ * plano.
+ *
+ * @param tx - a transação em curso.
+ * @param plan - o snapshot a gravar.
+ * @param events - os eventos de domínio da alteração.
+ * @returns `false` quando nenhuma linha de plano casou o id, sem gravar nada além do `UPDATE`.
+ * @see tests/modules/budget-plans/adapters/persistence/drizzle-mysql.test.ts
+ */
+export const updatePlanInTx = async (
   tx: PlanTx,
   plan: BudgetPlan,
   events: readonly BudgetPlansModuleEvent[],
-): Promise<void> => {
+): Promise<boolean> => {
   const row = budgetPlanToInsert(plan);
-  const existing = await tx
-    .select({ id: schema.budgetPlans.id })
-    .from(schema.budgetPlans)
-    .where(eq(schema.budgetPlans.id, row.id))
-    .for('update');
-
-  if (existing.length > 0) {
-    await tx.update(schema.budgetPlans).set(row).where(eq(schema.budgetPlans.id, row.id));
-  } else {
-    await tx.insert(schema.budgetPlans).values(row);
-  }
+  const result = await tx
+    .update(schema.budgetPlans)
+    .set(row)
+    .where(eq(schema.budgetPlans.id, row.id));
+  if (matchedRowsOf(result) === 0) return false;
   await replaceBudgetsInTx(tx, plan);
   await appendOutboxInTx(tx, schema, events);
+  return true;
 };
 
 export const insertNewPlanInTx = async (

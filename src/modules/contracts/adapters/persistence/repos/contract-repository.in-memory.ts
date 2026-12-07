@@ -1,8 +1,9 @@
-import { ok, err } from '../../../../../shared/primitives/result.ts';
+import { type Result, ok, err } from '../../../../../shared/primitives/result.ts';
 import type { ContractId } from '../../../domain/shared/ids.ts';
 import type { Contract, ActiveContract } from '../../../domain/contract/types.ts';
 import type {
   ContractRepository,
+  ContractRepositoryError,
   ListContractsQuery,
 } from '../../../domain/contract/repository.ts';
 import type { OutboxPort } from '../../../application/ports/outbox.ts';
@@ -42,6 +43,22 @@ export const InMemoryContractRepository = (
   const map = new Map<ContractId, Contract>();
   const seqByYear = new Map<number, number>();
 
+  const persist = async (
+    contract: Contract,
+    events: readonly ContractsModuleEvent[],
+  ): Promise<Result<void, ContractRepositoryError>> => {
+    const clash = map
+      .values()
+      .some((c) => c.id !== contract.id && c.sequentialNumber === contract.sequentialNumber);
+    if (clash) return err('contract-repo-conflict');
+    map.set(contract.id, contract);
+    if (events.length > 0) {
+      const r = await outbox.append(events);
+      if (!r.ok) return err(r.error);
+    }
+    return ok(undefined);
+  };
+
   const repo: ContractRepository = {
     findById: async (id) => ok(map.get(id) ?? null),
     findBySequentialNumber: async (sequentialNumber) =>
@@ -66,17 +83,13 @@ export const InMemoryContractRepository = (
       const items = filtered.slice(offset, offset + query.limit);
       return ok({ items, total: filtered.length });
     },
+    create: async (contract: Contract, events: readonly ContractsModuleEvent[]) => {
+      if (map.has(contract.id)) return err('contract-repo-duplicate');
+      return persist(contract, events);
+    },
     save: async (contract: Contract, events: readonly ContractsModuleEvent[]) => {
-      const clash = map
-        .values()
-        .some((c) => c.id !== contract.id && c.sequentialNumber === contract.sequentialNumber);
-      if (clash) return err('contract-repo-conflict');
-      map.set(contract.id, contract);
-      if (events.length > 0) {
-        const r = await outbox.append(events);
-        if (!r.ok) return err(r.error);
-      }
-      return ok(undefined);
+      if (!map.has(contract.id)) return err('contract-repo-not-found');
+      return persist(contract, events);
     },
 
     findExpirable: async (cutoff: PlainDateType, limit: number) => {

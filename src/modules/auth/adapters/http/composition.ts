@@ -334,7 +334,7 @@ const applyRbacSeed = async (seed: AuthSeed, deps: SeedDeps): Promise<void> => {
     });
     const role = Role.create({ id: RoleId.generate(), name: `seed:${u.email}`, permissions });
     if (!role.ok) throw new Error(`auth-seed: role invalido p/ ${u.email}: ${role.error}`);
-    const roleSaved = await deps.roleRepo.save(role.value);
+    const roleSaved = await deps.roleRepo.create(role.value);
     if (!roleSaved.ok) {
       throw new Error(`auth-seed: save de role falhou p/ ${u.email}: ${roleSaved.error}`);
     }
@@ -347,7 +347,7 @@ const applyRbacSeed = async (seed: AuthSeed, deps: SeedDeps): Promise<void> => {
       },
       deps.clock.now(),
     );
-    const saved = await deps.userRepo.save(user);
+    const saved = await deps.userRepo.create(user);
     if (!saved.ok) throw new Error(`auth-seed: save falhou p/ ${u.email}: ${saved.error}`);
   }
 };

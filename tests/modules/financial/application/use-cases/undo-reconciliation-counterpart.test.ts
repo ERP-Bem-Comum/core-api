@@ -77,8 +77,8 @@ const buildWorld = async () => {
   ]);
   const statementRepo = createInMemoryBankStatementRepository(statementStore);
   const cedenteStore = createInMemoryCedenteAccountStore();
-  await cedenteStore.save(accountA);
-  await cedenteStore.save(accountB);
+  await cedenteStore.create(accountA);
+  await cedenteStore.create(accountB);
   const cpMap = new Map<string, ExpectedCounterpartT>();
   const counterpartStore = createInMemoryExpectedCounterpartStore(cpMap);
   const reconRepo = createInMemoryReconciliationRepository({

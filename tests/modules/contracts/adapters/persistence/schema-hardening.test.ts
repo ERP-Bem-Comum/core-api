@@ -83,25 +83,34 @@ describe('CTR-DB-SCHEMA-HARDENING — CA-19: snapshot espelha rename', () => {
   });
 });
 
-describe('CTR-DB-SCHEMA-HARDENING — CA-20: contract-repository SELECT FOR UPDATE', () => {
-  it("CA-20: contract-repository.drizzle.ts contém .for('update') no persistContract", () => {
+const writePath = (src: string, from: string, to: string): string => {
+  const start = src.indexOf(from);
+  const end = src.indexOf(to, start);
+  assert.ok(start >= 0 && end > start, `trecho ${from} … ${to} não encontrado`);
+  return src.slice(start, end);
+};
+
+describe('CTR-DB-SCHEMA-HARDENING — CA-20: contract-repository grava sem leitura travada', () => {
+  it("CA-20: o caminho de gravação do contrato não contém .for('update')", () => {
     const src = read(CONTRACT_REPO);
-    assert.match(
-      src,
-      /persistContract[\s\S]*?\.for\(\s*['"]update['"]\s*\)/,
-      "audit §M3 — SELECT pré-INSERT/UPDATE deve usar `.for('update')` para gap lock.",
-    );
+    const writes = writePath(src, 'const insertHomologatedLinksInTx', 'const loadContract');
+    assert.doesNotMatch(writes, /\.for\(/);
+    assert.doesNotMatch(writes, /\.select\(/);
+  });
+
+  it("CA-20.2: create e save do contrato não contêm .for('update')", () => {
+    const src = read(CONTRACT_REPO);
+    const writes = writePath(src, '    create: async', '    findExpirable');
+    assert.doesNotMatch(writes, /\.for\(/);
   });
 });
 
-describe('CTR-DB-SCHEMA-HARDENING — CA-21: amendment-repository SELECT FOR UPDATE', () => {
-  it("CA-21: amendment-repository.drizzle.ts contém .for('update') no save", () => {
+describe('CTR-DB-SCHEMA-HARDENING — CA-21: amendment-repository grava sem leitura travada', () => {
+  it("CA-21: create e save do aditivo não contêm .for('update')", () => {
     const src = read(AMENDMENT_REPO);
-    assert.match(
-      src,
-      /\.for\(\s*['"]update['"]\s*\)/,
-      "audit §M3 — SELECT pré-INSERT/UPDATE deve usar `.for('update')`.",
-    );
+    const writes = writePath(src, '    create: async', '  };\n};');
+    assert.doesNotMatch(writes, /\.for\(/);
+    assert.doesNotMatch(writes, /\.select\(/);
   });
 });
 

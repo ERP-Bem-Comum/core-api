@@ -50,7 +50,7 @@ const seedApprovedRoot = async (
   assert.ok(isOk(withBudget));
   const approved = BudgetPlan.approve(withBudget.value.plan, NOW, ACTOR);
   assert.ok(isOk(approved));
-  const saved = await planRepo.save(approved.value.plan, []);
+  const saved = await planRepo.create(approved.value.plan, []);
   assert.ok(isOk(saved));
   return approved.value.plan;
 };
@@ -112,7 +112,7 @@ describe('getConsolidatedResult — agrega raízes aprovadas por Ano × Programa
       actor: ACTOR,
     });
     assert.ok(isOk(rascunho));
-    await deps.planRepo.save(rascunho.value.plan, []);
+    await deps.planRepo.create(rascunho.value.plan, []);
 
     const r = await getConsolidatedResult(deps)({ year: 2026 });
     assert.ok(isOk(r));
@@ -135,7 +135,7 @@ describe('getConsolidatedResult — agrega raízes aprovadas por Ano × Programa
       status: 'APROVADO',
       budgets: root.budgets,
     };
-    await deps.planRepo.save(child, []);
+    await deps.planRepo.create(child, []);
 
     const r = await getConsolidatedResult(deps)({ year: 2026 });
     assert.ok(isOk(r));

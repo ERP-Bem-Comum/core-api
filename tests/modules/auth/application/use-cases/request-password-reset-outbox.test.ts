@@ -93,9 +93,9 @@ describe('requestPasswordReset emite PasswordResetRequested na tx (CA2/CA4/CA5)'
 
   it('CA5 — falha no save do token: rollback total, nenhum evento orfao', async () => {
     const failingStore = makeInMemoryPasswordResetTokenStore();
-    const inner = failingStore.repository.saveWithEvents;
-    assert.equal(typeof inner, 'function', 'saveWithEvents deve existir no port');
-    (failingStore.repository as { saveWithEvents: unknown }).saveWithEvents = () =>
+    const inner = failingStore.repository.createWithEvents;
+    assert.equal(typeof inner, 'function', 'createWithEvents deve existir no port');
+    (failingStore.repository as { createWithEvents: unknown }).createWithEvents = () =>
       Promise.resolve(err('password-reset-token-repo-unavailable'));
 
     const { register, request, outbox } = makeCtx({ resetStore: failingStore });

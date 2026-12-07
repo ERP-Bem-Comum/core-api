@@ -14,15 +14,29 @@ export type InMemoryUserStore = Readonly<{
 export const makeInMemoryUserStore = (): InMemoryUserStore => {
   const map = new Map<UserId, User>();
 
+  const keyTakenByOther = (
+    user: User,
+  ): 'email-already-registered' | 'cpf-already-registered' | null => {
+    for (const existing of map.values()) {
+      if (existing.id === user.id) continue;
+      if (existing.email === user.email) return 'email-already-registered';
+      if (user.cpf !== null && existing.cpf === user.cpf) return 'cpf-already-registered';
+    }
+    return null;
+  };
+
   const repository: UserRepository = {
+    create: async (user) => {
+      if (map.has(user.id)) return err('user-already-exists');
+      const taken = keyTakenByOther(user);
+      if (taken !== null) return err(taken);
+      map.set(user.id, user);
+      return ok(undefined);
+    },
     save: async (user) => {
-      for (const existing of map.values()) {
-        if (existing.id === user.id) continue;
-        if (existing.email === user.email) return err('email-already-registered');
-        if (user.cpf !== null && existing.cpf === user.cpf) {
-          return err('cpf-already-registered');
-        }
-      }
+      if (!map.has(user.id)) return err('user-not-found');
+      const taken = keyTakenByOther(user);
+      if (taken !== null) return err(taken);
       map.set(user.id, user);
       return ok(undefined);
     },

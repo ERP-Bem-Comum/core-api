@@ -52,7 +52,7 @@ export const registerUser =
       deps.clock.now(),
     );
 
-    const saved = await deps.userRepo.save(user);
+    const saved = await deps.userRepo.create(user);
     if (!saved.ok) return saved;
 
     return ok({ user, event });

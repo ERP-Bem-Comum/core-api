@@ -132,7 +132,7 @@ const buildHandle = async () => {
     ],
   ]);
   const cedenteStore = createInMemoryCedenteAccountStore();
-  await cedenteStore.save(account.value);
+  await cedenteStore.create(account.value);
 
   const deps = {
     ...base,

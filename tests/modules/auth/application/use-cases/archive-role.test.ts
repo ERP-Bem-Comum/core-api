@@ -29,7 +29,7 @@ const seedStore = async (): Promise<{
 }> => {
   const store = makeInMemoryRoleStore();
   const gerente = makeRole('gerente', ['role:read', 'user:list']);
-  await store.repository.save(gerente);
+  await store.repository.create(gerente);
   return { store, gerenteId: String(gerente.id) };
 };
 
@@ -84,6 +84,7 @@ describe('AUTH-ARCHIVE-ROLE — archiveRole', () => {
 
   it('propaga o erro do repositorio (findById)', async () => {
     const failing: RoleRepository = {
+      create: () => Promise.reject(new Error('create fora do escopo do teste')),
       save: () => Promise.resolve(ok(undefined)),
       findById: () => Promise.resolve(err('role-repo-unavailable')),
       list: () => Promise.resolve(ok([])),
@@ -98,6 +99,7 @@ describe('AUTH-ARCHIVE-ROLE — archiveRole', () => {
   it('propaga o erro do repositorio (isInUse)', async () => {
     const role = makeRole('gerente', ['role:read']);
     const failing: RoleRepository = {
+      create: () => Promise.reject(new Error('create fora do escopo do teste')),
       save: () => Promise.resolve(ok(undefined)),
       findById: () => Promise.resolve(ok(role)),
       list: () => Promise.resolve(ok([])),
@@ -112,6 +114,7 @@ describe('AUTH-ARCHIVE-ROLE — archiveRole', () => {
   it('propaga o erro do repositorio (save)', async () => {
     const role = makeRole('gerente', ['role:read']);
     const failing: RoleRepository = {
+      create: () => Promise.reject(new Error('create fora do escopo do teste')),
       save: () => Promise.resolve(err('role-repo-unavailable')),
       findById: () => Promise.resolve(ok(role)),
       list: () => Promise.resolve(ok([])),

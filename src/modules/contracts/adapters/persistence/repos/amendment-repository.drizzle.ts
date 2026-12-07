@@ -11,8 +11,11 @@ import type { ContractsModuleEvent } from '../../../application/ports/event-bus.
 import type { MysqlHandle } from '../drivers/mysql-driver.ts';
 import { amendmentFromRow, amendmentToInsert } from '../mappers/amendment.mapper.ts';
 import { appendOutboxInTx } from './outbox-repository.drizzle.ts';
+import { isPrimaryKeyDup, matchedRowsOf } from './write-outcome.ts';
 import { formatAmendmentNumber } from '../../../domain/amendment/amendment-number.ts';
 import process from 'node:process';
+
+const AMENDMENTS_TABLE_NAME = 'ctr_amendments';
 
 const safe = async <T>(
   ctx: string,
@@ -84,22 +87,38 @@ export const createDrizzleAmendmentRepository = (handle: MysqlHandle): Amendment
         return amendments as readonly Amendment[];
       }),
 
-    save: async (amendment: Amendment, events: readonly ContractsModuleEvent[]) =>
-      safe('save', async () => {
+    create: async (amendment: Amendment, events: readonly ContractsModuleEvent[]) => {
+      try {
         const row = amendmentToInsert(amendment);
         await db.transaction(async (tx) => {
-          const existing = await tx
-            .select({ id: schema.amendments.id })
-            .from(schema.amendments)
-            .where(eq(schema.amendments.id, row.id))
-            .for('update');
-          if (existing.length > 0) {
-            await tx.update(schema.amendments).set(row).where(eq(schema.amendments.id, row.id));
-          } else {
-            await tx.insert(schema.amendments).values(row);
-          }
+          await tx.insert(schema.amendments).values(row);
           await appendOutboxInTx(tx, schema, events);
         });
-      }),
+        return ok(undefined);
+      } catch (cause) {
+        if (isPrimaryKeyDup(cause, AMENDMENTS_TABLE_NAME)) return err('amendment-repo-duplicate');
+        process.stderr.write(`[amendment-repo:create] ${String(cause)}\n`);
+        return err('amendment-repo-unavailable');
+      }
+    },
+
+    save: async (amendment: Amendment, events: readonly ContractsModuleEvent[]) => {
+      try {
+        const row = amendmentToInsert(amendment);
+        const found = await db.transaction(async (tx) => {
+          const updated = await tx
+            .update(schema.amendments)
+            .set(row)
+            .where(eq(schema.amendments.id, row.id));
+          if (matchedRowsOf(updated) === 0) return false;
+          await appendOutboxInTx(tx, schema, events);
+          return true;
+        });
+        return found ? ok(undefined) : err('amendment-repo-not-found');
+      } catch (cause) {
+        process.stderr.write(`[amendment-repo:save] ${String(cause)}\n`);
+        return err('amendment-repo-unavailable');
+      }
+    },
   };
 };

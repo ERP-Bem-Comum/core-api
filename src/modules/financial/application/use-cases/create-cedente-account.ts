@@ -70,7 +70,7 @@ export const createCedenteAccount =
     });
     if (!created.ok) return created;
 
-    const saved = await deps.cedenteStore.save(created.value);
-    if (!saved.ok) return saved;
+    const stored = await deps.cedenteStore.create(created.value);
+    if (!stored.ok) return stored;
     return ok(created.value);
   };

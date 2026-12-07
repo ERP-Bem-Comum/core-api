@@ -63,14 +63,14 @@ const registerActive = async (ctx: Ctx, email: string): Promise<ActiveUser> => {
 const makeAuthorizedActor = async (ctx: Ctx, email: string): Promise<UserId.UserId> => {
   const actor = await registerActive(ctx, email);
   const adminRole = makeRole('admin', ['user:assign-role']);
-  await ctx.roleStore.repository.save(adminRole);
+  await ctx.roleStore.repository.create(adminRole);
   const { user: withRole } = User.assignRole(actor, adminRole, AT);
   await ctx.userStore.repository.save(withRole);
   return actor.id;
 };
 
 const saveRole = async (ctx: Ctx, role: RoleType): Promise<void> => {
-  await ctx.roleStore.repository.save(role);
+  await ctx.roleStore.repository.create(role);
 };
 
 const targetRolesOf = async (ctx: Ctx, userId: UserId.UserId): Promise<readonly RoleType[]> => {

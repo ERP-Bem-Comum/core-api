@@ -31,7 +31,7 @@ const seedScenery = async (
     { now: NOW, actor: actor.value },
   );
   assert.ok(isOk(scenery));
-  assert.ok(isOk(await deps.planRepo.save(scenery.value.plan, [])));
+  assert.ok(isOk(await deps.planRepo.create(scenery.value.plan, [])));
   return scenery.value.plan;
 };
 

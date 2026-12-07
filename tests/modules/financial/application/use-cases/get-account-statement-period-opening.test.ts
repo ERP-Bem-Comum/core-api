@@ -51,7 +51,7 @@ describe('financial/application — getAccountStatement abertura do período (#2
     });
     if (!account.ok) throw new Error('setup: cedente');
     const cedenteStore = createInMemoryCedenteAccountStore();
-    await cedenteStore.save(account.value);
+    await cedenteStore.create(account.value);
 
     const imported = importStatement(
       {

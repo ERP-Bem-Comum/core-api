@@ -99,7 +99,7 @@ const setupWorld = async () => {
     }),
     'amendment.create',
   ).amendment;
-  fromOk(await amendmentRepo.save(amendment, []), 'save amendment');
+  fromOk(await amendmentRepo.create(amendment, []), 'save amendment');
 
   return { deps: { documentRepo, amendmentRepo, storage } };
 };

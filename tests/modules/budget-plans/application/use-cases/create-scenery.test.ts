@@ -61,7 +61,7 @@ const seedPlanWithTree = async (deps: ReturnType<typeof buildDeps>, approve: boo
     assert.ok(isOk(approved));
     plan = approved.value.plan;
   }
-  assert.ok(isOk(await deps.planStore.repo.save(plan, [])));
+  assert.ok(isOk(await deps.planStore.repo.create(plan, [])));
 
   const ccId = CostCenterId.generate();
   const catId = CategoryId.generate();

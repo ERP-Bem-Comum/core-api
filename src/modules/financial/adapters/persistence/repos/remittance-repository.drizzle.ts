@@ -21,7 +21,10 @@ import { finRemittances, finRemittancePayables, finPayables } from '../schemas/m
 import { appendFinOutboxInTx } from './fin-outbox-helpers.ts';
 import { appendTimelineInTx } from './timeline-helpers.ts';
 import type { FinancialTimelineEntry } from '#src/modules/financial/domain/timeline/types.ts';
-import { withDeadlockRetry } from '#src/shared/persistence/retry-on-deadlock.ts';
+import {
+  DEFAULT_DEADLOCK_RETRY,
+  withDeadlockRetry,
+} from '#src/shared/persistence/retry-on-deadlock.ts';
 import type { FinRemittanceRow } from '../schemas/mysql.ts';
 
 const logRepo = (op: string, cause: unknown): void => {
@@ -31,6 +34,8 @@ const logRepo = (op: string, cause: unknown): void => {
 const PAYABLES_ALREADY_HELD = new Error('remittance-payables-already-held');
 
 const PAYABLE_NOT_APPROVED = new Error('remittance-payable-not-approved');
+
+const REMITTANCE_NOT_FOUND = new Error('remittance-not-found');
 
 const affectedRowsOf = (result: unknown): number =>
   (result as unknown as [{ affectedRows: number }])[0].affectedRows;
@@ -100,97 +105,109 @@ export const createDrizzleRemittanceRepository = (
   };
 
   const repo: RemittanceRepository = {
-    saveAll: async (
+    createAll: async (
       remittances: readonly Remittance[],
       events: readonly RemittanceSaveEvent[] = [],
       timeline: readonly FinancialTimelineEntry[] = [],
     ): Promise<Result<void, RemittanceSaveError>> => {
       try {
-        await withDeadlockRetry(async () =>
-          db.transaction(async (tx) => {
-            const allPayableIds = remittances.flatMap((r) => r.payables.map((p) => p.payableId));
-            if (allPayableIds.length > 0) {
-              await tx
-                .select({ id: finPayables.id })
-                .from(finPayables)
-                .where(inArray(finPayables.id, allPayableIds))
-                .for('update');
-            }
+        await withDeadlockRetry(
+          async () =>
+            db.transaction(async (tx) => {
+              const payableIds = remittances.flatMap((r) => r.payables.map((p) => p.payableId));
 
-            const creating: Remittance[] = [];
-            const updating: Remittance[] = [];
-            for (const remittance of remittances) {
-              const existing = await tx
-                .select({ id: finRemittances.id })
-                .from(finRemittances)
-                .where(eq(finRemittances.id, remittance.id))
-                .for('update');
+              if (payableIds.length > 0) {
+                await tx
+                  .select({ id: finPayables.id })
+                  .from(finPayables)
+                  .where(inArray(finPayables.id, payableIds))
+                  .for('update');
 
-              (existing[0] === undefined ? creating : updating).push(remittance);
-            }
+                const heldNow = await tx
+                  .select({ payableId: finRemittancePayables.payableId })
+                  .from(finRemittancePayables)
+                  .innerJoin(
+                    finRemittances,
+                    eq(finRemittances.id, finRemittancePayables.remittanceId),
+                  )
+                  .where(
+                    and(
+                      inArray(finRemittancePayables.payableId, payableIds),
+                      inArray(finRemittances.status, [...HOLDING]),
+                    ),
+                  );
 
-            const creatingPayableIds = creating.flatMap((r) => r.payables.map((p) => p.payableId));
+                if (heldNow.length > 0) throw PAYABLES_ALREADY_HELD;
 
-            if (creatingPayableIds.length > 0) {
-              const heldNow = await tx
-                .select({ payableId: finRemittancePayables.payableId })
-                .from(finRemittancePayables)
-                .innerJoin(
-                  finRemittances,
-                  eq(finRemittances.id, finRemittancePayables.remittanceId),
-                )
-                .where(
-                  and(
-                    inArray(finRemittancePayables.payableId, creatingPayableIds),
-                    inArray(finRemittances.status, [...HOLDING]),
-                  ),
-                );
+                const transitioned = await tx
+                  .update(finPayables)
+                  .set({ status: 'Transmitted' })
+                  .where(
+                    and(inArray(finPayables.id, payableIds), eq(finPayables.status, 'Approved')),
+                  );
 
-              if (heldNow.length > 0) throw PAYABLES_ALREADY_HELD;
-
-              const transitioned = await tx
-                .update(finPayables)
-                .set({ status: 'Transmitted' })
-                .where(
-                  and(
-                    inArray(finPayables.id, creatingPayableIds),
-                    eq(finPayables.status, 'Approved'),
-                  ),
-                );
-
-              if (affectedRowsOf(transitioned) !== creatingPayableIds.length) {
-                throw PAYABLE_NOT_APPROVED;
-              }
-
-              for (const remittance of creating) {
-                await tx.insert(finRemittances).values({
-                  id: remittance.id,
-                  cedenteAccountId: remittance.cedenteAccountId,
-                  nsa: remittance.nsa,
-                  fileName: remittance.fileName,
-                  contentHash: remittance.contentHash,
-                  status: remittance.status,
-                  generatedAt: toMysqlDateTime(remittance.generatedAt),
-                  settledAt:
-                    remittance.settledAt === undefined
-                      ? null
-                      : toMysqlDateTime(remittance.settledAt),
-                  detail: remittance.detail ?? null,
-                });
-
-                for (const { payableId, documentId, yourNumber } of remittance.payables) {
-                  await tx
-                    .insert(finRemittancePayables)
-                    .values({ remittanceId: remittance.id, payableId, documentId, yourNumber });
+                if (affectedRowsOf(transitioned) !== payableIds.length) {
+                  throw PAYABLE_NOT_APPROVED;
                 }
+
+                for (const remittance of remittances) {
+                  await tx.insert(finRemittances).values({
+                    id: remittance.id,
+                    cedenteAccountId: remittance.cedenteAccountId,
+                    nsa: remittance.nsa,
+                    fileName: remittance.fileName,
+                    contentHash: remittance.contentHash,
+                    status: remittance.status,
+                    generatedAt: toMysqlDateTime(remittance.generatedAt),
+                    settledAt:
+                      remittance.settledAt === undefined
+                        ? null
+                        : toMysqlDateTime(remittance.settledAt),
+                    detail: remittance.detail ?? null,
+                  });
+
+                  for (const { payableId, documentId, yourNumber } of remittance.payables) {
+                    await tx
+                      .insert(finRemittancePayables)
+                      .values({ remittanceId: remittance.id, payableId, documentId, yourNumber });
+                  }
+                }
+
+                await appendTimelineInTx(tx, timeline);
               }
 
-              await appendTimelineInTx(tx, timeline);
-            }
+              await appendFinOutboxInTx(tx, events);
+            }),
+          DEFAULT_DEADLOCK_RETRY,
+          { label: 'fin-remittance-repository.createAll' },
+        );
+        return ok(undefined);
+      } catch (cause) {
+        if (cause === PAYABLES_ALREADY_HELD) return err('remittance-payables-already-held');
+        if (cause === PAYABLE_NOT_APPROVED) return err('remittance-payable-not-approved');
+        logRepo('createAll', cause);
+        return err('remittance-repository-unavailable');
+      }
+    },
 
-            for (const remittance of updating) {
+    save: async (
+      remittance: Remittance,
+      events: readonly RemittanceSaveEvent[] = [],
+    ): Promise<Result<void, RemittanceSaveError>> => {
+      try {
+        await withDeadlockRetry(
+          async () =>
+            db.transaction(async (tx) => {
               const payableIds = remittance.payables.map((p) => p.payableId);
-              await tx
+              if (payableIds.length > 0) {
+                await tx
+                  .select({ id: finPayables.id })
+                  .from(finPayables)
+                  .where(inArray(finPayables.id, payableIds))
+                  .for('update');
+              }
+
+              const updated = await tx
                 .update(finRemittances)
                 .set({
                   status: remittance.status,
@@ -202,6 +219,8 @@ export const createDrizzleRemittanceRepository = (
                 })
                 .where(eq(finRemittances.id, remittance.id));
 
+              if (affectedRowsOf(updated) === 0) throw REMITTANCE_NOT_FOUND;
+
               if (remittance.status === 'Discarded' && payableIds.length > 0) {
                 await tx
                   .update(finPayables)
@@ -210,24 +229,19 @@ export const createDrizzleRemittanceRepository = (
                     and(inArray(finPayables.id, payableIds), eq(finPayables.status, 'Transmitted')),
                   );
               }
-            }
 
-            await appendFinOutboxInTx(tx, events);
-          }),
+              await appendFinOutboxInTx(tx, events);
+            }),
+          DEFAULT_DEADLOCK_RETRY,
+          { label: 'fin-remittance-repository.save' },
         );
         return ok(undefined);
       } catch (cause) {
-        if (cause === PAYABLES_ALREADY_HELD) return err('remittance-payables-already-held');
-        if (cause === PAYABLE_NOT_APPROVED) return err('remittance-payable-not-approved');
-        logRepo('saveAll', cause);
+        if (cause === REMITTANCE_NOT_FOUND) return err('remittance-not-found');
+        logRepo('save', cause);
         return err('remittance-repository-unavailable');
       }
     },
-
-    save: async (
-      remittance: Remittance,
-      events: readonly RemittanceSaveEvent[] = [],
-    ): Promise<Result<void, RemittanceSaveError>> => repo.saveAll([remittance], events, []),
 
     findById: async (id): Promise<Result<Remittance | null, RemittanceRepositoryError>> => {
       try {

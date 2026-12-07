@@ -124,7 +124,7 @@ if (integrationEnabled()) {
         FIXED_NOW,
       );
 
-      const savedR = await repository.save(user);
+      const savedR = await repository.create(user);
       assert.ok(savedR.ok, `save falhou: ${!savedR.ok ? savedR.error : ''}`);
 
       const foundR = await reader.findById(user.id);
@@ -185,7 +185,7 @@ if (integrationEnabled()) {
         FIXED_NOW,
       );
 
-      const savedR = await repository.save(user);
+      const savedR = await repository.create(user);
       assert.equal(savedR.ok, false, 'save com roleId inexistente deveria falhar');
       if (!savedR.ok) {
         assert.equal(savedR.error, 'user-repo-unavailable', 'erro esperado: user-repo-unavailable');

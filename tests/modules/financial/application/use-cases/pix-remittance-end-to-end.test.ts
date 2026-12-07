@@ -98,7 +98,7 @@ const setup = async () => {
     bankName: 'BRADESCO',
   });
   assert.ok(isOk(acc));
-  await accounts.save(acc.value);
+  await accounts.create(acc.value);
 
   return {
     storage,

@@ -2,15 +2,21 @@ import { and, eq, isNull } from 'drizzle-orm';
 import process from 'node:process';
 
 import { type Result, ok, err } from '../../../../../shared/primitives/result.ts';
+import { describeDriverError } from '../../../../../shared/persistence/driver-error.ts';
 import type {
+  RefreshTokenCreateError,
   RefreshTokenRepository,
   RefreshTokenRepositoryError,
+  RefreshTokenSaveError,
 } from '../../../domain/session/refresh-token-repository.ts';
 import type { RefreshToken } from '../../../domain/session/refresh-token.ts';
 import type { RefreshTokenId } from '../../../domain/session/refresh-token-id.ts';
 import type { UserId } from '../../../domain/identity/user-id.ts';
 import type { AuthMysqlHandle } from '../drivers/mysql-driver.ts';
 import { refreshTokenFromRow, refreshTokenToInsert } from '../mappers/refresh-token.mapper.ts';
+import { isCollisionOn, matchedRowsOf } from './write-outcome.ts';
+
+const REFRESH_TOKEN_PRIMARY_KEY = 'auth_refresh_token.PRIMARY';
 
 const safe = async <T>(
   ctx: string,
@@ -99,37 +105,38 @@ export const createDrizzleRefreshTokenStore = (
       return tokens;
     });
 
-  const save = async (token: RefreshToken): Promise<Result<void, RefreshTokenRepositoryError>> => {
+  const create = async (token: RefreshToken): Promise<Result<void, RefreshTokenCreateError>> => {
     try {
-      await db.transaction(async (tx) => {
-        const existing = await tx
-          .select({ id: schema.authRefreshToken.id })
-          .from(schema.authRefreshToken)
-          .where(eq(schema.authRefreshToken.id, token.id as unknown as string))
-          .for('update');
-
-        if (existing.length > 0) {
-          await tx
-            .update(schema.authRefreshToken)
-            .set({
-              revokedAt: token.revokedAt,
-              replacedBy:
-                token.replacedBy !== null ? (token.replacedBy as unknown as string) : null,
-            })
-            .where(eq(schema.authRefreshToken.id, token.id as unknown as string));
-        } else {
-          await tx.insert(schema.authRefreshToken).values(refreshTokenToInsert(token));
-        }
-      });
-
+      await db.insert(schema.authRefreshToken).values(refreshTokenToInsert(token));
       return ok(undefined);
     } catch (cause) {
-      process.stderr.write(`[refresh-token-repo:save] ${String(cause)}\n`);
+      if (isCollisionOn(cause, REFRESH_TOKEN_PRIMARY_KEY)) {
+        return err('refresh-token-already-exists');
+      }
+      process.stderr.write(`[refresh-token-repo:create] ${describeDriverError(cause)}\n`);
+      return err('refresh-token-repo-unavailable');
+    }
+  };
+
+  const save = async (token: RefreshToken): Promise<Result<void, RefreshTokenSaveError>> => {
+    try {
+      const result = await db
+        .update(schema.authRefreshToken)
+        .set({
+          revokedAt: token.revokedAt,
+          replacedBy: token.replacedBy !== null ? (token.replacedBy as unknown as string) : null,
+        })
+        .where(eq(schema.authRefreshToken.id, token.id as unknown as string));
+      if (matchedRowsOf(result) === 0) return err('refresh-token-not-found');
+      return ok(undefined);
+    } catch (cause) {
+      process.stderr.write(`[refresh-token-repo:save] ${describeDriverError(cause)}\n`);
       return err('refresh-token-repo-unavailable');
     }
   };
 
   const repository: RefreshTokenRepository = {
+    create,
     save,
     findById,
     findByTokenHash,

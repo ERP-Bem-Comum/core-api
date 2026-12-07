@@ -83,11 +83,11 @@ describe('createUserByAdmin emite UserInvited na tx (CA3/CA5/CA7)', () => {
   it('CA5 — falha no save do invite-token: rollback, nenhum evento orfao', async () => {
     const failingStore = makeInMemoryPasswordResetTokenStore();
     assert.equal(
-      typeof failingStore.repository.saveWithEvents,
+      typeof failingStore.repository.createWithEvents,
       'function',
-      'saveWithEvents deve existir no port',
+      'createWithEvents deve existir no port',
     );
-    (failingStore.repository as { saveWithEvents: unknown }).saveWithEvents = () =>
+    (failingStore.repository as { createWithEvents: unknown }).createWithEvents = () =>
       Promise.resolve(err('password-reset-token-repo-unavailable'));
     const { create, outbox } = makeCtx({ resetStore: failingStore });
     const r = await create(CMD);

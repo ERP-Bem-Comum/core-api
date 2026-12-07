@@ -1,18 +1,22 @@
-import { eq, inArray } from 'drizzle-orm';
+import { and, eq, inArray } from 'drizzle-orm';
 import process from 'node:process';
 
 import { type Result, ok, err } from '../../../../../shared/primitives/result.ts';
+import { describeDriverError } from '../../../../../shared/persistence/driver-error.ts';
 import type {
+  UserCreateError,
   UserRepository,
   UserReader,
   UserRepositoryError,
+  UserSaveError,
 } from '../../../domain/identity/user/repository.ts';
 import type { User } from '../../../domain/identity/user/types.ts';
 import type { UserId } from '../../../domain/identity/user-id.ts';
 import type { Email } from '../../../domain/identity/email.ts';
 import type { Clock } from '../../../../../shared/ports/clock.ts';
 import type { AuthMysqlHandle } from '../drivers/mysql-driver.ts';
-import { AUTH_USER_UNIQUE_INDEX } from '../schemas/mysql.ts';
+import { AUTH_USER_UNIQUE_INDEX, type NewUserRoleRow } from '../schemas/mysql.ts';
+import { isCollisionOn, matchedRowsOf } from './write-outcome.ts';
 import {
   userFromRows,
   userToInsert,
@@ -20,34 +24,13 @@ import {
   type PermJoinRow,
 } from '../mappers/user.mapper.ts';
 
-const getDupEntryInfo = (e: unknown): { errno: number; sqlMessage: string } | null => {
-  const candidates: unknown[] = [e];
-  if (e instanceof Error && e.cause !== undefined) candidates.push(e.cause);
-  for (const c of candidates) {
-    if (typeof c === 'object' && c !== null) {
-      const obj = c as Record<string, unknown>;
-      if (typeof obj['errno'] === 'number' && obj['errno'] === 1062) {
-        return {
-          errno: 1062,
-          sqlMessage: typeof obj['sqlMessage'] === 'string' ? obj['sqlMessage'] : '',
-        };
-      }
-    }
-  }
-  return null;
-};
+const USER_PRIMARY_KEY = 'auth_user.PRIMARY';
 
-const isEmailDupEntry = (e: unknown): boolean => {
-  const info = getDupEntryInfo(e);
-  if (info === null) return false;
-  return info.sqlMessage.includes(AUTH_USER_UNIQUE_INDEX.email);
-};
+const isEmailDupEntry = (e: unknown): boolean => isCollisionOn(e, AUTH_USER_UNIQUE_INDEX.email);
 
-const isCpfDupEntry = (e: unknown): boolean => {
-  const info = getDupEntryInfo(e);
-  if (info === null) return false;
-  return info.sqlMessage.includes(AUTH_USER_UNIQUE_INDEX.cpf);
-};
+const isCpfDupEntry = (e: unknown): boolean => isCollisionOn(e, AUTH_USER_UNIQUE_INDEX.cpf);
+
+const isIdDupEntry = (e: unknown): boolean => isCollisionOn(e, USER_PRIMARY_KEY);
 
 const safe = async <T>(
   ctx: string,
@@ -180,38 +163,70 @@ export const createDrizzleUserStore = (
       return r.value;
     });
 
-  const save = async (user: User): Promise<Result<void, UserRepositoryError>> => {
+  const roleRowsOf = (user: User, now: Date): readonly NewUserRoleRow[] =>
+    user.roles.map((role) => ({
+      userId: user.id as unknown as string,
+      roleId: role.id as unknown as string,
+      assignedAt: now,
+    }));
+
+  const create = async (user: User): Promise<Result<void, UserCreateError>> => {
     const now = clock.now();
     const row = userToInsert(user, now);
 
     try {
       await db.transaction(async (tx) => {
-        const existing = await tx
-          .select({ id: schema.authUser.id })
-          .from(schema.authUser)
-          .where(eq(schema.authUser.id, row.id))
-          .for('update');
-
-        if (existing.length > 0) {
-          await tx.update(schema.authUser).set(row).where(eq(schema.authUser.id, row.id));
-        } else {
-          await tx.insert(schema.authUser).values(row);
-        }
-
-        await tx.delete(schema.authUserRole).where(eq(schema.authUserRole.userId, row.id));
-
+        await tx.insert(schema.authUser).values(row);
         if (user.roles.length > 0) {
-          await tx.insert(schema.authUserRole).values(
-            user.roles.map((role) => ({
-              userId: row.id,
-              roleId: role.id as unknown as string,
-              assignedAt: now,
-            })),
-          );
+          await tx.insert(schema.authUserRole).values([...roleRowsOf(user, now)]);
         }
       });
-
       return ok(undefined);
+    } catch (cause) {
+      if (isEmailDupEntry(cause)) return err('email-already-registered');
+      if (isCpfDupEntry(cause)) return err('cpf-already-registered');
+      if (isIdDupEntry(cause)) return err('user-already-exists');
+      process.stderr.write(`[user-repo:create] ${describeDriverError(cause)}\n`);
+      return err('user-repo-unavailable');
+    }
+  };
+
+  const save = async (user: User): Promise<Result<void, UserSaveError>> => {
+    const now = clock.now();
+    const row = userToInsert(user, now);
+
+    try {
+      return await db.transaction(async (tx) => {
+        const updated = await tx
+          .update(schema.authUser)
+          .set(row)
+          .where(eq(schema.authUser.id, row.id));
+        if (matchedRowsOf(updated) === 0) return err('user-not-found');
+
+        const wanted = roleRowsOf(user, now);
+        const wantedIds = new Set(wanted.map((r) => r.roleId));
+        const current = await tx
+          .select({ roleId: schema.authUserRole.roleId })
+          .from(schema.authUserRole)
+          .where(eq(schema.authUserRole.userId, row.id));
+        const currentIds = new Set(current.map((r) => r.roleId));
+
+        const revoked = [...currentIds].filter((roleId) => !wantedIds.has(roleId));
+        if (revoked.length > 0) {
+          await tx
+            .delete(schema.authUserRole)
+            .where(
+              and(
+                eq(schema.authUserRole.userId, row.id),
+                inArray(schema.authUserRole.roleId, revoked),
+              ),
+            );
+        }
+
+        const assigned = wanted.filter((r) => !currentIds.has(r.roleId));
+        if (assigned.length > 0) await tx.insert(schema.authUserRole).values(assigned);
+        return ok(undefined);
+      });
     } catch (cause) {
       if (isEmailDupEntry(cause)) {
         return err('email-already-registered');
@@ -219,12 +234,12 @@ export const createDrizzleUserStore = (
       if (isCpfDupEntry(cause)) {
         return err('cpf-already-registered');
       }
-      process.stderr.write(`[user-repo:save] ${String(cause)}\n`);
+      process.stderr.write(`[user-repo:save] ${describeDriverError(cause)}\n`);
       return err('user-repo-unavailable');
     }
   };
 
-  const repository: UserRepository = { save };
+  const repository: UserRepository = { create, save };
   const reader: UserReader = { findById, findByEmail };
 
   return { repository, reader };

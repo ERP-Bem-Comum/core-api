@@ -50,7 +50,8 @@ export const syncPermissionCatalog = async (
     if (!roleR.ok) return err(roleR.error);
     const role = roleR.value;
 
-    const saveR = await repository.save(role);
+    const saveR =
+      existing === undefined ? await repository.create(role) : await repository.save(role);
     if (!saveR.ok) return err(saveR.error);
 
     return ok({

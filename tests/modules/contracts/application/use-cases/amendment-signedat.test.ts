@@ -99,7 +99,7 @@ describe('attachSignedDocument (use case) — persiste signedAt (G2)', () => {
     const amendmentRepo = InMemoryAmendmentRepository(outbox.port);
     const documentRepo = InMemoryDocumentRepository(outbox.port);
     const clock = ClockFixed(new Date('2026-02-01'));
-    await contractRepo.repo.save(
+    await contractRepo.repo.create(
       buildContract({ id: CONTRACT_ID, sequentialNumber: '001/2026' }),
       [],
     );

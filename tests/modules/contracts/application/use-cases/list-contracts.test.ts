@@ -10,7 +10,7 @@ import { buildContract } from '../../adapters/persistence/fixtures.ts';
 const seed = async (repo: ContractRepository, n: number): Promise<void> => {
   for (let i = 0; i < n; i++) {
     const seq = String(i + 1).padStart(3, '0');
-    await repo.save(
+    await repo.create(
       buildContract({
         id: `${seq}11111-1111-4111-8111-111111111111`,
         sequentialNumber: `${seq}/2026`,
@@ -81,6 +81,7 @@ describe('listContracts (paginado) — CTR-HTTP-CONTRACT-LIST-FILTERS', () => {
       nextSequentialNumber: () => Promise.resolve({ ok: true, value: '0001/2026' }),
       list: () => Promise.resolve({ ok: true, value: [] }),
       listPaged: () => Promise.resolve({ ok: false, error: 'contract-repo-unavailable' }),
+      create: () => Promise.resolve({ ok: true, value: undefined }),
       save: () => Promise.resolve({ ok: true, value: undefined }),
       findExpirable: () => Promise.resolve({ ok: true, value: { contracts: [], unreadable: [] } }),
     };

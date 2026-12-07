@@ -31,7 +31,7 @@ describe('InMemoryRoleStore — isInUse via markInUse', () => {
     assert.equal(createR.ok, true);
     if (!createR.ok) return;
     const role = createR.value;
-    await store.repository.save(role);
+    await store.repository.create(role);
 
     store.markInUse(role.id);
     const used = await store.repository.isInUse(role.id);

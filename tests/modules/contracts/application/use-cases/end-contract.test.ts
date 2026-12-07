@@ -128,7 +128,7 @@ const setupWorld = async (
     contract = t.value.contract;
   }
 
-  await contractRepo.repo.save(contract, []);
+  await contractRepo.repo.create(contract, []);
 
   if (opts.withSignedTermination !== false) {
     await documentRepo.repo.save(signedTerminationDoc(created.value.contract.id), []);

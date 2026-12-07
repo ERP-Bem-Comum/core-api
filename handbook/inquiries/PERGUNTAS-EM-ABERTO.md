@@ -7,14 +7,14 @@
 > recorte de _o que ainda falta responder_. Para contexto, fundamentação e alternativas pesadas, sempre
 > voltar à inquiry-fonte linkada em cada bloco.
 
-- **Última revisão da prosa:** 2026-12-02 — revisão dos 90 dias de três inquiries: a 0026 virou `deferred`, por decisão do dono do repo (perguntas 3 e 4 respondidas, o resto preso a gatilho), e o bloco saiu daqui; a 0035 segue `open`, e a premissa de (b1) e (b2) caiu; a 0036 segue `open`, com o inventário feito pelo MCP `biblioteca` no lugar do `acdg-skills` (revisão anterior em 2026-11-23: a 0031 virou `decided`, porque o gatilho estava cumprido desde 24/08; a 0032 segue `open`, com a resposta da P.O. de 23/11 sobre título Transmitido)
+- **Última revisão da prosa:** 2026-12-07 — a 0040 abriu em 04/12 e virou `decided` em 07/12, com o [ADR-0079](../architecture/adr/0079-aggregate-creation-by-direct-insert.md) e o conserto aplicado; não chegou a ter bloco versionado aqui. Revisão anterior em 2026-12-02 — revisão dos 90 dias de três inquiries: a 0026 virou `deferred`, por decisão do dono do repo (perguntas 3 e 4 respondidas, o resto preso a gatilho), e o bloco saiu daqui; a 0035 segue `open`, e a premissa de (b1) e (b2) caiu; a 0036 segue `open`, com o inventário feito pelo MCP `biblioteca` no lugar do `acdg-skills` (revisão anterior em 2026-11-23: a 0031 virou `decided`, porque o gatilho estava cumprido desde 24/08; a 0032 segue `open`, com a resposta da P.O. de 23/11 sobre título Transmitido)
 
 <!-- BEGIN:generated -->
 
-- **Inquiries cobertas:** 5 de 39 — [0032](./0032-titulo-remetido-fronteira-do-agregado.md) · [0035](./0035-norma-de-migration-e-proibicao-de-odku.md) · [0036](./0036-onde-a-documentacao-deve-viver.md) · [0038](./0038-fim-do-compose-como-modelo-de-execucao.md) · [0039](./0039-postgresql-no-lugar-do-mysql.md)
+- **Inquiries cobertas:** 5 de 40 — [0032](./0032-titulo-remetido-fronteira-do-agregado.md) · [0035](./0035-norma-de-migration-e-proibicao-de-odku.md) · [0036](./0036-onde-a-documentacao-deve-viver.md) · [0038](./0038-fim-do-compose-como-modelo-de-execucao.md) · [0039](./0039-postgresql-no-lugar-do-mysql.md)
 - **Total de perguntas em aberto:** **14**
 
-As demais 34 estão `decided` (25), `deferred` (6, com gatilho declarado) ou `superseded` (3) — nenhuma
+As demais 35 estão `decided` (26), `deferred` (6, com gatilho declarado) ou `superseded` (3) — nenhuma
 espera resposta de alguém. Ver [`INDEX.md`](./INDEX.md).
 
 <!-- END:generated -->

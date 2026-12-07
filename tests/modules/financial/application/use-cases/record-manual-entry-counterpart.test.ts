@@ -99,8 +99,8 @@ describe('financial/application — recordManualEntry cria contrapartida (Transf
   it('CA3(não-regressão): Transfer + destino → 1 contrapartida Pending em B (movement oposto, valor da transação)', async () => {
     const w = buildWorld([txOf('f0', 2500)]);
     const dest = cedente('341', '112233');
-    await w.cedenteStore.save(w.account);
-    await w.cedenteStore.save(dest);
+    await w.cedenteStore.create(w.account);
+    await w.cedenteStore.create(dest);
     const txId = w.transactionIds[0];
     if (txId === undefined) throw new Error('setup');
 
@@ -127,8 +127,8 @@ describe('financial/application — recordManualEntry cria contrapartida (Transf
   it('CA1(#428): Investment + destino → 1 contrapartida Pending type=Investment (movement oposto)', async () => {
     const w = buildWorld([txOf('f0', 2500, 'Debit')]);
     const dest = cedente('341', '112233');
-    await w.cedenteStore.save(w.account);
-    await w.cedenteStore.save(dest);
+    await w.cedenteStore.create(w.account);
+    await w.cedenteStore.create(dest);
     const txId = w.transactionIds[0];
     if (txId === undefined) throw new Error('setup');
 
@@ -160,8 +160,8 @@ describe('financial/application — recordManualEntry cria contrapartida (Transf
   it('CA2(#428): Redemption + destino → 1 contrapartida Pending type=Redemption (origem Credit → movement Debit)', async () => {
     const w = buildWorld([txOf('f0', 7000, 'Credit')]);
     const dest = cedente('341', '445566');
-    await w.cedenteStore.save(w.account);
-    await w.cedenteStore.save(dest);
+    await w.cedenteStore.create(w.account);
+    await w.cedenteStore.create(dest);
     const txId = w.transactionIds[0];
     if (txId === undefined) throw new Error('setup');
 
@@ -187,7 +187,7 @@ describe('financial/application — recordManualEntry cria contrapartida (Transf
 
   it('CA3(não-regressão): sem destinationAccountRef → nenhuma contrapartida', async () => {
     const w = buildWorld([txOf('f0', 2500)]);
-    await w.cedenteStore.save(w.account);
+    await w.cedenteStore.create(w.account);
     const txId = w.transactionIds[0];
     if (txId === undefined) throw new Error('setup');
 
@@ -211,8 +211,8 @@ describe('financial/application — recordManualEntry cria contrapartida (Transf
   it('CA3(não-regressão): Payment mesmo COM destino → nenhuma contrapartida (fora dos 3 tipos)', async () => {
     const w = buildWorld([txOf('f0', 2500)]);
     const dest = cedente('341', '778899');
-    await w.cedenteStore.save(w.account);
-    await w.cedenteStore.save(dest);
+    await w.cedenteStore.create(w.account);
+    await w.cedenteStore.create(dest);
     const txId = w.transactionIds[0];
     if (txId === undefined) throw new Error('setup');
 

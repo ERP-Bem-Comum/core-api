@@ -110,7 +110,7 @@ if (integrationEnabled()) {
         ACTOR,
       );
       assert.ok(isOk(withBudget));
-      assert.ok(isOk(await planRepo.save(withBudget.value.plan, [])));
+      assert.ok(isOk(await planRepo.create(withBudget.value.plan, [])));
 
       const ccId = CostCenterId.generate();
       const catId = CategoryId.generate();

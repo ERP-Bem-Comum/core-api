@@ -41,7 +41,7 @@ const seedPlan = async (
     assert.ok(isOk(a));
     plan = a.value.plan;
   }
-  assert.ok(isOk(await planStore.repo.save(plan, [])));
+  assert.ok(isOk(await planStore.repo.create(plan, [])));
   return planId;
 };
 

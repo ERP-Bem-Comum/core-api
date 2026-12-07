@@ -55,7 +55,7 @@ const createWithTypedNumber = async <O extends Creation, E>(
 
   const built = build(sequentialNumber);
   if (!built.ok) return built;
-  const saved = await deps.contractRepo.save(built.value.contract, [built.value.event]);
+  const saved = await deps.contractRepo.create(built.value.contract, [built.value.event]);
   if (saved.ok) return ok(built.value);
   return err(
     saved.error === 'contract-repo-conflict'
@@ -78,7 +78,7 @@ const createWithGeneratedNumber = async <O extends Creation, E>(
 
   const built = build(next.value);
   if (!built.ok) return built;
-  const saved = await deps.contractRepo.save(built.value.contract, [built.value.event]);
+  const saved = await deps.contractRepo.create(built.value.contract, [built.value.event]);
   if (saved.ok) return ok(built.value);
   if (saved.error !== 'contract-repo-conflict') return err(saved.error);
   return createWithGeneratedNumber(deps, year, build, attempt + 1);

@@ -65,7 +65,7 @@ const setupWorld = async (overrides?: {
     ),
   });
   if (!created.ok) throw new Error('fixture contract create');
-  await contractRepo.repo.save(created.value.contract, []);
+  await contractRepo.repo.create(created.value.contract, []);
 
   return {
     deps: {

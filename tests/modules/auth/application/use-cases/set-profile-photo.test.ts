@@ -44,6 +44,7 @@ const makeDeps = (users: readonly User[], opts?: { storageFails?: boolean }) => 
     findByEmail: () => Promise.resolve(ok(null)),
   };
   const userRepo: UserRepository = {
+    create: () => Promise.reject(new Error('create fora do escopo do teste')),
     save: (user) => {
       captured.saved = user;
       return Promise.resolve(ok(undefined));
