@@ -59,7 +59,6 @@ const pixKeySchema = z.object({
 /** Detalhe — espelha o schema `Supplier` legado. */
 export const supplierDetailSchema = z.object({
   id: uuidV4(),
-  legacyId: z.number().int().nullable(),
   name: z.string(),
   email: z.string(),
   document: z.string().meta({

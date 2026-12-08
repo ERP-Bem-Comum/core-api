@@ -23,6 +23,13 @@ export type ReconciliationReclassification = Readonly<{
   timeline: readonly FinancialTimelineEntry[];
 }>;
 
+export type ActiveReconciliationItem = Readonly<{
+  transactionId: string;
+  reconciliationId: string;
+  payableId: string;
+  reconciledValueCents: number;
+}>;
+
 export type ReconciliationRepository = Readonly<{
   confirm: (
     reconciliation: Reconciliation,
@@ -47,6 +54,9 @@ export type ReconciliationRepository = Readonly<{
   findActiveByTransaction: (
     transactionId: StatementTransactionId,
   ) => Promise<Result<Reconciliation | null, ReconciliationRepositoryError>>;
+  findActiveItemsByTransactions: (
+    transactionIds: readonly string[],
+  ) => Promise<Result<readonly ActiveReconciliationItem[], ReconciliationRepositoryError>>;
   undo: (
     reconciliation: Reconciliation,
     events?: readonly ReconciliationEvent[],

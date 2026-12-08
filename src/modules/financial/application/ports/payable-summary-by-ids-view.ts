@@ -12,6 +12,7 @@ export type PayableSummaryRow = Readonly<{
   supplierRef: string | null;
   supplierName: string | null;
   supplierDocument: string | null;
+  retentionType: string | null;
 }>;
 
 export type PayableSummaryByIdsViewError = 'payable-summary-by-ids-view-failure';
