@@ -21,7 +21,7 @@ permissions:
 jobs:
   tag:
     name: tag + release da versão promovida
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     permissions:
       contents: write # criar a tag e a release
     steps:

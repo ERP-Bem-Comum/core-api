@@ -1,12 +1,3 @@
-/**
- * PARTNERS-CONTRACTOR-READ-PORT — buildPartnersReadPort (integração) — gated MYSQL_INTEGRATION=1.
- * DEVE FALHAR em W0 (buildPartnersReadPort inexistente). Roda contra MySQL real (docker).
- *
- * Round-trip de LEITURA (CA1/CA5): provisiona via os repos Drizzle (save) e lê pela read
- * port (getSupplierView/getFinancierView/getCollaboratorView). id inexistente → ok(null).
- * Skipa sem MYSQL_INTEGRATION (sem Docker). Truncate no beforeEach.
- */
-
 import { describe, it, before, after, beforeEach } from 'node:test';
 import { strict as assert } from 'node:assert';
 

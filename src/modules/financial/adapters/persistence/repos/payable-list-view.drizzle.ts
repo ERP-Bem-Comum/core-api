@@ -1,8 +1,4 @@
-// Adapter Drizzle do PayableListView (#221) — read path payable-centric. `SELECT … FROM fin_payables
-// INNER JOIN fin_documents` (cada título é uma linha; filhos de retenção viram linhas próprias).
-// Boundary: try/catch → Result (.claude/rules/adapters.md).
-
-import { and, between, desc, eq, sql, type SQL } from 'drizzle-orm';
+import { and, desc, eq, sql, type SQL } from 'drizzle-orm';
 import process from 'node:process';
 
 import { type Result, ok, err } from '#src/shared/primitives/result.ts';
@@ -20,25 +16,25 @@ import type { DocumentStatus } from '#src/modules/financial/domain/document/type
 import type { FinancialMysqlHandle } from '#src/modules/financial/adapters/persistence/drivers/mysql-driver.ts';
 import { finDocuments, finPayables } from '../schemas/mysql.ts';
 import { rowToPayableListItem } from '../mappers/payable-list.mapper.ts';
+import { dateWindowPredicates } from './date-window-predicates.ts';
 
 const logStore = (op: string, cause: unknown): void => {
   process.stderr.write(`[fin-payable-list-view] ${op} failed: ${String(cause)}\n`);
 };
 
-export const createDrizzlePayableListView = (
-  handle: FinancialMysqlHandle, // eslint-disable-line @typescript-eslint/prefer-readonly-parameter-types
-): PayableListView => {
+export const createDrizzlePayableListView = (handle: FinancialMysqlHandle): PayableListView => {
   const { db } = handle;
 
-  // Predicados do filtro (status do título em fin_payables; documentType/fornecedor em fin_documents).
   const wheres = (filter: PayableListFilter): SQL | undefined => {
     const conds: SQL[] = [];
     if (filter.status !== undefined) conds.push(eq(finPayables.status, filter.status));
     if (filter.documentType !== undefined) conds.push(eq(finDocuments.type, filter.documentType));
     if (filter.supplierRef !== undefined)
       conds.push(eq(finDocuments.supplierRef, filter.supplierRef));
-    if (filter.dueFrom !== undefined && filter.dueTo !== undefined)
-      conds.push(between(finPayables.dueDate, filter.dueFrom, filter.dueTo));
+    conds.push(
+      ...dateWindowPredicates(finPayables.dueDate, filter.dueFrom, filter.dueTo),
+      ...dateWindowPredicates(finDocuments.issueDate, filter.issuedFrom, filter.issuedTo),
+    );
     return conds.length > 0 ? and(...conds) : undefined;
   };
 
@@ -82,7 +78,6 @@ export const createDrizzlePayableListView = (
           .from(finPayables)
           .innerJoin(finDocuments, eq(finPayables.documentId, finDocuments.id))
           .where(where)
-          // #263: lançamento mais recente no topo (default). Desempate por id desc (estável).
           .orderBy(desc(finPayables.createdAt), desc(finPayables.id))
           .limit(pageSize)
           .offset((page - 1) * pageSize);

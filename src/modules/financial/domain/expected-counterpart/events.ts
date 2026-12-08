@@ -3,10 +3,6 @@ import type { ReconciliationId } from '#src/modules/financial/domain/reconciliat
 import type { Movement } from '#src/modules/financial/domain/statement/types.ts';
 import type { ExpectedCounterpartId } from './expected-counterpart-id.ts';
 
-// Eventos de domínio da contrapartida esperada (#269, EN-passado, discriminados por `type`). Produtor
-// via outbox (ADR-0015). Payloads serializáveis (VARCHAR, sem JSON nativo) — `valueCents` como number
-// (convenção de cents do módulo: bigint(mode:'number')), Branded IDs → string no wire.
-
 export type TransferCounterpartCreated = Readonly<{
   type: 'TransferCounterpartCreated';
   counterpartId: ExpectedCounterpartId;

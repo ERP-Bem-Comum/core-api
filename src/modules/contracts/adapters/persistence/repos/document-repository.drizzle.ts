@@ -1,15 +1,3 @@
-/**
- * Adapter Drizzle/MySQL do DocumentRepository.
- *
- * Ticket: CTR-DOCUMENT-AGGREGATE-PERSISTENCE (W1).
- *
- * Padrao CTR-OUTBOX-INTEGRATION-IN-REPOS: save(doc, events) executa transacao
- * MySQL com INSERT no ctr_documents + appendOutboxInTx dentro do mesmo db.tx.
- * Atomicidade ACID garante outbox + agregado consistentes.
- *
- * ASCII puro.
- */
-
 import process from 'node:process';
 
 import { and, eq } from 'drizzle-orm';
@@ -37,7 +25,6 @@ const safe = async <T>(
   }
 };
 
-// eslint-disable-next-line @typescript-eslint/prefer-readonly-parameter-types
 export const DocumentRepositoryDrizzle = (db: MysqlHandle['db']): DocumentRepository => {
   const findById: DocumentRepository['findById'] = async (id) =>
     safe('findById', async () => {

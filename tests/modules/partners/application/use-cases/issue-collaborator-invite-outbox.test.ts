@@ -1,18 +1,3 @@
-/**
- * PARTNERS-INVITE-DOMAIN-EVENT — W0 (RED) — CA2/CA5/CA8: emissao atomica de CollaboratorInvited.
- *
- * O `issueCollaboratorInvite` passa a:
- *   - salvar o invite-token E gravar `CollaboratorInvited` no par_email_outbox na MESMA tx
- *     (atomicidade — ADR-0015), via `inviteRepo.saveWithEvents` (espelha o saveWithEvents do auth);
- *   - NAO chamar mais o `mailer` (CA5: o e-mail sai so pelo consumidor email-dispatch);
- *   - propagar erro do save sem deixar evento orfao (CA8 rollback).
- *
- * O payload e autocontido (email, autocadastroUrl com o token CLARO, recipientName).
- *
- * DEVE FALHAR em W0: o use case ainda chama mailer e o inviteRepo nao tem saveWithEvents.
- * ASCII puro.
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 

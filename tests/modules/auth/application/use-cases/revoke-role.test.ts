@@ -1,12 +1,3 @@
-/**
- * W0 (RED) - use case revokeRole (spec 006 US4). Ticket: AUTH-USECASE-REVOKE-ROLE.
- *
- * Par do assignRole: revoga um Role de um usuario, AUTORIZANDO o ator pela MESMA permission
- * 'user:assign-role' (simetria; DD-USER-07/DD-USER-02). Idempotente (alvo sem o role -> no-op).
- * Proteção FR-010: o ator NAO pode revogar de si o role que sustenta a gestao de acessos
- * (cannot-self-lockout) -> sem save. DEVE FALHAR em W0 (use case inexistente). ASCII puro.
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 
@@ -79,10 +70,9 @@ const registerActive = async (ctx: Ctx, email: string): Promise<ActiveUser> => {
 };
 
 const saveRole = async (ctx: Ctx, role: RoleType): Promise<void> => {
-  await ctx.roleStore.repository.save(role);
+  await ctx.roleStore.repository.create(role);
 };
 
-// Ator com 'user:assign-role' (via management role); devolve { actorId, managementRole }.
 const makeAuthorizedActor = async (
   ctx: Ctx,
   email: string,
@@ -197,7 +187,6 @@ describe('revokeRole (spec 006 US4)', () => {
     assert.equal(r.ok, false);
     if (!r.ok) assert.equal(r.error, 'cannot-self-lockout');
     assert.equal(ctx.saves(), before);
-    // O ator preserva o role de gestao (nada foi removido).
     const roles = await rolesOf(ctx, actorId);
     assert.equal(
       roles.some((role) => role.id === managementRole.id),
@@ -208,7 +197,6 @@ describe('revokeRole (spec 006 US4)', () => {
   it('CA7: ator revoga de SI um role que NAO afeta a gestao -> ok (mantem user:assign-role)', async () => {
     const ctx = makeCtx();
     const { actorId } = await makeAuthorizedActor(ctx, ADMIN_EMAIL);
-    // Concede ao ator um segundo role inofensivo, alem do de gestao.
     const extra = makeRole('reporter', ['contract:read']);
     await saveRole(ctx, extra);
     const actor = await ctx.userStore.reader.findById(actorId);

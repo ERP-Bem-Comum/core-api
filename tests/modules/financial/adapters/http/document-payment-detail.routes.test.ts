@@ -1,23 +1,6 @@
-/**
- * FIN-DOC-PAYMENT-DETAIL (feature 027 / #273) — W0 RED da borda HTTP.
- *
- * `paymentDetail` (complemento da forma de pagamento — texto livre opaco) no create + detalhe:
- *   - CA1: POST com valor válido → 201 e GET /:id retorna idêntico.
- *   - CA2: POST sem o campo → 201 e GET /:id traz `paymentDetail: null` (back-compat).
- *   - CA3: vazio / só-espaços / com controle (\n,\r,\x00) / >255 chars → 400 (não persiste).
- *   - CA5: GET /documents (listagem) NÃO contém a chave `paymentDetail` (detail-only — BE-030).
- *
- * NÃO cobre o PATCH/CA6 (fase US2 separada — contracts/http-payment-detail.md §2).
- *
- * RED esperado: `createDocumentBodySchema` é `z.object` puro (strip de chaves desconhecidas) e o
- * `documentResponseSchema`/DTO ainda não expõem `paymentDetail`. Portanto hoje:
- *   - CA1/CA2: o create devolve 201, mas o GET /:id NÃO ecoa `paymentDetail` → asserção falha.
- *   - CA3: o campo é silenciosamente descartado → create devolve 201 (não 400) → asserção falha.
- * Driver memory; auth via hooks FAKE (espelha accesskey.http.test.ts — sem rate-limit).
- */
-
 import { describe, it, before, after } from 'node:test';
 import { strict as assert } from 'node:assert';
+import { randomUUID } from 'node:crypto';
 import type { preHandlerAsyncHookHandler } from 'fastify';
 
 import { buildApp } from '#src/shared/http/app.ts';
@@ -51,7 +34,7 @@ const authorize =
 
 const nfseBody = (over: Record<string, unknown> = {}): Record<string, unknown> => ({
   type: 'NFS-e',
-  documentNumber: 'NFS-273',
+  documentNumber: `NFS-273-${randomUUID()}`,
   supplierRef: SUP,
   paymentMethod: 'PIX',
   grossValueCents: '100000',
@@ -128,7 +111,6 @@ describe('financial/http — complemento da forma de pagamento (#273 / feature 0
     assert.equal((detailRes.json() as { paymentDetail: string | null }).paymentDetail, null);
   });
 
-  // CA3: entradas inválidas → 400 (Zod na borda; não chega ao domínio nem persiste).
   const invalidCases: readonly (readonly [string, unknown])[] = [
     ['vazio', ''],
     ['só-espaços', '   '],

@@ -1,20 +1,3 @@
-/**
- * BGP-COST-STRUCTURE-EDIT (#454 gap 3) — W0 RED — contrato HTTP do editar/desativar.
- *
- *   PATCH /budget-plans/:id/cost-structure/cost-centers/:nodeId    write -> 200 árvore
- *   PATCH /budget-plans/:id/cost-structure/categories/:nodeId      write -> 200 árvore
- *   PATCH /budget-plans/:id/cost-structure/subcategories/:nodeId   write -> 200 árvore
- *   body: { name?, active? }
- *
- * O GET passa a expor `active` — o EFETIVO (nó ∧ ancestrais), que é o que a árvore do front já
- * mostra. Sem isso o front veria filho ativo pendurado em centro inativo.
- *
- * Mapa erro->HTTP: budget-plan-not-editable -> 409 · cost-node-not-found -> 404 ·
- * cost-node-name-required -> 400 · budget-plan-not-found -> 404.
- *
- * RED esperado: as rotas não existem → 404 do Fastify.
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 
@@ -116,7 +99,6 @@ const createPlan = async (app: App, token: string): Promise<string> => {
   return (res.json() as { id: string }).id;
 };
 
-// Monta 1 centro → 1 categoria → 1 subcategoria e devolve os 3 ids.
 const seedTree = async (app: App, token: string, planId: string) => {
   const h = { authorization: `Bearer ${token}` };
   const cc = await app.inject({
@@ -313,8 +295,6 @@ describe('PATCH cost-structure — erros (#454 gap 3, CA5/CA6/CA7)', () => {
     const { app, teardown } = await makeApp();
     try {
       const token = await login(app);
-      // O plano aprovado do seed não tem árvore; o guard de status vem ANTES de achar o nó,
-      // então o 409 é o que responde — é justamente a precedência que interessa travar.
       const res = await patch(app, token, APROVADO_PLAN_ID, 'cost-centers', UUID_ORFAO, {
         name: 'X',
       });
@@ -324,8 +304,6 @@ describe('PATCH cost-structure — erros (#454 gap 3, CA5/CA6/CA7)', () => {
     }
   });
 
-  // Exige o CÓDIGO do domínio: enquanto a rota não existe, o 404 é o genérico do Fastify e o teste
-  // passaria pelo motivo errado — verde sem nada implementado.
   it('CA6: nó inexistente → 404 cost-node-not-found (não o 404 de rota ausente)', async () => {
     const { app, teardown } = await makeApp();
     try {
@@ -348,7 +326,6 @@ describe('PATCH cost-structure — erros (#454 gap 3, CA5/CA6/CA7)', () => {
       const planA = await createPlan(app, token);
       const { ccId } = await seedTree(app, token, planA);
 
-      // Plano B (outro ano) não tem esse nó: o PATCH nele não pode achar o nó do A.
       const resB = await app.inject({
         method: 'POST',
         url: '/api/v2/budget-plans',

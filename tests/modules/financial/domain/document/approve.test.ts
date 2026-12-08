@@ -31,7 +31,6 @@ const ret = (type: 'ISS' | 'IRRF' | 'INSS', valueCents: number): Retention.Reten
 };
 const AT = new Date('2026-07-10');
 
-// Documento NFS-e em Open com pai + 3 filhos (reusa Document.create — US1/US2).
 const openNfse = (): Document.CreateDocumentOutput => {
   const r = Document.create({
     id: DocumentId.generate(),
@@ -82,7 +81,7 @@ describe('financial/domain/document — approve (US3)', () => {
     });
     if (r.ok) {
       const approved = r.value.events.filter((e) => e.type === 'PayableApproved');
-      assert.equal(approved.length, 4); // 1 pai + 3 filhos
+      assert.equal(approved.length, 4);
     }
   });
 

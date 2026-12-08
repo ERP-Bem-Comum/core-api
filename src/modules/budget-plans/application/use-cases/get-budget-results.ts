@@ -1,4 +1,4 @@
-import { type Result, ok } from '../../../../shared/primitives/result.ts';
+import { type Result, ok, err } from '../../../../shared/primitives/result.ts';
 import * as Money from '../../../../shared/kernel/money.ts';
 import * as BudgetId from '../../domain/shared/budget-id.ts';
 import * as ExerciseMonth from '../../domain/shared/exercise-month.ts';
@@ -11,7 +11,8 @@ import type {
 export type GetBudgetResultsError =
   | BudgetId.BudgetIdError
   | ExerciseMonth.ExerciseMonthError
-  | BudgetResultRepositoryError;
+  | BudgetResultRepositoryError
+  | 'budget-results-total-exceeds-safe-integer';
 
 export type GetBudgetResultsView = Readonly<{
   items: readonly BudgetResult[];
@@ -20,15 +21,6 @@ export type GetBudgetResultsView = Readonly<{
 
 export type GetBudgetResultsDeps = Readonly<{ budgetResultRepo: BudgetResultRepository }>;
 
-// CA3: lançamentos calculados de um orçamento + total (alimenta "Calculando Gastos"). A soma vive
-// aqui (Money.add), não na borda — mesmo padrão de BudgetPlan.total; evita `+` cru sobre DTOs.
-// Filtros por categoria/subcategoria e ano-anterior ficam para follow-up.
-//
-// #413 — `month` é OPCIONAL: ausente devolve o ano inteiro (o grid carrega os 12 meses numa ida; o
-// passador é client-side). O filtro é aplicado em memória, não no repositório: a leitura já traz o
-// ano do orçamento (~1.9k itens no pior caso — research §D4) e o `?month=` é conveniência de API,
-// não caminho de performance. Ampliar o port com `listByBudgetIdAndMonth` custaria mais do que
-// entrega. O total SEMPRE acompanha o recorte devolvido — senão a resposta mentiria.
 export const getBudgetResults =
   (deps: GetBudgetResultsDeps) =>
   async (
@@ -50,6 +42,7 @@ export const getBudgetResults =
 
     const items = month === undefined ? list.value : list.value.filter((r) => r.month === month);
 
-    const total = items.reduce((acc, r) => Money.add(acc, r.value), Money.ZERO);
-    return ok({ items, total });
+    const total = Money.sum(items.map((r) => r.value));
+    if (!total.ok) return err('budget-results-total-exceeds-safe-integer');
+    return ok({ items, total: total.value });
   };

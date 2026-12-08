@@ -1,6 +1,3 @@
-// Adapter Drizzle do SuggestionView: títulos `Paid` + favorecido (fin_supplier_view) + nº doc (fin_documents).
-// Read-only; boundary try/catch → Result. supplierOpenCount é derivado no use-case a partir da lista.
-
 import { eq } from 'drizzle-orm';
 import process from 'node:process';
 
@@ -17,9 +14,7 @@ const logStore = (op: string, cause: unknown): void => {
   process.stderr.write(`[fin-suggestion-view] ${op} failed: ${String(cause)}\n`);
 };
 
-export const createDrizzleSuggestionView = (
-  handle: FinancialMysqlHandle, // eslint-disable-line @typescript-eslint/prefer-readonly-parameter-types
-): SuggestionView => {
+export const createDrizzleSuggestionView = (handle: FinancialMysqlHandle): SuggestionView => {
   const { db } = handle;
 
   return {

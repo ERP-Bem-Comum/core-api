@@ -1,10 +1,3 @@
-/**
- * #1022 — Fornecedor pessoa física: invariante PF × PJ no agregado `Supplier`.
- *
- * PF (CPF) não tem razão social nem nome fantasia — o campo não existe no tipo. Preenchidos são
- * RECUSADOS (não ignorados); branco conta como ausente. PJ (CNPJ) continua exigindo os dois.
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 
@@ -195,8 +188,6 @@ describe('Supplier.rehydrate — identidade persistida (#1022)', () => {
   });
 
   it('PJ persistida com razão social em branco reidrata (o CHECK só exige NOT NULL)', () => {
-    // Recusar aqui derrubaria o `list()` inteiro por uma linha gravada por fora do domínio.
-    // Exigir "não-branco" é da ENTRADA (register/edit), não da leitura.
     const cnpj = SupplierDocument.parse('11222333000181');
     assert.ok(cnpj.ok);
     const r = Supplier.rehydrate({

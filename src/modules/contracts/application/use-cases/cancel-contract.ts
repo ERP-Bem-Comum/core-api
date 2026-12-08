@@ -11,10 +11,6 @@ import type {
   ContractRepositoryError,
 } from '../../domain/contract/repository.ts';
 
-// CTR-HTTP-CANCEL-PENDING (ADR-0039): cancela (soft-delete) um contrato `Pending`.
-// Orquestra: rehydrate id → fetch → parsePending → cancel → save (state + evento outbox).
-// Só rascunhos são canceláveis (RN-CV-03); efetivados → ContractNotPending (409 na borda).
-
 export type CancelContractCommand = Readonly<{ contractId: string }>;
 
 export type CancelContractError =
@@ -51,7 +47,6 @@ export const cancelContract =
     const cancelled = Contract.cancel(pending.value, deps.clock.now());
     if (!cancelled.ok) return cancelled;
 
-    // Evento no 2º argumento de save — persiste state + outbox atomicamente (ADR-0015).
     const saveResult = await deps.contractRepo.save(cancelled.value.contract, [
       cancelled.value.event,
     ]);

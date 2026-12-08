@@ -1,13 +1,3 @@
-/**
- * PARTNERS-INVITE-DOMAIN-EVENT — W0 (RED) — schema par_email_outbox (CA1).
- *
- * Verifica a forma da tabela par_email_outbox (prefixo par_, ADR-0014; mapeamentos ADR-0020:
- * varchar/datetime(3)/smallint, payload varchar, sem JSON nativo). Outbox de e-mail DEDICADO
- * (single-consumer email-dispatch), distinto do par_outbox de integracao.
- *
- * DEVE FALHAR em W0: parEmailOutbox ainda nao existe no schema do partners. ASCII puro.
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 

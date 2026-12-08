@@ -5,7 +5,6 @@ import type {
   ContractCategorizationView,
 } from '../../../application/ports/contract-categorization-read.ts';
 
-// Read store in-memory (testes/dev): projeção semeada por contractId. Read-only.
 export const createInMemoryContractCategorizationReadStore = (
   views: ReadonlyMap<string, ContractCategorizationView> = new Map(),
 ): ContractCategorizationReadPort => ({

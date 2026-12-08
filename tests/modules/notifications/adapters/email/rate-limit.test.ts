@@ -1,13 +1,3 @@
-/**
- * NOTIF-EMAIL-RATE-LIMIT (#133) — W0 RED.
- *
- * Decorator `withRateLimit` do EmailSender: sliding window in-memory por destinatario.
- * Ao exceder maxPerWindow na janela, retorna err `rate-limited` SEM delegar ao inner sender
- * (descarte anti-flood; o delivery mapeia rate-limited -> processado). Clock injetado p/ testar a janela.
- *
- * ASCII puro.
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 
@@ -69,8 +59,8 @@ describe('withRateLimit — decorator anti-flood do EmailSender (#133)', () => {
     const limited = withRateLimit(sender, { windowMs: 1000, maxPerWindow: 1 }, () => 0);
 
     assert.equal((await limited.send(msgTo('a@x.com'))).ok, true);
-    assert.equal((await limited.send(msgTo('b@x.com'))).ok, true); // outro destinatario, sem efeito cruzado
-    assert.equal((await limited.send(msgTo('a@x.com'))).ok, false); // 'a' ja estourou
+    assert.equal((await limited.send(msgTo('b@x.com'))).ok, true);
+    assert.equal((await limited.send(msgTo('a@x.com'))).ok, false);
   });
 
   it('CA3: apos a janela expirar, o destinatario volta a enviar', async () => {
@@ -79,8 +69,8 @@ describe('withRateLimit — decorator anti-flood do EmailSender (#133)', () => {
     const limited = withRateLimit(sender, { windowMs: 1000, maxPerWindow: 1 }, () => now);
 
     assert.equal((await limited.send(msgTo('a@x.com'))).ok, true);
-    assert.equal((await limited.send(msgTo('a@x.com'))).ok, false); // dentro da janela
-    now = 1001; // janela expirou
+    assert.equal((await limited.send(msgTo('a@x.com'))).ok, false);
+    now = 1001;
     assert.equal((await limited.send(msgTo('a@x.com'))).ok, true);
   });
 
@@ -105,10 +95,9 @@ describe('withRateLimit — decorator anti-flood do EmailSender (#133)', () => {
       { windowMs: 100_000, maxPerWindow: 1, maxKeys: 2 },
       () => 0,
     );
-    assert.equal((await limited.send(msgTo('a@x.com'))).ok, true); // 'a' no limite
-    assert.equal((await limited.send(msgTo('b@x.com'))).ok, true); // 'b' no limite (Map cheio: 2)
-    assert.equal((await limited.send(msgTo('c@x.com'))).ok, true); // 'c' entra -> evicta 'a' (FIFO)
-    // 'a' foi evicto -> orcamento resetado -> envia de novo (se estivesse retido, seria rate-limited).
+    assert.equal((await limited.send(msgTo('a@x.com'))).ok, true);
+    assert.equal((await limited.send(msgTo('b@x.com'))).ok, true);
+    assert.equal((await limited.send(msgTo('c@x.com'))).ok, true);
     assert.equal((await limited.send(msgTo('a@x.com'))).ok, true);
   });
 
@@ -122,8 +111,8 @@ describe('withRateLimit — decorator anti-flood do EmailSender (#133)', () => {
       subject: subj,
       textBody: 'x',
     };
-    assert.equal((await limited.send(withCc)).ok, true); // conta 't' e 'c'
-    assert.equal((await limited.send(msgTo('c@x.com'))).ok, false); // 'c' ja estourou via cc
+    assert.equal((await limited.send(withCc)).ok, true);
+    assert.equal((await limited.send(msgTo('c@x.com'))).ok, false);
   });
 
   it('m1: `to` com endereco repetido conta 1x na mesma mensagem (dedup)', async () => {
@@ -135,8 +124,8 @@ describe('withRateLimit — decorator anti-flood do EmailSender (#133)', () => {
       subject: subj,
       textBody: 'x',
     };
-    assert.equal((await limited.send(dup)).ok, true); // dedup -> nao estoura na propria mensagem
-    assert.equal((await limited.send(msgTo('a@x.com'))).ok, false); // 2a mensagem: agora estoura
+    assert.equal((await limited.send(dup)).ok, true);
+    assert.equal((await limited.send(msgTo('a@x.com'))).ok, false);
   });
 });
 

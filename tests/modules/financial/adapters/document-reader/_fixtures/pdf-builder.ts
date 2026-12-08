@@ -1,16 +1,10 @@
-// Builder de PDFs SINTÉTICOS para FIN-DOC-READER-NATIVE — dados fiscais FALSOS, byte-exatos,
-// determinísticos (sem timestamp/rand), sem PII. Monta classic-xref + content-stream FlateDecode.
-// O reader nativo (native-pdf.ts) localiza objetos por varredura `N 0 obj` (não depende de offset
-// byte-exato do xref); o xref clássico existe para a DETECÇÃO de estrutura (vs xref-stream/ObjStm).
 import { deflateSync } from 'node:zlib';
 
 const LATIN1 = 'latin1';
 
-// Escapa uma string para literal PDF entre parênteses: '\', '(', ')'.
 const escapePdfLiteral = (s: string): string =>
   s.replace(/\\/g, '\\\\').replace(/\(/g, '\\(').replace(/\)/g, '\\)');
 
-// Content-stream (não-comprimido) que "desenha" as linhas via Tj (WinAnsi).
 const winAnsiContent = (lines: readonly string[]): Buffer => {
   const ops: string[] = ['BT', '/F1 12 Tf', '72 760 Td'];
   lines.forEach((line, i) => {
@@ -21,7 +15,6 @@ const winAnsiContent = (lines: readonly string[]): Buffer => {
   return Buffer.from(ops.join('\n'), LATIN1);
 };
 
-// Monta um PDF a partir dos CORPOS dos objetos 1..N (sem `N 0 obj`/`endobj`), com xref + trailer.
 const assemblePdf = (bodies: readonly Buffer[]): Uint8Array => {
   const header = Buffer.from('%PDF-1.4\n%\xe2\xe3\xcf\xd3\n', LATIN1);
   const chunks: Buffer[] = [header];
@@ -45,7 +38,6 @@ const assemblePdf = (bodies: readonly Buffer[]): Uint8Array => {
   return new Uint8Array(Buffer.concat(chunks));
 };
 
-// Objeto stream FlateDecode: `<< /Length N /Filter /FlateDecode [extra] >>\nstream\n<bytes>\nendstream`.
 const streamObject = (compressed: Buffer, extraDict = ''): Buffer =>
   Buffer.concat([
     Buffer.from(
@@ -56,7 +48,6 @@ const streamObject = (compressed: Buffer, extraDict = ''): Buffer =>
     Buffer.from('\nendstream', LATIN1),
   ]);
 
-// PDF nativo WinAnsi de texto (CA1 NFS-e, CA2 RPA). `lines` são as linhas visíveis do documento.
 export const buildNativePdf = (lines: readonly string[]): Uint8Array => {
   const compressed = deflateSync(winAnsiContent(lines));
   return assemblePdf([
@@ -74,17 +65,12 @@ export const buildNativePdf = (lines: readonly string[]): Uint8Array => {
   ]);
 };
 
-// #388 2a — PDF com stream FlateDecode cujo `/Length` declarado é CURTO (corta os bytes finais do
-// deflate — ex.: o adler32 do zlib). Gerador real: PDFsharp 6.2.2. O `extractStreams` fatia ao `/Length`
-// curto → `inflateSync`/`inflateRawSync` falham ('unexpected end of file'). Só `finishFlush:
-// Z_SYNC_FLUSH` (validando o resultado) recupera o texto. `shortBy` = bytes cortados no fim
-// (4 → o deflate está completo, falta só o checksum → Z_SYNC_FLUSH recupera 100%).
 export const buildShortLengthFlatePdf = (lines: readonly string[], shortBy: number): Uint8Array => {
   const compressed = deflateSync(winAnsiContent(lines));
-  const declaredLen = Math.max(0, compressed.length - shortBy); // /Length MENTE (curto)
+  const declaredLen = Math.max(0, compressed.length - shortBy);
   const streamObj = Buffer.concat([
     Buffer.from(`<< /Length ${declaredLen} /Filter /FlateDecode >>\nstream\n`, LATIN1),
-    compressed, // bytes completos no arquivo; extractStreams corta ao declaredLen
+    compressed,
     Buffer.from('\nendstream', LATIN1),
   ]);
   return assemblePdf([
@@ -102,10 +88,6 @@ export const buildShortLengthFlatePdf = (lines: readonly string[], shortBy: numb
   ]);
 };
 
-// #388 2a — deflate GENUINAMENTE truncado no ARQUIVO (o gerador escreveu bytes incompletos, não só um
-// `/Length` errado): o recovery por `endstream` não alcança mais bytes; só `finishFlush: Z_SYNC_FLUSH`
-// recupera. `/Length` declarado = tamanho do deflate truncado (bate com `endstream`). `cut` = bytes
-// cortados do fim (4 → falta só o checksum → recupera 100%).
 export const buildTruncatedDeflatePdf = (lines: readonly string[], cut: number): Uint8Array => {
   const compressed = deflateSync(winAnsiContent(lines));
   const truncated = compressed.subarray(0, Math.max(1, compressed.length - cut));
@@ -129,17 +111,14 @@ export const buildTruncatedDeflatePdf = (lines: readonly string[], cut: number):
   ]);
 };
 
-// PDF cifrado (CA4): trailer com /Encrypt → estrutura não-suportada (fora do v1).
 export const buildEncryptedPdf = (): Uint8Array => {
   const pdf = buildNativePdf(['documento cifrado']);
-  // injeta /Encrypt no trailer (o reader detecta o marcador e rejeita)
   const text = Buffer.from(pdf)
     .toString(LATIN1)
     .replace('/Root 1 0 R', '/Root 1 0 R /Encrypt 6 0 R');
   return new Uint8Array(Buffer.from(text, LATIN1));
 };
 
-// PDF com object stream (CA4): contém /ObjStm → estrutura moderna não-suportada no v1.
 export const buildObjStmPdf = (): Uint8Array => {
   const compressed = deflateSync(Buffer.from('1 0 2 12', LATIN1));
   return assemblePdf([
@@ -150,9 +129,8 @@ export const buildObjStmPdf = (): Uint8Array => {
   ]);
 };
 
-// Bomba de descompressão (CA5): stream que infla muito além do limite do reader.
 export const buildBombPdf = (inflatedBytes: number): Uint8Array => {
-  const compressed = deflateSync(Buffer.alloc(inflatedBytes, 0x20)); // N bytes de espaço
+  const compressed = deflateSync(Buffer.alloc(inflatedBytes, 0x20));
   return assemblePdf([
     Buffer.from('<< /Type /Catalog /Pages 2 0 R >>', LATIN1),
     Buffer.from('<< /Type /Pages /Kids [3 0 R] /Count 1 >>', LATIN1),
@@ -161,7 +139,6 @@ export const buildBombPdf = (inflatedBytes: number): Uint8Array => {
   ]);
 };
 
-// PDF só-imagem (CA6): página com XObject de imagem, sem operador de texto → escaneado.
 export const buildImageOnlyPdf = (): Uint8Array => {
   const compressed = deflateSync(Buffer.from('q 100 0 0 100 72 660 cm /Im0 Do Q', LATIN1));
   return assemblePdf([
@@ -178,9 +155,6 @@ export const buildImageOnlyPdf = (): Uint8Array => {
 
 const hex4 = (n: number): string => n.toString(16).padStart(4, '0').toUpperCase();
 
-// PDF com fonte Type0/Identity-H (CA3): o content-stream mostra CÓDIGOS 2-byte `<hex>`, não o texto.
-// Só o CMap `/ToUnicode` (bfchar code→Unicode) recupera o texto — um reader sem ToUnicode veria
-// garbling. Cada caractere único vira um gid 2-byte (a partir de 1); o ToUnicode desfaz o mapa.
 export const buildIdentityHPdf = (lines: readonly string[]): Uint8Array => {
   const text = lines.join('\n');
   const uniqueChars = [...new Set(Array.from(text).filter((c) => c !== '\n'))];
@@ -230,10 +204,6 @@ export const buildIdentityHPdf = (lines: readonly string[]): Uint8Array => {
   ]);
 };
 
-// #388 2c — PDF com DUAS fontes Type0/Identity-H, cada uma com seu CMap /ToUnicode e GIDs DISJUNTOS
-// (F1 usa 1..k1; F2 usa k1+1..). O content-stream alterna a fonte via `Tf`. O reader que usa só o
-// PRIMEIRO CMap (`find(beginbfchar)`) decodifica apenas a fonte 1 → texto incompleto. Mesclar todos os
-// CMaps num único mapa (códigos disjuntos → sem colisão) recupera ambas as fontes.
 export const buildMultiFontIdentityHPdf = (
   run1: readonly string[],
   run2: readonly string[],
@@ -249,7 +219,7 @@ export const buildMultiFontIdentityHPdf = (
   });
   const gid2 = new Map<string, number>();
   chars2.forEach((c, k) => {
-    gid2.set(c, chars1.length + k + 1); // GIDs disjuntos de gid1
+    gid2.set(c, chars1.length + k + 1);
   });
 
   const showLine = (line: string, gid: ReadonlyMap<string, number>): string =>
@@ -307,10 +277,6 @@ export const buildMultiFontIdentityHPdf = (
   ]);
 };
 
-// #388 2c — 2 fontes cujos CMaps /ToUnicode COLIDEM: o MESMO código (0006) mapeia para chars diferentes
-// ('X' na fonte 1, 'O' na fonte 2). Sob "último vence", o content de F1 "BOLET"+<0006> viraria "BOLETO"
-// (tipo Boleto FALSO). O merge fail-closed dropa o código ambíguo → "BOLET" → não classifica. Prova o
-// invariante #62 (char faltante > char errado). GIDs: B=0001 O=0002 L=0003 E=0004 T=0005 X=0006.
 export const buildCollidingCMapPdf = (): Uint8Array => {
   const content = deflateSync(
     Buffer.from(
@@ -325,11 +291,9 @@ export const buildCollidingCMapPdf = (): Uint8Array => {
         LATIN1,
       ),
     );
-  // F1: B O L E T X. <0042>=B <004F>=O <004C>=L <0045>=E <0054>=T <0058>=X
   const cmap1 = mkCmap(
     '6 beginbfchar\n<0001> <0042>\n<0002> <004F>\n<0003> <004C>\n<0004> <0045>\n<0005> <0054>\n<0006> <0058>\nendbfchar',
   );
-  // F2: 0006 → O (COLIDE com F1 0006=X). <004F>=O
   const cmap2 = mkCmap('1 beginbfchar\n<0006> <004F>\nendbfchar');
   return assemblePdf([
     Buffer.from('<< /Type /Catalog /Pages 2 0 R >>', LATIN1),
@@ -354,9 +318,6 @@ export const buildCollidingCMapPdf = (): Uint8Array => {
   ]);
 };
 
-// --- Fixtures adversariais (testes de regressão de segurança) ------------------
-
-// Content-stream CRU (sem escape) — para forjar payloads hostis (ex.: parênteses sem fechar, F1).
 export const buildRawContentPdf = (rawContent: string): Uint8Array => {
   const compressed = deflateSync(Buffer.from(rawContent, LATIN1));
   return assemblePdf([
@@ -367,10 +328,6 @@ export const buildRawContentPdf = (rawContent: string): Uint8Array => {
   ]);
 };
 
-// #389 — CMap /ToUnicode HOSTIL: um `bfchar` mapeia um código para codepoint FORA da faixa Unicode
-// (> 0x10FFFF). Sem guarda de faixa, o `String.fromCodePoint(cp)` do parseToUnicode lança um
-// `RangeError` NÃO capturado que atravessa a borda do port (viola o contrato Result — CWE-248).
-// `destHex` é o codepoint de destino em hex (ex.: 'FFFFFF' = 16777215 > 0x10FFFF).
 export const buildHostileToUnicodePdf = (destHex: string): Uint8Array => {
   const content = deflateSync(Buffer.from('BT\n/F1 12 Tf\n72 760 Td\n<0001> Tj\nET', LATIN1));
   const cmap = deflateSync(
@@ -401,7 +358,6 @@ export const buildHostileToUnicodePdf = (destHex: string): Uint8Array => {
   ]);
 };
 
-// PDF com N streams FlateDecode, cada um inflando `inflatedEach` bytes (amplificação — F3).
 export const buildMultiStreamPdf = (streamCount: number, inflatedEach: number): Uint8Array => {
   const one = deflateSync(Buffer.alloc(inflatedEach, 0x20));
   return assemblePdf([
@@ -412,6 +368,5 @@ export const buildMultiStreamPdf = (streamCount: number, inflatedEach: number): 
   ]);
 };
 
-// Bytes que forçariam varredura O(n²) em extractStreams sem janela/cap (F2). Passa detectStructure.
 export const buildQuadraticScanBytes = (repeat: number): Uint8Array =>
   new Uint8Array(Buffer.from(`%PDF-1.4\nxref\n${'stream endstream '.repeat(repeat)}`, LATIN1));

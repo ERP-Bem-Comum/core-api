@@ -1,22 +1,3 @@
-/**
- * W0 RED — título com FORMA DE PAGAMENTO e DETALHE próprios (Fatia 1).
- *
- * Premissa do negócio: retenção É título a pagar. O título-pai pode ser pago sem que o filho o seja,
- * e cada um obedece às regras da remessa por conta própria — logo cada um carrega a SUA forma de
- * pagamento e o SEU complemento (código de barras do boleto, da guia).
- *
- * Hoje `buildOpenPayables` copia a forma do documento para todos os títulos e `Payable` não tem
- * `paymentDetail` — o complemento existe uma vez só, em `DocumentCore` (#273). Dois títulos da mesma
- * nota com boletos distintos não cabem no modelo.
- *
- * RED por inexistência da API:
- *   - `Payable.paymentDetail` ainda não existe → asserções leem `undefined`.
- *   - `Document.updatePayablePayment` ainda não existe → tsc reprova a chamada.
- *
- * Estilo espelha `update-payable-due-date.test.ts` (#270), a operação irmã: mesma natureza (muda UM
- * título isolado), mesmo contrato de erro.
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 
@@ -29,8 +10,6 @@ import * as Document from '#src/modules/financial/domain/document/document.ts';
 const SUP = '11111111-1111-4111-8111-111111111111';
 const DUE = new Date('2026-07-01');
 
-// Códigos de barras distintos: o do boleto do fornecedor e o da guia de recolhimento do ISS. São 44
-// dígitos porque é o que o Segmento J grava (G063) — a régua `checkPayoutReadiness` recusa 47.
 const BARCODE_SUPPLIER = '3'.repeat(44);
 const BARCODE_TAX_GUIDE = '8'.repeat(44);
 
@@ -52,8 +31,6 @@ const ret = (type: 'ISS' | 'IRRF', valueCents: number): Retention.Retention => {
   return r.value;
 };
 
-// NFS-e com 2 retenções → parent + 2 children. O documento nasce em Boleto, com o código de barras
-// do fornecedor.
 const seed = (paymentDetail: string | null = BARCODE_SUPPLIER): Document.CreateDocumentOutput => {
   const r = Document.create({
     id: DocumentId.generate(),
@@ -118,18 +95,13 @@ describe('financial/domain — título com forma e detalhe próprios (Fatia 1)',
       assert.equal(changed.paymentMethod, 'GuiaRecolhimento', 'o alvo troca de forma');
       assert.equal(changed.paymentDetail, BARCODE_TAX_GUIDE, 'o alvo recebe o próprio código');
 
-      // O pai segue em boleto, com o código do fornecedor: é o cenário que motiva a fatia — duas
-      // formas e dois códigos de barras sob a mesma nota.
       assert.equal(out.payables.parent.paymentMethod, 'Boleto', 'o pai não propaga');
       assert.equal(out.payables.parent.paymentDetail, BARCODE_SUPPLIER, 'o pai não propaga');
 
-      // Irmão intacto.
       const sibling = out.payables.children.find((c) => c.id !== target.id)!;
       assert.equal(sibling.paymentMethod, 'Boleto', 'o irmão não propaga');
       assert.equal(sibling.paymentDetail, BARCODE_SUPPLIER, 'o irmão não propaga');
 
-      // A nota permanece intacta — foi o descasamento silencioso da #270 que originou esta fatia,
-      // e aqui ele é o comportamento CORRETO: quem paga é o título.
       assert.equal(out.document.paymentMethod, 'Boleto', 'a nota não propaga');
       assert.equal(out.document.paymentDetail, BARCODE_SUPPLIER, 'a nota não propaga');
     });
@@ -174,8 +146,6 @@ describe('financial/domain — título com forma e detalhe próprios (Fatia 1)',
     it('null apaga o detalhe numa rota que não paga por código de barras', () => {
       const { document, payables } = seed();
 
-      // Duas etapas: o pai sai de Boleto para PIX e só então o complemento é apagado. Apagar com a
-      // forma ainda em Boleto é recusado — ver a suíte de validação abaixo.
       const toPix = Document.updatePayablePayment({
         document,
         payables,
@@ -236,9 +206,6 @@ describe('financial/domain — título com forma e detalhe próprios (Fatia 1)',
     });
   });
 
-  // Decisão do P.O.: o dado entra limpo ou não entra. Nas rotas que pagam por código de barras a
-  // recusa é total — complemento ausente e complemento torto são igualmente recusados, porque os
-  // dois produzem o mesmo desfecho lá na frente: arquivo que o banco não processa.
   describe('validação: boleto e guia entram com código de barras válido, ou não entram', () => {
     const expectInvalid = (r: ReturnType<typeof Document.updatePayablePayment>): void => {
       assert.equal(r.ok, false);
@@ -247,7 +214,7 @@ describe('financial/domain — título com forma e detalhe próprios (Fatia 1)',
     };
 
     it('troca para Boleto sem complemento → recusa', () => {
-      const { document, payables } = seed(null); // nasce sem complemento
+      const { document, payables } = seed(null);
 
       expectInvalid(
         Document.updatePayablePayment({
@@ -329,9 +296,6 @@ describe('financial/domain — título com forma e detalhe próprios (Fatia 1)',
       assert.equal(r.value.payables.parent.paymentDetail, BARCODE_SUPPLIER);
     });
 
-    // PIX e transferência pagam por chave e por conta — dado do CADASTRO, que o domínio não alcança
-    // daqui. Recusá-las seria recusar por ignorância, não por dado sujo; quem as julga é o pré-voo,
-    // que tem o favorecido em mãos.
     it('troca para PIX sem complemento → aceita (o domínio não julga esta rota)', () => {
       const { document, payables } = seed(null);
 

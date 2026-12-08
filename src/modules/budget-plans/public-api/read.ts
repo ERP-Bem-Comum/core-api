@@ -1,16 +1,3 @@
-/**
- * Public-API de LEITURA do orçado (BGP-READ-PORT — fatia 1/3 de REPORTS-REALIZED-VS-PLANNED).
- *
- * Único ponto pelo qual outro módulo (`reports`, no Realizado × Planejado) lê a árvore do plano e
- * os valores planejados por `(subcategoria, mês)`, SEM tocar `bgp_*` cru nem os internos de
- * persistência (ADR-0006/ADR-0014). Open Host Service do papel que o ADR-0051 dá ao budget-plans.
- * Devolve PLAIN ROWS — nunca agregados de domínio (por isso este arquivo não importa `../domain/`).
- *
- * BOOT-SCOPED: abre o pool UMA vez e devolve `close()`. Nunca por requisição — causa estrutural do
- * `handbook/incidents/0001-prod-rds-connection-exhaustion-2026-07-10.md`. Espelha
- * `buildProgramsReadPort`/`buildPartnersReadPort`. Read-only (zero escrita, sem migrations).
- */
-
 import { type Result, ok, err } from '../../../shared/primitives/result.ts';
 import {
   buildProgramsReadPort,
@@ -35,7 +22,6 @@ export type {
   BudgetPlansReadError,
 } from '../application/ports/planned-amounts-read.ts';
 export type { PlanLabelsReadPort } from '../application/ports/plan-labels-read.ts';
-// M2 (RN-M2-09/10): o `financial` valida o caminho da taxonomia por aqui, sem conhecer `bgp_*`.
 export type {
   TaxonomyPathReadPort,
   TaxonomyPathRow,
@@ -50,8 +36,6 @@ export type BudgetPlansReadPort = PlannedAmountsReadPort &
 
 export type BuildBudgetPlansReadPortOptions = Readonly<{ connectionString: string }>;
 
-// O rótulo do plano (resolvePlanLabels) resolve o nome do programa via `programs/public-api` —
-// mesmo database (ADR-0014, prefixo). Por isso o boot pode falhar por qualquer um dos dois drivers.
 export type BuildBudgetPlansReadPortError =
   | BudgetPlansMysqlDriverError
   | BuildProgramsReadPortError;
@@ -59,7 +43,6 @@ export type BuildBudgetPlansReadPortError =
 export const buildBudgetPlansReadPort = async (
   opts: BuildBudgetPlansReadPortOptions,
 ): Promise<Result<BudgetPlansReadPort, BuildBudgetPlansReadPortError>> => {
-  // Leitura pura: as bgp_* já existem (provisionadas pelo próprio módulo / ETL). Sem applyMigrations.
   const handleR = await openBudgetPlansMysql({
     connectionString: opts.connectionString,
     applyMigrations: false,
@@ -67,8 +50,6 @@ export const buildBudgetPlansReadPort = async (
   if (!handleR.ok) return err(handleR.error);
   const handle = handleR.value;
 
-  // Catálogo de programas (ACL) — pool boot-scoped próprio, para compor o rótulo do plano. Mesmo
-  // database (prg_* convive com bgp_*, ADR-0014). Fechado junto com o handle no `close()`.
   const programsPortR = await buildProgramsReadPort({ connectionString: opts.connectionString });
   if (!programsPortR.ok) {
     await handle.close();

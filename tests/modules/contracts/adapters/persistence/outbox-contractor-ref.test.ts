@@ -1,22 +1,9 @@
-/**
- * CTR-CONTRACT-EVENT-CONTRACTOR-REF (US6a) — W0 (RED).
- *
- * Enriquecimento ADITIVO do wire-format v1 do `ctr_outbox` com `contractorRef` (Opção A do
- * ADR-0046 — montado no adapter a partir do snapshot; domínio/evento/decoder de domínio intocados)
- * + exposição no `public-api` para o consumidor de contagem (partners, US6b).
- *
- * DEVE FALHAR: `contractEventsToOutboxInserts` (mapper) e `decodeContractContractorRefV1`
- * (public-api) ainda não existem. GREEN quando o W1 entregar a função enriquecedora (espelho do
- * `supplier-outbox.mapper.ts`) + o accessor, sem bump de `OUTBOX_SCHEMA_VERSION`.
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 
 import * as ContractId from '#src/modules/contracts/domain/shared/contract-id.ts';
 import * as ContractorRef from '#src/modules/contracts/domain/shared/contractor.ts';
 import type { ContractsModuleEvent } from '#src/modules/contracts/application/ports/event-bus.ts';
-// RED: símbolos ainda inexistentes (W1 cria).
 import {
   contractEventsToOutboxInserts,
   outboxRowToEvent,

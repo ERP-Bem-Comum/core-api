@@ -1,8 +1,3 @@
-/**
- * Use case `reactivateSupplier` — Inactive → Active.
- * rehydrate id → `findById` (not-found) → `Supplier.reactivate(now)` → `save`.
- */
-
 import { type Result, ok, err } from '#src/shared/index.ts';
 import type { Clock } from '#src/shared/ports/clock.ts';
 import * as SupplierId from '#src/modules/partners/domain/supplier/supplier-id.ts';

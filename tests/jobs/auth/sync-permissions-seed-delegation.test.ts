@@ -1,18 +1,3 @@
-/**
- * AUTH-SYNC-PERMISSIONS-JOB (#462) — CA6 — o `seed:admin` delega e segue funcionando.
- *
- * A delegação removeu ~85 linhas do seed e moveu a fronteira transacional do passo 4. A lógica
- * delegada está coberta em `sync-permissions.drizzle-mysql.test.ts`; o que fica descoberto é o
- * WIRING — o `roleId` devolvido pela public-api chegando em `auth_user_role`. São poucas linhas, e
- * é exatamente onde um defeito passaria: o seed sairia 0, o usuário existiria, e o admin não teria
- * papel nenhum. Outro 403 mudo — o sintoma que este ticket existe para matar.
- *
- * Roda o script de verdade (`pnpm seed:admin`), não uma função extraída: o contrato do CA6 é o
- * comportamento observável do script.
- *
- * ⚠️ Mesmo requisito do teste irmão: `AUTH_SYNC_TEST_DATABASE_URL` explícita, banco DESCARTÁVEL.
- */
-
 import { describe, it, before, after } from 'node:test';
 import { strict as assert } from 'node:assert';
 import { spawn } from 'node:child_process';
@@ -29,7 +14,6 @@ const REPO_ROOT = resolve(import.meta.dirname, '..', '..', '..');
 const SEED = resolve(REPO_ROOT, 'scripts', 'seed', 'admin-user.ts');
 const CONN = process.env['AUTH_SYNC_TEST_DATABASE_URL'] ?? '';
 
-// E-mail próprio deste teste: coexiste com o que os testes irmãos deixarem no banco.
 const EMAIL = 'seed-delegation-462@example.com';
 
 const enabled = (): boolean => process.env['MYSQL_INTEGRATION'] === '1' && CONN.length > 0;
@@ -83,7 +67,6 @@ if (enabled()) {
       const user = users[0];
       assert.ok(user !== undefined, 'usuário criado');
 
-      // O wiring: o roleId veio da public-api e foi gravado no vínculo.
       const links = await handle.db
         .select({ roleId: schema.authUserRole.roleId })
         .from(schema.authUserRole)

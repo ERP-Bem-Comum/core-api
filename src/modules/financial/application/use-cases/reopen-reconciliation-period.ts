@@ -30,8 +30,6 @@ export type ReopenReconciliationPeriodError =
   | ReconciliationPeriodId.ReconciliationPeriodIdError
   | 'reconciliation-period-not-found';
 
-// Reabre o período (#203): valida id → busca → domínio `reopenPeriod` (Closed→Open) → persiste +
-// publica `ReconciliationPeriodReopened`. Espelha `closeReconciliationPeriod`. Não toca transações.
 export const reopenReconciliationPeriod =
   (deps: ReopenReconciliationPeriodDeps) =>
   async (

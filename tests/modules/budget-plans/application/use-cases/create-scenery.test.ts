@@ -1,7 +1,3 @@
-// BDG-PLAN-LIFECYCLE (US4/CA4) — createScenery: deriva um cenário RASCUNHO nomeado de um plano
-// não-aprovado e clona o conteúdo (mesma helper clonePlanContent do startCalibration). Foco: a
-// derivação de cenário (versão minor+1, scenarioName) + guards; a clonagem profunda já é coberta em
-// start-calibration.test.ts.
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 
@@ -18,11 +14,11 @@ import * as CostStructure from '#src/modules/budget-plans/domain/cost-structure/
 import { InMemoryBudgetPlanRepository } from '#src/modules/budget-plans/adapters/persistence/repos/budget-plan-repository.in-memory.ts';
 import { InMemoryCostStructureRepository } from '#src/modules/budget-plans/adapters/persistence/repos/cost-structure-repository.in-memory.ts';
 import { InMemoryBudgetResultRepository } from '#src/modules/budget-plans/adapters/persistence/repos/budget-result-repository.in-memory.ts';
+import { InMemoryPlanCloneWriter } from '#src/modules/budget-plans/adapters/persistence/repos/plan-clone-writer.in-memory.ts';
 import { createScenery } from '#src/modules/budget-plans/application/use-cases/create-scenery.ts';
 
 const NOW = new Date('2026-07-09T12:00:00.000Z');
 const PROGRAM = '11111111-1111-4111-8111-111111111111';
-// Ator padrão dos testes (BGP-UPDATED-BY-AUDIT/#373).
 const ACTOR_REF = '00000000-0000-4000-8000-000000000001';
 const ACTOR = (() => {
   const r = UserRef.rehydrate(ACTOR_REF);
@@ -30,12 +26,22 @@ const ACTOR = (() => {
   return r.value;
 })();
 
-const buildDeps = () => ({
-  planStore: InMemoryBudgetPlanRepository(),
-  costStore: InMemoryCostStructureRepository(),
-  resultStore: InMemoryBudgetResultRepository(),
-  clock: ClockFixed(NOW),
-});
+const buildDeps = () => {
+  const planStore = InMemoryBudgetPlanRepository();
+  const costStore = InMemoryCostStructureRepository();
+  const resultStore = InMemoryBudgetResultRepository();
+  return {
+    planStore,
+    costStore,
+    resultStore,
+    planCloneWriter: InMemoryPlanCloneWriter({
+      planRepo: planStore.repo,
+      costStructureRepo: costStore.repo,
+      budgetResultRepo: resultStore.repo,
+    }),
+    clock: ClockFixed(NOW),
+  };
+};
 
 const seedPlanWithTree = async (deps: ReturnType<typeof buildDeps>, approve: boolean) => {
   const planId = BudgetPlanId.generate();
@@ -49,13 +55,13 @@ const seedPlanWithTree = async (deps: ReturnType<typeof buildDeps>, approve: boo
     actor: ACTOR,
   });
   assert.ok(isOk(created));
-  let plan = created.value.plan; // RASCUNHO
+  let plan = created.value.plan;
   if (approve) {
     const approved = BudgetPlan.approve(plan, NOW, ACTOR);
     assert.ok(isOk(approved));
     plan = approved.value.plan;
   }
-  assert.ok(isOk(await deps.planStore.repo.save(plan, [])));
+  assert.ok(isOk(await deps.planStore.repo.create(plan, [])));
 
   const ccId = CostCenterId.generate();
   const catId = CategoryId.generate();
@@ -91,6 +97,7 @@ describe('createScenery (use case) — US4/CA4', () => {
       planRepo: deps.planStore.repo,
       costStructureRepo: deps.costStore.repo,
       budgetResultRepo: deps.resultStore.repo,
+      planCloneWriter: deps.planCloneWriter,
       clock: deps.clock,
     })({ parentPlanId: String(planId), name: 'Otimista', updatedByRef: ACTOR_REF });
 
@@ -113,6 +120,7 @@ describe('createScenery (use case) — US4/CA4', () => {
       planRepo: deps.planStore.repo,
       costStructureRepo: deps.costStore.repo,
       budgetResultRepo: deps.resultStore.repo,
+      planCloneWriter: deps.planCloneWriter,
       clock: deps.clock,
     })({ parentPlanId: String(planId), name: '   ', updatedByRef: ACTOR_REF });
     assert.ok(isErr(r));
@@ -126,6 +134,7 @@ describe('createScenery (use case) — US4/CA4', () => {
       planRepo: deps.planStore.repo,
       costStructureRepo: deps.costStore.repo,
       budgetResultRepo: deps.resultStore.repo,
+      planCloneWriter: deps.planCloneWriter,
       clock: deps.clock,
     })({ parentPlanId: String(planId), name: 'X', updatedByRef: ACTOR_REF });
     assert.ok(isErr(r));

@@ -1,24 +1,3 @@
-/**
- * WORKLOADS-MANIFEST — o manifesto de deploy descreve o repositório que existe.
- *
- * Molde: tests/cleanup/*.test.ts (varrem o fonte e exigem um estado desejado).
- *
- * `src/deploy/workloads.ts` declara o que este repositório sabe executar e o que exige do
- * ambiente. Um manifesto que ninguém verifica vira a terceira verdade — este arquivo é o que o
- * amarra ao código.
- *
- * ⚠️ **A detecção de leitura de env NÃO extrai o nome da variável, e isso é deliberado.** Sete
- * módulos leem por constante (`env[field]` dentro de `for…of REQUIRED_FIELDS`), invisíveis a
- * qualquer busca pelo nome: uma varredura literal encontra 75 nomes onde existem 106, subcontando
- * em ~32%. Um gate construído sobre essa extração daria verde por cegueira. A saída é inverter a
- * propriedade cobrada: detectar que um arquivo **lê** env é trivial e confiável; onde ele lê é o
- * que se cobra. Daí `ENV_READ` casar a forma de acesso, nunca o nome.
- *
- * ⚠️ **`\b` não é confiável em `git grep -E`** (POSIX ERE não garante word-boundary): a mesma
- * varredura devolveu 29 arquivos no shell e 46 aqui, e os 46 é que estão certos. Por isso a
- * detecção vive em JavaScript, sobre o `source-scan`, e não num comando externo.
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 import { execFileSync } from 'node:child_process';
@@ -41,40 +20,23 @@ const SCHEDULER_CRON = /^cron\((?:[^\s)]+\s+){5}[^\s)]+\)$/;
 /**
  * Arquivos que leem env sem serem módulo de configuração, entrypoint ou composition root.
  *
- * @remarks
- * Cada entrada é uma exceção consciente, não um resíduo. A lista existe para que um arquivo NOVO
- * que passe a ler env no meio de lógica de negócio seja acusado — o valor do gate está em ela não
- * crescer. Encolher é sempre bem-vindo; crescer exige justificar aqui.
  */
 const ENV_READERS_OUTSIDE_CONFIG: readonly string[] = [
-  // Decorators e políticas de borda que se autoconfiguram a partir do ambiente.
   'src/modules/notifications/adapters/email/rate-limit.ts',
   'src/modules/financial/adapters/http/van-sandbox-auth.ts',
-  'src/modules/financial/adapters/http/plugin.ts',
   'src/modules/auth/adapters/http/rbac-mode.ts',
-  // Semeadura de e2e, guardada por dupla flag; nunca ativa em produção.
   'src/modules/auth/adapters/http/e2e-seed.ts',
   'src/modules/budget-plans/adapters/http/e2e-seed.ts',
-  // Infraestrutura compartilhada que traduz ambiente em decisão de wiring.
   'src/shared/runtime/node-env.ts',
   'src/shared/http/app.ts',
   'src/shared/http/email-link-base-urls.ts',
   'src/shared/outbox/registered-consumers.ts',
-  // Tabela de specs do runner: recebe `env` e a repassa a cada SpecBuilder.
   'src/workers/runner/specs.ts',
 ];
 
 /**
  * Entrypoints que existem para uso local e depuração, e que NÃO são unidades de deploy.
  *
- * @remarks
- * São os seis standalone que a consolidação da #407 substituiu pelo runner: cada um tem
- * equivalente 1-para-1 em `GROUPS` (`src/workers/runner/specs.ts`), e nenhum roda em produção — a
- * rule `jobs-and-workers.md` registra a assimetria. Estão aqui, e não no manifesto, porque
- * declarar unidade de deploy que ninguém deploya é mentir sobre a topologia.
- *
- * **Esta lista deve encolher até esvaziar.** Enquanto tiver entrada, há duas formas de wiring para
- * a mesma lógica — e só a que ninguém exercita localmente é a que roda.
  */
 const LOCAL_ONLY_ENTRYPOINTS: readonly string[] = [
   'src/modules/contracts/worker/run.ts',
@@ -89,11 +51,6 @@ const LOCAL_ONLY_ENTRYPOINTS: readonly string[] = [
  * Se o caminho é um lugar legítimo para ler ambiente: módulo de configuração, composition root ou
  * entrypoint.
  *
- * @remarks
- * A palavra `config` é procurada em QUALQUER posição do nome, não como sufixo. O sufixo parece
- * mais rigoroso e acusa o arquivo errado: `s3-config-aws.ts` é módulo de configuração pelo nome e
- * pelo conteúdo, e um padrão preso a `-config.ts` o reprovaria — empurrando para a allowlist um
- * arquivo que está exatamente onde deveria. O que o gate cobra é a intenção declarada no nome.
  */
 const isConfigLike = (rel: string): boolean =>
   /(^|\/)[^/]*config[^/]*\.ts$|(^|\/)[^/]*composition[^/]*\.ts$|(^|\/)(run|server)\.ts$/.test(rel);
@@ -109,12 +66,6 @@ const trackedFiles = (): ReadonlySet<string> =>
 /**
  * Os `.ts` de `src/` que o git conhece.
  *
- * @remarks
- * Perguntar ao git, e não ao disco, é exigência da `.claude/rules/testing.md` — "gate cuja
- * resposta depende de onde roda não verifica nada". Um `.ts` não versionado (rascunho local,
- * experimento) existe na máquina de quem escreve e não existe no runner: varrido pelo disco,
- * ele deixa o gate vermelho aqui e verde no CI. As duas varreduras que usam este helper
- * chamavam `walkFiles`, ao lado de um `trackedFiles` que já perguntava certo.
  */
 const trackedTs = (): readonly string[] => [...trackedFiles()].filter((f) => f.endsWith('.ts'));
 
@@ -129,12 +80,6 @@ const envReaders = (): readonly string[] =>
 /**
  * O entrypoint que uma unidade executa — o primeiro `.ts` do `command`.
  *
- * @remarks
- * Derivado, e não fixado em `command[1]`, porque `command` é `readonly string[]` e só o
- * elemento 0 é contratado (`node`). Declarar `['node', '--max-old-space-size=512', 'x/run.ts']`
- * com a posição fixa fazia o gate acusar a **flag** como entrypoint não versionado, e a
- * varredura de órfãos reportar o arquivo real como "entrypoint que ninguém declara" — duas
- * mensagens apontando para longe da causa.
  */
 const entrypointOf = (w: (typeof WORKLOADS)[number]): string | undefined =>
   w.command.find((a) => a.endsWith('.ts'));
@@ -233,9 +178,6 @@ describe('WORKLOADS-MANIFEST — a cadeia de precedência se sustenta', () => {
   });
 
   it('a precedência é acíclica — existe ordem de partida', () => {
-    // Nome inexistente e auto-referência já são barrados acima; ciclo de dois ou mais saltos
-    // passava, e descreve uma topologia que NUNCA inicia: a suíte promete que a cadeia se
-    // sustenta, e um ciclo é precisamente o que a derruba.
     const deps = new Map<string, readonly string[]>(WORKLOADS.map((w) => [w.name, w.dependsOn]));
     const state = new Map<string, 'visiting' | 'done'>();
     const cycles: string[] = [];
@@ -262,10 +204,6 @@ describe('WORKLOADS-MANIFEST — a cadeia de precedência se sustenta', () => {
   });
 
   it('a migration precede o RBAC, que precede a borda HTTP', () => {
-    // A invariante da #462: permissão nova que não é semeada antes de a porta abrir vira 403 mudo
-    // — falha de autorização, não de boot, e por isso passa despercebida no deploy.
-    // O retorno é alargado para `readonly string[]` de propósito: com `as const`, o `dependsOn`
-    // vazio do `migrate` tem tipo `readonly []`, e `includes` passaria a exigir `never`.
     const dependsOnOf = (n: string): readonly string[] =>
       WORKLOADS.find((w) => w.name === n)?.dependsOn ?? [];
     assert.ok(
@@ -282,13 +220,6 @@ describe('WORKLOADS-MANIFEST — a cadeia de precedência se sustenta', () => {
 
 describe('WORKLOADS-MANIFEST — o manifesto casa com o código', () => {
   it('toda variável declarada aparece no fonte', () => {
-    // O manifesto sai da varredura, e é ele que decidia o resultado: `src/deploy/workloads.ts`
-    // vive DENTRO de `src/`, e cada variável aparece lá como literal `'NOME'` — então
-    // `src.includes("'NOME'")` era satisfeito pelo próprio arquivo sob verificação, `ghosts`
-    // era sempre `[]` e este gate NUNCA podia falhar. Apagar `SWEEP_BATCH_SIZE` de
-    // `src/jobs/contracts/sweeper/config.ts` mantinha o verde — exatamente a variável-fantasma
-    // que a `jobs-and-workers.md` promete acusar. Gate que não pode reprovar é pior que gate
-    // ausente: o ausente não dá confiança falsa.
     const src = trackedTs()
       .filter((f) => f !== MANIFEST_PATH)
       .map((f) => readSource(f))

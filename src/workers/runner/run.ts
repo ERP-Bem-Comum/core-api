@@ -1,10 +1,3 @@
-// Composition root do worker-runner (issue #407) — consolida os workers de um GRUPO num único
-// processo, compartilhando UM pool por connection-string (PoolRegistry). Substitui os 6 entrypoints
-// standalone por 4 (WORKER_GROUP=outbox|projections|email|van), cortando tasks Fargate e pools contra o RDS.
-//
-// Isolamento: `runWorkerGroup` roda os loops em Promise.allSettled — um worker que rejeita não
-// derruba os irmãos. Shutdown: SIGTERM/SIGINT abortam todos os loops e o registry drena os pools.
-
 import process from 'node:process';
 
 import { createPoolRegistry } from '#src/shared/persistence/pool-registry.ts';
@@ -15,7 +8,7 @@ import {
 import { runWorkerGroup, type WorkerSpec } from './group.ts';
 import { GROUPS } from './specs.ts';
 
-const EX_CONFIG = 78; // sysexits.h — erro de configuração.
+const EX_CONFIG = 78;
 
 type GroupName = keyof typeof GROUPS;
 
@@ -33,8 +26,6 @@ const main = async (): Promise<number> => {
 
   const registry = createPoolRegistry();
 
-  // Monta os specs do grupo. Cada builder deduplica o pool via registry.getOrCreate (as
-  // *_DATABASE_URL apontam para o mesmo RDS/db `core` → 1 pool por grupo).
   const specs: WorkerSpec[] = [];
   for (const build of GROUPS[group]) {
     const built = build(registry, process.env);
@@ -50,9 +41,6 @@ const main = async (): Promise<number> => {
   const shutdown = (): void => {
     controller.abort();
   };
-  // Drena de verdade: aborta os loops E fecha os pools. É o que o `finally` faz no caminho normal
-  // e o que precisa rodar quando NÃO há caminho normal — em `uncaughtException` o `finally` nunca
-  // executa, e o pool ficaria pendurado até o `wait_timeout` (Incident-0001).
   const drain = async (): Promise<void> => {
     controller.abort();
     await registry.closeAll();

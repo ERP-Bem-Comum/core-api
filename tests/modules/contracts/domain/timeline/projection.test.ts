@@ -8,10 +8,6 @@ import * as UserRef from '#src/shared/kernel/user-ref.ts';
 import type { ContractsModuleEvent } from '#src/modules/contracts/application/ports/event-bus.ts';
 import { toTimelineEntry } from '#src/modules/contracts/domain/timeline/projection.ts';
 
-// W0 RED — CTR-TIMELINE-READ-MODEL: mapeamento puro evento → TimelineEntry (CA-1).
-// `kind` = event.type (EN); PT fica no formatter (pass 2). `contractId` é passado
-// (resolvido pelo projetor). `subjectAmendmentId` derivado do próprio evento.
-
 const D = (iso: string): Date => new Date(iso);
 const user = () => {
   const r = UserRef.rehydrate('7f3a1234-5678-4abc-9def-fedcba987654');

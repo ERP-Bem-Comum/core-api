@@ -1,11 +1,3 @@
-/**
- * CORE-HTTP-SHELL-RELOCATE — bootstrap do shell HTTP na nova home (ADR-0028).
- *
- * Shell de borda movido para `#src/shared/http/*`; composition root em `src/server.ts`.
- * As 7 asserções sao identicas as do H0 (refactor de movimentacao, sem mudanca de
- * comportamento — CA1). Espelha src/shared/http via subpath import. ASCII puro.
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 

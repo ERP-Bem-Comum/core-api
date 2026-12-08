@@ -1,8 +1,3 @@
-// CA7 (#125) — integração do período (Drizzle + MySQL, migration 0008). Close persiste (UNIQUE),
-// `isClosed` (guard R18) responde por data, export lê o período.
-//
-// GATE: só roda com `MYSQL_INTEGRATION=1` (ver `package.json §test:integration:financial`).
-
 import { describe, it, before, after } from 'node:test';
 import { strict as assert } from 'node:assert';
 import process from 'node:process';
@@ -55,7 +50,6 @@ if (!process.env['MYSQL_INTEGRATION']) {
         clock: ClockReal(),
       });
 
-      // Período vazio (sem transações) → fecha.
       const closed = await close({
         debitAccountRef: account,
         periodStart: start,
@@ -65,13 +59,11 @@ if (!process.env['MYSQL_INTEGRATION']) {
       assert.equal(closed.ok, true, JSON.stringify(closed));
       if (!closed.ok) return;
 
-      // Guard R18: data dentro do período fechado → true; fora → false.
       const inside = await periodStore.isClosed(account, new Date('2024-05-18T00:00:00.000Z'));
       assert.equal(inside.ok && inside.value, true);
       const outside = await periodStore.isClosed(account, new Date('2024-07-01T00:00:00.000Z'));
       assert.equal(outside.ok && !outside.value, true);
 
-      // Re-fechar o MESMO período (conta+range) → viola UNIQUE → store-failure.
       const again = await close({
         debitAccountRef: account,
         periodStart: start,
@@ -81,7 +73,6 @@ if (!process.env['MYSQL_INTEGRATION']) {
       assert.equal(again.ok, false);
       if (!again.ok) assert.equal(again.error, 'reconciliation-period-store-failure');
 
-      // Export lê o período persistido.
       const exported = await exportReconciliation({
         periodStore,
         statements,
@@ -123,17 +114,14 @@ if (!process.env['MYSQL_INTEGRATION']) {
       assert.equal(reopened.ok, true, JSON.stringify(reopened));
       if (reopened.ok) assert.equal(reopened.value.status, 'Open');
 
-      // closed_at/closed_by zerados → status Open persistido.
       const persisted = await periodStore.findById(closed.value.periodId);
       assert.equal(persisted.ok && persisted.value?.status === 'Open', true);
       assert.equal(persisted.ok && persisted.value?.closedAt === null, true);
       assert.equal(persisted.ok && persisted.value?.closedBy === null, true);
 
-      // Guard R18 não mais ativo no range (período aberto).
       const inside = await periodStore.isClosed(account, new Date('2024-09-15T00:00:00.000Z'));
       assert.equal(inside.ok && !inside.value, true);
 
-      // Reabrir período já-aberto → domínio rejeita.
       const again = await reopen({
         periodId: String(closed.value.periodId),
         reopenedBy: newUuid(),

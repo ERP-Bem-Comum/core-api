@@ -13,10 +13,6 @@ import {
 import { createInMemoryCedenteAccountStore } from '#src/modules/financial/adapters/persistence/repos/cedente-account-store.in-memory.ts';
 import { getAccountStatement } from '#src/modules/financial/application/use-cases/get-account-statement.ts';
 
-// #205 — o read-model do extrato deve abrir o período com o saldo REAL acumulado até `from` (abertura
-// da conta + Σ assinado das transações anteriores), não com a abertura fixa da conta. Usa o repo
-// in-memory REAL (filtra por data) p/ exercitar a partição before/in-range.
-
 const fitidOf = (raw: string) => {
   const f = Fitid.fromNative(raw);
   if (!f.ok) throw new Error('setup: fitid');
@@ -55,7 +51,7 @@ describe('financial/application — getAccountStatement abertura do período (#2
     });
     if (!account.ok) throw new Error('setup: cedente');
     const cedenteStore = createInMemoryCedenteAccountStore();
-    await cedenteStore.save(account.value);
+    await cedenteStore.create(account.value);
 
     const imported = importStatement(
       {
@@ -65,9 +61,9 @@ describe('financial/application — getAccountStatement abertura do período (#2
         openingBalanceCents: 0,
         closingBalanceCents: 0,
         transactions: [
-          txOf('f1', '2024-04-15T00:00:00.000Z', 'Credit', 5000), // ANTES de `from`
-          txOf('f2', '2024-05-10T00:00:00.000Z', 'Debit', 2000), // no período
-          txOf('f3', '2024-05-20T00:00:00.000Z', 'Credit', 1000), // no período
+          txOf('f1', '2024-04-15T00:00:00.000Z', 'Credit', 5000),
+          txOf('f2', '2024-05-10T00:00:00.000Z', 'Debit', 2000),
+          txOf('f3', '2024-05-20T00:00:00.000Z', 'Credit', 1000),
         ],
         occurredAt: new Date('2024-05-31'),
       },
@@ -87,11 +83,8 @@ describe('financial/application — getAccountStatement abertura do período (#2
 
     assert.equal(r.ok, true, JSON.stringify(r));
     if (!r.ok) return;
-    // Abertura do período = 10000 (conta) + 5000 (crédito de abril, < from) = 15000.
     assert.equal(r.value.openingBalanceCents, 15000);
-    // Fechamento = 15000 - 2000 + 1000 = 14000.
     assert.equal(r.value.closingBalanceCents, 14000);
-    // Linhas exibidas só do período [from..to] (as 2 de maio); a de abril fica fora.
     assert.equal(r.value.days.flatMap((d) => d.lines).length, 2);
   });
 });

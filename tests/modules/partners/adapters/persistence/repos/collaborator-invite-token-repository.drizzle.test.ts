@@ -1,12 +1,3 @@
-/**
- * PAR-COLLABORATOR-SELF-REGISTRATION (US5) — repo Drizzle/MySQL do invite-token —
- * gated MYSQL_INTEGRATION=1. Roda contra MySQL real (docker compose); `applyMigrations`
- * exercita a migration 0014 (`par_invite_tokens`). Sem o env, a suite é skipped.
- *
- * Foco: round-trip save/findByTokenHash + **atomicidade do `markUsed`** (2ª chamada → false:
- * anti-replay do uso-único, a garantia que o `auth` find→save NÃO tem).
- */
-
 import { describe, it, before, after, beforeEach } from 'node:test';
 import { strict as assert } from 'node:assert';
 
@@ -23,7 +14,7 @@ const VALID_CONN = `mysql://root:rootpw-migration-test-only@127.0.0.1:${process.
 const integrationEnabled = (): boolean => process.env['MYSQL_INTEGRATION'] === '1';
 
 const ISSUED = new Date('2026-01-10T08:00:00.000Z');
-const EXPIRES = new Date('2026-01-17T08:00:00.000Z'); // +7 dias
+const EXPIRES = new Date('2026-01-17T08:00:00.000Z');
 
 const buildToken = (over: { tokenHash?: string } = {}) => {
   const r = InviteToken.issue({

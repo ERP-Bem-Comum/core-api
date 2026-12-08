@@ -1,12 +1,3 @@
-/**
- * BDG-COST-STRUCTURE — W0 (RED) — use case getCostStructure (Fatia 2/US2, CA1).
- *
- * DEVE FALHAR: application/use-cases/get-cost-structure.ts ainda não existe.
- *
- * getCostStructure(deps)(rawId): valida id -> confere existência do plano (planRepo) ->
- * reconstrói a árvore (costStructureRepo). Plano sem nós devolve árvore VAZIA (não erro).
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 import { isOk, isErr } from '#src/shared/index.ts';
@@ -45,7 +36,6 @@ describe('getCostStructure (use case)', () => {
     const plan = await createPlanOrFail(deps, { year: 2026, programRef: PROGRAM_ETI_REF });
     const costStructureRepo = InMemoryCostStructureRepository().repo;
 
-    // Semeia uma árvore pelas ops puras do domínio (plano RASCUNHO é editável).
     let s = empty(plan.id);
     const ccId = CostCenterId.generate();
     const r1 = addCostCenter(s, { id: ccId, name: 'Pessoal', direction: 'A PAGAR' }, 'RASCUNHO');

@@ -1,6 +1,3 @@
-// Mapper row↔domínio da conciliação (#123). `toRow`/`itemsToRows` confiam no domínio; `toDomain`
-// revalida IDs e enums (type/status/treatment) — o domínio rejeita estado inválido vindo do banco.
-
 import { type Result, ok, err } from '#src/shared/primitives/result.ts';
 import { immutable } from '#src/shared/primitives/immutable.ts';
 import * as ReconciliationId from '#src/modules/financial/domain/reconciliation/reconciliation-id.ts';
@@ -46,7 +43,6 @@ const toManualEntryType = (raw: string): ManualEntryType | null =>
     ? raw
     : null;
 
-// Inverso de `manualEntryToRow`: reidrata o lançamento manual a partir da linha `fin_manual_entries`.
 export const manualEntryRowToDomain = (
   row: Readonly<ManualEntryRow>,
 ): Result<ManualEntry, ReconciliationMapperError> => {
@@ -68,7 +64,6 @@ export const manualEntryRowToDomain = (
       description: row.description,
       destinationAccountRef: row.destinationAccountRef,
       productLabel: row.productLabel,
-      // #370: campos de documento (reidratação simétrica ao manualEntryToRow).
       documentNumber: row.documentNumber,
       documentType: row.documentType,
       issueDate: row.issueDate,
@@ -172,8 +167,6 @@ export const toDomain = (
     items.push({ payableId: payableId.value, reconciledValueCents: ir.reconciledValueCents });
   }
 
-  // Reidrata o lançamento manual quando a linha é fornecida (detalhe da conciliação — categoria etc.).
-  // Sem a linha, segue `null` (undo e demais caminhos não precisam do boundary pós-criação).
   let manualEntry: ManualEntry | null = null;
   if (manualEntryRow !== null) {
     const me = manualEntryRowToDomain(manualEntryRow);

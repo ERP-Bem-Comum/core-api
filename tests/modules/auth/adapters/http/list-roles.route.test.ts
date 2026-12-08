@@ -1,13 +1,3 @@
-/**
- * W0 (RED) - AUTH-LIST-ROLES: GET /api/v1/roles (US3 da spec 006).
- *
- * DEVE FALHAR em W0 - a rota /api/v1/roles ainda nao existe.
- * Driver memory; fastify.inject. Permission role:read (fail-closed). Espelha
- * permissions-catalog.route.test.ts (US2). O seed RBAC cria um Role `seed:<email>` por
- * usuario semeado com as permissions inline; o admin (role:read) gera um Role ativo
- * consultavel pela rota. ASCII puro.
- */
-
 import { describe, it, before, after } from 'node:test';
 import { strict as assert } from 'node:assert';
 
@@ -120,7 +110,6 @@ describe('AUTH-LIST-ROLES — GET /api/v1/roles', () => {
     const body = res.json() as { items: RoleListItem[] };
     assert.ok(Array.isArray(body.items));
     assert.ok(body.items.length >= 1);
-    // O Role semeado p/ o admin carrega role:read + user:list e nasce ativo.
     const adminRole = body.items.find((r) => r.permissions.includes('role:read'));
     assert.ok(adminRole, 'esperava um role com role:read');
     assert.equal(adminRole.active, true);

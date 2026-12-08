@@ -1,19 +1,3 @@
-/**
- * W0 (RED) - Tests para Document.supersede.
- *
- * Ticket: CTR-DOCUMENT-LIFECYCLE-SUBSTITUTE.
- *
- * Cobre CA-S1..S6:
- *   S1 - supersede valido retorna ok(SupersedeResult) com refined Superseded + 3 campos
- *   S2 - supersededByDocumentId === active.id retorna err document-supersede-self
- *   S3 - at < uploadedAt retorna err document-supersede-before-upload
- *   S4 - evento ContractDocumentSuperseded com payload completo
- *   S5 - smoke type: supersede aceita apenas ActiveContractDocument
- *   S6 - Superseded discriminado de LogicallyDeleted (compile + runtime)
- *
- * ASCII puro.
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 
@@ -80,7 +64,6 @@ describe('Document.supersede', () => {
       assert.equal(doc.supersededAt.toISOString(), at.toISOString());
       assert.equal(doc.supersededBy, user());
       assert.equal(doc.supersededByDocumentId, newDocId);
-      // Core preservado
       assert.equal(doc.id, active.id);
       assert.equal(doc.fileName, active.fileName);
     }
@@ -95,7 +78,7 @@ describe('Document.supersede', () => {
 
   it('CA-S3: at < uploadedAt retorna err document-supersede-before-upload', () => {
     const active = buildActive();
-    const tooEarly = new Date('2026-05-21T00:00:00.000Z'); // < uploadedAt
+    const tooEarly = new Date('2026-05-21T00:00:00.000Z');
     const r = Document.supersede(active, DocumentId.generate(), user(), tooEarly);
     assert.equal(r.ok, false);
     if (!r.ok) assert.equal(r.error, 'document-supersede-before-upload');
@@ -131,14 +114,11 @@ describe('Document.supersede', () => {
     const r = Document.supersede(active, DocumentId.generate(), user(), new Date('2026-06-15'));
     assert.equal(r.ok, true);
     if (r.ok) {
-      // Switch exaustivo: TS narrow para variante correta.
       const doc = r.value.document;
       switch (doc.status) {
         case 'Superseded':
-          // Acesso a campos exclusivos da variante
           assert.ok(doc.supersededByDocumentId !== undefined);
           break;
-        // Outras variantes (Active/LogicallyDeleted) nao deveriam aparecer aqui.
       }
     }
   });

@@ -6,7 +6,6 @@ import * as ReconciliationId from '#src/modules/financial/domain/reconciliation/
 import * as PayableId from '#src/modules/financial/domain/shared/payable-id.ts';
 import * as StatementTransactionId from '#src/modules/financial/domain/statement/statement-transaction-id.ts';
 import type { DocumentStatus } from '#src/modules/financial/domain/document/types.ts';
-// W0 RED: confirm/undo ainda não existem.
 import { confirm, undo } from '#src/modules/financial/domain/reconciliation/reconciliation.ts';
 
 const ACTOR = '11111111-1111-4111-8111-111111111111';

@@ -1,24 +1,9 @@
-/**
- * LINK-SCAN — o classificador de referências do handbook (Fase 0 da spec 041).
- *
- * O que este teste cobre é o CLASSIFICADOR, nunca a contagem do repositório. Contagem cai a cada
- * fase do plano por desenho — pinar o número aqui produziria vermelho a cada avanço, que é o
- * inverso do que um gate deve fazer.
- *
- * O caso que originou metade destas asserções: a primeira varredura do próprio `plan.md` da spec
- * 041 acusou dois links mortos que eram EXEMPLOS de sintaxe, escritos para explicar o defeito.
- * Medido depois: remover código inline elimina exatamente 2 falsos positivos em todo o handbook —
- * o `…` literal do CHANGELOG e o exemplo do plano. Documento que documenta a convenção cita a
- * forma quebrada, e extrator que não distingue uso de menção acusa quem a documenta.
- */
-
 import { describe, it, before, after } from 'node:test';
 import { strict as assert } from 'node:assert';
 import { join, resolve } from 'node:path';
 import { mkdtempSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { execFileSync } from 'node:child_process';
-import { fileURLToPath } from 'node:url';
 
 import {
   stripCode,
@@ -30,7 +15,7 @@ import {
 } from '../../scripts/handbook/link-scan.ts';
 import { gitFixtureEnv, withoutGitEnv } from '../support/git-fixture.ts';
 
-const PROJECT_ROOT = resolve(fileURLToPath(new URL('.', import.meta.url)), '..', '..');
+const PROJECT_ROOT = resolve(import.meta.dirname, '..', '..');
 
 const link = (over: Partial<LinkRef> = {}): LinkRef => ({
   from: 'handbook/architecture/x.md',
@@ -71,7 +56,6 @@ describe('LINK-SCAN — uso × menção', () => {
   });
 
   it('link de verdade é extraído mesmo com o TEXTO em crase', () => {
-    // Forma comum no handbook: [`arquivo.md`](./arquivo.md). A crase está no rótulo, não no destino.
     assert.deepEqual(extractRelativeLinks('veja [`a.md`](./a.md)'), ['./a.md']);
   });
 
@@ -100,10 +84,6 @@ describe('LINK-SCAN — classificação', () => {
   });
 
   it('alvo gitignored deliberadamente é local-only, não passivo', () => {
-    // O caso real que derrubou o CI: `handbook/guidelines/` (PDFs Bradesco, restrição de
-    // redistribuição) existe na máquina de quem tem os arquivos e não existe no runner. Medir
-    // por disco fazia o mesmo link ser vivo aqui e morto lá — gate cuja resposta depende da
-    // máquina não verifica nada.
     assert.equal(
       classify({ target: 'handbook/guidelines' }, false, { ignored: true }),
       'local-only',
@@ -143,10 +123,6 @@ describe('LINK-SCAN — classificação', () => {
   });
 
   it('redirect com to: null é lápide, e lápide ENDEREÇA', () => {
-    // A Fase 0 deixou este caso como `unaddressed`, "até a Fase 3 decidir". A Fase 3 decidiu: a
-    // lápide é a declaração. O link segue quebrado para quem clica, mas alguém decidiu, escreveu
-    // por quê e datou — que é tudo o que o gate pode exigir. Proibir que documento morra seria
-    // outra política, e não é esta.
     const redirects = new Map<string, string | null>([['handbook/domain/x.md', null]]);
     assert.equal(classify({ target: 'handbook/domain/x.md' }, false, { redirects }), 'tombstoned');
   });
@@ -160,18 +136,11 @@ describe('LINK-SCAN — classificação', () => {
 describe('LINK-SCAN — gitignore de diretório ausente (o caso que derrubou o CI duas vezes)', () => {
   let repo = '';
 
-  // `ignoredPaths` invoca `git check-ignore` herdando o ambiente do processo — e faz certo, porque
-  // no uso real roda no pre-commit, sobre o repositório do hook. Aqui o alvo é o fixture, e sem
-  // limpar as `GIT_*` a consulta responderia sobre o repositório de verdade.
   const ignored = (paths: readonly string[]) => withoutGitEnv(() => ignoredPaths(repo, paths));
 
   before(() => {
     repo = mkdtempSync(join(tmpdir(), 'link-scan-ignore-'));
-    // `env` sanitizado além do `cwd`: dentro de um `git commit`, `GIT_DIR` vence o `cwd` e este
-    // `init` marcaria o repositório REAL como bare. Ver `tests/support/git-fixture.ts`.
     execFileSync('git', ['init', '--quiet'], { cwd: repo, env: gitFixtureEnv() });
-    // Padrão de DIRETÓRIO, e o diretório NÃO é criado — é a situação exata do runner de CI, onde
-    // `handbook/guidelines/` (PDFs sob restrição de redistribuição) não existe.
     writeFileSync(join(repo, '.gitignore'), 'material-local/\n');
   });
 
@@ -180,8 +149,6 @@ describe('LINK-SCAN — gitignore de diretório ausente (o caso que derrubou o C
   });
 
   it('reconhece como ignorado mesmo com o diretório ausente do disco', () => {
-    // Com a consulta feita só na forma sem barra, este caso responde "não ignorado" — e foi assim
-    // que o gate passou na máquina de quem escreveu e falhou no CI, duas vezes seguidas.
     assert.ok(
       ignored(['material-local']).has('material-local'),
       'padrão de diretório precisa ser reconhecido mesmo quando o diretório não existe no disco',

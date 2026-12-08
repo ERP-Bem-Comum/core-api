@@ -1,8 +1,3 @@
-/**
- * PAR-COLLABORATOR-TERRITORY (US3). Território (uf/municipality) na borda.
- * POST testa a escrita (201/422); o detalhe é verificado por seed (reader distinto em memory).
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 
@@ -52,7 +47,7 @@ const seedWithTerritory = (): { id: string; record: CollaboratorReadRecord } => 
   assert.ok(r.ok, `register: ${r.ok ? '' : r.error}`);
   return {
     id: String(id),
-    record: { collaborator: r.value.collaborator, legacyId: 31, createdAt: NOW, updatedAt: NOW },
+    record: { collaborator: r.value.collaborator, createdAt: NOW, updatedAt: NOW },
   };
 };
 

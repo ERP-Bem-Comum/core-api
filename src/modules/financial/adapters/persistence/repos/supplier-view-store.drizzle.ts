@@ -1,14 +1,3 @@
-// Adapter Drizzle do SupplierViewStore (read-model de fornecedor — US2 #47 / ADR-0043).
-//
-// `upsert`: INSERT ... ON DUPLICATE KEY UPDATE com GUARD de recência por `occurred_at`
-//   (ADR-0020 §"ON DUPLICATE KEY UPDATE permitido"). Cada coluna só é sobrescrita se o
-//   evento entrante for >= o gravado — absorve at-least-once e eventos fora de ordem (FR-003),
-//   atomicamente (sem SELECT-then-UPDATE, sem race entre consumers concorrentes).
-// `get`: SELECT por supplier_ref (lookup do JOIN/listagem).
-//
-// Boundary: todo try/catch converte para Result; nenhum Error cruza a borda
-//   (.claude/rules/adapters.md §"converter para Result na borda").
-
 import { eq, sql } from 'drizzle-orm';
 import process from 'node:process';
 
@@ -26,11 +15,10 @@ const logStore = (op: string, cause: unknown): void => {
   process.stderr.write(`[fin-supplier-view-store] ${op} failed: ${String(cause)}\n`);
 };
 
-// `values(col)` referencia o valor que SERIA inserido (lado do INSERT) no ON DUPLICATE KEY UPDATE.
 const incoming = (column: string): ReturnType<typeof sql.raw> => sql.raw(`values(\`${column}\`)`);
 
 export const createDrizzleSupplierViewStore = (
-  handle: FinancialMysqlHandle, // eslint-disable-line @typescript-eslint/prefer-readonly-parameter-types
+  handle: FinancialMysqlHandle,
   clock: Clock,
 ): SupplierViewStore => {
   const { db } = handle;
@@ -39,7 +27,6 @@ export const createDrizzleSupplierViewStore = (
     upsert: async (view): Promise<Result<void, SupplierViewStoreError>> => {
       try {
         const now = clock.now();
-        // Guard: só sobrescreve quando o evento entrante é >= o gravado (não regride).
         const fresher = sql`${incoming('occurred_at')} >= ${finSupplierView.occurredAt}`;
         await db
           .insert(finSupplierView)

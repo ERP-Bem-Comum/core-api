@@ -1,20 +1,3 @@
-/**
- * FIN-APPROVE-AUTHORITY-ENFORCE (#609) — borda HTTP do gate de alçada no ATO de aprovar
- * (`POST /api/v2/financial/documents/:id/approve`).
- *
- * Achado M1 do W2: as CAs da issue estão escritas em linguagem de borda ("quando ele chama
- * approve"), mas só haviam sido provadas no use case. Este arquivo fecha a lacuna.
- *
- * Molde: `document-approver-limit.http.test.ts` (#289), que cobre o mesmo gate no LANÇAMENTO.
- * A diferença que este teste existe para provar: ali a alçada checada é a do `approverRef`
- * INDICADO; aqui é a de QUEM CHAMA o endpoint.
- *
- * Por isso o documento é criado SEM `approverRef` — assim a criação não dispara a validação do
- * #289 e o único gate exercitado é o do approve.
- *
- * Driver memory, sem `MYSQL_INTEGRATION`.
- */
-
 import { describe, it, before, after } from 'node:test';
 import { strict as assert } from 'node:assert';
 
@@ -142,7 +125,7 @@ describe('#609 — alçada do CHAMADOR no ato de aprovar (borda HTTP)', () => {
     let teardown: () => Promise<void>;
 
     before(async () => {
-      ({ app, teardown } = await makeApp(50_000)); // alçada 50000 < líquido 100000
+      ({ app, teardown } = await makeApp(50_000));
     });
     after(async () => {
       await teardown();

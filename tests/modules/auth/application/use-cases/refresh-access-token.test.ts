@@ -1,13 +1,3 @@
-/**
- * W0 (RED) - use case refreshAccessToken (A6b). Ticket: AUTH-USECASE-REFRESH-ACCESS.
- *
- * Rotaciona o refresh: valida o refresh em claro -> verify -> (defense-in-depth User ativo) -> rotate +
- * novo par (access JWT + novo refresh). Reuse detection: refresh ja rotated -> revoga a cadeia ativa.
- * Popula via registerUser+authenticateUser. DEVE FALHAR em W0 (use case inexistente). ASCII puro.
- *
- * Convencao do fake minter: tokenHash === hash(token) === `${token}-hash`.
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 
@@ -30,7 +20,7 @@ import * as RefreshToken from '#src/modules/auth/domain/session/refresh-token.ts
 const AT = new Date('2026-05-27T12:00:00.000Z');
 const EMAIL = 'user@example.com';
 const PASSWORD = 'super-secret-123';
-const REFRESH_TTL = 2_592_000; // 30 dias
+const REFRESH_TTL = 2_592_000;
 
 const makeCtx = () => {
   const store = makeInMemoryUserStore();
@@ -76,7 +66,6 @@ const makeCtx = () => {
   };
 };
 
-// Helper: register + login -> refresh em claro + userId.
 const login = async (ctx: ReturnType<typeof makeCtx>) => {
   const reg = await ctx.register({ email: EMAIL, password: PASSWORD });
   assert.equal(reg.ok, true);
@@ -130,7 +119,6 @@ describe('refreshAccessToken (A6b)', () => {
     assert.equal(r.ok, false);
     if (!r.ok) assert.equal(r.error, 'token-issue-failed');
 
-    // o refresh apresentado deve continuar active (nao rotacionado): replacedBy === null
     const found = await ctx.refreshStore.repository.findByTokenHash(`${refreshToken}-hash`);
     assert.equal(
       found.ok && found.value?.replacedBy === null && found.value.revokedAt === null,
@@ -210,12 +198,10 @@ describe('refreshAccessToken (A6b)', () => {
     if (!first.ok) return;
     const newRefresh = first.value.refreshToken;
 
-    // reapresenta o refresh antigo (agora rotated)
     const reuse = await ctx.makeRefresh()({ refreshToken });
     assert.equal(reuse.ok, false);
     if (!reuse.ok) assert.equal(reuse.error, 'refresh-token-rotated');
 
-    // cadeia revogada: o refresh NOVO (emitido no first) tambem fica revoked
     const newFound = await ctx.refreshStore.repository.findByTokenHash(`${newRefresh}-hash`);
     assert.equal(newFound.ok && newFound.value?.revokedAt !== null, true);
   });

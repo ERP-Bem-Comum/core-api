@@ -1,11 +1,3 @@
-/**
- * buildApp — factory do servidor Fastify com hardening, Zod contract-first e OpenAPI 3.1.1.
- *
- * ADR-0025: HTTP é adapter de borda; dominio e application sem framework.
- * ADR-0027: Zod exclusivo nesta camada; OpenAPI gerado dos schemas; alvo 3.1.1.
- * ADR-0006: buildApp nao importa modulos — recebe plugins por injecao.
- */
-
 import Fastify, {
   type FastifyBaseLogger,
   type FastifyInstance,
@@ -33,11 +25,7 @@ import { installErrorHandlers } from '#src/shared/http/errors.ts';
 import { readHttpConfig, type HttpConfig } from '#src/shared/http/config.ts';
 import { isProductionEnv } from '#src/shared/runtime/node-env.ts';
 
-/**
- * Tipo do servidor retornado por buildApp. Preserva o FastifyZodOpenApiTypeProvider
- * (aplicado por withTypeProvider) para que rotas H1+ tenham inferencia automatica
- * de schemas Zod sem reaplicar o provider.
- */
+/** Tipo do servidor retornado por buildApp. */
 export type FastifyAppWithZod = FastifyInstance<
   RawServerDefault,
   RawRequestDefaultExpression,
@@ -47,27 +35,23 @@ export type FastifyAppWithZod = FastifyInstance<
 >;
 
 /**
- * Registro de rota: plugin direto (forma legada → default /api/v2) OU `{ plugin, prefix }`
- * com prefixo explícito (ADR-0033 — `/api/v1` espelha o legado). Uniao retrocompativel:
- * call-sites antigos (auth/contracts) seguem passando o plugin direto.
+ * Registro de rota: plugin direto (forma legada → default /api/v2) OU `{ plugin, prefix }` com
+ * prefixo explícito (`/api/v1` espelha o legado).
  */
 export type RouteRegistration =
   | FastifyPluginAsync
   | Readonly<{ plugin: FastifyPluginAsync; prefix?: string }>;
 
 export type BuildAppOptions = Readonly<{
-  /** Plugins de rotas de negocio. Plugin direto → /api/v2; `{plugin, prefix}` → prefixo dado. Default: []. */
+  /** Plugins de rotas de negocio. */
   routes?: readonly RouteRegistration[];
-  /** Config HTTP (cors origins, rate-limit). Default: readHttpConfig({}) - origin: false, 200/min. */
+  /** Config HTTP (cors origins, rate-limit). */
   config?: HttpConfig;
 }>;
 
 const DEFAULT_API_PREFIX = '/api/v2';
 
-/**
- * Opções do logger Pino com redact de credenciais (BE-050 — web-security-backend).
- * Função pura/testável: nenhum token, cookie ou secret deve aparecer em log.
- */
+/** Opções do logger Pino com redact de credenciais. */
 export const buildLoggerOptions = (
   env: Readonly<Record<string, string | undefined>>,
 ): Readonly<{ level: string; redact: readonly string[] }> => ({
@@ -91,41 +75,32 @@ export const buildApp = async (opts: BuildAppOptions = {}): Promise<FastifyAppWi
   const app = Fastify({
     logger: { level: loggerOptions.level, redact: [...loggerOptions.redact] },
     genReqId: (req): string => {
-      // Aceita x-request-id do cliente apenas se for seguro (rastreabilidade legitima do BFF/proxy):
-      // alfanumerico + `-_`, ate 128 chars. Bloqueia log/header injection (newline) e payloads gigantes.
       const incomingId = req.headers['x-request-id'];
       if (typeof incomingId === 'string' && /^[A-Za-z0-9_-]{1,128}$/.test(incomingId)) {
         return incomingId;
       }
       return randomUUID();
     },
-    bodyLimit: 1_048_576, // 1 MiB
+    bodyLimit: 1_048_576,
     trustProxy: config.trustProxy,
     requestTimeout: config.requestTimeout,
     keepAliveTimeout: config.keepAliveTimeout,
   }).withTypeProvider<FastifyZodOpenApiTypeProvider>();
 
-  // --- Zod compiler (ADR-0027) ---
   app.setValidatorCompiler(validatorCompiler);
   app.setSerializerCompiler(serializerCompiler);
 
-  // --- Plugins Zod+OpenAPI ---
   await app.register(fastifyZodOpenApiPlugin);
 
-  // --- Hardening (helmet, cors, rate-limit) ---
-  // helmet: cabecalhos de seguranca (CA4)
   await app.register(helmet, {
-    contentSecurityPolicy: false, // gerenciado separadamente quando servir HTML
+    contentSecurityPolicy: false,
   });
 
-  // cors: usa config.corsOrigins (vazio -> origin: false; allowlist -> lista de origens)
   await app.register(cors, {
     origin: config.corsOrigins.length > 0 ? [...config.corsOrigins] : false,
     credentials: true,
   });
 
-  // rate-limit: usa config.rateLimitMax/Window. Store in-memory enquanto single-instance (ADR-0030
-  // Proposed); store compartilhado (Valkey via ioredis) quando o core-api escalar horizontalmente.
   await app.register(rateLimit, {
     max: config.rateLimitMax,
     timeWindow: config.rateLimitWindow,
@@ -142,9 +117,6 @@ export const buildApp = async (opts: BuildAppOptions = {}): Promise<FastifyAppWi
     },
   });
 
-  // --- OpenAPI 3.1.1 (ADR-0027, CA6) — DEV-ONLY ---
-  // A doc (/docs, /docs/json) expoe o mapa completo da API; mantida em dev/homolog (utilidade),
-  // mas NUNCA em producao (nao entregar superficie de ataque). Gate por NODE_ENV (F1, security audit).
   if (!isProductionEnv(process.env)) {
     await app.register(swagger, {
       openapi: {
@@ -159,19 +131,15 @@ export const buildApp = async (opts: BuildAppOptions = {}): Promise<FastifyAppWi
       transformObject: fastifyZodOpenApiTransformers.transformObject,
     });
 
-    // swagger-ui serve /docs e /docs/json (CA6)
     await app.register(swaggerUi, {
       routePrefix: '/docs',
     });
   }
 
-  // --- Hook onRequest: request-id → AsyncLocalStorage (ADR-0025:38) ---
   app.addHook('onRequest', (req, _reply, done) => {
     runWithCorrelation(req.id, done as () => void);
   });
 
-  // --- Hook onSend: no-store em rotas de negocio /api/* (dado sensivel; sem cache em proxy/browser) ---
-  // Cobre v1 (espelho legado, ADR-0033) e v2 (modelo novo) — toda rota de negocio e sensivel.
   app.addHook('onSend', (req, reply, payload, done) => {
     if (req.url.startsWith('/api/v1') || req.url.startsWith('/api/v2')) {
       reply.header('cache-control', 'no-store');
@@ -179,14 +147,10 @@ export const buildApp = async (opts: BuildAppOptions = {}): Promise<FastifyAppWi
     done(null, payload);
   });
 
-  // --- Error handlers (CA2, CA5) ---
   installErrorHandlers(app);
 
-  // --- Rota de infra: /health (CA1) ---
   app.get('/health', () => ({ status: 'ok' }));
 
-  // --- Rotas de negocio: prefixo por plugin (ADR-0025:35, ADR-0033) ---
-  // Plugin direto → default /api/v2; `{plugin, prefix}` → prefixo explicito (ex.: /api/v1).
   const routes = opts.routes ?? [];
   for (const entry of routes) {
     const reg = typeof entry === 'function' ? { plugin: entry } : entry;

@@ -18,7 +18,6 @@ const EMPTY: ConfirmRemittanceOutput = {
 
 const TAG = '[van-status-scan] ';
 
-// Captura o que o loop escreve, para provar o que ele diz e o que ele CALA.
 const capturing = async <T>(fn: (lines: readonly string[]) => Promise<T>): Promise<T> => {
   const lines: string[] = [];
   const original = process.stderr.write.bind(process.stderr);
@@ -60,7 +59,6 @@ describe('scanOnce — o que a passagem conta', () => {
     assert.equal(stats.anomalies, 2);
   });
 
-  // `unmatched` é normal num bucket que pode ser compartilhado — não infla o contador de anomalia.
   it('não conta `unmatched` como anomalia', async () => {
     const stats = await capturing(async () =>
       scanOnce({ confirm: confirmWith({ unmatched: ['DE_OUTRO.REM'] }), tag: TAG }),
@@ -69,7 +67,6 @@ describe('scanOnce — o que a passagem conta', () => {
     assert.equal(stats.anomalies, 0);
   });
 
-  // O worker não pode morrer porque o bucket piscou: a próxima passagem tenta de novo.
   it('erro da varredura vira contador, não exceção', async () => {
     const stats = await capturing(async () =>
       scanOnce({
@@ -110,8 +107,6 @@ describe('scanOnce — o que ele registra', () => {
     assert.match(joined, /⚠️.*status\/x\.json/, 'ilegível deveria sair com destaque');
   });
 
-  // Rodando de 5 em 5 minutos, uma linha por passagem seriam ~288/dia dizendo "nada" — e o log que
-  // ninguém lê é onde o evento raro se esconde.
   it('cala quando não há nada a dizer', async () => {
     const lines = await capturing(async (l) => {
       await scanOnce({ confirm: confirmWith({}), tag: TAG });
@@ -121,8 +116,6 @@ describe('scanOnce — o que ele registra', () => {
     assert.deepEqual(lines, [], `passagem vazia não deveria logar, logou ${JSON.stringify(lines)}`);
   });
 
-  // Sobrou UM erro que aborta a passagem, e ele é da varredura: não deu para listar o prefixo.
-  // Falha de uma chave não chega mais aqui (#782) — vai em `persistFailed` e as demais seguem.
   it('registra a falha da varredura', async () => {
     const lines = await capturing(async (l) => {
       await scanOnce({
@@ -135,8 +128,6 @@ describe('scanOnce — o que ele registra', () => {
     assert.match(lines.join(''), /varredura falhou: van-status-unavailable/);
   });
 
-  // O sintoma antigo era uma linha a cada 5 minutos dizendo que "a varredura falhou", SEM dizer qual
-  // objeto — o erro era do use case, não da chave, e diagnosticar exigia ler o bucket na mão.
   it('nomeia a chave que não persistiu, e diz que as demais seguiram', async () => {
     const lines = await capturing(async (l) => {
       await scanOnce({
@@ -180,7 +171,6 @@ describe('runScanLoop — ciclo de vida', () => {
         {
           confirm: async () => {
             calls += 1;
-            // Aborta na terceira passagem: prova que o loop repete e que o sinal o encerra.
             if (calls >= 3) controller.abort();
             return Promise.resolve(ok({ ...EMPTY, confirmed: [`R${String(calls)}.REM`] }));
           },
@@ -196,9 +186,6 @@ describe('runScanLoop — ciclo de vida', () => {
     assert.equal(stats.confirmed, 3);
   });
 
-  // Falha isolada é ruído normal (deadlock, indisponibilidade). Falha que se repete é outra coisa:
-  // aquele objeto NUNCA vai passar. Sem a distinção, a mesma linha a cada 5 minutos treina o time a
-  // ignorá-la — que é como o evento raro se esconde no log que ninguém lê.
   it('a chave que falha SEMPRE ganha linha própria, e só a partir da terceira passagem', async () => {
     const controller = new AbortController();
     let calls = 0;
@@ -235,9 +222,6 @@ describe('runScanLoop — ciclo de vida', () => {
         {
           confirm: async () => {
             calls += 1;
-            // Cinco passagens: falha, falha, CURA, falha, falha. A cura zera, então a maior sequência
-            // é DOIS — nunca chega ao limiar. Rodar seis reintroduziria a terceira falha seguida e o
-            // alarme escalaria com razão, medindo o oposto do que este caso afirma.
             if (calls >= 5) controller.abort();
             const falha = calls !== 3;
             return Promise.resolve(
@@ -262,7 +246,6 @@ describe('runScanLoop — ciclo de vida', () => {
     );
   });
 
-  // Sem isto, um SIGTERM durante o sono só teria efeito quando o timer de 5 min vencesse.
   it('sinal já abortado não executa passagem alguma', async () => {
     const controller = new AbortController();
     controller.abort();

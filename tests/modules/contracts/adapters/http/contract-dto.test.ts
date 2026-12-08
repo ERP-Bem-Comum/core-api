@@ -1,16 +1,3 @@
-/**
- * CONTRACTS-HTTP-COMPOSITION-RW (C0) — W0 (RED) — mapper agregado -> DTO de resposta.
- *
- * DEVE FALHAR: `contractToListItem` ainda não existe em
- * `#src/modules/contracts/adapters/http/contract-dto.ts`.
- * GREEN quando o W1 entregar o mapper + o tipo `ContractListItemDto`.
- *
- * Cobre as 4 variantes do agregado (Pending/Active/Expired/Terminated) + período
- * Indefinite. O teste unit garante a serialização sem vazar campos internos
- * (`homologatedAmendmentIds` NÃO entra no DTO). A rota list em memory devolve [] —
- * o mapper só é exercitado aqui (W0 sem Docker).
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 
@@ -33,18 +20,15 @@ describe('contractToListItem — mapper agregado -> DTO', () => {
       status: 'Active',
       originalValue: { cents: 10_000_000 },
       originalPeriod: { kind: 'Fixed', start: '2026-02-01', end: '2026-12-31' },
-      // CTR-NUMBER-PROGRAM: classificação default CT + metadados nulos + bloco program null.
       classification: 'CT',
       programId: null,
       budgetPlanId: null,
       categorizacao: null,
       centroDeCusto: null,
-      // CTR-TAXONOMY-REFS: refs da árvore do plano no snapshot exato do list-item (nascem null).
       costCenterRef: null,
       categoryRef: null,
       subcategoryRef: null,
       program: null,
-      // #116: ref do contratante exposta no list-item.
       contractorId: '55555555-5555-4555-8555-555555555555',
       contractorType: 'supplier',
       signedAt: '2026-01-15T00:00:00.000Z',

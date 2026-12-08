@@ -1,8 +1,3 @@
-// BDG-CONSOLIDATED-CSV (US5) — W0 RED — agregação do Consolidado ABC (JSON).
-// Paridade legado (ERP-BACKEND consolidatedResult): agrega planos APROVADO por Ano × Programa,
-// em centavos. Tradução da árvore US4: consolidamos apenas as RAÍZES aprovadas
-// (parentId IS NULL) — é o `version = 1 AND status = APROVADO` do legado sem dupla contagem de
-// calibrações/cenários. Sem plano aprovado → resultado vazio coerente (totalCents 0, plans []).
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 
@@ -19,7 +14,6 @@ import { getConsolidatedResult } from '#src/modules/budget-plans/application/use
 
 import { makeDeps, NOW, PROGRAM_ETI_REF, PROGRAM_PARC_REF, STATE_CE_REF } from './_support.ts';
 
-// Ator padrão dos testes (BGP-UPDATED-BY-AUDIT/#373).
 const ACTOR = (() => {
   const r = UserRef.rehydrate('00000000-0000-4000-8000-000000000001');
   assert.ok(isOk(r));
@@ -56,7 +50,7 @@ const seedApprovedRoot = async (
   assert.ok(isOk(withBudget));
   const approved = BudgetPlan.approve(withBudget.value.plan, NOW, ACTOR);
   assert.ok(isOk(approved));
-  const saved = await planRepo.save(approved.value.plan, []);
+  const saved = await planRepo.create(approved.value.plan, []);
   assert.ok(isOk(saved));
   return approved.value.plan;
 };
@@ -78,8 +72,6 @@ describe('getConsolidatedResult — agrega raízes aprovadas por Ano × Programa
     const r = await getConsolidatedResult(deps)({ year: 2026 });
     assert.ok(isOk(r));
     assert.equal(r.value.year, 2026);
-    // #458: totalCents agora derivado dos lançamentos (bgp_budget_results); sem results semeados → 0.
-    // Coberto em plan-total.test.ts e budget-total-derived.routes.test.ts.
     assert.equal(r.value.totalCents, 0);
     assert.equal(r.value.plans.length, 2);
     const eti = r.value.plans.find((p) => p.programAbbreviation === 'ETI');
@@ -104,8 +96,6 @@ describe('getConsolidatedResult — agrega raízes aprovadas por Ano × Programa
 
     const r = await getConsolidatedResult(deps)({ year: 2026 });
     assert.ok(isOk(r));
-    // #458: total derivado dos lançamentos; sem results semeados → 0. O que este caso trava é o
-    // recorte por ano (só o plano de 2026 entra), não o valor monetário.
     assert.equal(r.value.totalCents, 0);
     assert.equal(r.value.plans.length, 1);
   });
@@ -122,7 +112,7 @@ describe('getConsolidatedResult — agrega raízes aprovadas por Ano × Programa
       actor: ACTOR,
     });
     assert.ok(isOk(rascunho));
-    await deps.planRepo.save(rascunho.value.plan, []); // fica RASCUNHO
+    await deps.planRepo.create(rascunho.value.plan, []);
 
     const r = await getConsolidatedResult(deps)({ year: 2026 });
     assert.ok(isOk(r));
@@ -137,8 +127,6 @@ describe('getConsolidatedResult — agrega raízes aprovadas por Ano × Programa
       programRef: PROGRAM_ETI_REF,
       valueCents: 100_000,
     });
-    // Filho aprovado da mesma família (calibração promovida, US4). Ambos ficam APROVADO; o vigente é
-    // o de MAIOR versão (v2.0) — o consolidado mostra o filho, NÃO a raiz histórica.
     const child: BudgetPlanEntity = {
       ...root,
       id: BudgetPlanId.generate(),
@@ -147,12 +135,10 @@ describe('getConsolidatedResult — agrega raízes aprovadas por Ano × Programa
       status: 'APROVADO',
       budgets: root.budgets,
     };
-    await deps.planRepo.save(child, []);
+    await deps.planRepo.create(child, []);
 
     const r = await getConsolidatedResult(deps)({ year: 2026 });
     assert.ok(isOk(r));
-    // #458: total derivado dos lançamentos; sem results semeados → 0. O discriminador deste caso é a
-    // seleção do filho vigente (version 2, id do filho), não o valor.
     assert.equal(r.value.totalCents, 0);
     assert.equal(r.value.plans.length, 1);
     assert.equal(r.value.plans[0]?.version, 2);
@@ -175,8 +161,6 @@ describe('getConsolidatedResult — agrega raízes aprovadas por Ano × Programa
 
     const r = await getConsolidatedResult(deps)({ year: 2026, programRef: PROGRAM_ETI_REF });
     assert.ok(isOk(r));
-    // #458: total derivado dos lançamentos; sem results semeados → 0. Este caso trava o filtro por
-    // programa (só ETI entra), não o valor monetário.
     assert.equal(r.value.totalCents, 0);
     assert.equal(r.value.plans.length, 1);
     assert.equal(r.value.plans[0]?.programAbbreviation, 'ETI');

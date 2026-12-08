@@ -1,11 +1,3 @@
-/**
- * CTR-AUTH-RESET-TOKEN — W0 (RED) — BE-REC-003 (token de reset, dominio puro).
- *
- * Token opaco one-time + TTL: `tokenHash` persiste (claro vai ao email), `usedAt` marca consumo.
- * Estados: pending > expired > used (precedencia). `consume` e one-time (segundo uso falha).
- * DEVE FALHAR ate o W1: `password-reset-token.ts` ainda nao existe. ASCII puro.
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 
@@ -14,7 +6,7 @@ import * as ResetTokenId from '#src/modules/auth/domain/session/password-reset-t
 import * as UserId from '#src/modules/auth/domain/identity/user-id.ts';
 
 const REQUESTED = new Date('2026-05-30T12:00:00.000Z');
-const EXPIRES = new Date('2026-05-30T12:15:00.000Z'); // TTL 15min
+const EXPIRES = new Date('2026-05-30T12:15:00.000Z');
 
 const makeInput = () => ({
   id: ResetTokenId.generate(),

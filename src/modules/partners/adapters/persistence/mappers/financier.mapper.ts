@@ -1,12 +1,3 @@
-// Mapper Financier: row MySQL ↔ agregado Financier (módulo partners).
-//
-//   - financierToInsert(financier, now): NewFinancierRow — payment target achatado em
-//     colunas (bank_account_*/pix_*); active/deactivated_at derivados; `now` injetado.
-//   - financierFromRow(row): Result<Financier, FinancierMapperError> — reidrata id/cnpj e
-//     reconstrói os VOs de payment target na borda, delega a Financier.rehydrate.
-//
-// ADR-0020: sem JSON (payment target achatado em colunas). ADR-0014: só par_*. Zero throw na borda.
-
 import { type Result, ok, err } from '#src/shared/primitives/result.ts';
 import * as Cnpj from '#src/shared/kernel/cnpj.ts';
 import * as FinancierId from '#src/modules/partners/domain/financier/financier-id.ts';
@@ -46,7 +37,6 @@ export const financierToInsert = (financier: FinancierEntity, now: Date): NewFin
   };
 };
 
-// Reconstrói BankAccount da row (4 colunas). Ausência total → ok(null). Erro de VO → err.
 const bankFromRow = (
   row: Readonly<FinancierRow>,
 ): Result<BankAccount | null, 'financier-mapper-invalid-payment-target'> => {

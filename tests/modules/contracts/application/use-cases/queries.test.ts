@@ -40,8 +40,6 @@ const setupWithContracts = async (n: number) => {
 };
 
 describe('listContracts', () => {
-  // CTR-HTTP-CONTRACT-LIST-FILTERS — listContracts agora é paginado: recebe
-  // ListContractsQuery e retorna { items, meta }.
   const Q = { page: 1, limit: 50, order: 'ASC' } as const;
 
   it('returns empty items when no contracts exist', async () => {

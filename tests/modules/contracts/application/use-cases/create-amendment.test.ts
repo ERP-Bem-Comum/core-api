@@ -10,11 +10,6 @@ import { createContract } from '#src/modules/contracts/application/use-cases/cre
 import { createAmendment } from '#src/modules/contracts/application/use-cases/create-amendment.ts';
 import * as ContractId from '#src/modules/contracts/domain/shared/contract-id.ts';
 
-// W0 RED — CTR-OUTBOX-INTEGRATION-IN-REPOS
-// setup usa InMemoryOutbox injetado nos repos.
-// deps NÃO contém mais eventBus.
-// Assertions de evento inspecionam outbox.all() / outbox.pending().
-
 const setupWithContract = async () => {
   const outbox = InMemoryOutbox();
   const contractRepo = InMemoryContractRepository(outbox.port);
@@ -37,7 +32,6 @@ const setupWithContract = async () => {
   });
   if (!created.ok) throw new Error(`fixture broken: ${JSON.stringify(created.error)}`);
 
-  // Limpa o outbox após setup do contrato para isolar eventos do teste
   outbox.clear();
 
   return {
@@ -74,7 +68,6 @@ describe('createAmendment — happy path (Addition)', () => {
     assert.equal(r.value.amendment.signedDocumentRef, null);
     assert.equal(r.value.event.type, 'AmendmentCreated');
     assert.equal(w.amendmentRepo.store().length, 1);
-    // CA7 — evento no outbox, não no EventBus
     assert.equal(w.outbox.all().length, 1);
     assert.equal(w.outbox.all()[0]?.eventType, 'AmendmentCreated');
   });
@@ -144,8 +137,6 @@ describe('createAmendment — validations', () => {
     if (!r.ok) assert.equal(r.error, 'create-amendment-invalid-new-end-date');
   });
 
-  // CTR-DOMAIN-INVARIANT-CONTEXTUAL CA6 — após W1, o erro vem de NonZeroMoney.from no use case
-  // (não do domínio). Tag externo preservado para compatibilidade.
   it('propagates amendment-impact-value-zero', async () => {
     const w = await setupWithContract();
     const r = await createAmendment(w.deps)({
@@ -155,7 +146,6 @@ describe('createAmendment — validations', () => {
       impactValueCents: 0,
     });
     assert.equal(isErr(r), true);
-    // CTR-DOMAIN-TAGGED-ERRORS — `AmendmentError` virou tagged record (D22).
     if (!r.ok && typeof r.error === 'object' && 'tag' in r.error) {
       assert.equal(r.error.tag, 'AmendmentImpactValueZero');
     }
@@ -165,28 +155,24 @@ describe('createAmendment — validations', () => {
 describe('createAmendment — side effects on error', () => {
   it('does not persist amendment or append to outbox on error', async () => {
     const w = await setupWithContract();
-    // G3: o número é gerado (nunca vazio) — força o erro via `description` em branco.
     await createAmendment(w.deps)({
       contractId: w.contract.id as unknown as string,
       description: '',
       kind: 'Misc',
     });
     assert.equal(w.amendmentRepo.store().length, 0);
-    // CA7 — sem evento no outbox quando há erro
     assert.equal(w.outbox.all().length, 0);
   });
 });
 
-// Defeito #11 — TermChange retroativo detectado na criação (fail-fast)
 describe('createAmendment — TermChange fail-fast (Defeito #11)', () => {
   it('rejects newEndDate <= currentPeriod.end on creation (not at homologation)', async () => {
     const w = await setupWithContract();
-    // currentPeriod do contrato setup: 2026-01-01 a 2026-12-31
     const r = await createAmendment(w.deps)({
       contractId: w.contract.id as unknown as string,
       description: 'Prazo retroativo',
       kind: 'TermChange',
-      newEndDate: '2026-06-15', // antes do end atual
+      newEndDate: '2026-06-15',
     });
     assert.equal(isErr(r), true);
     if (!r.ok) assert.equal(r.error, 'create-amendment-term-change-not-extending');

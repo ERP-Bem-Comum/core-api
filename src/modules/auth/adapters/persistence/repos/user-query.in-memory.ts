@@ -1,11 +1,3 @@
-/**
- * Adapter in-memory de UserQuery (modulo auth, spec 005 US1). Projecao sobre uma fonte de Users
- * do dominio. Usado em testes e no E2E offline. Boundary: converte para o read model (strings).
- *
- * Filtro: busca parcial case-insensitive por nome; status (active/disabled/all). Ordenacao
- * alfabetica por nome. Paginacao por offset. ASCII puro.
- */
-
 import { type Result, ok } from '#src/shared/primitives/result.ts';
 import type { User } from '#src/modules/auth/domain/identity/user/types.ts';
 import { listPermissions } from '#src/modules/auth/domain/authorization/list-permissions.ts';
@@ -45,7 +37,6 @@ export const inMemoryUserQuery = (source: () => readonly User[]): UserQuery => (
     return ok({ items, meta: { currentPage: page, pageSize, totalItems, totalPages } });
   },
 
-  // #148: usuários ativos com a permissão (achatada das roles via listPermissions). Ordena por nome.
   listByPermission: async (
     permission,
   ): Promise<Result<readonly UserListItem[], UserQueryError>> => {

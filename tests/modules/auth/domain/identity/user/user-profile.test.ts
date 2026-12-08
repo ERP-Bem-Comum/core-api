@@ -1,19 +1,3 @@
-/**
- * W0 (RED) - Tests para a extensao de perfil do agregado User (modulo auth).
- *
- * Ticket: AUTH-USER-PROFILE-AGG (spec 005-gestao-usuarios, Foundational).
- *
- * Cobre CA1..CA5 do 000-request (CA6 = nao-regressao, coberto por user.test.ts):
- *   - CA1: register cria ActiveUser com perfil vazio (campos null)
- *   - CA2: updateProfile aplica name/cpf/telephone/collaboratorId + UserProfileUpdated (sem PII)
- *   - CA3: updateProfile parcial preserva os demais campos
- *   - CA4: setPhoto define/remove photo + UserProfileUpdated
- *   - CA5: enable transforma DisabledUser em ActiveUser + UserEnabled
- *
- * DEVEM FALHAR em W0 - updateProfile/setPhoto/enable e os campos de perfil ainda nao existem.
- * ASCII puro.
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 
@@ -25,7 +9,6 @@ import * as Cpf from '#src/modules/auth/domain/identity/cpf.ts';
 import * as Telephone from '#src/modules/auth/domain/identity/telephone.ts';
 import * as ProfilePhotoRef from '#src/modules/auth/domain/identity/profile-photo-ref.ts';
 
-// --- helpers de setup (throw em teste e permitido) ---
 const email = (raw: string): Email.Email => {
   const r = Email.parse(raw);
   if (!r.ok) throw new Error('setup email');
@@ -100,7 +83,6 @@ describe('User.updateProfile', () => {
     assert.equal(event.type, 'UserProfileUpdated');
     assert.equal(event.userId, u.id);
     assert.deepEqual(event.occurredAt, AT);
-    // sem PII no payload do evento
     const values = Object.values(event as Record<string, unknown>);
     assert.equal(values.includes('Amanda Manoel'), false);
     assert.equal(values.includes('52998224725'), false);
@@ -116,7 +98,7 @@ describe('User.updateProfile', () => {
     const { user } = User.updateProfile(base, { name: 'Novo Nome' }, AT);
 
     assert.equal(user.name, 'Novo Nome');
-    assert.equal(user.telephone, '15997133502'); // preservado
+    assert.equal(user.telephone, '15997133502');
   });
 });
 

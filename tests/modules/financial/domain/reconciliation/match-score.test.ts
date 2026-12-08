@@ -1,10 +1,7 @@
-// W0 RED (#121) — VO MatchScore + função de score pura (D-MATCH). CA1–CA3. Domínio puro, gate.
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 
 import { isErr } from '#src/shared/index.ts';
-// W0 RED: o VO MatchScore e o score ainda não existem.
 import * as MatchScore from '#src/modules/financial/domain/reconciliation/match-score.ts';
 import type {
   MatchCriteria,
@@ -89,20 +86,16 @@ describe('financial/domain/reconciliation — MatchScore (VO + score)', () => {
   });
 
   it('evaluateCriteria: memoRef casa por fronteira de palavra (sem falso-positivo de nº curto)', () => {
-    // doc 'NF-001' presente no memo → memoRef true.
     assert.equal(MatchScore.evaluateCriteria(matchInput()).memoRef, true);
-    // doc '1' NÃO casa dentro de '1000'.
     assert.equal(
       MatchScore.evaluateCriteria(matchInput({ documentNumber: '1', memo: 'valor 1000' })).memoRef,
       false,
     );
-    // doc '1' isolado no memo → casa.
     assert.equal(
       MatchScore.evaluateCriteria(matchInput({ documentNumber: '1', memo: 'parcela 1 de 3' }))
         .memoRef,
       true,
     );
-    // documentNumber null → memoRef false.
     assert.equal(MatchScore.evaluateCriteria(matchInput({ documentNumber: null })).memoRef, false);
   });
 
@@ -123,7 +116,6 @@ describe('financial/domain/reconciliation — MatchScore (VO + score)', () => {
   });
 
   it('evaluateCriteria: payeeMatch TOLERANTE (#272) — casa fornecedor dentro da descrição livre do extrato', () => {
-    // Extrato de banco: descrição livre com prefixo/ruído + acento no cadastro → ainda casa.
     assert.equal(
       MatchScore.evaluateCriteria(
         matchInput({
@@ -139,14 +131,12 @@ describe('financial/domain/reconciliation — MatchScore (VO + score)', () => {
       ).payeeMatch,
       true,
     );
-    // Anti-ruído: um único sobrenome comum NÃO basta (maioria dos tokens exigida).
     assert.equal(
       MatchScore.evaluateCriteria(
         matchInput({ payeeName: 'TED JOAO SILVA', supplierName: 'Comercial Silva Souza' }),
       ).payeeMatch,
       false,
     );
-    // Sufixo societário é ruído (LTDA/EIRELI) e não conta como token de casamento.
     assert.equal(
       MatchScore.evaluateCriteria(
         matchInput({ payeeName: 'ALGUMA EMPRESA LTDA', supplierName: 'Outra Coisa Ltda' }),
@@ -156,21 +146,18 @@ describe('financial/domain/reconciliation — MatchScore (VO + score)', () => {
   });
 
   it('evaluateCriteria: dateD0 TOLERANTE (#272) — pagamento dentro de ±5 dias do vencimento', () => {
-    // Pagou 3 dias depois do vencimento → ainda corrobora.
     assert.equal(
       MatchScore.evaluateCriteria(
         matchInput({ payableDueDate: new Date('2024-05-15T00:00:00.000Z') }),
       ).dateD0,
       true,
     );
-    // Pagou 5 dias antes → borda inclusiva.
     assert.equal(
       MatchScore.evaluateCriteria(
         matchInput({ payableDueDate: new Date('2024-05-23T00:00:00.000Z') }),
       ).dateD0,
       true,
     );
-    // 6 dias fora da janela → não corrobora.
     assert.equal(
       MatchScore.evaluateCriteria(
         matchInput({ payableDueDate: new Date('2024-05-24T00:00:00.000Z') }),
@@ -180,8 +167,6 @@ describe('financial/domain/reconciliation — MatchScore (VO + score)', () => {
   });
 
   it('CA1 (#272 ponto 2): dateD0 casa pela DATA DE PAGAMENTO (paidAt) quando presente', () => {
-    // Débito bancário casa com a BAIXA, não com o vencimento: paidAt a +2d da transação (dentro ±5d),
-    // vencimento MUITO fora da janela → dateD0 corrobora pelo paidAt.
     assert.equal(
       MatchScore.evaluateCriteria(
         matchInput({
@@ -192,7 +177,6 @@ describe('financial/domain/reconciliation — MatchScore (VO + score)', () => {
       ).dateD0,
       true,
     );
-    // paidAt TEM PRECEDÊNCIA sobre o vencimento: baixa fora da janela → false mesmo com vencimento no dia.
     assert.equal(
       MatchScore.evaluateCriteria(
         matchInput({
@@ -206,7 +190,6 @@ describe('financial/domain/reconciliation — MatchScore (VO + score)', () => {
   });
 
   it('CA2 (#272 ponto 2): paidAt null → fallback para o vencimento (comportamento preservado)', () => {
-    // Sem baixa registrada, o critério cai no vencimento com a mesma tolerância ±5d.
     assert.equal(
       MatchScore.evaluateCriteria(
         matchInput({

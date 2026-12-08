@@ -1,23 +1,7 @@
 import { type Result, ok, err } from '../../../../shared/primitives/result.ts';
 import { immutable } from '../../../../shared/primitives/immutable.ts';
 import type { Brand } from '../../../../shared/primitives/brand.ts';
-
-// Tipos auxiliares do port DocumentStorage (§3.H.3 DO H§35).
-// Vivem junto ao port que os consome — não em domain/shared/ (DON'T H§34).
-// Jargão de infra (S3/MinIO) não pertence ao domínio puro.
-//
-// Padrão D (entrevista 0001 §B DO§8): module-as-namespace.
-// Consumir com:
-//   import * as BucketName from '../../application/ports/document-storage.types.ts';
-//   import * as StorageKey from '../../application/ports/document-storage.types.ts';
-//   import * as StorageRef from '../../application/ports/document-storage.types.ts';
-
-// ---------------------------------------------------------------------------
-// BucketName
-// ---------------------------------------------------------------------------
-//
-// Regras canônicas — refletem literalmente a documentação AWS S3:
-// https://docs.aws.amazon.com/AmazonS3/latest/userguide/bucketnamingrules.html
+import { hasAsciiControl } from '../../../../shared/utils/string.ts';
 
 export type BucketName = Brand<string, 'BucketName'>;
 
@@ -63,13 +47,6 @@ export const createBucketName = (raw: string): Result<BucketName, BucketNameErro
   return ok(raw as BucketName);
 };
 
-// ---------------------------------------------------------------------------
-// StorageKey
-// ---------------------------------------------------------------------------
-//
-// Regras canônicas — refletem literalmente a documentação AWS S3:
-// https://docs.aws.amazon.com/AmazonS3/latest/userguide/object-keys.html
-
 export type StorageKey = Brand<string, 'StorageKey'>;
 
 export type StorageKeyError =
@@ -82,28 +59,19 @@ export type StorageKeyError =
 
 const MAX_BYTES = 1024;
 
-// \x00–\x1F (caracteres de controle C0) e \x7F (DEL).
-// eslint-disable-next-line no-control-regex
-const CONTROL_CHARS = /[\x00-\x1F\x7F]/;
-
 export const createStorageKey = (raw: string): Result<StorageKey, StorageKeyError> => {
   if (raw.length === 0) return err('storage-key-empty');
   if (Buffer.byteLength(raw, 'utf8') > MAX_BYTES) return err('storage-key-too-long');
   if (raw.startsWith('/')) return err('storage-key-leading-slash');
   if (raw.includes('//')) return err('storage-key-double-slash');
   if (raw.includes('..') || raw.includes('./')) return err('storage-key-path-traversal');
-  if (CONTROL_CHARS.test(raw)) return err('storage-key-control-chars');
+  if (hasAsciiControl(raw)) return err('storage-key-control-chars');
   return ok(raw as StorageKey);
 };
-
-// ---------------------------------------------------------------------------
-// StorageRef
-// ---------------------------------------------------------------------------
 
 export type StorageRef = Readonly<{
   bucket: BucketName;
   key: StorageKey;
-  // SHA-256 em hex lowercase, 64 chars. Canonicalizar é responsabilidade do produtor.
   hashSha256: string;
   sizeBytes: number;
   mimeType: string;

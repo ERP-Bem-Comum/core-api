@@ -1,11 +1,3 @@
-// #61 — caso de uso do desfazer baixa (decisões da P.O., 19/10).
-//
-// O que só o use case decide, e por isso só se mede aqui:
-//   - DE ONDE vem o status anterior à baixa: a trilha, com a remessa de reserva para baixa antiga;
-//
-// A remessa é um dublê mínimo (`findHeldPayables` + `findById`): gerar uma remessa de verdade em
-// memória arrastaria conta-cedente, convênio e tradução CNAB para um teste que não mede nada disso.
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 
@@ -110,7 +102,6 @@ const setup = async () => {
   const documentId = String(a.value.document.id);
   const parentId = String(a.value.payables.parent.id);
 
-  /** Move o pai para `status` direto no store — como a remessa (ou uma baixa antiga) o deixaria. */
   const setParent = (status: DocumentStatus): void => {
     const entry = store.get(documentId);
     const payables = entry?.aggregate.payables;

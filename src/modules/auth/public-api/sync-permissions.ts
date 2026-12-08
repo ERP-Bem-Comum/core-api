@@ -1,18 +1,3 @@
-/**
- * Porta pública de sincronização do catálogo de permissões (#462 / ADR-0006).
- *
- * Reconcilia `PermissionCatalog.all` (fonte da verdade, em código) com o banco e garante que o papel
- * `admin-sistema` carrega o catálogo inteiro. Único ponto público — chamado por DOIS entrypoints:
- * o job `src/jobs/auth/sync-permissions` (deploy) e o `scripts/seed/admin-user.ts` (dev).
- *
- * NÃO cria nem altera usuário (≠ `seed:admin`).
- *
- * Delega ao `RoleRepository` em vez de emitir SQL próprio: o `save` já faz as 3 fases (upsert do
- * papel, upsert serial das permissões com ignore-then-reselect, replace do vínculo) e é testado.
- * O `seed:admin` reimplementava isso à mão, contornando o agregado — era a segunda cópia da mesma
- * regra, e duas cópias divergindo é a mecânica que produziu esta issue.
- */
-
 import { type Result, ok, err } from '../../../shared/primitives/result.ts';
 import { ClockReal } from '../../../shared/adapters/clock-real.ts';
 import {
@@ -25,7 +10,7 @@ import * as RoleId from '../domain/authorization/role-id.ts';
 import * as PermissionCatalog from '../domain/authorization/permission-catalog.ts';
 import type { RoleRepositoryError } from '../domain/authorization/role-repository.ts';
 
-/** Papel que recebe o catálogo completo. Mesmo nome usado pelo `seed:admin` desde o #245. */
+/** Papel que recebe o catálogo completo. */
 export const ADMIN_ROLE_NAME = 'admin-sistema';
 
 export type SyncPermissionCatalogOutcome = Readonly<{
@@ -43,8 +28,6 @@ export type SyncPermissionCatalogError =
 export const syncPermissionCatalog = async (
   connectionString: string,
 ): Promise<Result<SyncPermissionCatalogOutcome, SyncPermissionCatalogError>> => {
-  // applyMigrations: false — o job `migrate` provisiona o schema antes. Sincronizar catálogo não é
-  // migrar: se a tabela não existe, o erro deve aparecer, não ser mascarado por uma migration.
   const handleR = await openAuthMysql({ connectionString, applyMigrations: false });
   if (!handleR.ok) return err(handleR.error);
   const handle = handleR.value;
@@ -52,41 +35,51 @@ export const syncPermissionCatalog = async (
   try {
     const { repository } = createDrizzleRoleStore(handle, ClockReal());
 
-    const rolesR = await repository.list();
-    if (!rolesR.ok) return err(rolesR.error);
-    const existing = rolesR.value.find((r) => r.name === ADMIN_ROLE_NAME);
+    const findAdminRole = async (): Promise<Result<Role.Role | undefined, RoleRepositoryError>> => {
+      const rolesR = await repository.list();
+      if (!rolesR.ok) return err(rolesR.error);
+      return ok(rolesR.value.find((r) => r.name === ADMIN_ROLE_NAME));
+    };
 
-    // Papel ausente => provisiona. Presente => substitui o conjunto de permissões, preservando
-    // id, status e alçada (o `save` replaceia o vínculo, então permissão removida do catálogo sai).
-    //
-    // O `list()` roda fora da transação do `save`: dois jobs concorrentes que vejam o papel ausente
-    // geram ids diferentes e o segundo colide no `auth_role_name_idx` => 'role-repo-unavailable',
-    // exit 1. Não corrompe nada (o vencedor gravou o catálogo íntegro) e re-rodar resolve — este é
-    // um job one-shot de deploy, não um caminho concorrente. O ignore-then-reselect do repositório
-    // cobre a permissão, não o papel.
-    const roleR =
-      existing === undefined
-        ? Role.create({
-            id: RoleId.generate(),
-            name: ADMIN_ROLE_NAME,
-            permissions: PermissionCatalog.all,
-          })
-        : Role.setPermissions(existing, PermissionCatalog.all);
-    if (!roleR.ok) return err(roleR.error);
-    const role = roleR.value;
+    const reconcile = async (
+      existing: Role.Role,
+    ): Promise<Result<SyncPermissionCatalogOutcome, SyncPermissionCatalogError>> => {
+      const roleR = Role.setPermissions(existing, PermissionCatalog.all);
+      if (!roleR.ok) return err(roleR.error);
+      const saved = await repository.save(roleR.value);
+      if (!saved.ok) return err(saved.error);
+      return ok({
+        roleId: roleR.value.id as unknown as string,
+        permissionsTotal: roleR.value.permissions.length,
+        roleCreated: false,
+      });
+    };
 
-    const saveR = await repository.save(role);
-    if (!saveR.ok) return err(saveR.error);
+    const found = await findAdminRole();
+    if (!found.ok) return err(found.error);
+    if (found.value !== undefined) return await reconcile(found.value);
 
-    return ok({
-      roleId: role.id as unknown as string,
-      permissionsTotal: role.permissions.length,
-      roleCreated: existing === undefined,
+    const roleR = Role.create({
+      id: RoleId.generate(),
+      name: ADMIN_ROLE_NAME,
+      permissions: PermissionCatalog.all,
     });
+    if (!roleR.ok) return err(roleR.error);
+
+    const created = await repository.create(roleR.value);
+    if (created.ok) {
+      return ok({
+        roleId: roleR.value.id as unknown as string,
+        permissionsTotal: roleR.value.permissions.length,
+        roleCreated: true,
+      });
+    }
+    if (created.error !== 'role-already-exists') return err(created.error);
+
+    const raced = await findAdminRole();
+    if (!raced.ok) return err(raced.error);
+    return raced.value === undefined ? err(created.error) : await reconcile(raced.value);
   } finally {
-    // `.catch` obrigatório: sem ele, uma rejeição do `pool.end()` (conexão morta num failover)
-    // SUBSTITUI o return e descarta o Result — o erro nomeado vira stack do mysql2, justamente
-    // na falha em que o operador precisa lê-lo. Mesmo tratamento do driver (mysql-driver.ts:137).
     await handle.close().catch(() => undefined);
   }
 };

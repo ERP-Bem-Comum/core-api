@@ -1,10 +1,3 @@
-/**
- * #1071 (CA5) — o teto de `sequentialNumber` na borda é a largura da coluna, não um número solto.
- *
- * A borda não importa o schema de persistência (adapter não depende de adapter); quem amarra os dois é
- * este teste. Se a coluna mudar de largura, ele reprova até a borda acompanhar.
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 import { is } from 'drizzle-orm';

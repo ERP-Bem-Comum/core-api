@@ -3,8 +3,6 @@ import { strict as assert } from 'node:assert';
 
 import * as Pwd from '#src/modules/partners/domain/collaborator/pwd.ts';
 
-// Spec 131 do web-app (P.O., 23/10/2026) — Pessoa com Deficiência no formato do cliente.
-
 describe('Pwd.parsePwd — resposta nova chega completa', () => {
   it('"Não" e "Prefiro não responder" não levam tipo nem texto', () => {
     assert.deepEqual(Pwd.parsePwd({ answer: 'NAO' }), { ok: true, value: { answer: 'NAO' } });

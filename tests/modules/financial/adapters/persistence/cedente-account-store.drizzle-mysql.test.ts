@@ -1,10 +1,3 @@
-// Teste de integração: CedenteAccountStore (Drizzle + MySQL real) — fundação conta-cedente (D-CEDENTE).
-//
-// Valida o upsert (ON DUPLICATE KEY UPDATE) + SELECT por id contra a migration 0004 (fin_cedente_accounts).
-//
-// GATE: só roda com `MYSQL_INTEGRATION=1` (ver `package.json §test:integration:financial`).
-// Espelha `supplier-view-store.drizzle-mysql.test.ts`. CA5 do 000-request.
-
 import { describe, it, before, beforeEach, after } from 'node:test';
 import { strict as assert } from 'node:assert';
 import process from 'node:process';
@@ -17,8 +10,6 @@ import { create, close } from '#src/modules/financial/domain/cedente/cedente-acc
 import { finCedenteAccounts } from '#src/modules/financial/adapters/persistence/schemas/mysql.ts';
 import { mysqlTestConnectionString } from '#tests/support/mysql-conn.ts';
 
-// W1 (FR-016): cada chamada gera uma CHAVE NATURAL distinta (accountNumber via contador) — o
-// UNIQUE INDEX da migration 0009 colidiria se dois testes reusassem 237/1234/567890/1.
 let naturalKeySeq = 0;
 const buildAccount = () => {
   naturalKeySeq += 1;
@@ -56,19 +47,6 @@ if (!process.env['MYSQL_INTEGRATION']) {
       handle = r.value;
     });
 
-    // Limpeza na ENTRADA e por TABELA (#747 · `.claude/rules/testing.md`).
-    //
-    // `naturalKeySeq` é contador de PROCESSO: reinicia do zero a cada execução, e a suíte roda
-    // `--test-concurrency=1` no MESMO banco, sem recriação entre arquivos. Na 2ª execução a chave
-    // natural repete e colide em `fin_cedente_accounts_natural_key_uq`.
-    //
-    // ⚠️ E a colisão é SILENCIOSA, porque o `save` é upsert: o ODKU vira UPDATE da linha antiga, o
-    // id novo nunca é inserido, e o sintoma só aparece adiante como `findById` devolvendo `null` —
-    // mandando quem depura para o adapter, que está certo.
-    //
-    // Por TABELA, não por PK: limpar `where id in (…)` não alcança resíduo gravado com OUTRO id que
-    // colide na UNIQUE de negócio, que é exatamente o resíduo em questão. A tabela não tem seed de
-    // migration, então apagá-la inteira é seguro.
     beforeEach(async () => {
       await handle.db.delete(finCedenteAccounts);
     });
@@ -77,12 +55,12 @@ if (!process.env['MYSQL_INTEGRATION']) {
       await handle?.close();
     });
 
-    it('CA5: save + findById round-trip; findById inexistente → null', async () => {
+    it('CA5: create + findById round-trip; findById inexistente → null', async () => {
       const store = createDrizzleCedenteAccountStore(handle);
       const account = buildAccount();
 
-      const saved = await store.save(account);
-      assert.equal(saved.ok, true);
+      const created = await store.create(account);
+      assert.equal(created.ok, true);
 
       const found = await store.findById(account.id);
       assert.equal(found.ok, true);
@@ -92,7 +70,7 @@ if (!process.env['MYSQL_INTEGRATION']) {
         assert.equal(found.value.status, 'Active');
         assert.equal(found.value.nextNsa, account.nextNsa);
       } else {
-        assert.fail('conta não encontrada após save');
+        assert.fail('conta não encontrada após create');
       }
 
       const miss = await store.findById(CedenteAccountId.generate());
@@ -100,27 +78,23 @@ if (!process.env['MYSQL_INTEGRATION']) {
       if (miss.ok) assert.equal(miss.value, null);
     });
 
-    it('CA5: save em id existente atualiza (upsert)', async () => {
+    it('CA5: save em id existente atualiza', async () => {
       const store = createDrizzleCedenteAccountStore(handle);
       const account = buildAccount();
-      await store.save(account);
+      assert.equal((await store.create(account)).ok, true);
 
       const closed = close(account);
       assert.equal(closed.ok, true);
       if (closed.ok) {
-        await store.save(closed.value);
+        assert.equal((await store.save(closed.value)).ok, true);
         const found = await store.findById(account.id);
         if (found.ok && found.value !== null) {
           assert.equal(found.value.status, 'Closed');
         } else {
-          assert.fail('conta não encontrada após upsert');
+          assert.fail('conta não encontrada após o save');
         }
       }
     });
-
-    // ─── Extensão conciliação (feature 019 / FIN-RECON-CEDENTE-ACCOUNT) ───
-    // W1: `buildAccount()` agora gera chave natural distinta por chamada (contador) → os CA5
-    // acima não colidem com o UNIQUE INDEX de FR-016 (migration 0009).
 
     it('019/round-trip: campos de conciliação persistem e retornam', async () => {
       const store = createDrizzleCedenteAccountStore(handle);
@@ -141,8 +115,8 @@ if (!process.env['MYSQL_INTEGRATION']) {
       assert.equal(r.ok, true);
       if (!r.ok) return;
 
-      const saved = await store.save(r.value);
-      assert.equal(saved.ok, true);
+      const created = await store.create(r.value);
+      assert.equal(created.ok, true);
 
       const found = await store.findById(r.value.id);
       assert.equal(found.ok, true);
@@ -171,16 +145,16 @@ if (!process.env['MYSQL_INTEGRATION']) {
       const a = create({ id: CedenteAccountId.generate(), ...naturalKey });
       assert.equal(a.ok, true);
       if (!a.ok) return;
-      await store.save(a.value);
+      assert.equal((await store.create(a.value)).ok, true);
 
       const b = create({ id: CedenteAccountId.generate(), ...naturalKey });
       assert.equal(b.ok, true);
       if (!b.ok) return;
-      await store.save(b.value);
+      assert.deepEqual(await store.create(b.value), {
+        ok: false,
+        error: 'cedente-account-duplicate',
+      });
 
-      // Com o UNIQUE INDEX, a 2ª conta (id diferente, mesma chave natural) NÃO gera linha nova:
-      // o ON DUPLICATE KEY UPDATE colide na chave natural e atualiza a linha de A; o id de B nunca
-      // é inserido. Sem o índice (estado atual) a linha de B existe → este assert falha (RED).
       const foundB = await store.findById(b.value.id);
       assert.equal(foundB.ok, true);
       if (foundB.ok) {
@@ -192,7 +166,6 @@ if (!process.env['MYSQL_INTEGRATION']) {
       }
     });
 
-    // ─── #206 — tipo estendido (cartao/outro) + typeLabel ───
     it('#206: conta type=cartao/outro com typeLabel persiste (CHECK relaxado + coluna type_label)', async () => {
       const store = createDrizzleCedenteAccountStore(handle);
 
@@ -209,7 +182,7 @@ if (!process.env['MYSQL_INTEGRATION']) {
       } as never);
       assert.equal(card.ok, true);
       if (!card.ok) return;
-      assert.equal((await store.save(card.value)).ok, true);
+      assert.equal((await store.create(card.value)).ok, true);
       const foundCard = await store.findById(card.value.id);
       if (foundCard.ok && foundCard.value !== null) {
         const v = foundCard.value as Record<string, unknown>;
@@ -232,7 +205,7 @@ if (!process.env['MYSQL_INTEGRATION']) {
       } as never);
       assert.equal(other.ok, true);
       if (!other.ok) return;
-      assert.equal((await store.save(other.value)).ok, true);
+      assert.equal((await store.create(other.value)).ok, true);
       const foundOther = await store.findById(other.value.id);
       if (foundOther.ok && foundOther.value !== null) {
         const v = foundOther.value as Record<string, unknown>;

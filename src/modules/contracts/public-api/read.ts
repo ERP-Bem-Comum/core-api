@@ -1,13 +1,3 @@
-/**
- * Public-API de LEITURA do módulo contracts (#178 — CTR-PUBLICAPI-CATEGORIZATION).
- *
- * Único ponto pelo qual outro módulo (financial — categorização herdada do documento, #48) lê a
- * categorização de um contrato (categoria/programa/plano/centro de custo) SEM tocar os internos de
- * persistência nem `ctr_*` cru (ADR-0006/ADR-0014). Devolve a PROJEÇÃO plana (`ContractCategorizationView`).
- * Espelha `buildPartnersReadPort` — monta o store a partir de uma connection-string, sem subir Fastify.
- * Read-only (zero escrita; sem applyMigrations).
- */
-
 import { type Result, ok, err } from '../../../shared/primitives/result.ts';
 import { openMysql, type MysqlDriverError } from '../adapters/persistence/drivers/mysql-driver.ts';
 import { createDrizzleContractCategorizationReadStore } from '../adapters/persistence/repos/contract-categorization-read.drizzle.ts';
@@ -49,7 +39,6 @@ export type BuildContractsReadPortError = MysqlDriverError;
 export const buildContractsReadPort = async (
   opts: BuildContractsReadPortOptions,
 ): Promise<Result<ContractsReadPort, BuildContractsReadPortError>> => {
-  // Leitura: as ctr_* já existem (provisionadas pelas migrations do writer). Sem applyMigrations.
   const handleR = await openMysql({
     connectionString: opts.connectionString,
     applyMigrations: false,
@@ -65,10 +54,6 @@ export const buildContractsReadPort = async (
   });
 };
 
-// #110 — PAR-CONTRACT-COUNT-BACKFILL: leitura de contagem de contratos vivos por contraparte,
-// consumida pelo job de backfill do partners (`src/jobs/partners/contract-count-backfill/`).
-// Espelha `buildContractsReadPort` — mesma forma, mesmo driver, sem applyMigrations.
-
 export type ContractsContractCountReadPort = ContractCountReadPort &
   Readonly<{ close: () => Promise<void> }>;
 
@@ -78,7 +63,6 @@ export type BuildContractsContractCountReadPortError = MysqlDriverError;
 export const buildContractsContractCountReadPort = async (
   opts: BuildContractsContractCountReadPortOptions,
 ): Promise<Result<ContractsContractCountReadPort, BuildContractsContractCountReadPortError>> => {
-  // Leitura: as ctr_* já existem (provisionadas pelas migrations do writer). Sem applyMigrations.
   const handleR = await openMysql({
     connectionString: opts.connectionString,
     applyMigrations: false,
@@ -94,10 +78,6 @@ export const buildContractsContractCountReadPort = async (
   });
 };
 
-// REP-6 (#442 · Slice D): resolução em LOTE do NÚMERO do contrato (`sequential_number`) a partir da
-// ref/UUID (`id`), consumida pelo `reports` para costurar a coluna "Número do Contrato" do Relatório
-// Geral. Mesmo driver, sem applyMigrations. Pool boot-scoped: aberto uma vez, fechado no `close()`.
-
 export type ContractsContractNumberReadPort = ContractNumberReadPort &
   Readonly<{ close: () => Promise<void> }>;
 
@@ -107,7 +87,6 @@ export type BuildContractsContractNumberReadPortError = MysqlDriverError;
 export const buildContractsContractNumberReadPort = async (
   opts: BuildContractsContractNumberReadPortOptions,
 ): Promise<Result<ContractsContractNumberReadPort, BuildContractsContractNumberReadPortError>> => {
-  // Leitura: as ctr_* já existem (provisionadas pelas migrations do writer). Sem applyMigrations.
   const handleR = await openMysql({
     connectionString: opts.connectionString,
     applyMigrations: false,

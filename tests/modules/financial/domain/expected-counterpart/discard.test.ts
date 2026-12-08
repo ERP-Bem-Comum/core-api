@@ -1,11 +1,3 @@
-/**
- * W0 RED — FIN-COUNTERPART-UNDO (US3 · spec 029 · #269). Domínio: `ExpectedCounterpart.discard` e
- * `reopen` — desfazer a conciliação de origem trata a contrapartida. RED por inexistência das operações.
- *
- * CA1: discard numa Pending → Discarded + TransferCounterpartDiscarded.
- * CA2: reopen numa Matched → Pending (limpa matchedTransactionRef).
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 

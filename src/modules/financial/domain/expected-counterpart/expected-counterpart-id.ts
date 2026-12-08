@@ -2,8 +2,6 @@ import { type Result, ok, err } from '#src/shared/primitives/result.ts';
 import { newUuid, isUuidV4 } from '#src/shared/utils/id.ts';
 import type { Brand } from '#src/shared/primitives/brand.ts';
 
-// Padrão D (module-as-namespace): `import * as ExpectedCounterpartId from './expected-counterpart-id.ts'`.
-
 export type ExpectedCounterpartId = Brand<string, 'ExpectedCounterpartId'>;
 export type ExpectedCounterpartIdError = 'expected-counterpart-id-invalid';
 

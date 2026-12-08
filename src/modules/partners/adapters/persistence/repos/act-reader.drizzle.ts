@@ -1,9 +1,3 @@
-/**
- * Adapter Drizzle do `ActReader` (módulo partners) — LEITURA read-only.
- * SELECT → `actFromRow` + projeta legacyId/createdAt/updatedAt. Espelha
- * `supplier-reader.drizzle.ts`. ADR-0014 (só `par_*`). ADR-0020 (SELECT). Zero throw na borda.
- */
-
 import { eq } from 'drizzle-orm';
 import process from 'node:process';
 
@@ -17,9 +11,7 @@ import type { ActId } from '#src/modules/partners/domain/act/act-id.ts';
 import { actFromRow } from '../mappers/act.mapper.ts';
 import type { PartnersMysqlHandle } from '../drivers/mysql-driver.ts';
 
-export const createDrizzleActReader = (
-  handle: PartnersMysqlHandle, // eslint-disable-line @typescript-eslint/prefer-readonly-parameter-types
-): ActReader => {
+export const createDrizzleActReader = (handle: PartnersMysqlHandle): ActReader => {
   const { db, schema } = handle;
 
   const getById = async (id: ActId): Promise<Result<ActReadRecord | null, ActReaderError>> => {
@@ -33,12 +25,11 @@ export const createDrizzleActReader = (
       if (row === undefined) return ok(null);
       const mapped = actFromRow(row);
       if (!mapped.ok) {
-        process.stderr.write(`[partners-act-reader:mapper] ${mapped.error}\n`);
+        process.stderr.write(`[partners-act-reader:mapper] ${JSON.stringify(mapped.error)}\n`);
         return err('act-read-unavailable');
       }
       return ok({
         act: mapped.value,
-        legacyId: row.legacyId,
         createdAt: row.createdAt,
         updatedAt: row.updatedAt,
       });
@@ -55,12 +46,13 @@ export const createDrizzleActReader = (
       for (const row of rows) {
         const mapped = actFromRow(row);
         if (!mapped.ok) {
-          process.stderr.write(`[partners-act-reader:list-mapper] ${mapped.error}\n`);
+          process.stderr.write(
+            `[partners-act-reader:list-mapper] ${JSON.stringify(mapped.error)}\n`,
+          );
           return err('act-read-unavailable');
         }
         records.push({
           act: mapped.value,
-          legacyId: row.legacyId,
           createdAt: row.createdAt,
           updatedAt: row.updatedAt,
         });

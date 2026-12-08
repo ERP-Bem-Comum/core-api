@@ -1,19 +1,3 @@
-/**
- * CTR-HTTP-CONTRACT-DETAIL-CHILDREN-FILES — W0 (RED) — mapper agregado+filhos -> DTO de detalhe.
- *
- * DEVE FALHAR: `contractToDetailDto` ainda não existe em
- * `#src/modules/contracts/adapters/http/contract-dto.ts`, nem o tipo `ContractDetail`
- * (read-model) em `application/use-cases/get-contract-detail.ts`.
- *
- * GREEN quando W1 entregar o read-model + o mapper que:
- *   - reusa `contractToListItem` para o cabeçalho do contrato;
- *   - mapeia os 4 kinds de aditivo (Addition/Suppression/TermChange/Misc) -> JSON plano;
- *   - mapeia os 3 estados de documento (Active/Superseded/LogicallyDeleted) com `status`;
- *   - ordena `amendments[]` por `amendmentNumber` asc.
- *
- * Sem MySQL — fixtures de domínio puro.
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 
@@ -37,7 +21,6 @@ import { buildContract, buildAmendment } from '../persistence/fixtures.ts';
 
 const CONTRACT_ID = '11111111-1111-4111-8111-111111111111';
 
-// Bloco do contratado composto na borda — neste mapper unit, snapshot já resolvido.
 const CONTRACTOR_BLOCK = {
   type: 'supplier' as const,
   id: '55555555-5555-4555-8555-555555555555',

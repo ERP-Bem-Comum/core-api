@@ -1,7 +1,3 @@
-// Adapter S3/MinIO do LogoStorage (produção, ADR-0019). Port próprio (ADR-0006).
-// upload -> PutObjectCommand; remove -> DeleteObjectCommand (idempotente).
-// try/catch só aqui; resultado sempre Result<void, LogoStorageError>.
-
 import {
   S3Client,
   PutObjectCommand,
@@ -33,9 +29,6 @@ export const createS3LogoStorage = (config: LogoS3Config): LogoStorage => {
   const client = new S3Client({
     endpoint: config.endpoint,
     region: config.region,
-    // Credenciais injetadas apenas quando presentes (dev/MinIO/Magalu).
-    // Ausentes -> SDK resolve via provider chain (IAM Role ECS/IMDS — prod AWS).
-    // Invariante XOR: se accessKeyId presente, secretAccessKey tambem esta (garantido pelo caller).
     ...(config.accessKeyId !== undefined
       ? {
           credentials: {
@@ -48,10 +41,7 @@ export const createS3LogoStorage = (config: LogoS3Config): LogoStorage => {
     forcePathStyle: config.forcePathStyle,
   });
 
-  const upload = async (
-    // eslint-disable-next-line @typescript-eslint/prefer-readonly-parameter-types
-    input: UploadLogoInput,
-  ): Promise<Result<void, LogoStorageError>> => {
+  const upload = async (input: UploadLogoInput): Promise<Result<void, LogoStorageError>> => {
     try {
       await client.send(
         new PutObjectCommand({
@@ -83,7 +73,6 @@ export const createS3LogoStorage = (config: LogoS3Config): LogoStorage => {
       const bytes = await res.Body.transformToByteArray();
       return ok({ bytes, contentType: res.ContentType ?? 'application/octet-stream' });
     } catch (cause) {
-      // NoSuchKey (GetObject) / NotFound (S3-compat variantes) -> objeto ausente, nao indisponibilidade.
       const name = cause instanceof Error ? cause.name : '';
       if (name === 'NoSuchKey' || name === 'NotFound') return err('logo-object-missing');
       return err('logo-storage-unavailable');

@@ -1,15 +1,3 @@
-/**
- * COLLABORATORS-HTTP-REGISTER (P2) — W0 (RED) — POST cadastro + PATCH complete-registration.
- *
- * DEVE FALHAR: as rotas de escrita não existem; o composition não expõe
- * `registerCollaborator`/`completeCollaboratorRegistration` nem o writer repo. GREEN quando
- * o W1 entregar: writer pool, POST /collaborators (201 + Location) e
- * PATCH /:id/complete-registration (200), com mapeamento erro→HTTP.
- *
- * Driver memory: register/complete usam o MESMO writer repo, então POST→PATCH no mesmo id
- * funciona sem seed.
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 

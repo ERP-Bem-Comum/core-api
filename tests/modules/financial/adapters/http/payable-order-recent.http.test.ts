@@ -1,11 +1,3 @@
-/**
- * FIN-PAYABLE-ORDER-RECENT — W0 (RED) — #263: título recém-lançado no topo da pág. 1.
- *
- * `GET /payable-titles` ordenava por `dueDate asc`. A P.O. quer o lançamento mais recente no topo
- * (`createdAt desc`). Seed com vencimentos fora de ordem de criação: sob `dueDate asc` o topo seria
- * o de vencimento mais próximo; sob `createdAt desc`, o último lançado. Cobre CA1/CA2.
- */
-
 import { describe, it, before, after } from 'node:test';
 import { strict as assert } from 'node:assert';
 import type { preHandlerAsyncHookHandler } from 'fastify';
@@ -81,7 +73,6 @@ before(async () => {
       headers: { authorization: `Bearer ${WRITER}` },
       payload: body,
     });
-  // Ordem de criação: A → B → C. Vencimentos FORA dessa ordem (A mais próximo, C no meio, B distante).
   await post(openBody('OPEN-A', '2026-01-31'));
   await post(openBody('OPEN-B', '2026-12-31'));
   await post(openBody('OPEN-C', '2026-06-30'));

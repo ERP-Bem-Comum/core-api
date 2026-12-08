@@ -1,18 +1,3 @@
-/**
- * W0 (RED) - AUTH-ARCHIVE-ROLE: PATCH /api/v1/roles/:id/deactivate (US7 spec 006).
- *
- * DEVE FALHAR em W0 - a rota de desativacao ainda nao existe. Driver memory; fastify.inject.
- * Permission de hook: role:update. Cobre 200 (papel desativado: active false), 409 (papel ainda
- * atribuido a usuarios -> bloqueado, FR-012), 403 (sem role:update), 401 (sem token) e 404 (id
- * inexistente). ASCII puro.
- *
- * Observacao sobre o 409: no driver memory o RoleRepository.isInUse e governado por markInUse
- * (simula a juncao auth_user_role), NAO pela atribuicao real via HTTP. buildAuthHttpDeps nao
- * expoe o store; por isso as rotas de roles (createRole/listRoles/updateRole/archiveRole) sao
- * cabladas sobre um InMemoryRoleStore proprio que o teste controla. Auth/login continuam vindo
- * de buildAuthHttpDeps (as permissoes do admin vivem no agregado User, nao no role store).
- */
-
 import { describe, it, before, after } from 'node:test';
 import { strict as assert } from 'node:assert';
 
@@ -54,7 +39,6 @@ const makeApp = async (): Promise<{
       ],
     },
   });
-  // Role store proprio (controlavel via markInUse) por tras das rotas de roles.
   const store = makeInMemoryRoleStore();
   const requireAuth = makeRequireAuth(authDeps.verifyAccessToken);
   const app = await buildApp({
@@ -166,7 +150,6 @@ describe('AUTH-ARCHIVE-ROLE — PATCH /api/v1/roles/:id/deactivate', () => {
 
   it('409 papel ainda atribuido a usuarios (FR-012)', async () => {
     const id = await createRoleHttp(app, adminToken, 'em-uso-409', ['role:read']);
-    // Simula a juncao auth_user_role: o papel esta atribuido a ao menos um usuario.
     const roleId = RoleId.rehydrate(id);
     assert.equal(roleId.ok, true);
     if (!roleId.ok) return;

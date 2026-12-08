@@ -33,7 +33,7 @@ export const InMemoryProgramRepository = (
     findById: async (id) => ok(map.get(id) ?? null),
 
     findBySigla: async (siglaNormalized) =>
-      ok([...map.values()].find((p) => String(p.sigla) === siglaNormalized) ?? null),
+      ok(map.values().find((p) => String(p.sigla) === siglaNormalized) ?? null),
 
     listPaged: async (query): Promise<Result<ProgramPage, never>> => {
       const filtered = [...map.values()]
@@ -49,14 +49,29 @@ export const InMemoryProgramRepository = (
     },
 
     nextProgramNumber: async () => {
-      const max = [...map.values()].reduce(
-        (m, p) => (p.programNumber > m ? p.programNumber : m),
-        0,
-      );
+      const max = map.values().reduce((m, p) => (p.programNumber > m ? p.programNumber : m), 0);
       return ok(max + 1);
     },
 
+    create: async (program, events) => {
+      if (map.has(program.id)) return err('program-repo-conflict');
+      const taken = map
+        .values()
+        .some(
+          (p) =>
+            String(p.sigla) === String(program.sigla) || p.programNumber === program.programNumber,
+        );
+      if (taken) return err('program-repo-conflict');
+      map.set(program.id, program);
+      if (events.length > 0) {
+        const appended = await outbox.append(events);
+        if (!appended.ok) return err(appended.error);
+      }
+      return ok(undefined);
+    },
+
     save: async (program, events) => {
+      if (!map.has(program.id)) return err('program-not-found');
       map.set(program.id, program);
       if (events.length > 0) {
         const appended = await outbox.append(events);

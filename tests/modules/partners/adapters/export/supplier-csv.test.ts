@@ -61,7 +61,6 @@ const makeInactive = (over: Partial<ReturnType<typeof baseInput>> = {}): Supplie
   return r.value.supplier;
 };
 
-// Linhas de dados: split por CRLF descarta header (idx 0) e o '' final (terminador).
 const dataLines = (csv: string): readonly string[] =>
   csv
     .split(LINE_TERMINATOR)
@@ -89,13 +88,13 @@ describe('suppliersToCsv — Active com bankAccount', () => {
     const s = makeActive({ bankAccount: bankInput(), pixKey: null });
     const cells = dataLines(suppliersToCsv([s]))[0]?.split(',') ?? [];
     assert.equal(cells[7], 'Active');
-    assert.equal(cells[8], '001'); // bankAccountBank
-    assert.equal(cells[9], '0001-2'); // bankAccountAgency
-    assert.equal(cells[10], '123456'); // bankAccountNumber
-    assert.equal(cells[11], '7'); // bankAccountCheckDigit
-    assert.equal(cells[12], ''); // pixKeyType
-    assert.equal(cells[13], ''); // pixKey
-    assert.equal(cells[14], ''); // deactivatedAt
+    assert.equal(cells[8], '001');
+    assert.equal(cells[9], '0001-2');
+    assert.equal(cells[10], '123456');
+    assert.equal(cells[11], '7');
+    assert.equal(cells[12], '');
+    assert.equal(cells[13], '');
+    assert.equal(cells[14], '');
   });
 
   it('documento é o valor normalizado do VO', () => {
@@ -113,8 +112,8 @@ describe('suppliersToCsv — Active com pixKey', () => {
     assert.equal(cells[9], '');
     assert.equal(cells[10], '');
     assert.equal(cells[11], '');
-    assert.equal(cells[12], 'email'); // pixKeyType
-    assert.equal(cells[13], 'contato@fornecedor.com.br'); // pixKey
+    assert.equal(cells[12], 'email');
+    assert.equal(cells[13], 'contato@fornecedor.com.br');
     assert.equal(cells[14], '');
   });
 });

@@ -1,15 +1,3 @@
-/**
- * Composição de leitura do CONTRATADO na borda HTTP (rota gorda transitória — ADR-0032).
- *
- * Lê o contratado pela `public-api` de Parceiros (`ContractorReadPort`, ADR-0006/0014)
- * a partir da referência leve `ContractorRef` do agregado, e projeta o `snapshot` plano
- * que o detalhe do contrato expõe. NUNCA toca `par_*` direto.
- *
- * Degradação graciosa (FR-006, anti-oráculo): not-found, erro de IO e timeout colapsam
- * no MESMO `snapshot: null` — sem distinguir o motivo (evita oráculo de enumeração de
- * ids de parceiros). A indisponibilidade de Parceiros não derruba a leitura do contrato.
- */
-
 import type { ContractorType } from '../../domain/shared/contractor.ts';
 import type {
   BankAccount,
@@ -20,16 +8,12 @@ import type {
 
 const DEFAULT_TIMEOUT_MS = 2_000;
 
-// Referência leve aceita pela composição. `ContractorId` (branded) é assignable a
-// `string`, então o `contractor` do agregado entra sem cast; testes passam `id` plano.
 type ContractorRefLike = Readonly<{ type: ContractorType; id: string }>;
 
 export type ContractorSnapshot = Readonly<{
   name: string;
   document: string;
   updatedAt: string;
-  // Bancário/PIX existem só para Supplier (o domínio de Parceiros só modela destino
-  // de pagamento em supplier). Ausentes para os demais tipos.
   bankAccount?: BankAccount | null;
   pixKey?: PixKey | null;
 }>;
@@ -52,8 +36,7 @@ const viewToSnapshot = (view: ContractorView): ContractorSnapshot =>
         pixKey: view.pixKey,
       }
     : view.type === 'act'
-      ? // ACT identifica-se pela razão social (corporateName) — não pelo objeto do acordo (name).
-        {
+      ? {
           name: view.corporateName,
           document: view.document,
           updatedAt: view.updatedAt.toISOString(),
@@ -76,12 +59,8 @@ const readByType = (
   }
 };
 
-// Sentinela de timeout — resolve com `onTimeout` (colapsa no mesmo resultado da degradação).
 const withTimeout = async <T>(p: Promise<T>, ms: number, onTimeout: T): Promise<T> => {
-  let fire: (value: T) => void = () => undefined;
-  const timeout = new Promise<T>((resolve) => {
-    fire = resolve;
-  });
+  const { promise: timeout, resolve: fire } = Promise.withResolvers<T>();
   const timer = setTimeout(() => {
     fire(onTimeout);
   }, ms);
@@ -92,11 +71,7 @@ const withTimeout = async <T>(p: Promise<T>, ms: number, onTimeout: T): Promise<
   }
 };
 
-/**
- * Compõe o bloco `contractor` do detalhe. Sempre devolve `{ type, id }`; `snapshot` é
- * `null` em qualquer falha (degradação graciosa, FR-006). `port` ausente (ex.: driver
- * memory sem Parceiros) também produz `snapshot: null`.
- */
+/** Compõe o bloco `contractor` do detalhe. */
 export const composeContractor = async (
   port: ContractorReadPort | null,
   ref: ContractorRefLike,

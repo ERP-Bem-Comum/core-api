@@ -1,12 +1,3 @@
-/**
- * Suite de contrato compartilhada para UserRepository + UserReader (modulo auth).
- *
- * Recebe um factory que devolve { repository, reader } sobre o mesmo store. Toda implementacao
- * (InMemory, Drizzle/MySQL futuro) passa pelos MESMOS cenarios. NAO executa direto (sem .test.ts).
- *
- * ASCII puro.
- */
-
 import { describe, it, beforeEach } from 'node:test';
 import { strict as assert } from 'node:assert';
 
@@ -27,20 +18,15 @@ interface UserRepoSetup {
   teardown?: () => Promise<void>;
 }
 
-// Aceita setup sincrono (InMemory) ou assincrono (Drizzle/MySQL futuro) — `await` lida com ambos.
 export interface UserRepoFactory {
   make: () => UserRepoSetup | Promise<UserRepoSetup>;
 }
 
 const AT = new Date('2026-05-27T12:00:00.000Z');
 
-// CPFs sinteticos validos por checksum, ja em uso nas fixtures do modulo auth. Nao introduzir
-// numero novo aqui: os repositorios sao publicos e fixture e o caminho por onde dado de cadastro
-// real entra.
 const CPF_A = '52998224725';
 const CPF_B = '11144477735';
 
-// `rawCpf` ausente -> user sem perfil (cpf null), como nasce pelo register/OIDC.
 const buildActive = (rawEmail: string, rawCpf?: string): ActiveUser => {
   const email = Email.parse(rawEmail);
   const hash = PasswordHash.fromString('$argon2id$x');
@@ -75,10 +61,10 @@ export const runUserRepositoryContract = (label: string, factory: UserRepoFactor
       if (teardown) await teardown();
     };
 
-    it('CA1: save -> findById retorna o user salvo', async () => {
+    it('CA1: create -> findById retorna o user criado', async () => {
       const user = buildActive('user@example.com');
-      const saved = await repository.save(user);
-      assert.equal(saved.ok, true);
+      const created = await repository.create(user);
+      assert.equal(created.ok, true);
 
       const found = await reader.findById(user.id);
       assert.equal(found.ok, true);
@@ -93,9 +79,9 @@ export const runUserRepositoryContract = (label: string, factory: UserRepoFactor
       await cleanup();
     });
 
-    it('CA3: save -> findByEmail retorna o user', async () => {
+    it('CA3: create -> findByEmail retorna o user', async () => {
       const user = buildActive('person@example.com');
-      await repository.save(user);
+      await repository.create(user);
 
       const found = await reader.findByEmail(user.email);
       assert.equal(found.ok, true);
@@ -112,9 +98,9 @@ export const runUserRepositoryContract = (label: string, factory: UserRepoFactor
       await cleanup();
     });
 
-    it('CA5: save de mesmo id faz upsert (status atualizado)', async () => {
+    it('CA5: save de user gravado atualiza o status', async () => {
       const user = buildActive('upsert@example.com');
-      await repository.save(user);
+      await repository.create(user);
       const { user: disabled } = User.disable(user, AT);
       await repository.save(disabled);
 
@@ -124,41 +110,35 @@ export const runUserRepositoryContract = (label: string, factory: UserRepoFactor
       await cleanup();
     });
 
-    it('CA6: save de e-mail duplicado (outro id) -> email-already-registered', async () => {
+    it('CA6: create de e-mail duplicado (outro id) -> email-already-registered', async () => {
       const a = buildActive('dup@example.com');
-      const savedA = await repository.save(a);
-      assert.equal(savedA.ok, true);
+      const createdA = await repository.create(a);
+      assert.equal(createdA.ok, true);
 
-      const b = buildActive('dup@example.com'); // mesmo e-mail, id diferente
-      const savedB = await repository.save(b);
-      assert.equal(savedB.ok, false);
-      if (!savedB.ok) assert.equal(savedB.error, 'email-already-registered');
+      const b = buildActive('dup@example.com');
+      const createdB = await repository.create(b);
+      assert.equal(createdB.ok, false);
+      if (!createdB.ok) assert.equal(createdB.error, 'email-already-registered');
       await cleanup();
     });
 
-    // F7 (ciclo de QA 05/10): dois usuarios com o MESMO cpf e e-mails diferentes eram ambos
-    // aceitos — duplicacao de identidade, porque cpf e documento. A garantia vive no UNIQUE
-    // auth_user_cpf_idx (migration 0010); o contrato a cobra do PORT, nao de uma implementacao.
-    it('CA7: save de cpf duplicado (outro id, outro e-mail) -> cpf-already-registered', async () => {
+    it('CA7: create de cpf duplicado (outro id, outro e-mail) -> cpf-already-registered', async () => {
       const a = buildActive('cpf-a@example.com', CPF_A);
-      const savedA = await repository.save(a);
-      assert.equal(savedA.ok, true);
+      const createdA = await repository.create(a);
+      assert.equal(createdA.ok, true);
 
-      const b = buildActive('cpf-b@example.com', CPF_A); // mesmo cpf, e-mail e id diferentes
-      const savedB = await repository.save(b);
-      assert.equal(savedB.ok, false);
-      if (!savedB.ok) assert.equal(savedB.error, 'cpf-already-registered');
+      const b = buildActive('cpf-b@example.com', CPF_A);
+      const createdB = await repository.create(b);
+      assert.equal(createdB.ok, false);
+      if (!createdB.ok) assert.equal(createdB.error, 'cpf-already-registered');
       await cleanup();
     });
 
-    // O lado negativo, e o que um fake erra com mais facilidade: cpf null NAO e duplicata.
-    // O InnoDB permite multiplos NULL num indice UNIQUE, e quem nasce pelo register/OIDC tem
-    // cpf null — se isto colidisse, nenhum usuario sem perfil poderia ser criado apos o primeiro.
     it('CA8: dois users sem cpf (null) coexistem — null nao colide no UNIQUE', async () => {
       const a = buildActive('nocpf-a@example.com');
       const b = buildActive('nocpf-b@example.com');
-      assert.equal((await repository.save(a)).ok, true);
-      assert.equal((await repository.save(b)).ok, true);
+      assert.equal((await repository.create(a)).ok, true);
+      assert.equal((await repository.create(b)).ok, true);
 
       const found = await reader.findById(b.id);
       assert.equal(found.ok, true);
@@ -166,11 +146,9 @@ export const runUserRepositoryContract = (label: string, factory: UserRepoFactor
       await cleanup();
     });
 
-    // Reescrever o PROPRIO registro nao e duplicata: o upsert por id (CA5) tem de continuar
-    // valendo para quem tem cpf, senao nenhum usuario com perfil poderia ser atualizado.
-    it('CA9: save do mesmo id com o mesmo cpf faz upsert, nao conflito', async () => {
+    it('CA9: save do mesmo id com o mesmo cpf atualiza, nao conflita', async () => {
       const user = buildActive('upsert-cpf@example.com', CPF_B);
-      assert.equal((await repository.save(user)).ok, true);
+      assert.equal((await repository.create(user)).ok, true);
 
       const { user: disabled } = User.disable(user, AT);
       const resaved = await repository.save(disabled);
@@ -179,6 +157,34 @@ export const runUserRepositoryContract = (label: string, factory: UserRepoFactor
       const found = await reader.findById(user.id);
       assert.equal(found.ok, true);
       if (found.ok) assert.equal(found.value?.status, 'disabled');
+      await cleanup();
+    });
+
+    it('CA10: create de id ja gravado e recusado sem alterar o existente', async () => {
+      const user = buildActive('same-id@example.com');
+      assert.equal((await repository.create(user)).ok, true);
+      const { user: disabled } = User.disable(user, AT);
+
+      const again = await repository.create(disabled);
+
+      assert.equal(again.ok, false);
+      if (!again.ok) assert.equal(again.error, 'user-already-exists');
+      const found = await reader.findById(user.id);
+      assert.equal(found.ok, true);
+      if (found.ok) assert.equal(found.value?.status, 'active');
+      await cleanup();
+    });
+
+    it('CA11: save de id nunca criado devolve user-not-found e nao grava', async () => {
+      const user = buildActive('ghost-save@example.com');
+
+      const saved = await repository.save(user);
+
+      assert.equal(saved.ok, false);
+      if (!saved.ok) assert.equal(saved.error, 'user-not-found');
+      const found = await reader.findById(user.id);
+      assert.equal(found.ok, true);
+      if (found.ok) assert.equal(found.value, null);
       await cleanup();
     });
   });

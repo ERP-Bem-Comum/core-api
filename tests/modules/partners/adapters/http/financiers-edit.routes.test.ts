@@ -1,14 +1,3 @@
-/**
- * FINANCIERS-HTTP-EDIT — W0 (RED) — PUT /api/v1/financiers/:id com RBAC elevado p/ campo vital.
- *
- * DEVE FALHAR: a rota PUT, o use case `editFinancier` no composition, o hook `hasPermission`
- * (auth) e `updateFinancierBodySchema` ainda não existem. GREEN no W1.
- *
- * Regra (decisão do dono): quem tem `financier:write` edita campos não-vitais; mudar o CNPJ
- * (vital) exige `financier:edit-sensitive` (síncrono) → 403 sem ela. PUT total. POST→PUT no
- * mesmo writer repo (memory) — sem depender do reader.
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 
@@ -25,8 +14,8 @@ import {
 import { FINANCIER_PERMISSION } from '#src/modules/partners/public-api/permissions.ts';
 
 const STRONG = 'Str0ng-Passphrase-2026!';
-const WRITER_EMAIL = 'fin.editor@example.com'; // só financier:write
-const DIRECTOR_EMAIL = 'fin.diretor@example.com'; // write + edit-sensitive
+const WRITER_EMAIL = 'fin.editor@example.com';
+const DIRECTOR_EMAIL = 'fin.diretor@example.com';
 const NOPERM_EMAIL = 'sem.permissao@example.com';
 const UUID_INEXISTENTE = '00000000-0000-4000-8000-000000000000';
 const CNPJ_A = '11222333000181';

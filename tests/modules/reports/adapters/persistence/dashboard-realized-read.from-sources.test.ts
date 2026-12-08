@@ -1,17 +1,3 @@
-/**
- * DASH-F4 (widget "Realizado x Previsto mensal" · #112) — W0 RED · costura sobre as duas fontes.
- *
- * Testa o adapter `DashboardRealizedReadFromSources(listPlanned, listRealized)` — molde do
- * `RealizedReadFromSources` do #502. Chama as DUAS fontes (planned por {year, budgetPlanId};
- * realized por {year, budgetPlanRef}) e:
- *   - sucesso: devolve `{ budgetPlanId, year, chart: [12] }` com o rollup de `foldMonthly`;
- *   - fail-closed: se QUALQUER fonte falhar -> `err('dashboard-realized-read-unavailable')`.
- *
- * DEVE FALHAR em W0: o adapter ainda NAO existe (ERR_MODULE_NOT_FOUND). Roda no `pnpm test` PURO.
- *
- * ASCII puro. Codigo EN, comentarios PT-BR.
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 

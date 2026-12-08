@@ -1,17 +1,3 @@
-/**
- * REALIZED-READ — Port de LEITURA (read-only) do "Realizado × Planejado" (S6 do épico #502 ·
- * fatia final de REPORTS-REALIZED-VS-PLANNED · #416).
- *
- * A árvore de 3 níveis (centro → categoria → subcategoria) que a borda HTTP serializa direto.
- * Montada pela costura (`adapters/persistence/realized-read.stitch.ts`) sobre DUAS fontes lidas via
- * public-api (ADR-0006): o ORÇADO (`budget-plans`) e o REALIZADO/PROVISIONADO (`financial`, S5).
- *
- * Contrato da árvore (espelha o legado `openapi.yaml:3070`):
- *  - `months[12]` só em categoria e subcategoria (NUNCA em centro/raiz — o legado não os expõe lá);
- *  - 3 medidas por nó (`totalExpected`/`totalRealized`/`totalProvisioned`), em cents;
- *  - grão de SUBCATEGORIA na folha: realizado/provisionado PREENCHEM a folha (S5 inverteu a premissa
- *    antiga "subcategoria = só previsto"). As somas conservam de baixo pra cima (CA5).
- */
 import type { Result } from '#src/shared/primitives/result.ts';
 
 /** Uma célula mensal (mês 1..12) com as 3 medidas em cents. */
@@ -22,7 +8,7 @@ export type RealizedMonth = Readonly<{
   provisioned: number;
 }>;
 
-/** Folha da árvore: subcategoria. Carrega realizado/provisionado no novo grão (S5). */
+/** Folha da árvore: subcategoria. */
 export type RealizedSubCategory = Readonly<{
   id: string;
   name: string;
@@ -32,7 +18,7 @@ export type RealizedSubCategory = Readonly<{
   months: readonly RealizedMonth[];
 }>;
 
-/** Nível intermediário: categoria. `months[12]` = soma das subcategorias no mês. */
+/** Nível intermediário: categoria. */
 export type RealizedCategory = Readonly<{
   id: string;
   name: string;
@@ -43,7 +29,7 @@ export type RealizedCategory = Readonly<{
   subCategories: readonly RealizedSubCategory[];
 }>;
 
-/** Raiz da subárvore: centro de custo. Sem `months` (espelha o legado). */
+/** Raiz da subárvore: centro de custo. */
 export type RealizedCostCenter = Readonly<{
   id: string;
   name: string;
@@ -54,7 +40,7 @@ export type RealizedCostCenter = Readonly<{
   categories: readonly RealizedCategory[];
 }>;
 
-/** O relatório inteiro. Sem `months` na raiz (espelha o legado). */
+/** O relatório inteiro. */
 export type RealizedReport = Readonly<{
   totalExpected: number;
   totalRealized: number;
@@ -62,11 +48,7 @@ export type RealizedReport = Readonly<{
   costCenters: readonly RealizedCostCenter[];
 }>;
 
-/**
- * Filtro do relatório. `year` OBRIGATÓRIO (o Realizado é sempre de um exercício). Demais opcionais e
- * combináveis; `partnerStateRef` + `partnerMunicipalityRef` juntos = OR (soma as duas Redes, Frente A).
- * Refs OPACOS — este módulo não resolve nome.
- */
+/** Filtro do relatório. */
 export type RealizedFilter = Readonly<{
   year: number;
   programRef?: string;

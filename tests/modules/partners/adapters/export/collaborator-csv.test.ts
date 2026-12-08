@@ -11,8 +11,6 @@ const NOW = new Date('2026-06-01T12:00:00.000Z');
 const START = new Date('2025-02-01T00:00:00.000Z');
 const DEACTIVATED_AT = new Date('2026-06-02T15:30:00.000Z');
 
-// #1072 CA6: as 26 colunas como eram ANTES do #1068 (conferido em `git show 8f018460^`). Quem lê o
-// CSV por posição não pode ter coluna deslocada; coluna nova só entra no FIM (mudança aditiva).
 const HEADER_BEFORE_1068 = [
   'id',
   'name',
@@ -125,15 +123,15 @@ describe('collaboratorsToCsv — header e vazio', () => {
 describe('collaboratorsToCsv — Active + PreRegistration', () => {
   it('status=Active, registrationStatus=PreRegistration, pessoais/soft-delete vazios', () => {
     const cells = dataLines(collaboratorsToCsv([makeActive()]))[0]?.split(',') ?? [];
-    assert.equal(cells[3], '11144477735'); // cpf normalizado
-    assert.equal(cells[8], 'PreRegistration'); // registrationStatus
-    assert.equal(cells[9], 'Active'); // status
-    assert.equal(cells[10], ''); // rg
-    assert.equal(cells[12], ''); // genderIdentity
-    assert.equal(cells[23], ''); // experienceInThePublicSector
-    assert.equal(cells[24], ''); // disableBy
-    assert.equal(cells[25], ''); // deactivatedAt
-    assert.equal(cells[26], ''); // genderIdentityDescription (última coluna — #1072)
+    assert.equal(cells[3], '11144477735');
+    assert.equal(cells[8], 'PreRegistration');
+    assert.equal(cells[9], 'Active');
+    assert.equal(cells[10], '');
+    assert.equal(cells[12], '');
+    assert.equal(cells[23], '');
+    assert.equal(cells[24], '');
+    assert.equal(cells[25], '');
+    assert.equal(cells[26], '');
   });
 
   it('startOfContract em ISO 8601', () => {
@@ -145,13 +143,13 @@ describe('collaboratorsToCsv — Active + PreRegistration', () => {
 describe('collaboratorsToCsv — Active + Complete', () => {
   it('enums pessoais preenchidos e experienceInThePublicSector=true', () => {
     const cells = dataLines(collaboratorsToCsv([makeComplete()]))[0]?.split(',') ?? [];
-    assert.equal(cells[8], 'Complete'); // registrationStatus
-    assert.equal(cells[12], 'MULHER_CIS'); // genderIdentity
-    assert.equal(cells[13], 'PARDO'); // race
-    assert.equal(cells[14], 'ENSINO_SUPERIOR'); // education
-    assert.equal(cells[15], 'ONIVORO'); // foodCategory
-    assert.equal(cells[23], 'true'); // experienceInThePublicSector
-    assert.equal(cells[26], ''); // genderIdentityDescription (null → vazio quando não é OUTRO)
+    assert.equal(cells[8], 'Complete');
+    assert.equal(cells[12], 'MULHER_CIS');
+    assert.equal(cells[13], 'PARDO');
+    assert.equal(cells[14], 'ENSINO_SUPERIOR');
+    assert.equal(cells[15], 'ONIVORO');
+    assert.equal(cells[23], 'true');
+    assert.equal(cells[26], '');
   });
 
   it('genderIdentity=OUTRO expõe o complemento na coluna genderIdentityDescription (#1054)', () => {
@@ -163,8 +161,8 @@ describe('collaboratorsToCsv — Active + Complete', () => {
     );
     assert.ok(done.ok, `fixture inválido: ${done.ok ? '' : done.error}`);
     const cells = dataLines(collaboratorsToCsv([done.value.collaborator]))[0]?.split(',') ?? [];
-    assert.equal(cells[12], 'OUTRO'); // genderIdentity
-    assert.equal(cells[26], 'Agênero'); // genderIdentityDescription (última coluna — #1072)
+    assert.equal(cells[12], 'OUTRO');
+    assert.equal(cells[26], 'Agênero');
   });
 });
 
@@ -174,7 +172,7 @@ describe('collaboratorsToCsv — Inactive', () => {
     assert.equal(cells[9], 'Inactive');
     assert.equal(cells[24], 'TEMPO_CONTRATO_FINALIZADO');
     assert.equal(cells[25], DEACTIVATED_AT.toISOString());
-    assert.equal(cells[26], ''); // genderIdentityDescription
+    assert.equal(cells[26], '');
   });
 });
 

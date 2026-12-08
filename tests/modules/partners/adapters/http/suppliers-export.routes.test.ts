@@ -1,11 +1,3 @@
-/**
- * PARTNERS-SUPPLIER-EXPORT-HTTP — W0 (RED) — GET /api/v1/suppliers/export (CSV).
- *
- * DEVE FALHAR: a rota não existe (404). GREEN quando o W1 entregar a rota que filtra
- * (search/active/categories), serializa via `suppliersToCsv` (util compartilhado, escape
- * anti-fórmula) e responde text/csv + Content-Disposition attachment. `supplier:read`.
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 
@@ -43,12 +35,8 @@ const mk = (over: { name: string; cnpj: string; serviceCategory: string }) =>
     registeredAt: NOW,
   });
 
-const record = (
-  supplier: SupplierReadRecord['supplier'],
-  legacyId: number,
-): SupplierReadRecord => ({
+const record = (supplier: SupplierReadRecord['supplier']): SupplierReadRecord => ({
   supplier,
-  legacyId,
   createdAt: NOW,
   updatedAt: NOW,
 });
@@ -56,10 +44,10 @@ const record = (
 const seedOf = (
   ...specs: { name: string; cnpj: string; serviceCategory: string }[]
 ): readonly SupplierReadRecord[] =>
-  specs.map((s, i) => {
+  specs.map((s) => {
     const r = mk(s);
     assert.ok(r.ok, `fixture ${s.name}: ${r.ok ? '' : r.error}`);
-    return record(r.value.supplier, i + 1);
+    return record(r.value.supplier);
   });
 
 const makeApp = async (records: readonly SupplierReadRecord[]) => {
@@ -171,7 +159,6 @@ describe('PARTNERS-SUPPLIER-EXPORT-HTTP — GET /api/v1/suppliers/export', () =>
       headers: { authorization: `Bearer ${token}` },
     });
     assert.equal(res.statusCode, 200);
-    // escape anti-fórmula do shared/utils/csv.ts: prefixo aspa simples → '=SUM... (entre aspas por conter vírgula)
     assert.match(res.body, /'=SUM/);
     await teardown();
   });

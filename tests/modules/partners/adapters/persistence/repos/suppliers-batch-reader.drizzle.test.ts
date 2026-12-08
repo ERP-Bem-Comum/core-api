@@ -1,8 +1,3 @@
-// Integração e2e do batch reader (#356, CA7): par_suppliers → createDrizzleSuppliersBatchReader →
-// getSuppliersView(refs) resolve N refs em 1 query (`WHERE id IN (...)`, anti-N+1) contra MySQL real.
-// items = refs existentes (só id/name/document/service_category — minimização); missing = ausentes.
-// GATE: só com MYSQL_INTEGRATION=1.
-
 import { describe, before, after, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 import process from 'node:process';
@@ -30,9 +25,6 @@ if (!process.env['MYSQL_INTEGRATION']) {
       if (!r.ok) throw new Error(`[suppliers-batch-reader:e2e] partners: ${r.error}`);
       handle = r.value;
       const t = handle.schema.parSuppliers;
-      // Limpa na ENTRADA por tabela, não por id: um irmão da suíte (supplier-repository, sem afterEach)
-      // deixa resíduo com o MESMO CNPJ e id distinto — delete por id não o pega e colide na UNIQUE
-      // par_suppliers_document_idx (#521). Contrato de isolamento intra-suíte do #535.
       await handle.db.delete(t);
       const row = (id: string, name: string, cnpj: string, cat: string) => ({
         id,
@@ -42,8 +34,6 @@ if (!process.env['MYSQL_INTEGRATION']) {
         corporateName: `${name} LTDA`,
         fantasyName: name,
         serviceCategory: cat,
-        // Alvo de pagamento obrigatório (CHECK par_suppliers_payment_target_chk). Também prova o CA5:
-        // o batch reader NÃO expõe estes campos mesmo estando persistidos.
         bankAccountBank: '001',
         bankAccountAgency: '0001-2',
         bankAccountNumber: '123456',
@@ -79,7 +69,6 @@ if (!process.env['MYSQL_INTEGRATION']) {
       assert.equal(alpha.taxId, '11222333000181');
       assert.equal(alpha.serviceCategory, 'INFORMATICA');
 
-      // CA5 — minimização: o item carrega SÓ os 4 campos mínimos (nada de bancário/PIX/email).
       assert.deepEqual(Object.keys(alpha).sort(), ['name', 'ref', 'serviceCategory', 'taxId']);
     });
   });

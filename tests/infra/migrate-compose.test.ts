@@ -1,26 +1,10 @@
-/**
- * CORE-MIGRATE-JOB — Slice A — Wave W0 (RED)
- *
- * Valida a CONFIG do serviço one-shot `migrate` no compose (CA6/CA7), o secret
- * dedicado (CA8). Sem subir container — só `docker compose config` (resolve
- * profiles/secrets/depends_on). O guard de não-inversão do boot (ex-CA9) saiu daqui:
- * o Slice B (CORE-MIGRATE-BOOT-INVERT) inverte esse invariante.
- *
- * Skip-guard (FIN-TEST-INFRA-SKIP-GUARD): pulado sem o plugin `docker compose` no
- * PATH — NUNCA falha por ambiente.
- *
- * RED esperado: o serviço `migrate` e o secret `migrate_database_url` ainda não
- * existem no compose.yaml.
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { resolve, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 
-const HERE = fileURLToPath(new URL('.', import.meta.url));
+const HERE = import.meta.dirname;
 const PROJECT_ROOT = resolve(HERE, '..', '..');
 const COMPOSE_YAML = join(PROJECT_ROOT, 'compose.yaml');
 const SERVICE = 'migrate';
@@ -130,9 +114,6 @@ describe('CORE-MIGRATE-JOB — serviço migrate no compose (W0)', { skip }, () =
 
   it('CA6g: entrypoint+command executam o run.ts do migrate (não o server.ts)', () => {
     const svc = migrate();
-    // `command` resolvido por `config --format json` vem como `null` quando não
-    // declarado (não `undefined`) — `== null` cobre ambos sem exigir `command: []`
-    // artificial no compose.
     const asArr = (v: readonly string[] | string | null | undefined): readonly string[] =>
       v === null || v === undefined ? [] : typeof v === 'string' ? [v] : v;
     const full = [...asArr(svc?.entrypoint), ...asArr(svc?.command)].join(' ');

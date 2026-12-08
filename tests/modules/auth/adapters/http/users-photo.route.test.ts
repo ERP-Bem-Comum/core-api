@@ -1,11 +1,3 @@
-/**
- * W0 (RED) - AUTH-HTTP-PHOTO: PUT/DELETE /api/v1/users/:id/photo (US6).
- *
- * DEVE FALHAR em W0 - as rotas de foto ainda nao existem (deps.setProfilePhoto/removeProfilePhoto).
- * Driver memory (in-memory storage). Upload binario (octet-stream) + mimeType na query. fastify.inject.
- * ASCII puro.
- */
-
 import { describe, it, before, after } from 'node:test';
 import { strict as assert } from 'node:assert';
 
@@ -90,8 +82,6 @@ const createUser = async (app: AppHandle, token: string): Promise<string> => {
     headers: { authorization: `Bearer ${token}` },
     payload: {
       name: 'Foto User',
-      // cpf derivado do MESMO `seq` que ja torna o e-mail unico: `auth_user_cpf_idx`
-      // (migration 0010) recusa documento repetido, e este helper cria varios usuarios.
       cpf: syntheticCpf(seq),
       email: `foto${seq}@example.com`,
       telephone: '15997133502',
@@ -156,7 +146,6 @@ describe('AUTH-HTTP-PHOTO — PUT/DELETE /api/v1/users/:id/photo', () => {
 
   it('CA5: 422 magic bytes divergentes do mimeType', async () => {
     const id = await createUser(app, adminToken);
-    // declara png mas envia bytes jpeg
     const res = await putPhoto(app, adminToken, id, 'image/png', JPEG);
     assert.equal(res.statusCode, 422);
   });

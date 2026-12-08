@@ -1,12 +1,3 @@
-/**
- * Integração (REP-6 · #442 · Slice A) — openGeneralReportReader (financial public-api).
- * Linhas PLANAS PAGINADAS de `fin_payable_view`, com colunas servíveis via LEFT JOIN same-module
- * (fin_documents.document_number, fin_supplier_view.name, fin_cost_centers.name, fin_categories
- * por category_ref + SELF-JOIN por subcategory_ref). Valida contra MySQL real (OrbStack).
- *
- * GATE: só roda com MYSQL_INTEGRATION=1 (suíte `financial`).
- */
-
 import { describe, it, before, after, beforeEach } from 'node:test';
 import { strict as assert } from 'node:assert';
 import process from 'node:process';
@@ -25,7 +16,7 @@ const connectionString =
 const S1 = 'aa000000-0000-4000-8000-0000000000a1';
 const CC1 = 'cc000000-0000-4000-8000-0000000000c1';
 const CAT1 = 'ca000000-0000-4000-8000-0000000000d1';
-const SUB1 = 'ca000000-0000-4000-8000-0000000000e1'; // subcategoria = folha (parent_id = CAT1)
+const SUB1 = 'ca000000-0000-4000-8000-0000000000e1';
 const DOC1 = 'dc000000-0000-4000-8000-00000000d001';
 const NOW = new Date('2026-07-14T12:00:00.000Z');
 
@@ -48,14 +39,10 @@ if (!process.env['MYSQL_INTEGRATION']) {
     });
 
     beforeEach(async () => {
-      // Read-models sem seed → dono da tabela inteira na entrada.
       await handle.db.delete(handle.schema.finPayableView);
       await handle.db.delete(handle.schema.finSupplierView);
-      // #611: este arquivo agora escreve em fin_payables (recon do displayStatus). Limpa por TABELA na
-      // entrada (contrato de isolamento) — antes de fin_documents, pois referencia-o por FK.
       await handle.db.delete(handle.schema.finPayables);
       await handle.db.delete(handle.schema.finDocuments);
-      // fin_cost_centers/fin_categories TÊM seed (migrations) — limpar só os ids deste teste.
       await handle.db
         .delete(handle.schema.finCostCenters)
         .where(inArray(handle.schema.finCostCenters.id, [CC1]));
@@ -131,7 +118,6 @@ if (!process.env['MYSQL_INTEGRATION']) {
           status: 'Open',
           dueDate: '2026-07-01',
         }),
-        // Cancelled → excluído
         payable({
           payableId: '41000000-0000-4000-8000-000000000041',
           supplierRef: S1,
@@ -263,19 +249,21 @@ if (!process.env['MYSQL_INTEGRATION']) {
         });
       };
 
-      await handle.db.insert(handle.schema.finPayableView).values([
-        pv({}), // P_MATCH
-        pv({ supplierRef: B.sup }),
-        pv({ costCenterRef: B.cc }),
-        pv({ categoryRef: B.cat }),
-        pv({ subcategoryRef: B.sub }),
-        pv({ budgetPlanRef: B.plan }),
-        pv({ programRef: B.prog }),
-        pv({ debitAccountRef: B.ced }),
-        pv({ documentId: DOC_PAID }),
-        pv({ dueDate: DUE_BEFORE }),
-        pv({ dueDate: DUE_AFTER }),
-      ]);
+      await handle.db
+        .insert(handle.schema.finPayableView)
+        .values([
+          pv({}),
+          pv({ supplierRef: B.sup }),
+          pv({ costCenterRef: B.cc }),
+          pv({ categoryRef: B.cat }),
+          pv({ subcategoryRef: B.sub }),
+          pv({ budgetPlanRef: B.plan }),
+          pv({ programRef: B.prog }),
+          pv({ debitAccountRef: B.ced }),
+          pv({ documentId: DOC_PAID }),
+          pv({ dueDate: DUE_BEFORE }),
+          pv({ dueDate: DUE_AFTER }),
+        ]);
 
       const readerR = await openGeneralReportReader({ connectionString });
       if (!readerR.ok) return assert.fail(JSON.stringify(readerR));
@@ -313,7 +301,6 @@ if (!process.env['MYSQL_INTEGRATION']) {
         'janela half-open exclui antes e depois',
       );
 
-      // AND de todos → só P_MATCH.
       assert.equal(
         await totalFor({
           supplierRef: A.sup,
@@ -341,7 +328,6 @@ if (!process.env['MYSQL_INTEGRATION']) {
         status: 'Open',
         createdAt: NOW,
       });
-      // 5 payables com vencimentos distintos e crescentes.
       const dues = ['2026-01-01', '2026-02-01', '2026-03-01', '2026-04-01', '2026-05-01'];
       await handle.db.insert(handle.schema.finPayableView).values(
         dues.map((due, i) =>
@@ -358,7 +344,6 @@ if (!process.env['MYSQL_INTEGRATION']) {
       if (!readerR.ok) return assert.fail(JSON.stringify(readerR));
       const reader = readerR.value;
 
-      // Página 1 de 2 (limit 2), default ORDER dueDate DESC.
       const p1 = await reader.list({}, { page: 1, limit: 2 });
       assert.equal(p1.ok, true, JSON.stringify(p1));
       if (!p1.ok) return;
@@ -369,14 +354,12 @@ if (!process.env['MYSQL_INTEGRATION']) {
       assert.equal(p1.value.items[0]!.dueDate, '2026-05-01', 'DESC: vencimento mais recente 1º');
       assert.equal(p1.value.items[1]!.dueDate, '2026-04-01');
 
-      // Página 3 (limit 2) → 1 item restante.
       const p3 = await reader.list({}, { page: 3, limit: 2 });
       assert.equal(p3.ok, true, JSON.stringify(p3));
       if (!p3.ok) return;
       assert.equal(p3.value.items.length, 1);
       assert.equal(p3.value.items[0]!.dueDate, '2026-01-01');
 
-      // ORDER ASC inverte o topo.
       const asc = await reader.list({ order: 'dueDate:asc' }, { page: 1, limit: 1 });
       assert.equal(asc.ok, true, JSON.stringify(asc));
       if (!asc.ok) return;
@@ -438,9 +421,9 @@ if (!process.env['MYSQL_INTEGRATION']) {
     });
 
     it('CA6 (Slice B · #442): payee_kind projetado por COALESCE; supplierRef = ref do favorecido', async () => {
-      const DOC_FIN = 'd0000000-0000-4000-8000-00000000df01'; // payee_kind = 'financier'
-      const DOC_COL = 'd0000000-0000-4000-8000-00000000dc01'; // payee_kind = 'collaborator'
-      const DOC_LEG = 'd0000000-0000-4000-8000-00000000de01'; // payee_kind NULL → 'supplier'
+      const DOC_FIN = 'd0000000-0000-4000-8000-00000000df01';
+      const DOC_COL = 'd0000000-0000-4000-8000-00000000dc01';
+      const DOC_LEG = 'd0000000-0000-4000-8000-00000000de01';
       const FIN_REF = 'e1000000-0000-4000-8000-0000000000e1';
       const COL_REF = 'e2000000-0000-4000-8000-0000000000e2';
       const SUP_REF = 'e3000000-0000-4000-8000-0000000000e3';
@@ -448,7 +431,6 @@ if (!process.env['MYSQL_INTEGRATION']) {
       await handle.db.insert(handle.schema.finDocuments).values([
         { id: DOC_FIN, payeeKind: 'financier', status: 'Open', createdAt: NOW },
         { id: DOC_COL, payeeKind: 'collaborator', status: 'Open', createdAt: NOW },
-        // payee_kind NULL (pré-#90) → lido como 'supplier' pelo COALESCE.
         { id: DOC_LEG, payeeKind: null, status: 'Open', createdAt: NOW },
       ]);
 
@@ -502,14 +484,10 @@ if (!process.env['MYSQL_INTEGRATION']) {
       assert.equal(leg.supplierRef, SUP_REF);
     });
 
-    // #611 — a linha EXIBE e o filtro CASA pelo `displayStatus` (o MESMO do Contas a Pagar): derivado
-    // de fin_documents.status + recon sobre fin_payables. Cenário: doc Approved (sem títulos) +
-    // doc Paid TOTALMENTE Reconciled (todos os fin_payables Reconciled → displayStatus 'Reconciled') +
-    // doc Paid PARCIALMENTE conciliado (nem todos Reconciled → permanece 'Paid').
     it('CA7 (#611): linha exibe displayStatus; filtro e total recortam pelo displayStatus', async () => {
-      const DOC_APP = 'd0000000-0000-4000-8000-00000000ba01'; // Approved (sem títulos)
-      const DOC_REC = 'd0000000-0000-4000-8000-00000000ba02'; // Paid + todos Reconciled → 'Reconciled'
-      const DOC_PAR = 'd0000000-0000-4000-8000-00000000ba03'; // Paid + parcial → permanece 'Paid'
+      const DOC_APP = 'd0000000-0000-4000-8000-00000000ba01';
+      const DOC_REC = 'd0000000-0000-4000-8000-00000000ba02';
+      const DOC_PAR = 'd0000000-0000-4000-8000-00000000ba03';
 
       await handle.db.insert(handle.schema.finDocuments).values([
         { id: DOC_APP, status: 'Approved', createdAt: NOW },
@@ -517,7 +495,6 @@ if (!process.env['MYSQL_INTEGRATION']) {
         { id: DOC_PAR, status: 'Paid', createdAt: NOW },
       ]);
 
-      // fin_payables — a tabela-fonte com os 8 status (o recon usa ESTA, não o payable-view reduzido).
       const finPayable = (
         id: string,
         documentId: string,
@@ -531,19 +508,18 @@ if (!process.env['MYSQL_INTEGRATION']) {
         value: 100000,
         dueDate: new Date('2026-07-01T00:00:00.000Z'),
         paymentMethod: 'PIX',
-        paidAt: status === 'Paid' ? NOW : null, // CHECK: 'Paid' exige paid_at
+        paidAt: status === 'Paid' ? NOW : null,
         createdAt: NOW,
       });
-      await handle.db.insert(handle.schema.finPayables).values([
-        // DOC_REC: TODOS Reconciled → conciliado.
-        finPayable('ba100000-0000-4000-8000-000000000001', DOC_REC, 'Reconciled'),
-        finPayable('ba100000-0000-4000-8000-000000000002', DOC_REC, 'Reconciled'),
-        // DOC_PAR: um Reconciled + um Open → parcial (não conciliado).
-        finPayable('ba200000-0000-4000-8000-000000000001', DOC_PAR, 'Reconciled'),
-        finPayable('ba200000-0000-4000-8000-000000000002', DOC_PAR, 'Open'),
-      ]);
+      await handle.db
+        .insert(handle.schema.finPayables)
+        .values([
+          finPayable('ba100000-0000-4000-8000-000000000001', DOC_REC, 'Reconciled'),
+          finPayable('ba100000-0000-4000-8000-000000000002', DOC_REC, 'Reconciled'),
+          finPayable('ba200000-0000-4000-8000-000000000001', DOC_PAR, 'Reconciled'),
+          finPayable('ba200000-0000-4000-8000-000000000002', DOC_PAR, 'Open'),
+        ]);
 
-      // Grid: 1 linha por documento (fin_payable_view; status próprio é o reduzido, irrelevante ao #611).
       await handle.db.insert(handle.schema.finPayableView).values([
         payable({
           payableId: 'ba300000-0000-4000-8000-000000000001',
@@ -572,7 +548,6 @@ if (!process.env['MYSQL_INTEGRATION']) {
       if (!readerR.ok) return assert.fail(JSON.stringify(readerR));
       const reader = readerR.value;
 
-      // (a) a linha retorna status = displayStatus.
       const all = await reader.list({}, { page: 1, limit: 50 });
       assert.equal(all.ok, true, JSON.stringify(all));
       if (!all.ok) return;
@@ -581,7 +556,6 @@ if (!process.env['MYSQL_INTEGRATION']) {
       assert.equal(byDoc.get(DOC_REC), 'Reconciled', 'doc Paid + todos Reconciled → Reconciled');
       assert.equal(byDoc.get(DOC_PAR), 'Paid', 'doc Paid parcial → permanece Paid');
 
-      // (b) filtro status=Approved traz a linha do doc Approved (o bug: dava 0 antes).
       const app = await reader.list({ status: 'Approved' }, { page: 1, limit: 50 });
       assert.equal(app.ok, true, JSON.stringify(app));
       if (!app.ok) return;
@@ -589,7 +563,6 @@ if (!process.env['MYSQL_INTEGRATION']) {
       assert.equal(app.value.items.length, 1);
       assert.equal(app.value.items[0]!.documentId, DOC_APP);
 
-      // (c) filtro status=Reconciled traz só o totalmente conciliado.
       const rec = await reader.list({ status: 'Reconciled' }, { page: 1, limit: 50 });
       assert.equal(rec.ok, true, JSON.stringify(rec));
       if (!rec.ok) return;
@@ -597,7 +570,6 @@ if (!process.env['MYSQL_INTEGRATION']) {
       assert.equal(rec.value.items.length, 1);
       assert.equal(rec.value.items[0]!.documentId, DOC_REC);
 
-      // (d) filtro status=Paid isola o parcialmente conciliado (não vira Reconciled).
       const paid = await reader.list({ status: 'Paid' }, { page: 1, limit: 50 });
       assert.equal(paid.ok, true, JSON.stringify(paid));
       if (!paid.ok) return;

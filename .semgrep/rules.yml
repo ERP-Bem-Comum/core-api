@@ -5,7 +5,7 @@
 # Fixtures anotadas em .semgrep/tests/ (validadas por `semgrep --test`).
 #
 # Diferidas com razao (ver 002-tests/REPORT.md do ticket): no-npm (falso-positiva no proprio
-# block-npm.sh; risco real ja coberto pelo hook + ADR-0012), nodenext-ts-extension (tsc barra,
+# block-npm.pl; risco real ja coberto pelo hook + ADR-0012), nodenext-ts-extension (tsc barra,
 # TS2835), no-throw-exhaustive-default (impreciso em Semgrep).
 rules:
   - id: mysql-enum-forbidden

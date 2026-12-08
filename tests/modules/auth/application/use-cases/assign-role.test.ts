@@ -1,11 +1,3 @@
-/**
- * W0 (RED) - use case assignRole (A9). Ticket: AUTH-USECASE-ASSIGN-ROLE.
- *
- * Atribui um Role a um usuario, AUTORIZANDO o ator (authorize/forbidden, DD-USER-07/DD-USER-02).
- * Ator ganha a permissao 'user:assign-role' no arrange (Role.create + User.assignRole). Popula via
- * registerUser. DEVE FALHAR em W0 (use case inexistente). ASCII puro.
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 
@@ -68,18 +60,17 @@ const registerActive = async (ctx: Ctx, email: string): Promise<ActiveUser> => {
   return r.value.user;
 };
 
-// Ator com a permissao 'user:assign-role' (via admin role) persistido.
 const makeAuthorizedActor = async (ctx: Ctx, email: string): Promise<UserId.UserId> => {
   const actor = await registerActive(ctx, email);
   const adminRole = makeRole('admin', ['user:assign-role']);
-  await ctx.roleStore.repository.save(adminRole);
+  await ctx.roleStore.repository.create(adminRole);
   const { user: withRole } = User.assignRole(actor, adminRole, AT);
   await ctx.userStore.repository.save(withRole);
   return actor.id;
 };
 
 const saveRole = async (ctx: Ctx, role: RoleType): Promise<void> => {
-  await ctx.roleStore.repository.save(role);
+  await ctx.roleStore.repository.create(role);
 };
 
 const targetRolesOf = async (ctx: Ctx, userId: UserId.UserId): Promise<readonly RoleType[]> => {
@@ -121,9 +112,6 @@ describe('assignRole (A9)', () => {
     assert.equal((await targetRolesOf(ctx, targetId)).length, 0);
   });
 
-  // ADR-0052 (W2 M1) — em bypass, a auto-gestão de RBAC também abre: o mesmo ator SEM
-  // 'user:assign-role' atribui a role. É o que permite se auto-recuperar do #462 (dar a si mesmo as
-  // permissões e depois religar o enforced). Sem esta correção, o bypass deixava a gestão travada.
   it('bypass: ator SEM permissao atribui a role mesmo assim (auto-gestão liberada)', async () => {
     const ctx = makeCtx('bypass');
     const actorId = (await registerActive(ctx, ADMIN_EMAIL)).id;

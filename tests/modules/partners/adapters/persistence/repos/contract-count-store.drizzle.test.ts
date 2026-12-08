@@ -1,10 +1,3 @@
-/**
- * PAR-CONTRACT-COUNT-READMODEL (US6b) — store Drizzle do read-model de contagem —
- * gated MYSQL_INTEGRATION=1. `applyMigrations` exercita a migration 0015 (`par_contract_count_view`
- * + `par_contract_count_processed`). Foco: **idempotência por eventId** (dedup) + delta ±1 contra
- * MySQL real. Sem o env, a suite é skipped.
- */
-
 import { describe, it, before, after, beforeEach } from 'node:test';
 import { strict as assert } from 'node:assert';
 

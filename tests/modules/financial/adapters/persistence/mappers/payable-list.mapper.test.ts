@@ -1,7 +1,6 @@
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 
-// W0 RED (#221): o mapper do read path payable-centric ainda não existe.
 import {
   rowToPayableListItem,
   type PayableListRow,

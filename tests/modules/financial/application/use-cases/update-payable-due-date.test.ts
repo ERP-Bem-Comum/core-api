@@ -1,11 +1,3 @@
-/**
- * W0 RED — FIN-PAYABLE-DUEDATE-ISOLATED (#270). Use-case `updatePayableDueDate`: findById → domínio
- * (`Document.updatePayableDueDate`) → save (optimistic lock). RED por inexistência do módulo.
- *
- * CA1: persiste a alteração isolada (só o título alvo; pai/irmãos/documento inalterados).
- * CA3: documento inexistente → document-not-found; título não-pertencente → payable-not-found.
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 
@@ -65,8 +57,6 @@ const createdNfse = (): Document.CreateDocumentOutput => {
   return r.value;
 };
 
-// Leitura e escrita em ports distintos (Fatia 1), sobre o MESMO store e o MESMO outbox — é o que
-// o driver `memory` do composition root monta.
 type Repos = Readonly<{ repo: DocumentRepository; payableRepo: PayableRepository }>;
 
 const makeRepo = (): Repos => {
@@ -144,8 +134,6 @@ describe('financial/application — updatePayableDueDate (#270)', () => {
   });
 });
 
-// Fatia 2 — o CAS por VALOR. Estes casos não existiam porque a proteção era a `version` do
-// documento, que acusava conflito por qualquer mudança nele e nenhuma no título.
 describe('financial/application — updatePayableDueDate sob CAS por valor (Fatia 2)', () => {
   it('reagendar com `expectedDueDate` desatualizado → payable-reschedule-conflict', async () => {
     const { repo, payableRepo } = makeRepo();
@@ -155,7 +143,6 @@ describe('financial/application — updatePayableDueDate sob CAS por valor (Fati
     if (!found.ok || found.value.payables === null) return assert.fail('setup reload');
     const target = String(found.value.payables.parent.id);
 
-    // Operador A reagenda. O título sai de ORIGINAL_DUE.
     const first = await reschedule({
       documentId: String(id),
       payableId: target,
@@ -164,8 +151,6 @@ describe('financial/application — updatePayableDueDate sob CAS por valor (Fati
     });
     assert.equal(first.ok, true, JSON.stringify(first));
 
-    // Operador B ainda tem ORIGINAL_DUE na tela e tenta reagendar para outra data. O CAS recusa —
-    // sem ele, B apagaria a decisão de A sem que ninguém soubesse.
     const second = await reschedule({
       documentId: String(id),
       payableId: target,
@@ -175,7 +160,6 @@ describe('financial/application — updatePayableDueDate sob CAS por valor (Fati
     assert.equal(second.ok, false, 'a escrita cega de B tem de ser recusada');
     if (!second.ok) assert.equal(second.error, 'payable-reschedule-conflict');
 
-    // E o vencimento no banco continua o de A.
     const after = await repo.findById(id);
     if (!after.ok || after.value.payables === null) return assert.fail('reload');
     assert.equal(iso(after.value.payables.parent.dueDate), iso(NEW_DUE));
@@ -196,8 +180,6 @@ describe('financial/application — updatePayableDueDate sob CAS por valor (Fati
       dueDate: NEW_DUE,
       expectedDueDate: ORIGINAL_DUE,
     });
-    // Mesmo `expectedVersion: 0` das duas — no caminho antigo a segunda receberia
-    // `document-version-conflict`, porque a primeira teria incrementado a versão do documento.
     const second = await reschedule({
       documentId: String(id),
       payableId: String(child.id),

@@ -18,7 +18,7 @@ export const getProgram =
   (deps: Deps) =>
   async (cmd: GetProgramCommand): Promise<Result<GetProgramOutput, GetProgramError>> => {
     const id = ProgramId.rehydrate(cmd.programId);
-    if (!id.ok) return err('program-not-found'); // id inválido = fail-closed (404)
+    if (!id.ok) return err('program-not-found');
 
     const fetched = await deps.programRepo.findById(id.value);
     if (!fetched.ok) return fetched;

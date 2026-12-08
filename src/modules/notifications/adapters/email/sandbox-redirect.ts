@@ -1,13 +1,3 @@
-/**
- * withSandboxRedirect - decorator de EmailSender (ADR-0010 "Decorators opcionais").
- *
- * Ticket: NOTIF-EMAIL-DEPLOY-CONFIG. Quando ha EMAIL_SANDBOX_TO, reescreve to/cc/bcc para a
- * caixa de sandbox antes de delegar ao sender subjacente. Preserva from/subject/corpo.
- *
- * Usar SO fora de prod (a fabrica buildEmailSender monta o decorator apenas quando ha sandboxTo).
- * ASCII puro.
- */
-
 import type { EmailSender } from '../../application/ports/email-sender.ts';
 import type { EmailAddress } from '../../domain/email/address.ts';
 

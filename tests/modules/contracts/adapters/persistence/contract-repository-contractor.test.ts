@@ -1,14 +1,3 @@
-/**
- * CONTRACTS-CONTRACTOR-METADATA-DOMAIN — W0 (RED) — persistência.
- *
- * (a) Round-trip do agregado COM `contractor` + metadados pelo repo in-memory.
- * (b) Asserção ESTRUTURAL: a tabela `ctr_contracts` (schema Drizzle) ganha as 5
- *     colunas novas. Roda no gate default (sem DB) e falha por inexistência.
- *
- * RED por inexistência: `ContractorRef` não existe; o agregado não carrega os
- * campos; o schema não tem as colunas; o mapper do repo não os preserva.
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 
@@ -69,7 +58,7 @@ describe('InMemoryContractRepository — round-trip de contractor + metadados', 
       telephone: '+55 11 1234-5678',
     });
 
-    const saved = await repo.save(withMeta, []);
+    const saved = await repo.create(withMeta, []);
     assert.equal(saved.ok, true);
 
     const loaded = await repo.findById(withMeta.id);

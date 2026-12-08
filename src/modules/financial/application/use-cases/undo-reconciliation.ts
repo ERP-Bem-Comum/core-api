@@ -34,12 +34,9 @@ export type UndoReconciliationDeps = Readonly<{
     | 'undoCounterpartOrigin'
     | 'undoCounterpartDestination'
   >;
-  // Guard R18: localiza a transação (data+conta) para checar período fechado.
   statements: Pick<BankStatementRepository, 'findTransaction'>;
   periods: Pick<ReconciliationPeriodStore, 'isClosed'>;
   clock: Pick<Clock, 'now'>;
-  // #269/US3 + #450: se esta conciliação é a origem (A) de uma contrapartida, ou a perna de destino (B)
-  // que a casou, tratá-la no mesmo undo — busca por origem (A) e, quando não for origem, por destino (B).
   expectedCounterpartStore: Pick<
     ExpectedCounterpartStore,
     'findByOriginReconciliation' | 'findByMatchedTransaction'
@@ -69,8 +66,6 @@ export type UndoReconciliationError =
   | ReconciliationPeriodStoreError
   | ExpectedCounterpartStoreError;
 
-// Desfaz a conciliação (R7): carrega → domínio `undo` (Active→Undone) → unit-of-work atômico (reverte
-// status de título/transação) → publica `ReconciliationUndone`. Preserva o registro (nunca deleta).
 export const undoReconciliation =
   (deps: UndoReconciliationDeps) =>
   async (
@@ -83,7 +78,6 @@ export const undoReconciliation =
     if (!found.ok) return err(found.error);
     if (found.value === null) return err('reconciliation-not-found');
 
-    // Guard R18: não desfazer conciliação cuja transação caia em período fechado.
     const txR = await deps.statements.findTransaction(String(found.value.transactionId));
     if (!txR.ok) return err(txR.error);
     if (txR.value !== null) {
@@ -102,13 +96,11 @@ export const undoReconciliation =
     });
     if (!undone.ok) return err(undone.error);
 
-    // #269/US3: se esta conciliação é a ORIGEM (A) de uma contrapartida, tratá-la no mesmo undo.
     const cpR = await deps.expectedCounterpartStore.findByOriginReconciliation(found.value.id);
     if (!cpR.ok) return err(cpR.error);
     const counterpart = cpR.value;
 
     if (counterpart?.status === 'Pending') {
-      // Nunca casada → descarta (nada órfão em B).
       const discarded = discard(counterpart);
       if (!discarded.ok) return err(discarded.error);
       const saved = await deps.reconciliationRepo.undoCounterpartOrigin(
@@ -119,7 +111,6 @@ export const undoReconciliation =
       );
       if (!saved.ok) return err(saved.error);
     } else if (counterpart?.status === 'Matched') {
-      // Já casada → reabre a contrapartida e desfaz a perna B (a transação real volta a Pending).
       const reopened = reopen(counterpart);
       if (!reopened.ok) return err(reopened.error);
       if (counterpart.matchedTransactionRef === null) return err('reconciliation-not-found');
@@ -142,9 +133,6 @@ export const undoReconciliation =
       );
       if (!saved.ok) return err(saved.error);
     } else {
-      // #450: não é ORIGEM (ou origem já Discarded). Esta conciliação pode ser a PERNA B (destino) que
-      // casou uma contrapartida — localiza pela transação casada (`matched_transaction_ref` = a transação
-      // desta perna B). (Origem e destino são mutuamente exclusivos: origem A ≠ transação de B.)
       const cpDestR = await deps.expectedCounterpartStore.findByMatchedTransaction(
         found.value.transactionId,
       );
@@ -152,8 +140,6 @@ export const undoReconciliation =
       const cpDest = cpDestR.value;
 
       if (cpDest?.status === 'Matched') {
-        // Guard de simetria: só REABRE a expectativa (Matched → Pending) na conta de destino. NÃO
-        // cascateia outra conciliação (a própria B já é o `undone` principal) e NÃO toca a origem/perna A.
         const reopened = reopen(cpDest);
         if (!reopened.ok) return err(reopened.error);
         const saved = await deps.reconciliationRepo.undoCounterpartDestination(
@@ -163,7 +149,6 @@ export const undoReconciliation =
         );
         if (!saved.ok) return err(saved.error);
       } else {
-        // Sem contrapartida por origem nem por destino (ou já Discarded) → undo normal (back-compat).
         const saved = await deps.reconciliationRepo.undo(
           undone.value.reconciliation,
           undone.value.events,

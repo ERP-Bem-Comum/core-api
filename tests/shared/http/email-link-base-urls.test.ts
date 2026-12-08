@@ -1,13 +1,3 @@
-/**
- * AUTH-EMAIL-LINK-BASE-URLS — W0 (RED)
- *
- * Cobre CA1/CA3/CA4/CA5 das issues #331/#332. DEVE FALHAR em W0:
- *   - `readEmailLinkBaseUrls` ainda nao existe em `#src/shared/http/email-link-base-urls.ts`.
- * GREEN quando o W1 entregar o helper de validacao das base URLs de link de e-mail.
- * Bug de prod que motivou: convite saiu `http://localhost:3000/activate?...` e reset saiu
- * `erp.abemcomum.org?token=...` (sem protocolo). ASCII puro.
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 

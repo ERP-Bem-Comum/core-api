@@ -1,12 +1,3 @@
-/**
- * HTTP-SEC-HARDENING — W0 (RED). Findings F3 (sendResult) e F4 (genReqId).
- *
- * DEVE FALHAR em W0:
- *   - F3: sendResult ainda espelha o code interno em 5xx (deve virar 'internal' + msg generica).
- *   - F4: genReqId ainda aceita x-request-id arbitrario (deve validar formato/comprimento).
- * ASCII puro.
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 import type { FastifyPluginAsync } from 'fastify';
@@ -19,7 +10,6 @@ interface ErrBody {
   error: { code: string; message: string; requestId: string };
 }
 
-// Plugin de teste que exercita sendResult com mapeamentos 5xx e 4xx.
 const boomPlugin: FastifyPluginAsync = (app) => {
   app.get('/boom-503', (_req, reply) =>
     sendResult(reply, err('invite-mail-failed'), { errors: { 'invite-mail-failed': 503 } }),

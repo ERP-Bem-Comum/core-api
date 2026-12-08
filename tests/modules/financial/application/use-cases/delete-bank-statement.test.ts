@@ -1,11 +1,3 @@
-/**
- * FIN-DELETE-BANK-STATEMENT — W0 (RED) — excluir extrato importado, com GUARDA (sem cascata).
- *
- * Regras da P.O.: exclui só se o extrato existe E nenhuma transação conciliada E o período não está
- * fechado. Conciliada → `statement-has-reconciled-transactions`; período fechado → `period-closed`;
- * inexistente → `bank-statement-not-found`. Não faz undo/reopen automático. RED: use-case inexistente.
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 
@@ -25,7 +17,6 @@ const tx = (id: string, status: ReconciliationStatus): StatementTransaction =>
     reconciliationStatus: status,
   }) as unknown as StatementTransaction;
 
-// Deps fake: só o que o use-case usa (listTransactions, findTransaction, deleteById, periods.isClosed).
 const makeDeps = (opts: { txs: readonly StatementTransaction[] | null; closed?: boolean }) => {
   const deleted: string[] = [];
   const deps = {

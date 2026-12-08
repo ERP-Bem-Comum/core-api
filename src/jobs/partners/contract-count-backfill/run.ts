@@ -1,12 +1,3 @@
-// Job one-shot (ADR-0041) — backfill do read-model de contagem de contratos (#110). COMPOSITION ROOT.
-//
-// Lê a contagem de contratos vivos por contraparte no `contracts` (via public-api, ADR-0006) e
-// recompõe o `par_contract_count_view` do `partners` com `setCount` ABSOLUTO — idempotente (CA2) e
-// reconciliador de drift (#129). Disparado manualmente / por cron externo; re-rodar é seguro.
-// Nenhum módulo importa o outro — a ligação cross-módulo é aqui.
-//
-// Config por env: CONTRACTS_DATABASE_URL + PARTNERS_DATABASE_URL. Migrations NÃO aplicadas aqui.
-
 import process from 'node:process';
 
 import { buildContractsContractCountReadPort } from '#src/modules/contracts/public-api/index.ts';
@@ -14,7 +5,7 @@ import { openPartnersMysql } from '#src/modules/partners/adapters/persistence/dr
 import { createDrizzleContractCountStore } from '#src/modules/partners/adapters/persistence/repos/contract-count-store.drizzle.ts';
 import { backfillContractCounts } from './backfill.ts';
 
-const EX_CONFIG = 78; // sysexits.h — erro de configuração.
+const EX_CONFIG = 78;
 const TAG = '[contract-count-backfill] ';
 
 const main = async (): Promise<number> => {

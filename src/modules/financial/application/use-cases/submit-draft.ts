@@ -18,13 +18,18 @@ import type {
   ApproverAuthorityReader,
   ApproverAuthorityReadError,
 } from '../ports/approver-authority-reader.ts';
+import type { DuplicateDocumentError } from '../../domain/document/document-identity.ts';
+import type {
+  DocumentIdentityReader,
+  DocumentIdentityReadError,
+} from '../ports/document-identity-reader.ts';
+import { ensureNotDuplicate } from '../duplicate-document-guard.ts';
 import { buildTimelineEntries } from '../timeline-recording.ts';
 
 export type SubmitDraftDeps = Readonly<{
   repo: DocumentRepository;
   clock: Clock;
-  // #289 (CA7): leitura cross-módulo da alçada do aprovador (auth/public-api). Opt-in — espelha
-  // o gate de save-document.ts; ausente ⇒ a submissão não valida alçada.
+  documentIdentityReader: DocumentIdentityReader;
   approverAuthorityReader?: ApproverAuthorityReader;
 }>;
 export type SubmitDraftCommand = Readonly<{ documentId: string }>;
@@ -34,7 +39,9 @@ export type SubmitDraftError =
   | DocumentId.DocumentIdError
   | ApprovalError
   | ApproverAuthorityReadError
-  | UserRef.UserRefError;
+  | UserRef.UserRefError
+  | DuplicateDocumentError
+  | DocumentIdentityReadError;
 
 export const submitDraft =
   (deps: SubmitDraftDeps) =>
@@ -51,18 +58,17 @@ export const submitDraft =
     const submitted = Document.submit(draft.value);
     if (!submitted.ok) return err(submitted.error);
 
-    // CA7 (#289) + cascata US3 (#297): valida a alçada do indicado contra o líquido; em
-    // `approver-limit-exceeded`, reencaminha ao próximo aprovador apto (paridade com save-document.ts).
-    // Gate opt-in: só roda com aprovador no rascunho e reader injetado (composição HTTP injeta).
+    const unique = await ensureNotDuplicate(deps.documentIdentityReader, submitted.value.document);
+    if (!unique.ok) return err(unique.error);
+
     let outcome = submitted.value;
     const cascadeEvents: DocumentEvent[] = [];
     if (draft.value.approverRef !== null && deps.approverAuthorityReader !== undefined) {
-      const indicatedApproverRef = draft.value.approverRef; // narrow preservado através dos awaits
+      const indicatedApproverRef = draft.value.approverRef;
       const authority = await deps.approverAuthorityReader.get(String(indicatedApproverRef));
       if (!authority.ok) return err(authority.error);
       const check = checkApprover(outcome.document.netValue, authority.value);
       if (!check.ok) {
-        // Só `approver-limit-exceeded` aciona a cascata; not-found/missing-permission propagam direto.
         if (check.error !== 'approver-limit-exceeded') return err(check.error);
 
         const candidates = await deps.approverAuthorityReader.list();
@@ -86,8 +92,6 @@ export const submitDraft =
       }
     }
 
-    // Trilha: marco de submissão. before = rascunho lido (Draft, sem títulos);
-    // after = Open com títulos gerados. `ApproverEscalated` vai só ao outbox (não à timeline).
     const event = outcome.events[0];
     if (event === undefined) return err('document-repository-failure');
     const entries = buildTimelineEntries(deps.clock, {

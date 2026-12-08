@@ -1,10 +1,3 @@
-/**
- * Use case `registerAct` — cria um Acordo de Cooperação Técnica (nasce Active).
- *
- * Sequência: `Act.register` → guard `actNumber` duplicado → `save`. Tempo injetado
- * via `Clock`. Curried `(deps) => (cmd)`.
- */
-
 import { type Result, ok, err } from '#src/shared/index.ts';
 import type { Clock } from '#src/shared/ports/clock.ts';
 import * as ActId from '#src/modules/partners/domain/act/act-id.ts';

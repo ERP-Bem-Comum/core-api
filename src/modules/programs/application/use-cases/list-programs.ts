@@ -8,7 +8,6 @@ import type {
 
 type Deps = Readonly<{ programRepo: ProgramRepository }>;
 
-// Meta de paginação harmonizada (espelha contracts/auth/partners).
 export type ListProgramsMeta = Readonly<{
   currentPage: number;
   itemsPerPage: number;
@@ -22,8 +21,6 @@ export type ListProgramsResult = Readonly<{
   meta: ListProgramsMeta;
 }>;
 
-// A query (validada na borda Zod) é repassada ao repositório, que filtra/ordena/pagina.
-// O use case apenas deriva `totalPages = ceil(total/limit)`.
 export const listPrograms =
   (deps: Deps) =>
   async (query: ListProgramsQuery): Promise<Result<ListProgramsResult, ProgramRepositoryError>> => {

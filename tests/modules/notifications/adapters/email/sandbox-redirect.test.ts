@@ -1,19 +1,3 @@
-/**
- * W0 (RED) - Tests para withSandboxRedirect (decorator de EmailSender).
- *
- * Ticket: NOTIF-EMAIL-DEPLOY-CONFIG. ADR-0010 "Decorators opcionais".
- *
- * Cobre CA9:
- *   - to/cc/bcc reescritos para a caixa de sandbox; subject/from/body preservados;
- *   - sender subjacente recebe a mensagem reescrita (delegacao);
- *   - quando o sandbox nao se aplica (decorator nao montado), comportamento e o do sender original
- *     (validado em build-email-sender.test.ts).
- *
- * Estes tests DEVEM FALHAR em W0 - sandbox-redirect.ts ainda nao existe.
- *
- * ASCII puro.
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 
@@ -40,12 +24,10 @@ const subj = (raw: string): EmailSubject => {
 
 describe('withSandboxRedirect', () => {
   it('CA9: reescreve to para a caixa de sandbox e delega ao sender', async () => {
-    // Arrange
     const inner = createInMemoryEmailSender();
     const sandbox = addr('qa@example.com');
     const sender = withSandboxRedirect(inner, sandbox);
 
-    // Act
     const r = await sender.send({
       from: addr('no-reply@example.com'),
       to: [addr('user@destino.com')],
@@ -53,7 +35,6 @@ describe('withSandboxRedirect', () => {
       textBody: 'corpo',
     });
 
-    // Assert
     assert.equal(r.ok, true);
     const sent = inner.getSent();
     assert.equal(sent.length, 1);
@@ -61,12 +42,10 @@ describe('withSandboxRedirect', () => {
   });
 
   it('CA9: reescreve cc e bcc para a caixa de sandbox', async () => {
-    // Arrange
     const inner = createInMemoryEmailSender();
     const sandbox = addr('qa@example.com');
     const sender = withSandboxRedirect(inner, sandbox);
 
-    // Act
     await sender.send({
       from: addr('no-reply@example.com'),
       to: [addr('a@x.com'), addr('b@x.com')],
@@ -76,7 +55,6 @@ describe('withSandboxRedirect', () => {
       textBody: 'corpo',
     });
 
-    // Assert
     const msg = inner.getSent()[0];
     assert.deepEqual(msg?.to, [sandbox]);
     assert.deepEqual(msg?.cc, [sandbox]);
@@ -84,13 +62,11 @@ describe('withSandboxRedirect', () => {
   });
 
   it('CA9: preserva from, subject e corpo ao redirecionar', async () => {
-    // Arrange
     const inner = createInMemoryEmailSender();
     const sender = withSandboxRedirect(inner, addr('qa@example.com'));
     const from = addr('no-reply@example.com');
     const subject = subj('Assunto preservado');
 
-    // Act
     await sender.send({
       from,
       to: [addr('user@destino.com')],
@@ -99,7 +75,6 @@ describe('withSandboxRedirect', () => {
       htmlBody: '<p>html</p>',
     });
 
-    // Assert
     const msg = inner.getSent()[0];
     assert.equal(msg?.from, from);
     assert.equal(msg?.subject, subject);

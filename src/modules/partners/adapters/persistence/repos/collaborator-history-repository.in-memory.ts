@@ -1,6 +1,3 @@
-// Adapter InMemory do CollaboratorHistoryRepository (US4) — store único (append + list no mesmo
-// array). Teste/boot sem DB. `record` materializa o diff via buildHistoryEntries.
-
 import { type Result, ok } from '#src/shared/primitives/result.ts';
 import { buildHistoryEntries } from '../mappers/collaborator-history.mapper.ts';
 import type {

@@ -1,15 +1,3 @@
-/**
- * Spec 131 do web-app — Pessoa com Deficiência contra MySQL real (gated `MYSQL_INTEGRATION=1`).
- *
- *   - ida e volta das três colunas (`pwd_answer`, `pwd_types` em CSV, `pwd_description`);
- *   - o "Sim" sem tipo (como a migration deixa o dado antigo) fica ABERTO: o PUT completa, e depois
- *     trava;
- *   - a CONVERSÃO da migration 0023 roda os UPDATEs do próprio arquivo numa tabela temporária com o
- *     formato antigo (`is_pwd` + `pwd_description`) — prova o SQL que vai para produção, não uma cópia.
- *
- * Fixtures sintéticas: nenhum relato de pessoa real.
- */
-
 import { describe, it, before, after, beforeEach } from 'node:test';
 import { strict as assert } from 'node:assert';
 import { readFileSync } from 'node:fs';
@@ -68,8 +56,6 @@ const registered = (): CollaboratorEntity => {
   return r.value.collaborator;
 };
 
-// Os UPDATEs da migration, apontados para a tabela temporária. Os ALTER TABLE ficam de fora: a
-// temporária já nasce com as colunas novas.
 const conversionStatements = (table: string): readonly string[] =>
   readFileSync(MIGRATION_0023, 'utf8')
     .split('--> statement-breakpoint')

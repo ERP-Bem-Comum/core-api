@@ -1,8 +1,3 @@
-/**
- * Mapeadores dos outcomes dos use cases de budget-plans -> DTOs HTTP. A casca da borda
- * serializa branded types (`BudgetPlanId`, `ProgramRef`) como string e datas como ISO-8601.
- */
-
 import * as PlanVersion from '#src/modules/budget-plans/domain/budget-plan/version.ts';
 import type { BudgetPlan as BudgetPlanEntity } from '#src/modules/budget-plans/domain/budget-plan/types.ts';
 import type { CreateBudgetPlanOutcome } from '#src/modules/budget-plans/application/use-cases/create-budget-plan.ts';
@@ -15,11 +10,7 @@ import type {
   LifecyclePlanResponseDto,
 } from './schemas.ts';
 
-/**
- * Resposta das transições de ciclo de vida (US4): plano resultante + total.
- * #458 — `totalInCents` é DERIVADO dos lançamentos e vem computado do use case (calibração/cenário
- * nascem vazios → 0; aprovar preserva os orçamentos → a soma real). O DTO não recalcula.
- */
+/** Resposta das transições de ciclo de vida (US4): plano resultante + total. */
 export const lifecyclePlanToDto = (
   plan: BudgetPlanEntity,
   totalInCents: number,
@@ -43,7 +34,7 @@ export const createBudgetPlanToDto = (
   programRef: String(outcome.plan.programRef),
   status: outcome.plan.status,
   version: PlanVersion.format(outcome.plan.version),
-  totalInCents: 0,
+  totalInCents: outcome.totalInCents,
 });
 
 /** Item enxuto da listagem (GET /budget-plans). */
@@ -71,7 +62,6 @@ export const budgetPlanDetailToDto = (detail: BudgetPlanDetail): BudgetPlanDetai
   version: detail.version,
   programRef: detail.programRef,
   programName: detail.programName,
-  // Spread: o schema Zod infere array mutável; `detail.budgets` é `readonly Budget[]` (domínio).
   budgets: [...detail.budgets],
   totalInCents: detail.totalInCents,
   createdAt: detail.createdAt.toISOString(),

@@ -1,25 +1,3 @@
-/**
- * DRIVER-ONPOOL-OWNERSHIP — handle sobre pool EXTERNO não é dono do pool.
- *
- * As quatro funções `open*OnPool` (contracts, partners, financial, auth) recebem um pool já criado
- * pelo `PoolRegistry` e devolvem um handle Drizzle sobre ele. O contrato é que elas **não fecham**
- * o pool: quem fecha é o `registry.closeAll()`, no composition root.
- *
- * Por que isso importa e não é detalhe de estilo: no worker-runner, UM pool é compartilhado por
- * todos os workers do grupo (as `*_DATABASE_URL` apontam para o mesmo RDS/db `core`). Se o handle
- * de um worker fechasse o pool no seu shutdown, derrubaria a conexão dos IRMÃOS que ainda estão
- * processando — um erro cujo sintoma aparece longe da causa, em outro worker.
- *
- * Esse caminho é o que roda em PRODUÇÃO: os três processos consolidados por `WORKER_GROUP` usam
- * `open*OnPool`, não `open*Mysql`. Ainda assim, até este arquivo **nenhum teste referenciava as
- * quatro funções** — foi um achado registrado durante a reconstrução das rules (spec 040), e a
- * lacuna ficou mais visível depois que os entrypoints ganharam o `drain`.
- *
- * Não exige MySQL: `createPool` do mysql2 é lazy — devolve o objeto sem abrir socket — e o
- * `drizzle()` apenas guarda a referência. O que se verifica aqui é o contrato de OWNERSHIP, que é
- * decidido em tempo de construção e independe de haver banco do outro lado.
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 import { createPool, type Pool } from 'mysql2/promise';
@@ -39,14 +17,7 @@ const OPENERS: readonly (readonly [string, (p: Pool) => OnPoolHandle])[] = [
   ['auth', openAuthMysqlOnPool as (p: Pool) => OnPoolHandle],
 ];
 
-/**
- * Pool lazy com espião em `end`.
- *
- * `createPool` do mysql2 não abre socket até a primeira query, então nenhum recurso fica pendente
- * — não há teardown a fazer. O `end` original é substituído por um contador que NÃO encerra: o que
- * se mede é a intenção do handle de fechar, e chamar o `end` real só abriria a possibilidade de o
- * teste depender de rede.
- */
+/** Pool lazy com espião em `end`. */
 const spyPool = (): Readonly<{ pool: Pool; ended: () => number }> => {
   const pool = createPool({ uri: mysqlTestConnectionString({ user: 'core', password: 'pw' }) });
   let calls = 0;
@@ -98,8 +69,6 @@ describe('open*OnPool — o handle NÃO é dono do pool', () => {
   }
 
   it('dois handles sobre o MESMO pool são independentes', async () => {
-    // Cenário real do worker-runner: dois workers do mesmo grupo, um pool só. O shutdown de um
-    // não pode afetar o outro.
     const { pool, ended } = spyPool();
     const a = openMysqlOnPool(pool);
     const b = openPartnersMysqlOnPool(pool);

@@ -32,7 +32,6 @@ export type AddBudgetDeps = Readonly<{
   clock: Clock;
 }>;
 
-// Resolve a Rede (estado XOR município) validando o formato do ref por tipo.
 const resolvePartner = (
   kind: 'state' | 'municipality',
   ref: string,
@@ -45,8 +44,6 @@ const resolvePartner = (
   return r.ok ? ok({ kind: 'municipality', ref: r.value }) : r;
 };
 
-// POST budget (parte 1/US3): adiciona um orçamento por Rede (estado XOR município) ao plano. A
-// unicidade por parceiro é do domínio (BudgetPlan.addBudget -> budget-plan-duplicate-partner).
 export const addBudget =
   (deps: AddBudgetDeps) =>
   async (cmd: AddBudgetCommand): Promise<Result<Budget, AddBudgetError>> => {

@@ -1,9 +1,3 @@
-/**
- * W0 (RED) - contract-suite + casos especificos do argon2id (hash-wasm). Ticket: X1.
- *
- * CA4 (salt -> hashes diferentes) e CA5 (formato PHC) sao especificos do argon2 real. ASCII puro.
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 

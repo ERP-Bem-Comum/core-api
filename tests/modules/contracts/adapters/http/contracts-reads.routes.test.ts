@@ -1,16 +1,3 @@
-/**
- * CONTRACTS-HTTP-READS (C1) — W0 (RED) — GET /{id} + /{id}/history com RBAC.
- *
- * DEVE FALHAR: as rotas `/contracts/:id` e `/contracts/:id/history` ainda não existem; o
- * `buildAuthHttpDeps` ainda não aceita `seed` nem expõe `authorize`; o `buildContractsHttpDeps`
- * ainda não aceita `seed` nem expõe `getContract`/`getContractTimeline`; o `ContractsHttpHooks`
- * ainda não tem `authorize`. GREEN quando o W1 entregar o seed RBAC inline (auth), o seed de
- * contratos (composition), o hook `authorize` e as 2 rotas.
- *
- * Driver memory (sem Docker). Token COM `contract:read` vem do seed RBAC (D4); token SEM
- * permissão vem do register normal (roles:[]). Contrato existente vem do seed de contratos (D5).
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 
@@ -28,12 +15,11 @@ import {
 import { buildContract } from '../persistence/fixtures.ts';
 
 const STRONG = 'Str0ng-Passphrase-2026!';
-const READER_EMAIL = 'reader@example.com'; // seed RBAC: tem 'contract:read'
-const PLAIN_EMAIL = 'plain@example.com'; // register normal: roles:[] (sem permissão)
-const CONTRACT_ID = '11111111-1111-4111-8111-111111111111'; // id default do buildContract
-const MISSING_ID = '22222222-2222-4222-8222-222222222222'; // não seedado
+const READER_EMAIL = 'reader@example.com';
+const PLAIN_EMAIL = 'plain@example.com';
+const CONTRACT_ID = '11111111-1111-4111-8111-111111111111';
+const MISSING_ID = '22222222-2222-4222-8222-222222222222';
 
-// Passam em `z.uuid()` do Zod v4, mas o `rehydrate` do domínio (`isUuidV4`) os recusa.
 const NON_V4_IDS = [
   '00000000-0000-0000-0000-000000000000',
   'ffffffff-ffff-ffff-ffff-ffffffffffff',
@@ -231,8 +217,6 @@ describe('CONTRACTS-HTTP-READS (C1) — contrato OpenAPI + regressão', () => {
 
   it('CA5 (regressão #202): GET /api/v2/contracts (list) exige contract:read — 403 sem, 200 com', async () => {
     const { app, teardown } = await makeApp();
-    // Antes do #202 a listagem retornava 200 para qualquer token valido (vazamento).
-    // Agora exige contract:read, em paridade com /:id, /:id/history e /export.csv.
     const plain = await registerAndLogin(app, PLAIN_EMAIL);
     const denied = await app.inject({
       method: 'GET',

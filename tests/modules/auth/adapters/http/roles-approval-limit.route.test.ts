@@ -1,13 +1,3 @@
-/**
- * W0 (RED) — FIN-APPROVER-LIMIT-AUTH (#289), US2/CA8: alcada na borda de papeis.
- *
- * POST/PUT /api/v1/roles aceitam `approvalLimitCents` (int >= 0, nullable); GET/PUT refletem
- * o campo no DTO do papel. Negativo/nao-inteiro -> 400 (validacao Zod na borda).
- *
- * DEVE FALHAR em W0 — schemas/plugin/use-cases ainda nao tratam approvalLimitCents.
- * Driver memory; fastify.inject (sem Docker). ASCII puro.
- */
-
 import { describe, it, before, after } from 'node:test';
 import { strict as assert } from 'node:assert';
 

@@ -1,8 +1,3 @@
-/**
- * Use case `updateUserProfileContact` — altera name/telephone/avatarUrl.
- * rehydrate userRef → `findByUserRef` (not-found) → `UserProfile.updateContact` → `save`.
- */
-
 import { type Result, ok, err } from '#src/shared/index.ts';
 import type { Clock } from '#src/shared/ports/clock.ts';
 import * as UserRef from '#src/shared/kernel/user-ref.ts';

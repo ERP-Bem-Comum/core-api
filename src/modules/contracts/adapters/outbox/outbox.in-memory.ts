@@ -11,45 +11,15 @@ import type {
 } from '../../application/ports/outbox.ts';
 import { createInMemoryProgressStore } from '#src/shared/outbox/in-memory-progress.ts';
 
-// ─── Dead letter row type (inferred from schema) ──────────────────────────────
-
 export type OutboxDeadLetterRow = typeof ctrOutboxDeadLetter.$inferSelect;
 
-// ─── InMemoryOutbox ───────────────────────────────────────────────────────────
-
-/**
- * Adapter InMemory do OutboxPort + auxiliares do worker.
- *
- * Usado em:
- * - Testes unitários e contratuais (InMemoryOutbox é o adapter de referência).
- * - CLI da P.O. com driver `memory`.
- *
- * Expõe helpers de inspeção (`all`, `pending`) e os 4 helpers do worker
- * (`findPendingForUpdate`, `markProcessed`, `markFailed`, `moveToDeadLetter`)
- * com a mesma interface assíncrona/semântica do adapter Drizzle — permitindo
- * que os testes do worker rodem sem MySQL.
- *
- * Helpers adicionais de teste:
- * - `setAttempts(eventId, n)` — força o campo `attempts` de uma row (CA-T4).
- * - `corruptRow(eventId, patch)` — patcha campos internos (CA-T5, ex.: schemaVersion=999).
- * - `deadLetter()` — lista as rows na DLQ in-memory.
- * - `markProcessed(eventId)` — helper síncrono legado (mantido para compatibilidade).
- * - `clear()` — reseta o estado interno.
- *
- * A detecção de eventId duplicado segue a mesma semântica da PK do banco:
- * cada INSERT com mesmo `event_id` seria rejeitado — aqui simulamos com Set.
- */
+/** Adapter InMemory do OutboxPort + auxiliares do worker. */
 export const InMemoryOutbox = (): {
   port: OutboxPort;
-  // ── helpers de inspeção (síncronos) ──────────────────────────────────────
   all: () => readonly OutboxRow[];
-  /**
-   * Pendentes DE UM CONSUMIDOR. Substitui o antigo `pending()` sem argumento: perguntar "está
-   * pendente?" sem dizer para quem é a ambiguidade que produziu #800/#824.
-   */
+  /** Pendentes DE UM CONSUMIDOR. */
   pendingFor: (consumerId: string) => readonly OutboxRow[];
   deadLetter: () => readonly OutboxDeadLetterRow[];
-  // ── helpers do worker (mesma interface que o adapter Drizzle) ────────────
   withPendingBatch: <R>(
     consumerId: string,
     limit: number,
@@ -75,37 +45,27 @@ export const InMemoryOutbox = (): {
     now: Date,
     errorMessage: string,
   ) => Promise<Result<void, OutboxQueryError>>;
-  // ── helpers exclusivos de teste (sem equivalente no Drizzle) ─────────────
-  /**
-   * Marca um evento como processado de forma síncrona, para um consumidor.
-   * Para o worker, use `markProcessed(consumerId, eventId, now)` (async, semântica do Drizzle).
-   */
+  /** Marca um evento como processado de forma síncrona, para um consumidor. */
   markProcessedSync: (consumerId: string, eventId: string) => void;
-  /** Força as tentativas de um consumidor sobre um evento — útil para CA-T4. */
+  /** Força as tentativas de um consumidor sobre um evento. */
   setAttempts: (consumerId: string, eventId: string, attempts: number) => void;
-  /** Patcha campos internos de uma row — útil para CA-T5 (ex.: schemaVersion=999). */
+  /** Patcha campos internos de uma row (ex.: `schemaVersion: 999`). */
   corruptRow: (eventId: string, patch: Readonly<Partial<OutboxRow>>) => void;
   /** Reseta o estado interno — útil em setupWorld para isolar eventos do teste. */
   clear: () => void;
 } => {
-  // Arrays mutáveis internamente — a API pública devolve readonly.
   const rows: OutboxRow[] = [];
   const dlqRows: OutboxDeadLetterRow[] = [];
   const seenIds = new Set<string>();
-  // Espelho em memória de `eventos_processados`: a pendência é POR CONSUMIDOR, não da linha.
   const progress = createInMemoryProgressStore();
-
-  // ── port.append ────────────────────────────────────────────────────────────
 
   const port: OutboxPort = {
     append: async (events) => {
-      // No-op seguro para lista vazia.
       if (events.length === 0) return ok(undefined);
 
       const now = new Date();
       const inserts = events.map((e) => eventToOutboxInsert(e, now));
 
-      // Verifica duplicatas antes de inserir qualquer row (transacional).
       for (const insert of inserts) {
         if (seenIds.has(insert.eventId)) {
           return err(outboxAppendDuplicateEventId(insert.eventId));
@@ -114,7 +74,6 @@ export const InMemoryOutbox = (): {
 
       for (const insert of inserts) {
         seenIds.add(insert.eventId);
-        // OutboxInsert já tem processedAt: null e attempts: 0 por construção.
         rows.push(insert as OutboxRow);
       }
 
@@ -122,12 +81,6 @@ export const InMemoryOutbox = (): {
     },
   };
 
-  // ── findPendingForUpdate ───────────────────────────────────────────────────
-  // Semântica análoga ao SELECT ... FOR UPDATE SKIP LOCKED do Drizzle:
-  // retorna até `limit` rows onde processedAt === null, ordenadas por occurredAt.
-  // InMemory não tem concorrência real — SKIP LOCKED é no-op (array é single-threaded).
-
-  /** Pendentes DESTE consumidor, com `attempts` vindos do progresso dele. */
   const pendingRowsFor = (consumerId: string, limit: number): readonly OutboxRow[] =>
     rows
       .filter((r) => progress.isPending(consumerId, r.eventId))
@@ -142,39 +95,23 @@ export const InMemoryOutbox = (): {
     return ok(pendingRowsFor(consumerId, limit));
   };
 
-  // ── markProcessed ──────────────────────────────────────────────────────────
-  // Aceita `now` opcional: se não fornecido, usa new Date() (compatibilidade com
-  // o helper síncrono legado que não passava `now`).
-
   const markProcessed = async (
     consumerId: string,
     eventId: string,
     now: Date = new Date(),
   ): Promise<Result<void, OutboxQueryError>> => {
-    // Progresso DESTE consumidor; a linha do outbox não é tocada (#800, #824).
     progress.markProcessed(consumerId, eventId, now);
-    // Idempotente: remarcar apenas reescreve o carimbo.
     return ok(undefined);
   };
-
-  // ── markFailed ─────────────────────────────────────────────────────────────
-  // Incrementa `attempts` na row. `errorTag` e `now` são aceitos para paridade
-  // de assinatura com o adapter Drizzle (InMemory não tem coluna last_failed_at).
 
   const markFailed = async (
     consumerId: string,
     eventId: string,
     { errorTag, attempt }: OutboxFailure,
   ): Promise<Result<void, OutboxQueryError>> => {
-    // Orçamento de retry por consumidor: na coluna global, a falha de um gastava as tentativas
-    // do outro e o mandava à DLQ sem que ele jamais tivesse falhado.
     progress.markFailed(consumerId, eventId, errorTag, attempt);
     return ok(undefined);
   };
-
-  // ── moveToDeadLetter ───────────────────────────────────────────────────────
-  // Move a row da outbox para a DLQ in-memory de forma "atômica" (operações
-  // síncronas sobre arrays — sem risco de race em ambiente single-threaded).
 
   const moveToDeadLetter = async (
     consumerId: string,
@@ -184,11 +121,9 @@ export const InMemoryOutbox = (): {
   ): Promise<Result<void, OutboxQueryError>> => {
     const row = rows.find((r) => r.eventId === eventId);
     if (row === undefined) {
-      // Semântica análoga ao Drizzle: not-found é ok (idempotente).
       return ok(undefined);
     }
 
-    // Criar a row da DLQ a partir da row da outbox.
     const dlqRow: OutboxDeadLetterRow = {
       consumerId,
       eventId: row.eventId,
@@ -205,18 +140,9 @@ export const InMemoryOutbox = (): {
     };
 
     dlqRows.push(dlqRow);
-    // A desistência é DESTE consumidor: sai da fila dele, não da tabela.
     progress.markDeadLettered(consumerId, eventId, now, errorMessage);
-    // ⚠️ Sem `rows.splice` — ele espelhava o `DELETE` do Drizzle e tirava o evento dos DEMAIS
-    // consumidores, além de contrariar o ADR-0022:27-29 ("o outbox retém as entradas… não
-    // deleta"), de que depende a reconstrução prometida em 0022:40.
     return ok(undefined);
   };
-
-  // ── withPendingBatch ───────────────────────────────────────────────────────
-  // Espelha a semântica transacional do adapter Drizzle. Ambiente single-threaded:
-  // não há concorrência real, então o "lock" é implícito — o handler processa as
-  // rows e marca via ops antes de qualquer outra chamada observar o estado.
 
   const withPendingBatch = async <R>(
     consumerId: string,
@@ -224,7 +150,6 @@ export const InMemoryOutbox = (): {
     handler: (rows: readonly OutboxRow[], ops: OutboxBatchOps) => Promise<R>,
   ): Promise<Result<R, OutboxQueryError>> => {
     const pending = pendingRowsFor(consumerId, limit);
-    // As ops nascem ligadas ao consumidor deste batch — como no Drizzle, onde ficam ligadas à tx.
     const ops: OutboxBatchOps = {
       markProcessed: async (eventId, now) => markProcessed(consumerId, eventId, now),
       markFailed: async (eventId, failure) => markFailed(consumerId, eventId, failure),
@@ -234,8 +159,6 @@ export const InMemoryOutbox = (): {
     const result = await handler(pending, ops);
     return ok(result);
   };
-
-  // ── helpers exclusivos de teste ────────────────────────────────────────────
 
   const markProcessedSync = (consumerId: string, eventId: string): void => {
     progress.markProcessed(consumerId, eventId, new Date());

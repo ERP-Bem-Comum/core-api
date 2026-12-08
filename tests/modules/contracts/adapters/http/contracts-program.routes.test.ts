@@ -1,15 +1,3 @@
-/**
- * CTR-NUMBER-PROGRAM — W1 — borda HTTP: classificação + metadados + bloco `program`.
- *
- * Cobre o wiring da rota (composition.ts + plugin.ts + schemas.ts):
- *   - POST /contracts (Pending e Active) aceita classification + metadados → persiste + retorna.
- *   - GET /contracts (lista) compõe o bloco `program` em BATCH (uma chamada ao port por página).
- *   - GET /contracts/:id (detalhe) compõe o bloco `program` (single).
- *   - Sem `programReadPort` (degrada) → `program: null`, nunca 500.
- *
- * Driver memory + `ProgramReadPort` fake (sem MySQL/programs real).
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 
@@ -27,7 +15,7 @@ import {
 import type { ProgramReadPort, ProgramView } from '#src/modules/programs/public-api/index.ts';
 
 const STRONG = 'Str0ng-Passphrase-2026!';
-const WRITER_EMAIL = 'writer@example.com'; // seed RBAC: contract:read + contract:write
+const WRITER_EMAIL = 'writer@example.com';
 const PROG_A = '77777777-7777-4777-8777-777777777777';
 const CONTRACTOR_ID = '55555555-5555-4555-8555-555555555555';
 
@@ -38,7 +26,6 @@ const viewA: ProgramView = {
   programNumber: 7,
 };
 
-// Port fake contável — só conhece PROG_A; registra nº de chamadas para provar batch (sem N+1).
 const countingPort = (): { port: ProgramReadPort; calls: () => number } => {
   let calls = 0;
   return {
@@ -164,7 +151,6 @@ describe('CTR-NUMBER-PROGRAM — GET /contracts compõe bloco program em batch',
     const { app, teardown } = await makeApp(port);
     try {
       const token = await login(app);
-      // 2 contratos com PROG_A (mesmo programa → batch dedup) + 1 sem programa.
       await app.inject({
         method: 'POST',
         url: '/api/v2/contracts',
@@ -205,7 +191,6 @@ describe('CTR-NUMBER-PROGRAM — GET /contracts compõe bloco program em batch',
       assert.equal(without.length, 1);
       assert.equal(without[0]!.program, null);
 
-      // Batch: a listagem fez no máximo UMA chamada ao port (não N+1).
       assert.equal(calls() - callsBefore, 1);
     } finally {
       await teardown();
@@ -213,7 +198,7 @@ describe('CTR-NUMBER-PROGRAM — GET /contracts compõe bloco program em batch',
   });
 
   it('sem programReadPort (degrada): item com programId → program.snapshot null, nunca 500', async () => {
-    const { app, teardown } = await makeApp(); // sem port
+    const { app, teardown } = await makeApp();
     try {
       const token = await login(app);
       await app.inject({

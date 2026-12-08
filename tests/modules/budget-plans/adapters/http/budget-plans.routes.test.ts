@@ -1,17 +1,3 @@
-/**
- * BGP-PLAN-CRUD — W0 (RED) — contrato HTTP do módulo budget-plans (issue #315).
- *
- * DEVE FALHAR: public-api/http.ts (plugin + composition) ainda não existe.
- * Borda sob o prefixo default /api/v2 (plugin direto, como financial).
- * RBAC: budget-plan:read / budget-plan:write (devem entrar no PermissionCatalog —
- * sem isso nem o seed de usuário consegue a permissão: teste-âncora do catálogo).
- *
- * Mapeamento de erro decidido no 000-request.md:
- *   program-not-found -> 404 · program-not-active -> 422 ·
- *   budget-plan-already-exists -> 409 · budget-plan-not-found -> 404 ·
- *   body malformado (Zod) -> 400/422 (padrão da borda).
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 
@@ -35,8 +21,6 @@ const UUID_INEXISTENTE = '00000000-0000-4000-8000-000000000000';
 const PROGRAM_ETI_REF = '11111111-1111-4111-8111-111111111111';
 const PROGRAM_INACTIVE_REF = '33333333-3333-4333-8333-333333333333';
 const PROGRAM_UNKNOWN_REF = '99999999-9999-4999-8999-999999999999';
-// Chave natural do partners (ADR-0006 ACL): estado = UF, município = código IBGE.
-// NÃO é UUID — a identidade UUID de orçamento-por-parceiro é assunto da Fatia 3 (#317+).
 const STATE_CE_REF = 'CE';
 const MUN_FORTALEZA_REF = '2304400';
 

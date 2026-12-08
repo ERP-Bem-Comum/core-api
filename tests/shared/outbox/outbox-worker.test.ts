@@ -1,18 +1,9 @@
-/**
- * CORE-OUTBOX-WORKER-GENERIC · W0 — worker de outbox genérico compartilhado.
- *
- * `runOnce<P>`/`runLoop<P>` parametrizados por `rowToProcessed` (contracts desserializa;
- * partners usa payload opaco). Comportamento idêntico aos workers atuais de contracts/partners.
- *
- * DEVE FALHAR em W0 (`#src/shared/outbox/` inexistente).
- */
-
 import { describe, it, beforeEach } from 'node:test';
 import { strict as assert } from 'node:assert';
 
 import { ok, err } from '#src/shared/primitives/result.ts';
 import type { Clock } from '#src/shared/ports/clock.ts';
-import * as PlainDate from '#src/shared/kernel/plain-date.ts';
+import { ClockFixed } from '#src/shared/adapters/clock-fixed.ts';
 import { runOnce, runLoop } from '#src/shared/outbox/index.ts';
 import type {
   OutboxRow,
@@ -25,7 +16,7 @@ import type {
 import { deliveryUnavailable } from '#src/shared/outbox/index.ts';
 
 const NOW = new Date('2026-06-16T21:00:00.000Z');
-const clock: Clock = { now: () => NOW, today: () => PlainDate.fromDate(NOW) };
+const clock: Clock = ClockFixed(NOW);
 
 const CONFIG: WorkerConfig = { batchSize: 10, maxAttempts: 5, pollIntervalMs: 1, idleSleepMs: 1 };
 
@@ -54,11 +45,6 @@ interface Calls {
 
 const makeOutbox = (rows: readonly OutboxRow[]): { outbox: WorkerOutboxOps; calls: Calls } => {
   const calls: Calls = { processed: [], failed: [], dlq: [], delivered: [] };
-  // `OutboxBatchOps` (ligado ao batch, sem `consumerId`) e `WorkerOutboxOps` (top-level, com
-  // `consumerId`) deixaram de ter a mesma aridade quando o `consumerId` entrou (#800/#824) — não
-  // dá mais para reaproveitar `ops.markFailed` como o `markFailed` top-level direto. O mock aqui
-  // não distingue consumidor (isso é `tests/shared/outbox/fanout-two-consumers.test.ts`); os
-  // wrappers só descartam o `consumerId` e delegam ao mesmo `ops`.
   const ops: OutboxBatchOps = {
     markProcessed: (id) => {
       calls.processed.push(id);

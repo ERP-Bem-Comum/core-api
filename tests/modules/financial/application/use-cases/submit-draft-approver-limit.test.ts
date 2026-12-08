@@ -1,10 +1,3 @@
-/**
- * FIN-APPROVER-LIMIT-POLICY (#289) — CA7: a validação de alçada também incide na submissão
- * (Draft → Open, #91), não só na criação (CA6, `save-document-approver-limit.test.ts`). Espelha
- * o mesmo fake `ApproverAuthorityReader` daquele teste. Driver memory, gate opt-in (CA8: sem
- * reader injetado, a submissão segue sem validar — mesma semântica do `saveDocument`).
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 
@@ -18,6 +11,7 @@ import * as Document from '#src/modules/financial/domain/document/document.ts';
 import { createInMemoryDocumentRepository } from '#src/modules/financial/adapters/persistence/repos/document-repository.in-memory.ts';
 import type { DocumentRepository } from '#src/modules/financial/domain/document/repository.ts';
 import { submitDraft } from '#src/modules/financial/application/use-cases/submit-draft.ts';
+import { noDuplicateDocuments } from '#tests/support/no-duplicate-documents.ts';
 import type { ApproverAuthority } from '#src/modules/financial/domain/document/approval-policy.ts';
 import type { ApproverAuthorityReader } from '#src/modules/financial/application/ports/approver-authority-reader.ts';
 
@@ -41,13 +35,11 @@ const approver = (): UserRef.UserRef => {
   return r.value;
 };
 
-// Fake do reader: devolve sempre a authority configurada (ou null).
 const fakeReader = (auth: ApproverAuthority | null): ApproverAuthorityReader => ({
   get: () => Promise.resolve(ok(auth)),
   list: () => Promise.resolve(ok(auth === null ? [] : [auth])),
 });
 
-// Boleto sem retenções/descontos: líquido = bruto = 100000.
 const seedDraftWithApprover = async (repo: DocumentRepository): Promise<string> => {
   const d = Document.saveDraft({
     id: DocumentId.generate(),
@@ -70,7 +62,12 @@ describe('financial/application — submitDraft valida alçada do aprovador (CA7
     const id = await seedDraftWithApprover(repo);
     const reader = fakeReader({ userId: APPROVER, canApprove: true, limit: cents(50000) });
 
-    const result = await submitDraft({ repo, clock: CLOCK, approverAuthorityReader: reader })({
+    const result = await submitDraft({
+      repo,
+      clock: CLOCK,
+      documentIdentityReader: noDuplicateDocuments,
+      approverAuthorityReader: reader,
+    })({
       documentId: id,
     });
 
@@ -85,7 +82,12 @@ describe('financial/application — submitDraft valida alçada do aprovador (CA7
     const id = await seedDraftWithApprover(repo);
     const reader = fakeReader({ userId: APPROVER, canApprove: true, limit: cents(100000) });
 
-    const result = await submitDraft({ repo, clock: CLOCK, approverAuthorityReader: reader })({
+    const result = await submitDraft({
+      repo,
+      clock: CLOCK,
+      documentIdentityReader: noDuplicateDocuments,
+      approverAuthorityReader: reader,
+    })({
       documentId: id,
     });
 
@@ -98,7 +100,11 @@ describe('financial/application — submitDraft valida alçada do aprovador (CA7
     const repo = createInMemoryDocumentRepository();
     const id = await seedDraftWithApprover(repo);
 
-    const result = await submitDraft({ repo, clock: CLOCK })({ documentId: id });
+    const result = await submitDraft({
+      repo,
+      clock: CLOCK,
+      documentIdentityReader: noDuplicateDocuments,
+    })({ documentId: id });
 
     assert.equal(isOk(result), true);
   });

@@ -1,15 +1,3 @@
-/**
- * Integracao - createS3LogoStorage via MinIO (PRG-LOGO-CONTENT). Gated STORAGE_INTEGRATION=1.
- *
- * Prova que o adapter S3 do logo faz round-trip upload -> download contra storage S3-compat real:
- * bytes identicos + ContentType gravado no upload. Bucket dinamico criado/destruido por run
- * (isolamento). Endpoint via S3_ENDPOINT (default localhost:9000). Espelha exatamente o gate/skip
- * de profile-photo-storage.s3.integration.test.ts.
- *
- * Rodar: pnpm run test:integration:logo (ou STORAGE_INTEGRATION=1 ... este arquivo)
- * ASCII puro.
- */
-
 import { describe, it, before, after } from 'node:test';
 import { strict as assert } from 'node:assert';
 import { randomUUID } from 'node:crypto';
@@ -35,9 +23,7 @@ const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x01
 
 if (!integrationOn) {
   describe('logo s3 (integration SKIP)', () => {
-    it.skip('SKIP - STORAGE_INTEGRATION=1 desligado', () => {
-      // intencionalmente vazio
-    });
+    it.skip('SKIP - STORAGE_INTEGRATION=1 desligado');
   });
 } else {
   const bucket = `programs-logo-test-${randomUUID().slice(0, 8)}`;
@@ -86,7 +72,6 @@ if (!integrationOn) {
       assert.equal(head.ContentType, 'image/png');
     });
 
-    // PRG-LOGO-CONTENT: round-trip de leitura (servir o logo). Roda apos CA1 (objeto presente).
     it('CA1b: download devolve bytes identicos + ContentType gravado no upload', async () => {
       const r = await storage.download(KEY);
       assert.equal(r.ok, true);

@@ -7,8 +7,8 @@ import type { BudgetPlan as BudgetPlanEntity, Budget, BudgetPartner } from './ty
 import type { BudgetPlanError } from './errors.ts';
 import type { BudgetPlanEvent } from './events.ts';
 import * as PlanVersion from './version.ts';
+import { selectCurrentApprovedByFamily } from './current-approved.ts';
 
-// Faixa plausível de ano de planejamento (legado não valida; fail-closed aqui).
 const YEAR_MIN = 2000;
 const YEAR_MAX = 2100;
 
@@ -60,8 +60,6 @@ const create = (
   });
 };
 
-// Invariante do legado (índices únicos budgets×parceiro): no máx. 1 orçamento por
-// estado parceiro e 1 por município parceiro dentro do plano.
 const addBudget = (
   plan: BudgetPlanEntity,
   input: AddBudgetInput,
@@ -77,7 +75,6 @@ const addBudget = (
   });
 };
 
-// Remove um orçamento (Rede) do plano. Ausência do budget -> budget-not-found (CA4).
 const removeBudget = (
   plan: BudgetPlanEntity,
   budgetId: BudgetId,
@@ -97,19 +94,6 @@ const removeBudget = (
   });
 };
 
-// #453 — guarda de exclusão do plano INTEIRO (≠ removeBudget, que tira um orçamento de dentro).
-// Pura: só decide, não produz estado novo — quem apaga é o repositório.
-//
-// Duas regras, ambas decisão de produto (2026-07-15):
-//   • APROVADO não sai. O módulo trata aprovado como imutável (editar valor exige Calibração), o
-//     Consolidado ABC agrega aprovados (apagar reescreveria resultado já reportado) e
-//     `fin_documents.budget_plan_ref` aponta para planos SEM FK — orfanaria despesa real em silêncio.
-//   • Plano com filho não sai. Apaga-se de baixo pra cima; nada some por estar aninhado.
-//
-// Vale para os dois ramos da árvore: `startCalibration` gera filho de pai APROVADO e `createScenery`
-// gera filho de pai NÃO-aprovado — logo um RASCUNHO também pode ter filhos.
-//
-// Status decide antes da árvore: com os dois motivos juntos, o usuário lê `already-approved`.
 const remove = (
   plan: BudgetPlanEntity,
   children: readonly BudgetPlanEntity[],
@@ -119,12 +103,8 @@ const remove = (
   return ok(undefined);
 };
 
-// Legado: no máx. 2 cenários por plano em calibração.
 const MAX_SCENERIES = 2;
 
-// US4 — deriva um filho EM_CALIBRACAO de um plano APROVADO (o aprovado é preservado). A versão é
-// alocada a partir do MAIOR major existente na família (+1) — não da leitura estática do pai — para
-// que duas calibrações nunca colidam na UNIQUE (year, program_ref, version). `children` = filhos atuais.
 const startCalibration = (
   parent: BudgetPlanEntity,
   children: readonly BudgetPlanEntity[],
@@ -133,7 +113,6 @@ const startCalibration = (
 ): Result<Readonly<{ plan: BudgetPlanEntity }>, BudgetPlanError> => {
   if (parent.status !== 'APROVADO') return err('budget-plan-not-approved');
   if (parent.scenarioName !== null) return err('budget-plan-is-scenario');
-  // Legado: não abrir nova calibração enquanto há uma calibração (filho não-cenário) em aberto.
   if (children.some((c) => c.scenarioName === null && c.status === 'EM_CALIBRACAO')) {
     return err('budget-plan-calibration-open');
   }
@@ -144,7 +123,7 @@ const startCalibration = (
       id: childId,
       status: 'EM_CALIBRACAO',
       version: { major: nextMajor, minor: 0 },
-      budgets: [], // clonados com novos ids na orquestração (evita colisão de PK)
+      budgets: [],
       parentId: parent.id,
       scenarioName: null,
       createdAt: audit.now,
@@ -154,8 +133,6 @@ const startCalibration = (
   });
 };
 
-// US4 — deriva um cenário RASCUNHO de um plano não-aprovado (versão paralela nomeada). Minor alocado
-// a partir do MAIOR minor dos irmãos do mesmo major (+1) — evita colisão entre 2 cenários. Máx. 2.
 const createScenery = (
   parent: BudgetPlanEntity,
   children: readonly BudgetPlanEntity[],
@@ -177,7 +154,7 @@ const createScenery = (
       id: spec.id,
       status: 'RASCUNHO',
       version: { major: parent.version.major, minor: nextMinor },
-      budgets: [], // clonados com novos ids na orquestração (evita colisão de PK)
+      budgets: [],
       parentId: parent.id,
       scenarioName: spec.name,
       createdAt: audit.now,
@@ -187,8 +164,6 @@ const createScenery = (
   });
 };
 
-// US4 — aprova o plano (bloqueia edição via guard de status a jusante). A promoção ao pai, quando o
-// plano é um filho, é orquestrada no application (W1-D), não no agregado.
 const approve = (
   plan: BudgetPlanEntity,
   now: Date,
@@ -198,9 +173,24 @@ const approve = (
   return ok({ plan: { ...plan, status: 'APROVADO', updatedAt: now, updatedByRef: actor } });
 };
 
-// #458 — `total` saiu do agregado: era `Σ budgets[].value` (o informado, que a P.O. decidiu não
-// existir). O total agora é a soma dos lançamentos (bgp_budget_results), que vivem em outro
-// repositório — logo é composição do application (`read-models/plan-total.ts`), não do agregado.
+const checkImportYear = (year: number, importFromYear: number): Result<void, BudgetPlanError> =>
+  year === importFromYear ? err('budget-plan-import-same-year') : ok(undefined);
+
+const selectImportSource = (
+  target: BudgetPlanEntity,
+  sourceYear: number,
+  candidates: readonly BudgetPlanEntity[],
+): Result<BudgetPlanEntity, BudgetPlanError> => {
+  const family = candidates.filter(
+    (p) =>
+      p.status === 'APROVADO' &&
+      p.year === sourceYear &&
+      String(p.programRef) === String(target.programRef),
+  );
+  const current = selectCurrentApprovedByFamily(family)[0];
+  return current === undefined ? err('budget-plan-import-source-not-approved') : ok(current);
+};
+
 export const BudgetPlan = {
   create,
   addBudget,
@@ -209,4 +199,6 @@ export const BudgetPlan = {
   startCalibration,
   createScenery,
   approve,
+  checkImportYear,
+  selectImportSource,
 } as const;

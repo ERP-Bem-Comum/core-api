@@ -1,21 +1,3 @@
-/**
- * RELEASE-NOTES — o CHANGELOG erra para MOSTRAR, nunca para esconder.
- *
- * Origem: a release `1.0.0-rc.1`, primeira do repositório. O gerador precisou existir porque um
- * CHANGELOG redigido à mão vira registro que mente sobre o código na semana seguinte — e a release
- * que ele descreve é a que a P.O. lê para decidir o CA0 da #873.
- *
- * A propriedade que esta suíte trava não é a classificação de cada commit: é a ASSIMETRIA da regra.
- * Quando a classificação está em dúvida — tipo ambíguo, escopo desconhecido, escopo ausente — a
- * entrada aparece em seção visível. Uma release pode dar-se ao luxo de mostrar ruído; não pode
- * dar-se ao luxo de omitir que uma rota de download de dado bancário passou a existir em produção
- * porque quem commitou escreveu `chore` (PR #855, e está neste range).
- *
- * O segundo invariante é o descarte visível: o que o parser não classifica sai NOMEADO no documento.
- * Sem isso o leitor não teria como suspeitar que a lista está incompleta — a forma mais cara de
- * registro mentiroso é a que não deixa sintoma.
- */
-
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 
@@ -99,11 +81,6 @@ describe('parseEntry — as duas estratégias de merge do histórico', () => {
     );
   });
 
-  /**
-   * O caso que motivou a mudança. O PR #1037 escreveu as cinco mudanças como bullets
-   * convencionais, e o padrão antigo — que exige o tipo no INÍCIO da linha — descartava o merge
-   * inteiro: a release omitia um `feat(x)!`, que é quebra de contrato.
-   */
   it('entrega consolidada em BULLETS: uma entrada por bullet, não só a primeira', () => {
     const parsed = parseEntry(
       'fff666',
@@ -162,16 +139,12 @@ describe('sectionFor — na dúvida, mostra', () => {
     assert.equal(sectionFor(entry({ type: 'revert', scope: 'financial' })), 'Alterado');
   });
 
-  // O caso que motivou a regra inteira. PR #855, e está no range desta release.
   it('chore em escopo de NEGÓCIO é visível — o tipo diz "interno" e o escopo desmente', () => {
     assert.equal(sectionFor(entry({ type: 'chore', scope: 'financial' })), 'Alterado');
     assert.equal(sectionFor(entry({ type: 'chore', scope: 'auth' })), 'Alterado');
   });
 
   it('chore em escopo de PROCESSO é interno', () => {
-    // `pipeline` é o escopo de chore mais frequente do range (11) e descreve o harness W0→W3 removido
-    // em 2026-08-06. Escapou da primeira medição porque os merges que o carregam são squash, e o
-    // parser ainda não lia o assunto — o mesmo defeito, achado duas vezes.
     for (const scope of ['harness', 'handbook', 'ci', 'ts', 'lint', 'deploy', 'pipeline']) {
       assert.equal(sectionFor(entry({ type: 'chore', scope })), 'Interno', scope);
     }
@@ -183,11 +156,6 @@ describe('sectionFor — na dúvida, mostra', () => {
     assert.equal(sectionFor(entry({ type: 'refactor', scope: 'financial' })), 'Interno');
   });
 
-  /**
-   * A assimetria, provada nos dois lados. Ela é o invariante: a lista enumerada é a de PROCESSO, de
-   * modo que o desconhecido caia do lado visível. Uma lista de NEGÓCIO produziria o oposto — módulo
-   * novo ausente dela sumiria da release em silêncio.
-   */
   it('escopo desconhecido e escopo ausente caem do lado visível, nunca em Interno', () => {
     assert.equal(
       sectionFor(entry({ type: 'chore', scope: 'modulo-que-ainda-nao-existe' })),
@@ -252,11 +220,6 @@ describe('renderChangelog — o documento não esconde o que não soube classifi
   });
 });
 
-/**
- * O endereço do repositório vive no `package.json`, não numa constante do gerador. Duplicá-lo em
- * dois arquivos é como o segundo passa a mentir no dia em que o primeiro muda — o mesmo mecanismo
- * que este gerador existe para evitar no CHANGELOG.
- */
 describe('repoUrlFrom — a URL de link sai do manifesto', () => {
   it('descasca a convenção de clone: `git+` na frente e `.git` no fim', () => {
     assert.equal(
@@ -279,8 +242,6 @@ describe('repoUrlFrom — a URL de link sai do manifesto', () => {
   });
 });
 
-// #940 — o gerador sobrescrevia o arquivo e apagava rc.1…rc.5; cada release recompunha o histórico
-// à mão, que é a edição manual que o próprio cabeçalho proíbe.
 describe('mergeChangelog — a versão nova entra no topo, o histórico fica', () => {
   const header = '# Changelog\n\nTexto do cabeçalho.\n\n';
   const existing = `${header}## [1.0.0-rc.5] — 2026-10-20\n\n### Adicionado\n\n- rc5\n\n## [1.0.0-rc.4] — 2026-10-06\n\n### Corrigido\n\n- rc4\n`;

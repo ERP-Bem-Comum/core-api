@@ -1,12 +1,7 @@
-// Driver runtime MySQL do módulo programs — espelha partners/contracts.
-// Abre pool mysql2, instancia drizzle sobre o schema prg_*, opcionalmente aplica
-// migrations (journal próprio __drizzle_migrations_programs), devolve handle. Sem throw.
-
 import { createPool, type Pool, type PoolOptions } from 'mysql2/promise';
 import { drizzle, type MySql2Database } from 'drizzle-orm/mysql2';
 import { migrate } from 'drizzle-orm/mysql2/migrator';
 import { resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import process from 'node:process';
 
 import { type Result, ok, err } from '#src/shared/primitives/result.ts';
@@ -21,7 +16,6 @@ export type ProgramsMysqlConnectOptions = Readonly<{
   applyMigrations?: boolean;
   poolLimit?: number;
   idleTimeoutMs?: number;
-  // Override do teto de conexões ociosas mantidas. Default derivado (< connectionLimit).
   maxIdle?: number;
 }>;
 
@@ -39,11 +33,9 @@ export type ProgramsMysqlDriverError =
 
 const CONNECTION_STRING_RE = /^mysql:\/\/[^/@\s]+(?::[^/@\s]*)?@[^/\s]+\/[^/?\s]+/;
 
-const HERE = fileURLToPath(new URL('.', import.meta.url));
+const HERE = import.meta.dirname;
 const MIGRATIONS_FOLDER = resolve(HERE, '..', 'migrations', 'mysql');
 
-// Delega ao builder compartilhado (src/shared/persistence/mysql-pool-config.ts), que garante
-// `maxIdle < connectionLimit` por construção — sem isso o `idleTimeout` é inerte (Incident-0001).
 export const buildProgramsPoolOptions = (
   opts: ProgramsMysqlConnectOptions,
 ): Result<PoolOptions, PoolConfigError> =>
@@ -57,7 +49,6 @@ export const buildProgramsPoolOptions = (
 const validateConnectionString = (s: string): Result<true, ProgramsMysqlDriverError> =>
   CONNECTION_STRING_RE.test(s) ? ok(true) : err('programs-mysql-driver-connection-string-invalid');
 
-// eslint-disable-next-line @typescript-eslint/prefer-readonly-parameter-types
 const smokeCheck = async (pool: Pool): Promise<Result<true, ProgramsMysqlDriverError>> => {
   try {
     await pool.query('SELECT 1');
@@ -69,7 +60,7 @@ const smokeCheck = async (pool: Pool): Promise<Result<true, ProgramsMysqlDriverE
 };
 
 const applyMigrationsTo = async (
-  db: MySql2Database<typeof schema>, // eslint-disable-line @typescript-eslint/prefer-readonly-parameter-types
+  db: MySql2Database<typeof schema>,
 ): Promise<Result<true, ProgramsMysqlDriverError>> => {
   try {
     await migrate(db, {

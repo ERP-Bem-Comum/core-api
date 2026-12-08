@@ -1,18 +1,3 @@
-/**
- * Port DocumentRepository — contrato para persistencia do agregado
- * ContractDocument.
- *
- * Definido aqui como TIPO apenas. Implementacoes (InMemory + Drizzle) entregues
- * no ticket `CTR-DOCUMENT-AGGREGATE-PERSISTENCE` (gatilhado apos este).
- *
- * Conforme padrao CTR-OUTBOX-INTEGRATION-IN-REPOS: `save(doc, events)` recebe
- * o agregado + eventos a publicar; adapter persiste agregado + appenda eventos
- * no outbox de forma atomica (transacao MySQL no Drizzle; sequencial seguro no
- * InMemory).
- *
- * ASCII puro.
- */
-
 import type { Result } from '../../../../shared/primitives/result.ts';
 import type { DocumentId } from '../shared/document-id.ts';
 import type { ContractId } from '../shared/contract-id.ts';

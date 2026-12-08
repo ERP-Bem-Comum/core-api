@@ -1,12 +1,3 @@
-// Adapter em memória do RemittancePreviewReader — testes e dev sem MySQL.
-//
-// Guarda as linhas por TÍTULO e devolve apenas as pedidas, na ordem da consulta. Não inventa
-// linha para id desconhecido: a ausência é o que o use case reporta como `not-found`, e devolver
-// um placeholder aqui esconderia justamente o caso que o pré-voo existe para mostrar.
-//
-// ⚠️ A chave é `payableId`, nunca `documentId`: títulos irmãos compartilham a nota, e indexar pela
-// nota faria um sobrescrever o outro no `Map` — o pai sumiria atrás da última retenção semeada.
-
 import { type Result, ok, err } from '#src/shared/primitives/result.ts';
 import type {
   RemittancePreviewReader,

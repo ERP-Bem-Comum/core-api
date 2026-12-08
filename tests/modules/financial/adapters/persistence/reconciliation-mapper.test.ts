@@ -10,9 +10,6 @@ import {
 } from '#src/modules/financial/adapters/persistence/mappers/reconciliation.mapper.ts';
 import type { ReconciliationRow } from '#src/modules/financial/adapters/persistence/schemas/mysql.ts';
 
-// #191 — o rehydrator `toType` esquecia 'ManualEntry' → toDomain de uma conciliação ManualEntry
-// devolvia err('invalid-reconciliation-type'), que vira 503 no lookup #175. Round-trip prova o reload.
-
 describe('financial/adapters — reconciliation.mapper toDomain (#191)', () => {
   it('CA1: reidrata conciliação ManualEntry (round-trip) sem invalid-reconciliation-type', () => {
     const built = confirmManualEntry({
@@ -30,7 +27,6 @@ describe('financial/adapters — reconciliation.mapper toDomain (#191)', () => {
     const recon = built.value.reconciliation;
     assert.equal(recon.type, 'ManualEntry');
 
-    // Persistência ida-e-volta: linha gravada (type='ManualEntry') deve reidratar sem erro.
     const row = reconciliationToRow(recon) as ReconciliationRow;
     const back = toDomain(row, []);
 

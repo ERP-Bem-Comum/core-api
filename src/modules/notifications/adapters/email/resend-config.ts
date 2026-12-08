@@ -1,17 +1,3 @@
-/**
- * parseResendConfig - parser puro de NodeJS.ProcessEnv para ResendConfig.
- *
- * Ticket: CTR-EMAIL-ADAPTER-RESEND (W1).
- *
- * Sem leitura de process.env interna - injection explicita. Permite testes
- * deterministicos via objeto literal. Espelha parseSmtpConfig.
- *
- * Env vars:
- *   RESEND_API_KEY  required, non-empty
- *
- * ASCII puro.
- */
-
 import { type Result, ok, err } from '../../../../shared/primitives/result.ts';
 
 export type ResendConfig = Readonly<{ apiKey: string }>;

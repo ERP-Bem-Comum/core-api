@@ -7,7 +7,6 @@ import type {
   ParsedStatement,
 } from '#src/modules/financial/application/ports/bank-statement-parser.ts';
 import type { BankStatementParser } from '#src/modules/financial/application/ports/bank-statement-parser.ts';
-// W0 RED: use-case e repo in-memory ainda não existem.
 import { importBankStatement } from '#src/modules/financial/application/use-cases/import-bank-statement.ts';
 import { createInMemoryBankStatementRepository } from '#src/modules/financial/adapters/persistence/repos/bank-statement-repository.in-memory.ts';
 import * as CedenteAccountId from '#src/modules/financial/domain/cedente/cedente-account-id.ts';
@@ -26,7 +25,6 @@ const fakeOutbox = (captured: Captured) => ({
   },
 });
 
-// Parser fake que devolve um ParsedStatement com N transações de FITID nativo 'f0'..'fN-1'.
 const parserWith = (fitids: readonly string[]): BankStatementParser => {
   const statement: ParsedStatement = {
     periodStart: new Date('2024-05-01T00:00:00.000Z'),
@@ -49,14 +47,11 @@ const parserWith = (fitids: readonly string[]): BankStatementParser => {
   };
 };
 
-// Período sempre aberto (guard R18 do #125 é no-op no escopo do #120).
 const openPeriods = {
   isClosed: (): Promise<Result<boolean, 'reconciliation-period-store-failure'>> =>
     Promise.resolve(ok(false)),
 };
 
-// Conta-cedente ativa existente — o guard de integridade (#160) exige que `debitAccountRef`
-// referencie um cedente real. Stub `findById` devolve essa conta (existe e está ativa).
 const activeAccount = (() => {
   const r = createCedente({
     id: CedenteAccountId.generate(),
@@ -73,7 +68,6 @@ const activeAccount = (() => {
 
 const deps = (parser: BankStatementParser, captured: Captured) => ({
   parser,
-  // #127: o evento é gravado pelo repo na MESMA tx; a outbox que captura vai PARA DENTRO do repo.
   repo: createInMemoryBankStatementRepository(new Map(), fakeOutbox(captured)),
   periods: openPeriods,
   cedenteStore: {
@@ -89,7 +83,6 @@ const input = {
   content: '<OFX/>',
 };
 
-// Critérios em .claude/.pipeline/FIN-RECON-STATEMENT-PERSIST-HTTP/000-request.md (CA1–CA4).
 describe('financial/application/use-cases/import-bank-statement', () => {
   it('CA1: 10 transações distintas → imported=10, discarded=0, evento BankStatementImported', async () => {
     const captured: Captured = { events: [] };
@@ -106,9 +99,8 @@ describe('financial/application/use-cases/import-bank-statement', () => {
   it('CA2: reimportação parcial → dedup pela repo (knownFitids)', async () => {
     const captured: Captured = { events: [] };
     const d = deps(parserWith(['f0', 'f1', 'f2', 'f3', 'f4']), captured);
-    await importBankStatement(d)(input); // 1ª: salva f0..f4
+    await importBankStatement(d)(input);
 
-    // 2ª importação (mesma repo) com f0..f9 → f0..f4 já conhecidos.
     const second = await importBankStatement({
       ...d,
       parser: parserWith(Array.from({ length: 10 }, (_, i) => `f${i}`)),
@@ -133,7 +125,6 @@ describe('financial/application/use-cases/import-bank-statement', () => {
   it('CA4: FITID null (CSV) → use-case sintetiza (dedup continua funcionando)', async () => {
     const captured: Captured = { events: [] };
     const csvLike = parserWith(['x']);
-    // sobrescreve para fitid null (simula CSV sem FITID nativo)
     const nullFitidParser: BankStatementParser = {
       parse: async () => {
         const r = await csvLike.parse('CSV', '');
@@ -148,7 +139,6 @@ describe('financial/application/use-cases/import-bank-statement', () => {
     if (r.ok) assert.equal(r.value.imported, 1);
   });
 
-  // #160: integridade por identidade (Vernon p.460) — guard, não FK cross-aggregate.
   it('conta-cedente inexistente → account-not-found, sem parsear/persistir', async () => {
     const captured: Captured = { events: [] };
     const fail = (label: string): never => {

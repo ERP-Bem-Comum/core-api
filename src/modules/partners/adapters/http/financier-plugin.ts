@@ -1,9 +1,3 @@
-/**
- * Plugin HTTP do recurso Financiadores (ADR-0024/0025/0026/0028/0033). Encapsula `/financiers`;
- * o root registra sob `/api/v1`. Espelha `supplier-plugin.ts`. CRUD (fatia única): list+detalhe+
- * cadastro+deactivate/reactivate.
- */
-
 import type {
   FastifyPluginAsync,
   FastifyReply,
@@ -64,7 +58,6 @@ const BAD_REQUEST_CODES: ReadonlySet<string> = new Set([
 const FORBIDDEN_CODES: ReadonlySet<string> = new Set(['edit-financier-sensitive-forbidden']);
 const REPO_UNAVAILABLE_CODES: ReadonlySet<string> = new Set(['financier-repo-unavailable']);
 
-// Erro de escrita → status. Default 422 (invariante de domínio: campos obrigatórios, CNPJ).
 const writeErrorStatus = (code: string): number => {
   if (FORBIDDEN_CODES.has(code)) return 403;
   if (CONFLICT_CODES.has(code)) return 409;
@@ -121,8 +114,6 @@ const financiersRoutes =
       },
     });
 
-    // Export CSV (US-002 / spec 003): filtra (search/active) e serializa via util compartilhado.
-    // Rota estática tem precedência sobre `/:id`. `financier:read`.
     scope.route({
       method: 'GET',
       url: '/financiers/export',
@@ -228,8 +219,6 @@ const financiersRoutes =
       },
     });
 
-    // Edição (PUT total). `financier:write` edita campos não-vitais; mudar o CNPJ (vital) exige
-    // `financier:edit-sensitive` — a regra do vital é aplicada no use case (canEditSensitive).
     scope.route({
       method: 'PUT',
       url: '/financiers/:id',

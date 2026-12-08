@@ -1,12 +1,3 @@
-/**
- * FIN-RECON-DETAIL-MANUAL-CATEGORY — W0 (RED) — fatia 1: categoria do lançamento manual no detalhe.
- *
- * O modal "Conciliação realizada — lançamento manual" mostra Categoria "—". O detalhe
- * (`GET /statement-transactions/:id/reconciliation`) não expõe a categoria do lançamento manual.
- * Aqui: cria manual entry com `categoryRef` da seed → `GET` do detalhe → resposta ecoa `category`
- * = NOME resolvido. RED hoje: o DTO não tem `category`. In-memory (mesmo reconRepo p/ criar e ler).
- */
-
 import { describe, it, before, after } from 'node:test';
 import { strict as assert } from 'node:assert';
 import type { preHandlerAsyncHookHandler } from 'fastify';
@@ -37,7 +28,6 @@ import { confirmBatch } from '#src/modules/financial/application/use-cases/confi
 
 const WRITER = 'reconciliation:write,reconciliation:read';
 const TEST_USER_ID = '99999999-9999-4999-8999-999999999999';
-// Categoria da seed de referência (composition) — "Tarifas bancárias".
 const CAT_TARIFAS = 'f1ca7e90-0000-4000-8000-000000000003';
 
 const requireAuth: preHandlerAsyncHookHandler = async (req, reply) => {
@@ -115,8 +105,7 @@ before(async () => {
   const statementStore: BankStatementStore = new Map([[statement.id, statement]]);
   const statementRepo = createInMemoryBankStatementRepository(statementStore);
   const cedenteStore = createInMemoryCedenteAccountStore();
-  await cedenteStore.save(account.value);
-  // Mesmo reconRepo para CRIAR (recordManualEntry) e LER (getTransactionReconciliation).
+  await cedenteStore.create(account.value);
   const reconRepo = createInMemoryReconciliationRepository({
     payables: new Map(),
     statements: statementStore,
@@ -191,9 +180,6 @@ describe('FIN-RECON-DETAIL-MANUAL-CATEGORY — categoria do lançamento manual (
   });
 
   it('CA2: manual entry classificável sem categoria/centro de custo → 422 (regra P.O.)', async () => {
-    // Opção 1 (regra P.O.): tipo classificável exige categoria + centro de custo AO CONCILIAR.
-    // Sem eles, o domínio rejeita com `manual-entry-classification-required` (422) — o export
-    // segue permissivo só para transação NÃO conciliada (#649).
     const created = await postManualEntry(String(txIds[1]), { type: 'Payment' });
     assert.equal(created.statusCode, 422, created.body);
     const body = created.json() as { error: { message: string } };

@@ -1,7 +1,3 @@
-/**
- * Mapper read-record → DTO HTTP de financiador. Serialização pura. Espelha `supplier-dto.ts`.
- */
-
 import type { FinancierReadRecord } from '#src/modules/partners/application/ports/financier-reader.ts';
 import type { FinancierDetailDto } from './financier-schemas.ts';
 
@@ -12,7 +8,7 @@ export const financierToDetailDto = (
   const f = record.financier;
   return {
     id: String(f.id),
-    legacyId: record.legacyId,
+    legacyId: null,
     name: f.name,
     corporateName: f.corporateName,
     legalRepresentative: f.legalRepresentative,

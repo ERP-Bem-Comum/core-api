@@ -1,24 +1,3 @@
-/**
- * CTR-OUTBOX-SCHEMA — W0 (RED) — validação E2E do schema MySQL
- *
- * Cobre os CAs do ticket #1 da série Outbox:
- *   CA6-T1 — INSERT em `ctr_outbox` com payload válido é round-trip correto.
- *   CA6-T2 — INSERT com `attempts = -1` rejeita pelo CHECK `ctr_outbox_attempts_nonneg_chk`.
- *   CA6-T3 — INSERT com `aggregate_type = 'X'` rejeita pelo CHECK `ctr_outbox_aggregate_type_chk`.
- *   CA6-T4 — EXPLAIN de SELECT pendente usa o índice composto `ctr_outbox_processed_at_occurred_at_idx`.
- *   CA6-T5 — INSERT em `ctr_outbox_dead_letter` com `aggregate_type = 'Invalid'` rejeita pelo CHECK.
- *
- * Padrão de integração (alinhado com drizzle-mysql.test.ts):
- *   - Guard por variável `MYSQL_INTEGRATION=1`.
- *   - 1 handle MySQL compartilhado (before/after).
- *   - Tabelas outbox truncadas em beforeEach (independência entre testes).
- *   - Raw SQL via `handle.db.execute(sql`...`)` — Drizzle handle não conhece as
- *     tabelas outbox ainda em W0; o teste usa sql raw para ser agnóstico ao schema TS.
- *
- * Estado esperado em W0: RED — as 3 tabelas outbox não existem → erros de
- * "Table doesn't exist" em todos os testes de integração.
- */
-
 import { describe, it, before, after, beforeEach } from 'node:test';
 import { strict as assert } from 'node:assert';
 import { sql } from 'drizzle-orm';
@@ -31,28 +10,18 @@ const VALID_CONN = mysqlTestConnectionString();
 
 const integrationEnabled = (): boolean => process.env.MYSQL_INTEGRATION === '1';
 
-// ─── UUIDs fixos para testes ─────────────────────────────────────────────────
 const EVENT_ID_1 = 'eeeeeeee-0001-4001-8001-000000000001';
 const EVENT_ID_2 = 'eeeeeeee-0002-4001-8001-000000000002';
 const EVENT_ID_3 = 'eeeeeeee-0003-4001-8001-000000000003';
 const EVENT_ID_DLQ = 'eeeeeeee-dead-4001-8001-000000000004';
 const AGGREGATE_ID = 'aaaaaaaa-0001-4001-8001-000000000001';
 
-// ─── Truncate das tabelas outbox em FK-safe order ────────────────────────────
-// `eventos_processados` e `ctr_outbox_dead_letter` não têm FK com `ctr_outbox`
-// (DLQ recebe cópia, não FK), então a ordem não é crítica — mas truncar
-// separadamente é mais explícito e seguro.
 const truncateOutbox = async (handle: MysqlHandle): Promise<void> => {
   await handle.db.execute(sql`DELETE FROM eventos_processados`);
   await handle.db.execute(sql`DELETE FROM ctr_outbox_dead_letter`);
   await handle.db.execute(sql`DELETE FROM ctr_outbox`);
 };
 
-// ─── Helper: verifica se um erro (possivelmente encadeado via `cause`) ────────
-// contém indicação de CHECK constraint violada.
-// O Drizzle wraps o erro mysql2 em `Error('Failed query: ...')` e coloca o erro
-// original em `err.cause`. mysql2 por sua vez expõe `errno: 3819` (ER_CHECK_CONSTRAINT_VIOLATED)
-// e `code: 'ER_CHECK_CONSTRAINT_VIOLATED'` no objeto de erro.
 const isCheckConstraintError = (err: unknown): boolean => {
   const candidates: unknown[] = [err];
   if (err instanceof Error && err.cause !== undefined) {
@@ -68,7 +37,6 @@ const isCheckConstraintError = (err: unknown): boolean => {
     ) {
       return true;
     }
-    // mysql2 expõe `errno` e `code` direto no objeto Error
     if (typeof e === 'object' && e !== null) {
       const asObj = e as Record<string, unknown>;
       if (asObj['errno'] === 3819) return true;
@@ -80,7 +48,6 @@ const isCheckConstraintError = (err: unknown): boolean => {
   });
 };
 
-// ─── Guard: todos os testes de integração encapsulados em `if` ───────────────
 if (integrationEnabled()) {
   let handle: MysqlHandle | null = null;
 
@@ -104,7 +71,6 @@ if (integrationEnabled()) {
     await truncateOutbox(handle);
   });
 
-  // ─── CA6-T1 — INSERT válido e round-trip ─────────────────────────────────
   describe('CTR-OUTBOX-SCHEMA — CA6-T1: INSERT válido em ctr_outbox', () => {
     it('CA6-T1: INSERT com payload válido persiste e o SELECT retorna a row', async () => {
       if (handle === null) throw new Error('fixture: handle não inicializado');
@@ -117,7 +83,6 @@ if (integrationEnabled()) {
         occurredAt: occurredAt.toISOString(),
       });
 
-      // INSERT
       await handle.db.execute(sql`
         INSERT INTO ctr_outbox
           (event_id, aggregate_id, aggregate_type, event_type, schema_version,
@@ -127,16 +92,12 @@ if (integrationEnabled()) {
            ${occurredAt}, ${enqueuedAt}, ${null}, ${0}, ${payloadJson})
       `);
 
-      // SELECT round-trip
       const rows = await handle.db.execute(sql`
         SELECT event_id, aggregate_type, event_type, schema_version, attempts, payload
         FROM ctr_outbox
         WHERE event_id = ${EVENT_ID_1}
       `);
 
-      // mysql2 retorna array de rows como primeiro elemento de ResultSetHeader.
-      // `as unknown as unknown[]` necessário: ResultSetHeader não sobrepõe diretamente
-      // unknown[] (regra do projeto: `as unknown as T` quando cast inevitável).
       const rowArray = rows[0] as unknown as unknown[];
       assert.equal(rowArray.length, 1, 'deve retornar exatamente 1 row');
 
@@ -150,7 +111,6 @@ if (integrationEnabled()) {
     });
   });
 
-  // ─── CA6-T2 — CHECK attempts >= 0 ────────────────────────────────────────
   describe('CTR-OUTBOX-SCHEMA — CA6-T2: CHECK ctr_outbox_attempts_nonneg_chk', () => {
     it('CA6-T2: INSERT com attempts = -1 rejeita com erro de CHECK constraint', async () => {
       if (handle === null) throw new Error('fixture: handle não inicializado');
@@ -181,7 +141,6 @@ if (integrationEnabled()) {
     });
   });
 
-  // ─── CA6-T3 — CHECK aggregate_type IN ('Contract','Amendment') ───────────
   describe('CTR-OUTBOX-SCHEMA — CA6-T3: CHECK ctr_outbox_aggregate_type_chk', () => {
     it("CA6-T3: INSERT com aggregate_type = 'X' rejeita com erro de CHECK constraint", async () => {
       if (handle === null) throw new Error('fixture: handle não inicializado');
@@ -212,15 +171,6 @@ if (integrationEnabled()) {
     });
   });
 
-  // ─── CA6-T4 — EXPLAIN usa índice composto ────────────────────────────────
-  //
-  // Valida que o plano de execução da query do worker usa o índice
-  // `ctr_outbox_processed_at_occurred_at_idx` (ADR-0015 §"Sobre o índice").
-  // A query canônica do worker é:
-  //   SELECT ... WHERE processed_at IS NULL ORDER BY occurred_at LIMIT 10
-  //
-  // O EXPLAIN retorna um array de rows; verificamos que ao menos uma row
-  // contém o nome do índice no campo `key` ou `possible_keys`.
   describe('CTR-OUTBOX-SCHEMA — CA6-T4: EXPLAIN usa índice composto', () => {
     it('CA6-T4: EXPLAIN SELECT WHERE processed_at IS NULL ORDER BY occurred_at usa ctr_outbox_processed_at_occurred_at_idx', async () => {
       if (handle === null) throw new Error('fixture: handle não inicializado');
@@ -234,16 +184,12 @@ if (integrationEnabled()) {
         LIMIT 10
       `);
 
-      // `as unknown as unknown[]` — mesmo padrão: ResultSetHeader não sobrepõe unknown[].
       const rows = explainRows[0] as unknown as unknown[];
       assert.ok(rows.length > 0, 'EXPLAIN deve retornar ao menos 1 row');
 
-      // Verifica em qualquer row do plano se o índice composto aparece
       const INDEX_NAME = 'ctr_outbox_processed_at_occurred_at_idx';
       const usesIndex = rows.some((r) => {
         const row = r as Record<string, unknown>;
-        // Narrowing explícito antes de String() — regra @typescript-eslint/no-base-to-string.
-        // row[*] é unknown; verificamos se é string; se não for, tratamos como ''.
         const rawPk = row['possible_keys'];
         const rawKey = row['key'];
         const possibleKeys = typeof rawPk === 'string' ? rawPk : '';
@@ -260,7 +206,6 @@ if (integrationEnabled()) {
     });
   });
 
-  // ─── CA6-T5 — CHECK DLQ aggregate_type ───────────────────────────────────
   describe('CTR-OUTBOX-SCHEMA — CA6-T5: CHECK ctr_outbox_dlq_aggregate_type_chk', () => {
     it("CA6-T5: INSERT em ctr_outbox_dead_letter com aggregate_type = 'Invalid' rejeita CHECK", async () => {
       if (handle === null) throw new Error('fixture: handle não inicializado');
@@ -272,11 +217,6 @@ if (integrationEnabled()) {
 
       await assert.rejects(
         async () =>
-          // `consumer_id` entrou na DLQ com a PK composta (#800, #824 / ADR-0064): a desistência
-          // é de UM consumidor, não do evento. Sem ele o INSERT morre em 1364 ("doesn't have a
-          // default value") ANTES de alcançar o CHECK que este caso existe para exercitar — o
-          // teste passaria a falhar pelo motivo errado, e continuaria vermelho depois de o CHECK
-          // ser removido.
           handle!.db.execute(sql`
             INSERT INTO ctr_outbox_dead_letter
               (consumer_id, event_id, aggregate_id, aggregate_type, event_type, schema_version,

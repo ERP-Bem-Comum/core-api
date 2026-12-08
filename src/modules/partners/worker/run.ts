@@ -1,11 +1,3 @@
-// Entrypoint standalone do worker de outbox do `partners` (ADR-0015).
-// Replica `contracts/worker/run.ts`, trocando o driver do contracts pelo
-// `openPartnersMysql` (pool MySQL próprio do módulo partners) e a env de config.
-// Processo dedicado, foreground, encerrado por SIGTERM/SIGINT.
-//
-// Migrations: o worker NÃO as aplica (`applyMigrations: false`) — são responsabilidade
-// do release (server/job de migração).
-
 import process from 'node:process';
 
 import { ClockReal } from '#src/shared/adapters/clock-real.ts';
@@ -19,7 +11,7 @@ import { LoggerEventDelivery } from '../adapters/event-delivery/event-delivery.l
 import { runLoop } from './outbox-worker.ts';
 import { readWorkerConfig } from './config.ts';
 
-const EX_CONFIG = 78; // sysexits.h — erro de configuração.
+const EX_CONFIG = 78;
 
 const main = async (): Promise<number> => {
   const configR = readWorkerConfig(process.env);
@@ -41,16 +33,12 @@ const main = async (): Promise<number> => {
   const outbox = createDrizzleOutboxRepository(handle);
   const delivery = LoggerEventDelivery(config.consumerId, config.logFile);
 
-  // Graceful shutdown: SIGTERM/SIGINT abortam o loop; runLoop retorna no fim da iteração.
   const controller = new AbortController();
   const shutdown = (): void => {
     controller.abort();
   };
   process.once('SIGTERM', shutdown);
   process.once('SIGINT', shutdown);
-  // Drena de verdade: aborta o loop E fecha o(s) pool(s). Em `uncaughtException` o
-  // `finally` nunca roda, e sem isto o pool fica pendurado ate o `wait_timeout`
-  // (Incident-0001).
   const drain = async (): Promise<void> => {
     controller.abort();
     await handle.close();

@@ -1,11 +1,3 @@
-/**
- * Mapper agregado `Amendment` → DTO de resposta da borda HTTP.
- *
- * Switch exaustivo sobre `kind` (compilador trava variante faltante). `NonZeroMoney`
- * → `{ impactValueCents }`, `PlainDate` → ISO via `PlainDate.toISOString`, `Date` → ISO.
- * Campos de estado interno (`signedDocumentRef`, `homologatedAt/By`) não entram no DTO.
- */
-
 import * as PlainDate from '#src/shared/kernel/plain-date.ts';
 
 import type { Amendment } from '../../domain/amendment/types.ts';
@@ -19,7 +11,6 @@ export const amendmentToDto = (a: Amendment): AmendmentDto => {
     description: a.description,
     status: a.status,
     createdAt: a.createdAt.toISOString(),
-    // G2: signedAt só existe a partir de PendingWithDocument (narrowing por signedDocumentRef).
     signedAt: a.signedDocumentRef === null ? null : a.signedAt.toISOString(),
   };
 

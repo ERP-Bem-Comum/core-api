@@ -1,32 +1,22 @@
-// Adapter Drizzle de UserRepository + UserReader (modulo auth).
-//
-// Blueprint DBA (001-query-blueprint.md) seguido a risca:
-//   1. Timestamps: `now = clock.now()` injetado no topo do save (testavel).
-//   2. Upsert auth_user: SELECT FOR UPDATE -> UPDATE ou INSERT (ADR-0020 — sem ODKU).
-//   3. Replace auth_user_role: DELETE WHERE user_id + INSERT batch (skip se vazio).
-//   4. isEmailDupEntry: errno===1062 E sqlMessage inclui o nome do indice de email
-//      (AUTH_USER_UNIQUE_INDEX.email — fonte unica; nao repetir o literal aqui).
-//   5. Reidratacao: 3 queries separadas (Q1/Q2/Q3). inArray na Q3. Skip Q3 se sem roles.
-//   6. buildUser: mapper userFromRows -> Result; falha -> user-repo-unavailable.
-//
-// ADR-0020: sem ON DUPLICATE KEY. ADR-0014: so auth_*. Zero throw/class no dominio.
-// Boundary: try/catch converte para Result antes de cruzar borda para application.
-
-import { eq, inArray } from 'drizzle-orm';
+import { and, eq, inArray } from 'drizzle-orm';
 import process from 'node:process';
 
 import { type Result, ok, err } from '../../../../../shared/primitives/result.ts';
+import { describeDriverError } from '../../../../../shared/persistence/driver-error.ts';
 import type {
+  UserCreateError,
   UserRepository,
   UserReader,
   UserRepositoryError,
+  UserSaveError,
 } from '../../../domain/identity/user/repository.ts';
 import type { User } from '../../../domain/identity/user/types.ts';
 import type { UserId } from '../../../domain/identity/user-id.ts';
 import type { Email } from '../../../domain/identity/email.ts';
 import type { Clock } from '../../../../../shared/ports/clock.ts';
 import type { AuthMysqlHandle } from '../drivers/mysql-driver.ts';
-import { AUTH_USER_UNIQUE_INDEX } from '../schemas/mysql.ts';
+import { AUTH_USER_UNIQUE_INDEX, type NewUserRoleRow } from '../schemas/mysql.ts';
+import { isCollisionOn, matchedRowsOf } from './write-outcome.ts';
 import {
   userFromRows,
   userToInsert,
@@ -34,52 +24,13 @@ import {
   type PermJoinRow,
 } from '../mappers/user.mapper.ts';
 
-// ─── ER_DUP_ENTRY detection ────────────────────────────────────────────────────
-//
-// Blueprint §4: isEmailDupEntry = errno===1062 E a sqlMessage inclui o nome do indice de email,
-// que vem de AUTH_USER_UNIQUE_INDEX (fonte unica — o literal nao se repete aqui).
-// Distingue o dup do email (unico que retorna email-already-registered) e o do cpf do dup de PK
-// (corrida de inserts com mesmo id -> user-repo-unavailable).
-// Verifica tanto o erro direto quanto o cause (Drizzle pode encadear o mysql2 err).
+const USER_PRIMARY_KEY = 'auth_user.PRIMARY';
 
-const getDupEntryInfo = (e: unknown): { errno: number; sqlMessage: string } | null => {
-  const candidates: unknown[] = [e];
-  if (e instanceof Error && e.cause !== undefined) candidates.push(e.cause);
-  for (const c of candidates) {
-    if (typeof c === 'object' && c !== null) {
-      const obj = c as Record<string, unknown>;
-      if (typeof obj['errno'] === 'number' && obj['errno'] === 1062) {
-        return {
-          errno: 1062,
-          sqlMessage: typeof obj['sqlMessage'] === 'string' ? obj['sqlMessage'] : '',
-        };
-      }
-    }
-  }
-  return null;
-};
+const isEmailDupEntry = (e: unknown): boolean => isCollisionOn(e, AUTH_USER_UNIQUE_INDEX.email);
 
-// O nome do índice vem de `AUTH_USER_UNIQUE_INDEX` (schemas/mysql.ts), não de string escrita
-// aqui: é o nome que distingue QUAL unicidade quebrou dentro do errno 1062, e um
-// `drizzle-kit generate` que o renomeasse quebraria a tradução em silêncio — o 409 viraria 500.
-const isEmailDupEntry = (e: unknown): boolean => {
-  const info = getDupEntryInfo(e);
-  if (info === null) return false;
-  return info.sqlMessage.includes(AUTH_USER_UNIQUE_INDEX.email);
-};
+const isCpfDupEntry = (e: unknown): boolean => isCollisionOn(e, AUTH_USER_UNIQUE_INDEX.cpf);
 
-// Mesma distinção, para o UNIQUE de CPF: errno 1062 no índice do CPF -> cpf-already-registered.
-// Separado do email porque os dois têm código de erro distinto na borda.
-const isCpfDupEntry = (e: unknown): boolean => {
-  const info = getDupEntryInfo(e);
-  if (info === null) return false;
-  return info.sqlMessage.includes(AUTH_USER_UNIQUE_INDEX.cpf);
-};
-
-// ─── safe wrapper ──────────────────────────────────────────────────────────────
-//
-// Converte excecoes de I/O para user-repo-unavailable. Nao usado no save (o save
-// tem tratamento especializado para distinguir isEmailDupEntry).
+const isIdDupEntry = (e: unknown): boolean => isCollisionOn(e, USER_PRIMARY_KEY);
 
 const safe = async <T>(
   ctx: string,
@@ -92,11 +43,6 @@ const safe = async <T>(
     return err('user-repo-unavailable');
   }
 };
-
-// ─── buildUser ──────────────────────────────────────────────────────────────────
-//
-// Constroi User a partir das 3 queries. Falha do mapper -> user-repo-unavailable
-// (padrão buildContract no contract-repository.drizzle.ts:33-44).
 
 const buildUser = (
   userRow: Parameters<typeof userFromRows>[0],
@@ -111,22 +57,14 @@ const buildUser = (
   return ok(r.value);
 };
 
-// ─── Factory ──────────────────────────────────────────────────────────────────
-//
-// createDrizzleUserStore(handle, clock) -> { repository, reader }
-// `clock` injetado para timestamps (blueprint §1 — testavel, sem `new Date()`).
-
 export const createDrizzleUserStore = (
-  handle: AuthMysqlHandle, // eslint-disable-line @typescript-eslint/prefer-readonly-parameter-types
+  handle: AuthMysqlHandle,
   clock: Clock,
 ): Readonly<{ repository: UserRepository; reader: UserReader }> => {
   const { db, schema } = handle;
 
-  // ── findById (3 queries) ────────────────────────────────────────────────────
-
   const findById = async (id: UserId): Promise<Result<User | null, UserRepositoryError>> =>
     safe('findById', async () => {
-      // Q1: auth_user por PK (type=const — blueprint §5)
       const userRows = await db
         .select()
         .from(schema.authUser)
@@ -134,14 +72,11 @@ export const createDrizzleUserStore = (
       const userRow = userRows[0];
       if (userRow === undefined) return null;
 
-      // Q2: auth_user_role JOIN auth_role WHERE user_id=? (ref prefixo PK)
       const roleRows = (await db
         .select({
-          // Campos de UserRoleRow
           userId: schema.authUserRole.userId,
           roleId: schema.authUserRole.roleId,
           assignedAt: schema.authUserRole.assignedAt,
-          // Campos de RoleRow — aliasados para o shape esperado pelo mapper
           id: schema.authRole.id,
           name: schema.authRole.name,
           description: schema.authRole.description,
@@ -153,13 +88,11 @@ export const createDrizzleUserStore = (
         .where(eq(schema.authUserRole.userId, id as unknown as string))) as RoleJoinRow[];
 
       if (roleRows.length === 0) {
-        // Sem roles: skip Q3 (inArray de lista vazia causa erro em mysql2)
         const r = buildUser(userRow, [], []);
         if (!r.ok) throw new Error(JSON.stringify(r.error));
         return r.value;
       }
 
-      // Q3: auth_role_permission JOIN auth_permission WHERE role_id IN (...) (range prefixo PK)
       const roleIds = roleRows.map((r) => r.roleId);
       const permRows = (await db
         .select({
@@ -180,11 +113,8 @@ export const createDrizzleUserStore = (
       return r.value;
     });
 
-  // ── findByEmail (3 queries) ─────────────────────────────────────────────────
-
   const findByEmail = async (email: Email): Promise<Result<User | null, UserRepositoryError>> =>
     safe('findByEmail', async () => {
-      // Q1: auth_user por auth_user_email_idx (type=const — blueprint §5)
       const userRows = await db
         .select()
         .from(schema.authUser)
@@ -192,7 +122,6 @@ export const createDrizzleUserStore = (
       const userRow = userRows[0];
       if (userRow === undefined) return null;
 
-      // Q2 e Q3: mesmo padrao de findById (reusar logica via id do userRow)
       const roleRows = (await db
         .select({
           userId: schema.authUserRole.userId,
@@ -234,73 +163,84 @@ export const createDrizzleUserStore = (
       return r.value;
     });
 
-  // ── save (transacao: SELECT FOR UPDATE -> UPDATE/INSERT auth_user + replace auth_user_role) ──
-  //
-  // Blueprint §2: Upsert via SELECT-then-UPDATE-or-INSERT (ADR-0020 — sem ODKU).
-  // Blueprint §3: Replace auth_user_role via DELETE+INSERT batch (skip se roles vazio).
-  // Blueprint §4: isEmailDupEntry -> email-already-registered; isCpfDupEntry (auth_user_cpf_idx,
-  // migration 0010) -> cpf-already-registered; outros erros -> user-repo-unavailable.
-  //
-  // O save NAO usa o safe() generico porque precisa distinguir as duas duplicatas nomeadas.
-  // Sem ODKU (ADR-0020) o 1062 chega ao catch: um INSERT com cpf de OUTRA row levanta erro em vez
-  // de virar UPDATE silencioso da row alheia, que e o que ON DUPLICATE KEY UPDATE faria.
+  const roleRowsOf = (user: User, now: Date): readonly NewUserRoleRow[] =>
+    user.roles.map((role) => ({
+      userId: user.id as unknown as string,
+      roleId: role.id as unknown as string,
+      assignedAt: now,
+    }));
 
-  const save = async (user: User): Promise<Result<void, UserRepositoryError>> => {
+  const create = async (user: User): Promise<Result<void, UserCreateError>> => {
     const now = clock.now();
     const row = userToInsert(user, now);
 
     try {
       await db.transaction(async (tx) => {
-        // SELECT FOR UPDATE: adquire next-key lock se row existe ou gap lock se ausente.
-        // Elimina janela de corrida em que duas tx leem "nao existe" e ambas tentam INSERT
-        // (blueprint §2, espelha contract-repository.drizzle.ts:79-83).
-        const existing = await tx
-          .select({ id: schema.authUser.id })
-          .from(schema.authUser)
-          .where(eq(schema.authUser.id, row.id))
-          .for('update');
-
-        if (existing.length > 0) {
-          // UPDATE by PK. Se o email mudou para um ja existente em outra row,
-          // o UNIQUE em auth_user_email_idx lanca ER_DUP_ENTRY (capturado abaixo).
-          await tx.update(schema.authUser).set(row).where(eq(schema.authUser.id, row.id));
-        } else {
-          // INSERT puro. FK de auth_user_role sera inserida logo abaixo.
-          // Email duplicado: ER_DUP_ENTRY em auth_user_email_idx -> capturado abaixo.
-          await tx.insert(schema.authUser).values(row);
-        }
-
-        // Replace auth_user_role: DELETE + INSERT batch (blueprint §3).
-        // Idempotente para upsert: reflete exatamente roles[] do agregado.
-        await tx.delete(schema.authUserRole).where(eq(schema.authUserRole.userId, row.id));
-
-        // Skip se roles vazio (mysql2 lanca em values([]) — blueprint §3 / contracts:100).
+        await tx.insert(schema.authUser).values(row);
         if (user.roles.length > 0) {
-          await tx.insert(schema.authUserRole).values(
-            user.roles.map((role) => ({
-              userId: row.id,
-              roleId: role.id as unknown as string,
-              assignedAt: now,
-            })),
-          );
+          await tx.insert(schema.authUserRole).values([...roleRowsOf(user, now)]);
         }
       });
-
       return ok(undefined);
     } catch (cause) {
-      // errno 1062 no índice: distingue o campo pelo nome do índice na sqlMessage.
+      if (isEmailDupEntry(cause)) return err('email-already-registered');
+      if (isCpfDupEntry(cause)) return err('cpf-already-registered');
+      if (isIdDupEntry(cause)) return err('user-already-exists');
+      process.stderr.write(`[user-repo:create] ${describeDriverError(cause)}\n`);
+      return err('user-repo-unavailable');
+    }
+  };
+
+  const save = async (user: User): Promise<Result<void, UserSaveError>> => {
+    const now = clock.now();
+    const row = userToInsert(user, now);
+    const { id: _id, createdAt: _createdAt, ...updatable } = row;
+
+    try {
+      return await db.transaction(async (tx) => {
+        const updated = await tx
+          .update(schema.authUser)
+          .set(updatable)
+          .where(eq(schema.authUser.id, row.id));
+        if (matchedRowsOf(updated) === 0) return err('user-not-found');
+
+        const wanted = roleRowsOf(user, now);
+        const wantedIds = new Set(wanted.map((r) => r.roleId));
+        const current = await tx
+          .select({ roleId: schema.authUserRole.roleId })
+          .from(schema.authUserRole)
+          .where(eq(schema.authUserRole.userId, row.id));
+        const currentIds = new Set(current.map((r) => r.roleId));
+
+        const revoked = [...currentIds].filter((roleId) => !wantedIds.has(roleId));
+        if (revoked.length > 0) {
+          await tx
+            .delete(schema.authUserRole)
+            .where(
+              and(
+                eq(schema.authUserRole.userId, row.id),
+                inArray(schema.authUserRole.roleId, revoked),
+              ),
+            );
+        }
+
+        const assigned = wanted.filter((r) => !currentIds.has(r.roleId));
+        if (assigned.length > 0) await tx.insert(schema.authUserRole).values(assigned);
+        return ok(undefined);
+      });
+    } catch (cause) {
       if (isEmailDupEntry(cause)) {
         return err('email-already-registered');
       }
       if (isCpfDupEntry(cause)) {
         return err('cpf-already-registered');
       }
-      process.stderr.write(`[user-repo:save] ${String(cause)}\n`);
+      process.stderr.write(`[user-repo:save] ${describeDriverError(cause)}\n`);
       return err('user-repo-unavailable');
     }
   };
 
-  const repository: UserRepository = { save };
+  const repository: UserRepository = { create, save };
   const reader: UserReader = { findById, findByEmail };
 
   return { repository, reader };

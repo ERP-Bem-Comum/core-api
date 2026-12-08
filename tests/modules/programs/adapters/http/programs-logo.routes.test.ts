@@ -1,13 +1,3 @@
-/**
- * PROGRAMS-HTTP-LOGO (fatia 4) — W0 (RED) — POST /programs/:id/logo (upload binário).
- *
- * DEVE FALHAR: a borda HTTP do módulo programs ainda não existe. GREEN no W1.
- *
- * Padrão do projeto: upload binário via content-type específico (image/png|jpeg|webp) com
- * `addContentTypeParser({ parseAs: 'buffer', bodyLimit })` — sem `@fastify/multipart`. Tipo
- * não suportado -> 415 (sem parser); payload > 5 MiB -> 413 (bodyLimit). Permissão `program:write`.
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 

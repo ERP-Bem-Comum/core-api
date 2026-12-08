@@ -1,6 +1,3 @@
-// BDG-PLAN-LIFECYCLE (US4) — W1-A RED. State machine do plano: derivação de filhos (calibração/cenário)
-// + aprovação. Funções puras sobre BudgetPlan; guards por status + scenarioName (fiéis ao legado
-// budget-plans.service.ts). Versionamento: calibração = major+1; cenário = minor+1 (comentário version.ts).
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 
@@ -14,7 +11,6 @@ import type { BudgetPlan as BudgetPlanEntity } from '#src/modules/budget-plans/d
 const NOW = new Date('2026-07-09T12:00:00.000Z');
 const PROGRAM = '11111111-1111-4111-8111-111111111111';
 
-// Ator padrão dos testes (BGP-UPDATED-BY-AUDIT/#373).
 const ACTOR = (() => {
   const r = UserRef.rehydrate('00000000-0000-4000-8000-000000000001');
   assert.ok(isOk(r));
@@ -52,12 +48,11 @@ describe('BudgetPlan.startCalibration (US4/CA1)', () => {
     assert.equal(r.value.plan.version.minor, 0);
     assert.equal(String(r.value.plan.parentId), String(parent.id));
     assert.equal(r.value.plan.scenarioName, null);
-    assert.equal(parent.status, 'APROVADO'); // pai imutável
+    assert.equal(parent.status, 'APROVADO');
   });
 
   it('aloca major a partir do MAIOR existente na família (+1), não da leitura do pai', () => {
     const parent = makePlan({ status: 'APROVADO', version: { major: 3, minor: 0 } });
-    // já houve calibração 4.0 (fechada); a nova deve ser 5.0, não 4.0 (Blocker corrigido)
     const oldCalib = makePlan({
       status: 'APROVADO',
       version: { major: 4, minor: 0 },
@@ -140,7 +135,7 @@ describe('BudgetPlan.createScenery (US4/CA4)', () => {
       { now: NOW, actor: ACTOR },
     );
     assert.ok(isOk(r));
-    assert.equal(r.value.plan.version.minor, 2); // Blocker corrigido: 2, não 1
+    assert.equal(r.value.plan.version.minor, 2);
   });
 
   it('máx 2 cenários → budget-plan-scenery-limit', () => {

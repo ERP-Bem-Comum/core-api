@@ -1,7 +1,3 @@
-// W0 — admin-user seed: validações de domínio do perfil (regressão do incidente login 500).
-// O seed inseria email/cpf/telephone CRUS (só normalizava dígitos), permitindo persistir um
-// perfil que o read-path (mapper) rejeita. Agora valida via os mesmos VOs do domínio.
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 
@@ -12,8 +8,8 @@ const baseConfig = (over = {}) => ({
   adminEmail: '  Admin@Example.COM ',
   adminPassword: 'irrelevante-para-perfil',
   adminName: 'Admin Sistema',
-  adminCpf: '52998224725', // CPF válido
-  adminPhone: '11999998888', // telefone válido
+  adminCpf: '52998224725',
+  adminPhone: '11999998888',
   ...over,
 });
 

@@ -12,9 +12,6 @@ import type {
   StatementTransaction,
 } from './types.ts';
 
-// Importa um extrato aplicando anti-duplicidade por FITID (R5): transações cujo `fitid` já é
-// conhecido (em `knownFitids`) ou repetido no próprio arquivo são descartadas silenciosamente;
-// o output reporta a contagem. Importação sem nenhuma transação é rejeitada (atomicidade).
 export const importStatement = (
   input: ImportStatementInput,
   knownFitids: ReadonlySet<string>,

@@ -1,8 +1,3 @@
-/**
- * #115 — chave de acesso (DANFE) no create de documento. Obrigatória quando type=DANFE (não-rascunho);
- * formato ^\d{44}$ normalizado; persistida e exposta no GET /documents/:id. Driver memory; auth FAKE.
- */
-
 import { describe, it, before, after } from 'node:test';
 import { strict as assert } from 'node:assert';
 import type { preHandlerAsyncHookHandler } from 'fastify';

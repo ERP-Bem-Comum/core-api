@@ -1,9 +1,3 @@
-/**
- * #166 — borda HTTP: DELETE de documento em RASCUNHO (Draft).
- * Antes: DELETE só aceitava Open → 409 em Draft. Agora aceita Draft (hard delete, sem títulos-filho).
- * Driver memory; auth via hooks FAKE.
- */
-
 import { describe, it, before, after } from 'node:test';
 import { strict as assert } from 'node:assert';
 import type { preHandlerAsyncHookHandler } from 'fastify';

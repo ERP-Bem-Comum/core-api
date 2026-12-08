@@ -1,17 +1,3 @@
-/**
- * Gera `.tmp/e2e.env` com `CORE_API_E2E=1` e o `AUTH_SEED_JSON` dos 8 perfis que a suíte Hurl pede.
- *
- * Os perfis saem de `api-collections-hurl/_vars.env.example`, que nomeia os pares
- * `<perfil>Email`/`<perfil>Token`. As permissões saem do `auth_permission` do banco, agrupadas por
- * recurso — não inventadas: `reader` recebe todos os `:read`, cada operador recebe o conjunto do
- * seu módulo, e os dois perfis "pelados" recebem NENHUMA, porque é com eles que a suíte exercita
- * o 403.
- *
- * ⚠️ `CORE_API_E2E` tem de ser exatamente `'1'` — `parseE2eAuthSeed` compara com essa string, e
- * `true`/`yes` deixam o seed inerte sem erro algum. O `.env.example` gerado traz `false`, que é o
- * valor desligado e correto para o template; ligar é decisão de quem roda a suíte.
- */
-
 import { writeFileSync } from 'node:fs';
 
 const ALL = [
@@ -69,12 +55,9 @@ const of = (...prefixes: readonly string[]): readonly string[] =>
 
 const PASSWORD = 'E2eLocal!2026';
 
-/** Perfil → permissões. A chave é o nome usado em `_vars.env` (`<perfil>Email`/`<perfil>Token`). */
+/** Perfil → permissões. */
 const PROFILES: Readonly<Record<string, readonly string[]>> = {
   admin: ALL,
-  // Dois perfis SEM permissão nenhuma: é com eles que a suíte exercita o 403 de rota autenticada.
-  // São dois porque o `.bru` original tinha `bare` e `bareUser` separados, e os arquivos usam os
-  // dois nomes — unificar faria metade dos requests continuar sem variável.
   bare: [],
   bareUser: [],
   partnersOperator: of('collaborator', 'supplier', 'financier', 'act', 'geography', 'bank-account'),
@@ -94,22 +77,10 @@ const seed = {
   })),
 };
 
-// ⚠️ Valores entre ASPAS SIMPLES porque este arquivo é lido por `.` (source) do `sh`, não por
-// `--env-file` do Node. A troca foi forçada por medição: o overmind injeta o `.env` como env de
-// PROCESSO, e `--env-file` não sobrescreve env de processo — o `.env` gerado traz
-// `AUTH_SEED_JSON=""`, então o JSON nunca chegava e o seed ficava inerte, sem erro. `source`
-// sobrescreve. O JSON não contém aspas simples (e-mails e permissões não as usam), então envolver
-// com `'` é seguro; com `"` o `sh` interpretaria as aspas duplas internas.
 const lines = [
   "CORE_API_E2E='1'",
   `AUTH_SEED_JSON='${JSON.stringify(seed)}'`,
   `E2E_SEED_PASSWORD='${PASSWORD}'`,
-  // Dois tetos, e são INDEPENDENTES — subir um não afeta o outro:
-  //   · login: default 5/min, e `tokens-e2e.ts` faz 8 logins seguidos.
-  //   · geral: default 100/janela, e a suíte dispara 185 requests em ~1 segundo. Com o limite de
-  //     login já resolvido, o geral passou a ser o gargalo: 142 dos 347 requests do run anterior
-  //     voltaram 429, a maioria em `GET /api/v1/users`.
-  // Afrouxamento deliberado e LOCAL, em arquivo gitignored. Em produção os dois tetos protegem.
   "AUTH_LOGIN_RATE_LIMIT_MAX='500'",
   "RATE_LIMIT_MAX='100000'",
 ];

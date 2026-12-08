@@ -1,9 +1,3 @@
-/**
- * Adapter FAKE de TokenIssuer (modulo auth) - round-trip base64url do userId, SEM assinatura.
- *
- * Determinístico, zero dep, para testes/use cases. NAO e JWT real — nao usar em producao. ASCII puro.
- */
-
 import { Buffer } from 'node:buffer';
 import { ok, err } from '../../../../shared/primitives/result.ts';
 import * as UserId from '../../domain/identity/user-id.ts';

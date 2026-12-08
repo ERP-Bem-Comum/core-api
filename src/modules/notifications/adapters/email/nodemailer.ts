@@ -1,17 +1,3 @@
-/**
- * createNodemailerEmailSender - adapter de producao para EmailSender via Nodemailer.
- *
- * Ticket: CTR-EMAIL-ADAPTER-NODEMAILER (W1).
- *
- * Estrategia:
- *   - Recebe SmtpConfig (parseado via parseSmtpConfig) - sem env interna.
- *   - Cria Transporter com pool (default ADR-0010).
- *   - sendMail() encapsulado em try/catch que retorna Result.
- *   - Heuristica mapNodemailerError classifica erro cru em EmailError tagged.
- *
- * ASCII puro.
- */
-
 import nodemailer from 'nodemailer';
 import type SMTPPool from 'nodemailer/lib/smtp-pool/index.js';
 import type SMTPTransport from 'nodemailer/lib/smtp-transport/index.js';
@@ -21,16 +7,7 @@ import type { EmailSender } from '../../application/ports/email-sender.ts';
 import type { EmailError, EmailMessage, EmailReceipt } from '../../domain/email/types.ts';
 import type { SmtpConfig } from './nodemailer-config.ts';
 
-/**
- * mapNodemailerError - heuristica regex sobre mensagens do Nodemailer.
- *
- * Buckets:
- *   - invalid-recipient: EENVELOPE, "invalid recipient", "no recipients"
- *   - smtp-rejected:     EAUTH, codigos 5xx (550, 554)
- *   - transport-failed:  catch-all (rede, DNS, timeout, etc.)
- *
- * Heuristica fragil - tests CA-T8/T9 validam contra erros reais do Ethereal.
- */
+/** mapNodemailerError - heuristica regex sobre mensagens do Nodemailer. */
 const mapNodemailerError = (caught: unknown): EmailError => {
   if (!(caught instanceof Error)) {
     return { tag: 'transport-failed', reason: 'unknown non-Error throw' };

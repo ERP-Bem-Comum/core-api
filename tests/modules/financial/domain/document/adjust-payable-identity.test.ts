@@ -1,32 +1,3 @@
-/**
- * RED — a identidade do título não sobrevive ao ajuste do documento.
- *
- * Defeito medido em 20/08/2026, sobre a frente "remessa por título":
- *
- *   1. `fin_remittance_payables` (migration 0050) grava `payable_id` como vínculo entre a remessa
- *      emitida e o título pago. A tabela que ela substitui, `fin_remittance_documents`, vinculava
- *      por `document_id` — que é ESTÁVEL.
- *   2. `adjust` (document.ts) regenera os títulos por `buildOpenPayables`, que chama
- *      `PayableId.generate()`. O `AdjustDocumentInput` RECEBE os `payables` atuais e os ignora.
- *   3. `document-repository.drizzle.ts:279` faz hard replace (DELETE todos + INSERT novos — R8.1).
- *   4. Emitir remessa NÃO tira o documento de `Open` (`generate-remittance.ts` não toca em status;
- *      o `'Transmitted'` de `remittance.ts:121` é status DA REMESSA). Logo `adjust` segue aceitando
- *      o documento depois de o título ter sido enviado ao banco.
- *
- * Consequências, em ordem de gravidade:
- *
- *   - `findHeldPayableIds` (remittance-repository.drizzle.ts:276) filtra por `payable_id` — a trava
- *     que impede o mesmo título de entrar em DUAS remessas. Depois do ajuste o título tem id novo,
- *     a trava não o reconhece, e ele pode ser remetido outra vez: PAGAMENTO EM DUPLICIDADE.
- *   - O vínculo em `fin_remittance_payables` passa a apontar para um id inexistente. Como a 0050
- *     não declara FK, não há CASCADE nem RESTRICT: o órfão é silencioso, e só aparece quando o
- *     retorno do banco chega com um `your_number` que casa o vínculo e não acha o título.
- *
- * Este arquivo é domínio puro: não sobe banco, roda no `pnpm test` normal. A cobertura de MySQL
- * desta frente (`*.drizzle-mysql.test.ts`) está entre os 20 `skip` do gate — e a suíte `financial`
- * de integração está vermelha no CI (#519). Ou seja: nenhum teste automatizado hoje veria isto.
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 
@@ -57,8 +28,6 @@ const ret = (type: 'ISS' | 'IRRF', valueCents: number): Retention.Retention => {
   return r.value;
 };
 
-// NFS-e com 1 retenção → 1 pai + 1 filho. O pai é o título que vai à remessa (é dele que sai o
-// líquido; a 0050 vincula exatamente `kind = 'Parent'`).
 const seed = (): Document.CreateDocumentOutput => {
   const r = Document.create({
     id: DocumentId.generate(),
@@ -86,8 +55,6 @@ describe('financial/domain — a identidade do título sobrevive ao ajuste', () 
     const adjusted = Document.adjust({
       document: before.document,
       payables: before.payables,
-      // Mudança que não mexe em retenção: só o valor bruto. O pai continua sendo o mesmo título
-      // economicamente — mudou o quanto, não o quê.
       changes: { grossValue: money(120000) },
       heldPayableIds: [],
     });
@@ -121,13 +88,6 @@ describe('financial/domain — a identidade do título sobrevive ao ajuste', () 
     );
   });
 
-  // Camada 2 da decisão: preservar identidade faz o vínculo sobreviver, mas não impede o VALOR
-  // divergir do que o banco já recebeu. Quem fecha isso é a recusa — e ela mora no domínio, não no
-  // use case: `application.md` exige que a pergunta "pode?" seja decidida por uma operação de
-  // `domain/` que devolve `Result` com o erro nomeado, nunca por um `if` de orquestração.
-  //
-  // O domínio segue sem CONHECER remessa: ele recebe os ids presos já resolvidos, como dado de
-  // entrada. Quem consulta o repositório é a aplicação.
   describe('quando o título já foi enviado ao banco', () => {
     it('recusa o ajuste de valor quando o título-pai está preso numa remessa viva', () => {
       const before = seed();

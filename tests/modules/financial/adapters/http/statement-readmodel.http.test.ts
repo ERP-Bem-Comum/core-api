@@ -1,9 +1,3 @@
-/**
- * #139 — borda HTTP: GET /cedente-accounts/:id/statement (read-model do extrato).
- * Smoke: cria conta-cedente (com saldo de abertura) e lê o extrato do período → 200.
- * Sem extrato importado, a view vem vazia (days []), counters zerados, opening refletido.
- */
-
 import { describe, it, before, after } from 'node:test';
 import { strict as assert } from 'node:assert';
 import type { preHandlerAsyncHookHandler } from 'fastify';
@@ -97,7 +91,7 @@ describe('financial/http — statement read-model (#139)', () => {
       counters: { all: number };
     };
     assert.equal(view.openingBalanceCents, '500000');
-    assert.equal(view.closingBalanceCents, '500000'); // sem transações
+    assert.equal(view.closingBalanceCents, '500000');
     assert.equal(view.days.length, 0);
     assert.equal(view.counters.all, 0);
   });

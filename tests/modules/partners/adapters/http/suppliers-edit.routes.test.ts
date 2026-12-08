@@ -1,11 +1,3 @@
-/**
- * SUPPLIERS-HTTP-EDIT — W0 (RED) — PUT /api/v1/suppliers/:id com RBAC elevado p/ campo vital.
- *
- * DEVE FALHAR: PUT, `editSupplier` no composition, `hasPermission` no SuppliersHttpHooks e
- * `updateSupplierBodySchema` ainda não existem. GREEN no W1. Vital = documento (CPF/CNPJ); payment-target é
- * editável via `supplier:write` (não-vital). POST→PUT no mesmo writer (memory).
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 
@@ -194,7 +186,7 @@ describe('SUPPLIERS-HTTP-EDIT — PUT /api/v1/suppliers/:id', () => {
       await put(app, token, id, body({ document: CNPJ_B })).then((r) => r.statusCode),
       200,
     );
-    const other = await create(app, token, CNPJ_A); // CNPJ_A livre de novo (id mudou p/ B)
+    const other = await create(app, token, CNPJ_A);
     assert.equal(
       await put(app, token, other, body({ document: CNPJ_B })).then((r) => r.statusCode),
       409,

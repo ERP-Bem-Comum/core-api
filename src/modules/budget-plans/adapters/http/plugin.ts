@@ -1,18 +1,3 @@
-/**
- * Plugin HTTP do módulo budget-plans (ADR-0006/0025/0027/0037, issue #315).
- *
- * Greenfield → montado sob `/api/v2/budget-plans` (plugin direto, forma legada do buildApp —
- * espelha `financial/adapters/http/plugin.ts`). Zod contract-first (ADR-0027): schemas em
- * schemas.ts, validação na borda, domínio recebe primitivos. RBAC: requireAuth (401) +
- * authorize(permission) (403) por rota.
- *
- * Rotas sob `/budget-plans` (cada uma com comentário inline): plano (CRUD — #315), árvore de custos
- * (#316), budget-results + budgets (US3/#317) e ciclo de vida (US4/#318 — start-calibration/scenery/
- * approve/insights). O mapa erro→HTTP canônico é `WRITE_ERROR_STATUS` abaixo (fonte única). Router
- * find-my-way casa segmento estático antes de paramétrico (rotas estáticas coexistem com `/:id`).
- * RBAC: requireAuth (401) + authorize(permission) (403) por rota; body malformado (Zod) → 400.
- */
-
 import type { FastifyPluginAsync, FastifyReply, preHandlerAsyncHookHandler } from 'fastify';
 import type {
   FastifyPluginAsyncZodOpenApi,
@@ -23,10 +8,12 @@ import type {
 import { ok } from '#src/shared/primitives/result.ts';
 import { sendResult } from '#src/shared/http/reply.ts';
 import { toErrorEnvelope } from '#src/shared/http/errors.ts';
+import { publicMessageResolver } from '#src/shared/http/public-message.ts';
 import { currentCorrelationId } from '#src/shared/observability/correlation.ts';
 
 import type { ListBudgetPlansInput } from '../../application/use-cases/list-budget-plans.ts';
 import type { BudgetPlansHttpDeps } from './composition.ts';
+import { BUDGET_PLANS_PUBLIC_MESSAGES, type BudgetPlansErrorCode } from './error-messages.ts';
 import {
   createBudgetPlanToDto,
   budgetPlanListItemToDto,
@@ -77,8 +64,7 @@ export type BudgetPlansHttpHooks = Readonly<{
   authorize: (permissionName: string) => preHandlerAsyncHookHandler;
 }>;
 
-// Erro de escrita/leitura -> status. Default 422 (invariante de domínio/formato de ref).
-const WRITE_ERROR_STATUS: Readonly<Record<string, number>> = {
+const WRITE_ERROR_STATUS: Readonly<Partial<Record<BudgetPlansErrorCode, number>>> = {
   'budget-plan-ref-invalid': 422,
   'budget-plan-id-invalid': 422,
   'budget-plan-invalid-year': 422,
@@ -91,8 +77,6 @@ const WRITE_ERROR_STATUS: Readonly<Record<string, number>> = {
   'program-catalog-unavailable': 503,
   'partner-network-unavailable': 503,
   'outbox-append-failed': 503,
-  // Árvore de custos (Fatia 2/US2). Plano APROVADO bloqueia escrita -> 409; nó órfão/nome
-  // vazio -> 400; direção/lançamento inválidos -> 422; infra da árvore -> 503.
   'budget-plan-not-editable': 409,
   'cost-node-parent-not-found': 400,
   'cost-node-name-required': 400,
@@ -101,49 +85,51 @@ const WRITE_ERROR_STATUS: Readonly<Record<string, number>> = {
   'cost-center-id-invalid': 422,
   'category-id-invalid': 422,
   'cost-structure-repo-unavailable': 503,
-  // Lançamento calculado (US3/#317). Modelo incompatível com a subcategoria -> 400 (CA2);
-  // orçamento/subcategoria ausentes -> 404; overflow/negativo do Money -> 422 (default);
-  // infra de repo/reader -> 503.
   'calc-model-mismatch': 400,
   'budget-not-found': 404,
   'subcategory-not-found': 404,
+  'subcategory-not-in-budget-plan': 422,
   'budget-id-invalid': 422,
   'subcategory-id-invalid': 422,
-  'budget-plan-invalid-money': 422,
+  'budget-results-total-exceeds-safe-integer': 422,
+  'budget-result-sum-exceeds-safe-integer': 422,
+  'budget-plan-total-exceeds-safe-integer': 422,
+  'consolidated-total-exceeds-safe-integer': 422,
   'budget-result-repo-unavailable': 503,
   'budget-result-corrupt': 503,
   'subcategory-reader-unavailable': 503,
   'budget-reader-unavailable': 503,
-  // Ciclo de vida (US4). Transição inválida p/ o estado atual -> 409; nome de cenário vazio -> 400.
   'budget-plan-not-approved': 409,
   'budget-plan-is-scenario': 409,
   'budget-plan-already-approved': 409,
   'budget-plan-calibration-open': 409,
   'budget-plan-scenery-limit': 409,
   'scenario-name-required': 400,
-  // Exclusão do plano (#453): filhos saem antes do pai -> 409 (precondição de estado, não input).
   'budget-plan-has-children': 409,
-  // Editar/desativar nó (#454 gap 3). Nó ausente -> 404 (o recurso do PATCH não existe);
-  // PATCH sem campo -> 400 (pedido malformado, não no-op de sucesso).
+  'budget-plan-import-same-year': 422,
+  'budget-plan-import-source-not-approved': 409,
+  'budget-result-orphan-subcategory': 409,
+  'plan-clone-write-unavailable': 503,
   'cost-node-not-found': 404,
   'cost-node-patch-empty': 400,
-  // Consolidado + CSV (US5/#319). Export de plano não-aprovado -> 409 (precondição de estado).
   'plan-not-approved-for-consolidation': 409,
-  // Insights com Realizado (#416): reader do financial indisponível -> 503 (fail-closed).
   'realized-by-plan-read-unavailable': 503,
 };
 
-const writeErrorStatus = (code: string): number => WRITE_ERROR_STATUS[code] ?? 422;
+const writeErrorStatus = (code: BudgetPlansErrorCode): number => WRITE_ERROR_STATUS[code] ?? 422;
 
-const sendWriteError = (reply: FastifyReply, code: string): Promise<void> => {
+const publicMessage = publicMessageResolver(BUDGET_PLANS_PUBLIC_MESSAGES);
+
+const sendWriteError = (reply: FastifyReply, code: BudgetPlansErrorCode): Promise<void> => {
   const requestId = currentCorrelationId() ?? reply.request.id;
+  const status = writeErrorStatus(code);
   return reply
-    .code(writeErrorStatus(code))
-    .send(toErrorEnvelope(code, code, requestId)) as unknown as Promise<void>;
+    .code(status)
+    .send(
+      toErrorEnvelope(code, publicMessage(code, status), requestId),
+    ) as unknown as Promise<void>;
 };
 
-// CSV inline (US5): download síncrono na própria response (sem e-mail/FS, ≠ legado). A string já
-// carrega BOM + CRLF (util canônico); `charset=utf-8` + attachment fecham o contrato de download.
 const sendCsv = (reply: FastifyReply, csv: string, fileName: string): Promise<void> =>
   reply
     .header('content-type', 'text/csv; charset=utf-8')
@@ -153,7 +139,6 @@ const sendCsv = (reply: FastifyReply, csv: string, fileName: string): Promise<vo
 const budgetPlansRoutes =
   (deps: BudgetPlansHttpDeps, hooks: BudgetPlansHttpHooks): FastifyPluginAsyncZodOpenApi =>
   async (scope) => {
-    // POST /budget-plans — criar. 201 + corpo (cabeçalho do plano; budgets nascem vazios).
     scope.route({
       method: 'POST',
       url: '/budget-plans',
@@ -169,7 +154,6 @@ const budgetPlansRoutes =
       },
     });
 
-    // GET /budget-plans — lista + filtros (status/programRef/year).
     scope.route({
       method: 'GET',
       url: '/budget-plans',
@@ -180,7 +164,6 @@ const budgetPlansRoutes =
       } satisfies FastifyZodOpenApiSchema,
       handler: async (req, reply) => {
         const q = req.query;
-        // exactOptionalPropertyTypes: só inclui year/status/programRef quando presentes.
         const input: ListBudgetPlansInput = {
           page: q.page,
           limit: q.limit,
@@ -199,8 +182,6 @@ const budgetPlansRoutes =
       },
     });
 
-    // GET /budget-plans/options — insumos da tela de criação (programas ativos + anos + redes).
-    // Registrada ANTES de /budget-plans/:id — rota estática não pode ser sombreada pelo :id.
     scope.route({
       method: 'GET',
       url: '/budget-plans/options',
@@ -215,9 +196,6 @@ const budgetPlansRoutes =
       },
     });
 
-    // GET /budget-plans/consolidated-result — Consolidado ABC (JSON): total + resumo da vigente
-    // aprovada de cada família (Ano × Programa). Segmento estático — find-my-way o prioriza sobre
-    // /budget-plans/:id independentemente da ordem de registro.
     scope.route({
       method: 'GET',
       url: '/budget-plans/consolidated-result',
@@ -237,7 +215,6 @@ const budgetPlansRoutes =
       },
     });
 
-    // GET /budget-plans/consolidated-result/csv — CSV server-side do consolidado, inline (CA2).
     scope.route({
       method: 'GET',
       url: '/budget-plans/consolidated-result/csv',
@@ -257,7 +234,6 @@ const budgetPlansRoutes =
       },
     });
 
-    // GET /budget-plans/:id/generate-csv — CSV server-side de um plano APROVADO, inline (CA3).
     scope.route({
       method: 'GET',
       url: '/budget-plans/:id/generate-csv',
@@ -273,7 +249,6 @@ const budgetPlansRoutes =
       },
     });
 
-    // GET /budget-plans/:id — detalhe (cabeçalho + budgets + totalInCents).
     scope.route({
       method: 'GET',
       url: '/budget-plans/:id',
@@ -289,16 +264,12 @@ const budgetPlansRoutes =
       },
     });
 
-    // DELETE /budget-plans/:id — exclui o plano INTEIRO (#453). 204.
-    // ≠ do DELETE /:id/budgets/:budgetId, que remove um orçamento de dentro do plano.
-    // 409 quando APROVADO (imutável) ou quando tem filhos (apagam-se de baixo pra cima).
     scope.route({
       method: 'DELETE',
       url: '/budget-plans/:id',
       preHandler: [hooks.requireAuth, hooks.authorize(BUDGET_PLAN_PERMISSION.write)],
       schema: {
         params: budgetPlanIdParamSchema,
-        // 204 sem body → sem response schema (convenção das rotas 204 deste projeto).
       } satisfies FastifyZodOpenApiSchema,
       handler: async (req, reply) => {
         const result = await deps.deleteBudgetPlan({ budgetPlanId: req.params.id });
@@ -307,8 +278,6 @@ const budgetPlansRoutes =
       },
     });
 
-    // GET /budget-plans/:id/cost-structure — árvore de custos do plano (CA1). Árvore vazia
-    // é válida (plano sem nós). Segmento extra evita colisão com /budget-plans/:id.
     scope.route({
       method: 'GET',
       url: '/budget-plans/:id/cost-structure',
@@ -324,8 +293,6 @@ const budgetPlansRoutes =
       },
     });
 
-    // GET /budget-plans/:id/children — filhos diretos (cenários/calibrações), ordenados por
-    // versão ascendente (#401). Plano sem filhos -> 200 + items:[]; :id inexistente -> 404.
     scope.route({
       method: 'GET',
       url: '/budget-plans/:id/children',
@@ -341,7 +308,6 @@ const budgetPlansRoutes =
       },
     });
 
-    // POST /budget-plans/:id/cost-structure/cost-centers — adiciona raiz (CA2). 201 + árvore.
     scope.route({
       method: 'POST',
       url: '/budget-plans/:id/cost-structure/cost-centers',
@@ -362,7 +328,6 @@ const budgetPlansRoutes =
       },
     });
 
-    // POST /budget-plans/:id/cost-structure/categories — adiciona categoria a um cost-center (CA2).
     scope.route({
       method: 'POST',
       url: '/budget-plans/:id/cost-structure/categories',
@@ -383,7 +348,6 @@ const budgetPlansRoutes =
       },
     });
 
-    // POST /budget-plans/:id/cost-structure/subcategories — adiciona folha a uma categoria (CA2).
     scope.route({
       method: 'POST',
       url: '/budget-plans/:id/cost-structure/subcategories',
@@ -405,9 +369,6 @@ const budgetPlansRoutes =
       },
     });
 
-    // PATCH /budget-plans/:id/cost-structure/{nível}/:nodeId — renomear e/ou (des)ativar (#454 gap 3).
-    // 200 + árvore. O nível vem do path; o body é { name?, active? }. Não há DELETE de nó: os
-    // lançamentos apontam para subcategoria sem FK, e apagar deixaria histórico órfão.
     for (const { url, level } of [
       { url: '/budget-plans/:id/cost-structure/cost-centers/:nodeId', level: 'cost-center' },
       { url: '/budget-plans/:id/cost-structure/categories/:nodeId', level: 'category' },
@@ -436,8 +397,6 @@ const budgetPlansRoutes =
       });
     }
 
-    // POST /budget-plans/budget-results/{modelo} — lança e calcula (US3/CA1+CA2). O `model` é fixado
-    // pela rota (como o releaseType do legado); o body traz só os campos do cálculo. 201 + resultado.
     scope.route({
       method: 'POST',
       url: '/budget-plans/budget-results/ipca',
@@ -557,9 +516,6 @@ const budgetPlansRoutes =
       },
     });
 
-    // GET /budget-plans/budget-results/by-budget/:budgetId — lançamentos + soma do orçamento (CA3).
-    // Router find-my-way casa segmento estático (`by-budget`) antes de paramétrico, e o param `:id`
-    // de /budget-plans/:id é `uuidV4()` (rejeita "budget-results" com 400) — sem ambiguidade real.
     scope.route({
       method: 'GET',
       url: '/budget-plans/budget-results/by-budget/:budgetId',
@@ -570,18 +526,15 @@ const budgetPlansRoutes =
         response: { 200: budgetResultsListResponseSchema },
       } satisfies FastifyZodOpenApiSchema,
       handler: async (req, reply) => {
-        // `month` ausente = ano inteiro (#413). O total devolvido acompanha o recorte.
         const result = await deps.getBudgetResults(req.params.budgetId, req.query.month);
         if (!result.ok) return sendWriteError(reply, result.error);
         const items = result.value.items.map(budgetResultToDto);
-        // Total somado no domínio (Money.add) — a borda só serializa os centavos.
         return sendResult(reply, ok({ items, totalInCents: result.value.total.cents }), {
           ok: 200,
         });
       },
     });
 
-    // POST /budget-plans/:id/budgets — adiciona um orçamento por Rede ao plano (parte 1/US3). 201.
     scope.route({
       method: 'POST',
       url: '/budget-plans/:id/budgets',
@@ -599,19 +552,16 @@ const budgetPlansRoutes =
           updatedByRef: req.userId,
         });
         if (!result.ok) return sendWriteError(reply, result.error);
-        // Orçamento recém-criado ainda não tem lançamento → total 0 (#458).
         return sendResult(reply, ok(budgetToDto(result.value, 0)), { ok: 201 });
       },
     });
 
-    // DELETE /budget-plans/:id/budgets/:budgetId — remove o orçamento + resultados dependentes (CA4). 204.
     scope.route({
       method: 'DELETE',
       url: '/budget-plans/:id/budgets/:budgetId',
       preHandler: [hooks.requireAuth, hooks.authorize(BUDGET_PLAN_PERMISSION.write)],
       schema: {
         params: budgetDeleteParamSchema,
-        // 204 sem body → sem response schema (convenção das rotas 204 deste projeto).
       } satisfies FastifyZodOpenApiSchema,
       handler: async (req, reply) => {
         const result = await deps.deleteBudget({
@@ -624,7 +574,6 @@ const budgetPlansRoutes =
       },
     });
 
-    // POST /budget-plans/:id/start-calibration — deriva calibração (filho EM_CALIBRACAO) do APROVADO (CA1).
     scope.route({
       method: 'POST',
       url: '/budget-plans/:id/start-calibration',
@@ -639,7 +588,6 @@ const budgetPlansRoutes =
           updatedByRef: req.userId,
         });
         if (!result.ok) return sendWriteError(reply, result.error);
-        // #458 — a calibração volta com os lançamentos clonados do pai; o total é derivado deles.
         return sendResult(
           reply,
           ok(lifecyclePlanToDto(result.value.plan, result.value.totalInCents)),
@@ -648,7 +596,6 @@ const budgetPlansRoutes =
       },
     });
 
-    // POST /budget-plans/:id/scenery — deriva cenário (filho RASCUNHO nomeado) de plano não-aprovado (CA4).
     scope.route({
       method: 'POST',
       url: '/budget-plans/:id/scenery',
@@ -665,7 +612,6 @@ const budgetPlansRoutes =
           updatedByRef: req.userId,
         });
         if (!result.ok) return sendWriteError(reply, result.error);
-        // #458 — o cenário volta com os lançamentos clonados do pai; o total é derivado deles.
         return sendResult(
           reply,
           ok(lifecyclePlanToDto(result.value.plan, result.value.totalInCents)),
@@ -674,7 +620,6 @@ const budgetPlansRoutes =
       },
     });
 
-    // POST /budget-plans/:id/approve — aprova o plano (→ APROVADO; bloqueia edição) (CA2).
     scope.route({
       method: 'POST',
       url: '/budget-plans/:id/approve',
@@ -697,8 +642,6 @@ const budgetPlansRoutes =
       },
     });
 
-    // GET /budget-plans/:id/insights — Planejado × Realizado ano-a-ano + networksCount (#416). O
-    // Realizado (conciliado) vem do financial via reader/ACL; sem mapper (a forma do use case = DTO).
     scope.route({
       method: 'GET',
       url: '/budget-plans/:id/insights',

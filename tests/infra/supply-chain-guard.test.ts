@@ -1,18 +1,3 @@
-/**
- * SUPPLY-CHAIN GUARD — as travas de supply-chain e de CI não podem ser afrouxadas em silêncio.
- *
- * Origem: incidente de 28/10/2026 (política espelhada do ADR-0023 do web-app). A `trustPolicy:
- * no-downgrade` foi o que recusou, no front, o `seroval@1.7.2` publicado sem provenance (possível
- * takeover). Uma trava que segura um ataque não pode depender de alguém lembrar de não apagá-la num PR
- * de "destravar o install". Esta suíte reprova se:
- *   - o `pnpm-workspace.yaml` perder a quarentena, a política de confiança ou o bloqueio de fonte exótica;
- *   - um workflow usar action por TAG (móvel) em vez de SHA de commit (ADR-0011 §"Pin de versões");
- *   - um workflow usar `--ignore-registry-errors` (o audit sai 0 sem ter auditado);
- *   - um workflow interpolar texto controlado por quem abre o PR (branch, título, corpo) num comando —
- *     injeção de comando no runner; o valor tem de passar por `env:`;
- *   - um workflow não declarar `permissions:` no topo (o GITHUB_TOKEN herdaria escrita).
- */
-
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';

@@ -1,3 +1,3 @@
 - [Convenção de secret-por-arquivo](secrets-file-convention.md) — padrão certo (`sweeper/config.ts` `_FILE`) vs. padrão a não copiar (JWT keys direto em env)
-- [Diagnóstico VAN Bradesco 2026-08-07](bradesco-van-security-diagnosis-2026-08-07.md) — viável com lacunas; #634 bloqueia go-live. ⚠️ **Veredito P4 (SSH sobre S3) CAIU** em 2026-08-10 — ADR-0060 pôs o transporte no bucket e a app nunca toca a instância; o hardening de SSH (Ed25519, host key, CWE-78) foi junto
-- [Gap pré-voo × emissão no payout](payout-readiness-emission-dual-consumer-gap.md) — régua de aptidão tem 2 consumidores (#708); mudar o que ela aceita sem propagar o valor convertido ao 2º quebra em silêncio (#788)
+- [Bypass do RBAC abre toda rota de escrita](rbac-bypass-abre-toda-rota-de-escrita.md) — com `AUTH_RBAC_MODE=bypass` ligado, a permissão da rota não é controle; risco aceito pelo dono até o aceite da VAN
+- Régua de aptidão com dois consumidores (pré-voo × emissão): vive na memória do `cnab240-bradesco`, em `pre-voo-e-emissor-divergentes-queimam-nsa.md`

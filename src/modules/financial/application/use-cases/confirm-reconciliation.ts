@@ -59,21 +59,16 @@ export type ConfirmReconciliationDeps = Readonly<{
   cedenteStore: Pick<CedenteAccountStore, 'findById'>;
   periods: Pick<ReconciliationPeriodStore, 'isClosed'>;
   clock: Pick<Clock, 'now'>;
-  // M2: só usados quando `input.taxonomy` vem. Ficam obrigatórios na `Deps` (e não opcionais) porque
-  // um caminho de escrita que se desativa sozinho quando a dependência falta é o tipo de degradação
-  // que passa despercebida — o composition root que esquecer de ligá-los não compila.
   documents: Pick<DocumentRepository, 'findById'>;
   payableDocs: Pick<PayableDocumentView, 'findByPayableIds'>;
   taxonomyPaths: TaxonomyPathRead;
 }>;
 
-// #141/#247: alocação parcial por título vinda da borda (payableId como string; mapeado p/ branded).
 export type ConfirmReconciliationAllocationInput = Readonly<{
   payableId: string;
   reconciledValueCents: number;
 }>;
 
-// M2 (RN-M2-03/09): os 5 níveis, sempre os 5 — a forma vive com a validação, em `resolve-taxonomy-path`.
 export type ConfirmReconciliationTaxonomyInput = TaxonomyPathInput;
 
 export type ConfirmReconciliationInput = Readonly<{
@@ -81,8 +76,6 @@ export type ConfirmReconciliationInput = Readonly<{
   payableIds: readonly string[];
   difference?: Difference;
   allocations?: readonly ConfirmReconciliationAllocationInput[];
-  // M2: reclassificação opcional aplicada aos títulos LÍQUIDOS desta conciliação, cascateando aos
-  // títulos de retenção dos mesmos documentos (decisão A da P.O.). Ausente → conciliação como antes.
   taxonomy?: ConfirmReconciliationTaxonomyInput;
   reconciledBy: string;
 }>;
@@ -101,11 +94,7 @@ export type ConfirmReconciliationError =
   | 'account-closed'
   | 'period-closed'
   | 'payable-not-found'
-  // M2/RN-M2-09/10 + M2-9/M2-10: os 5 refs não formam um caminho existente e vivo da árvore do plano
-  // (folha inexistente, ancestral que não bate, ou nó desativado entre a leitura da tela e o confirm).
   | 'taxonomy-path-invalid'
-  // M2/RN-M2-11 + M2-7: a seleção não tem nenhum título LÍQUIDO. O imposto retido é alvo da cascata,
-  // nunca fonte — reclassificar por ele deixaria o imposto ditando o projeto do gasto.
   | 'reclassification-requires-parent-payable'
   | DocumentError
   | DocumentRepositoryError
@@ -117,8 +106,6 @@ export type ConfirmReconciliationError =
   | CedenteAccountStoreError
   | ReconciliationPeriodStoreError;
 
-// #141/#247: traduz a alocação parcial da borda (payableId string) em `ReconciliationAllocation`
-// (PayableId branded). Ausente → undefined (conciliação cheia). Id malformado → payable-not-found.
 const mapAllocations = (
   raw: readonly ConfirmReconciliationAllocationInput[] | undefined,
 ): Result<readonly ReconciliationAllocation[] | undefined, 'payable-not-found'> => {
@@ -132,13 +119,6 @@ const mapAllocations = (
   return ok(mapped);
 };
 
-// M2/RN-M2-03/04/07: monta a reclassificação de cada documento cujo título LÍQUIDO está na seleção.
-//
-// A cascata aos filhos não aparece como um laço aqui, e é isso que faz a invariante 2 da spec valer:
-// a taxonomia é do documento, e `reclassifyTaxonomy` devolve um `DocumentSaved` cujo snapshot cobre o
-// pai E cada filho de retenção. Quem escreve as linhas por título é a projeção do `fin_payable_view`,
-// que reescreve todas as do documento de uma vez (RN-M2-05). Não existe estado intermediário em que
-// o pai já mudou e o filho não.
 const buildReclassifications = async (
   deps: ConfirmReconciliationDeps,
   cmd: Readonly<{
@@ -152,13 +132,9 @@ const buildReclassifications = async (
   const rowsR = await deps.payableDocs.findByPayableIds(payableIds);
   if (!rowsR.ok) return err(rowsR.error);
 
-  // RN-M2-11 / M2-7: só o líquido é fonte. Seleção mista (M2-8) reclassifica os documentos dos pais
-  // presentes; seleção só de impostos não tem por onde entrar.
   const parents = rowsR.value.filter((r) => r.kind === 'Parent');
   if (parents.length === 0) return err('reclassification-requires-parent-payable');
 
-  // Dois títulos líquidos do MESMO documento não podem gerar duas escritas: a segunda leria o estado
-  // já reclassificado e registraria um de→para vazio, enterrando o de→para verdadeiro da primeira.
   const seen = new Set<string>();
   const actorRef = UserRefVO.rehydrate(actor);
   const out: ReconciliationReclassification[] = [];
@@ -171,11 +147,7 @@ const buildReclassifications = async (
     if (!docIdR.ok) return err('document-not-found');
     const loadedR = await deps.documents.findById(docIdR.value);
     if (!loadedR.ok) return err(loadedR.error);
-    // `version` viaja até a escrita (#893): é o token do optimistic lock, e descartá-lo aqui é o que
-    // deixava o `UPDATE` da reclassificação sem pré-condição sobre o estado lido.
     const { document, payables, version } = loadedR.value;
-    // Rascunho não tem título, logo não chega aqui por um `payableId`. O guard existe para estreitar
-    // o tipo sem inventar um caminho para um estado que a leitura não produz.
     if (document.status === 'Draft' || payables === null) return err('document-not-found');
 
     const before = Document.taxonomyOf(document);
@@ -199,9 +171,6 @@ const buildReclassifications = async (
       categoryRef: taxonomy.categoryRef,
       subcategoryRef: taxonomy.subcategoryRef,
       events: reclassified.value.events,
-      // Invariante 6: mesmo valor → `projectReclassification` devolve [], e a trilha não registra
-      // mudança que não houve. O `DocumentSaved` acima segue indo: ele é idempotente por desenho
-      // (ADR-0022) e é o que cura uma projeção que tenha ficado para trás.
       timeline: projectReclassification({
         eventId: newUuid(),
         documentId: document.id,
@@ -217,8 +186,6 @@ const buildReclassifications = async (
   return ok(out);
 };
 
-// Imperative Shell (validar → fetch → domain → persist → publish). Concilia sob comando explícito (R1):
-// guard FR-015 (conta encerrada) → domínio confirm (R2/R3) → unit-of-work atômico no repo → evento.
 export const confirmReconciliation =
   (deps: ConfirmReconciliationDeps) =>
   async (
@@ -231,7 +198,6 @@ export const confirmReconciliation =
     if (transaction.reconciliationStatus !== 'Pending')
       return err('transaction-already-reconciled');
 
-    // Guard FR-015: conta-cedente encerrada não concilia.
     const accId = CedenteAccountId.rehydrate(debitAccountRef);
     if (!accId.ok) return err('cedente-account-not-found');
     const accR = await deps.cedenteStore.findById(accId.value);
@@ -239,7 +205,6 @@ export const confirmReconciliation =
     if (accR.value === null) return err('cedente-account-not-found');
     if (isClosed(accR.value)) return err('account-closed');
 
-    // Guard R18: a data da transação não pode cair em período fechado.
     const periodClosedR = await deps.periods.isClosed(debitAccountRef, transaction.date);
     if (!periodClosedR.ok) return err(periodClosedR.error);
     if (periodClosedR.value) return err('period-closed');
@@ -248,14 +213,10 @@ export const confirmReconciliation =
     if (!snapsR.ok) return err(snapsR.error);
     if (snapsR.value.length !== input.payableIds.length) return err('payable-not-found');
 
-    // #141/#247: mapeia a alocação parcial (payableId string → branded). Id malformado → payable-not-found.
     const allocationsR = mapAllocations(input.allocations);
     if (!allocationsR.ok) return err(allocationsR.error);
     const allocations = allocationsR.value;
 
-    // M2: a reclassificação é preparada ANTES do `confirm` do domínio — se o caminho for inválido ou
-    // a seleção não tiver título líquido, a conciliação não acontece. Reclassificar é parte do ato,
-    // não um efeito posterior que possa falhar sozinho (RN-M2-06).
     const occurredAt = deps.clock.now();
     let reclassifications: readonly ReconciliationReclassification[] = [];
     if (input.taxonomy !== undefined) {
@@ -279,8 +240,6 @@ export const confirmReconciliation =
       ...(input.difference !== undefined ? { difference: input.difference } : {}),
       ...(allocations !== undefined ? { allocations } : {}),
       reconciledBy: input.reconciledBy,
-      // O MESMO instante da trilha da reclassificação: os dois fatos são um ato só, e dois `now()`
-      // os deixariam com carimbos diferentes na auditoria.
       occurredAt,
     });
     if (!confirmed.ok) return err(confirmed.error);

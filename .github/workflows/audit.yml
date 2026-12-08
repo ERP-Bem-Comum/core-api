@@ -37,7 +37,7 @@ jobs:
   prod:
     name: audit (produção — blocking)
     if: github.event_name != 'schedule'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     steps:
       - name: Checkout
         # ADR-0011 §"Pin de versões" — pin por SHA.
@@ -50,33 +50,33 @@ jobs:
         uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6.4.0
         with:
           node-version-file: .nvmrc
-      - name: Habilita pnpm (corepack — packageManager pinado em package.json)
-        run: corepack enable
+      - name: pnpm — versão lida do packageManager
+        # Sem `version:`: a action lê `packageManager` do package.json, fonte única (ADR-0076).
+        # Substitui o `corepack enable`: o corepack saiu do Node a partir do 25.
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       - name: Audit (dependencies de runtime ≥ high) — falha fechada
         run: bash .github/scripts/audit-gate.sh --prod
 
   full:
     name: audit (todas as deps — report-only)
     if: github.event_name != 'schedule'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     steps:
       - name: Checkout
         uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
         with:
           persist-credentials: false
-      - name: Node — versão lida do .nvmrc
-        uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6.4.0
-        with:
-          node-version-file: .nvmrc
-      - name: Habilita pnpm (corepack — packageManager pinado em package.json)
-        run: corepack enable
+      - name: pnpm — versão lida do packageManager
+        # Sem setup-node: o `audit` só consulta o registry. O pnpm/action-setup usa o Node que o
+        # runner hospedado já traz — runner sem Node exigiria `standalone: true`.
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       - name: Audit completo (visibilidade de devDependencies — não bloqueia)
         run: bash .github/scripts/audit-gate.sh --all
 
   scheduled:
     name: audit agendado (${{ matrix.ref }})
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     permissions:
       contents: read
       issues: write # abrir/comentar/fechar a issue de alerta
@@ -94,8 +94,10 @@ jobs:
         uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6.4.0
         with:
           node-version-file: .nvmrc
-      - name: Habilita pnpm (corepack — packageManager pinado em package.json)
-        run: corepack enable
+      - name: pnpm — versão lida do packageManager
+        # Sem `version:`: a action lê `packageManager` do package.json, fonte única (ADR-0076).
+        # Substitui o `corepack enable`: o corepack saiu do Node a partir do 25.
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       - name: Audit (dependencies de runtime ≥ high)
         env:
           AUDIT_OUT: ${{ runner.temp }}/audit.txt
@@ -109,9 +111,12 @@ jobs:
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
           ASSIGNEES: GabrielAderaldo,lekadecastro
           AUDIT_OUT: ${{ runner.temp }}/audit.txt
+          # O secret ainda se chama DEADMAN_* por herança do dead-man's switch (removido, ADR-0062).
+          # Renomear exige recriá-lo nas configurações do repositório.
           DEADMAN_DISCORD_WEBHOOK: ${{ secrets.DEADMAN_DISCORD_WEBHOOK }}
         run: bash .github/scripts/audit-alert.sh open
 
+      # Fecha o ciclo: sem isto a issue fica presa ligada e vira ruído permanente.
       - name: Resolve — fecha a issue quando voltar a verde
         if: success()
         env:

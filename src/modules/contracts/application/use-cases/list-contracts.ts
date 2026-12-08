@@ -9,10 +9,7 @@ import type {
 
 type Deps = Readonly<{ contractRepo: ContractRepository }>;
 
-/**
- * Metadados de paginação devolvidos ao chamador (borda HTTP / CLI).
- * Shape canônico harmonizado (HTTP-PAGINATION-HARMONIZE) — espelha partners.
- */
+/** Metadados de paginação devolvidos ao chamador (borda HTTP / CLI). */
 export type ListContractsMeta = Readonly<{
   currentPage: number;
   itemsPerPage: number;
@@ -26,9 +23,6 @@ export type ListContractsResult = Readonly<{
   meta: ListContractsMeta;
 }>;
 
-// CTR-HTTP-CONTRACT-LIST-FILTERS — listagem filtrada/paginada. A query (já
-// validada na borda Zod) é repassada ao repositório, que filtra/ordena/pagina
-// no banco. O use case apenas deriva `totalPages = ceil(total/limit)`.
 export const listContracts =
   (deps: Deps) =>
   async (

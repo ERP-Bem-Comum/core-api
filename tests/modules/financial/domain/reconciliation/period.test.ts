@@ -1,12 +1,9 @@
-// W0 RED (#125) — domínio do fechamento de período (US6). CA1–CA3. Domínio puro, gate.
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 
 import { isErr } from '#src/shared/index.ts';
 import { immutable } from '#src/shared/primitives/immutable.ts';
 import * as ReconciliationPeriodId from '#src/modules/financial/domain/reconciliation/reconciliation-period-id.ts';
-// W0 RED: o domínio do período ainda não existe.
 import {
   closePeriod,
   reopenPeriod,
@@ -55,7 +52,6 @@ describe('financial/domain/reconciliation — closePeriod (US6)', () => {
   });
 });
 
-// W0 RED (#203) — reabrir período (CA5 domínio puro): Closed → Open + evento ReconciliationPeriodReopened.
 const CLOSER_ID = '99999999-9999-4999-8999-999999999999';
 const REOPENER_ID = '88888888-8888-4888-8888-888888888888';
 const WHEN_REOPEN = new Date('2024-06-02T09:00:00.000Z');
@@ -81,7 +77,6 @@ describe('financial/domain/reconciliation — reopenPeriod (#203, US reopen)', (
     assert.equal(r.value.period.status, 'Open');
     assert.equal(r.value.period.closedAt, null);
     assert.equal(r.value.period.closedBy, null);
-    // Identidade e range preservados.
     assert.equal(r.value.period.id, current.id);
     assert.equal(r.value.period.debitAccountRef, current.debitAccountRef);
     assert.equal(r.value.events.length, 1);

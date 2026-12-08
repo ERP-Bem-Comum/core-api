@@ -1,21 +1,3 @@
-/**
- * W0 RED - REPORTS-TEAM-DEMOGRAPHICS (REP-1 . Equipe ABC . graficos demograficos).
- *
- * Logica PURA de agregacao demografica, dentro do `partners` (o backend agrega - Opcao A da P.O.).
- * RED por inexistencia de `src/modules/partners/public-api/collaborator-demographics.ts`.
- *
- * Contrato exercitado aqui (o W1 deve implementar exatamente isto):
- *   aggregateTeamDemographics(records, { referenceDate }): TeamDemographicsSummary
- *   - records: linha crua por colaborador (active, genderIdentity, race, dateOfBirth);
- *   - saida: SO contagem por categoria (`CategoryCount = { id, label, count }`), nunca linha.
- *
- * CA3 universo = so `active`.
- * CA4 8 generos + N/A, 6 racas (incl. INDIGENA) + N/A, 6 faixas etarias; N/A != PREFIRO_NAO_RESPONDER;
- *     soma das fatias = total de ativos nas 3 dimensoes.
- * CA5 valor fora da lista canonica -> `Outros` (nunca descarte silencioso).
- * CA6 REMOVIDO (P.O. 2026-07-20): sem k-anonimato — o grafico mostra a contagem real.
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 
@@ -31,7 +13,6 @@ import {
   type TeamDemographicsSummary,
 } from '#src/modules/partners/public-api/collaborator-demographics.ts';
 
-// Data de referencia fixa: idade e calculada NO SERVIDOR (clock injetado, sem Date.now).
 const REFERENCE = new Date('2026-07-20T00:00:00.000Z');
 
 const record = (
@@ -47,8 +28,11 @@ const record = (
 const many = (n: number, over: Partial<CollaboratorDemographicsRecord> = {}) =>
   Array.from({ length: n }, () => record(over));
 
-const aggregate = (records: readonly CollaboratorDemographicsRecord[]): TeamDemographicsSummary =>
-  aggregateTeamDemographics(records, { referenceDate: REFERENCE });
+const aggregate = (records: readonly CollaboratorDemographicsRecord[]): TeamDemographicsSummary => {
+  const r = aggregateTeamDemographics(records, { referenceDate: REFERENCE });
+  assert.ok(r.ok, 'a referencia fixa do teste e valida');
+  return r.value;
+};
 
 const idsOf = (buckets: readonly CategoryCount[]): readonly string[] => buckets.map((b) => b.id);
 
@@ -58,7 +42,6 @@ const countOf = (buckets: readonly CategoryCount[], id: string): number =>
 const sumOf = (buckets: readonly CategoryCount[]): number =>
   buckets.reduce((acc, b) => acc + b.count, 0);
 
-// Aniversario ja passou em 2026-07-20 -> idade exata = 2026 - ano.
 const bornForAge = (age: number): Date => new Date(`${String(2026 - age)}-01-01T00:00:00.000Z`);
 
 describe('partners/demographics - listas canonicas (CA4)', () => {
@@ -156,6 +139,19 @@ describe('partners/demographics - N/A vs PREFIRO_NAO_RESPONDER (CA4)', () => {
     assert.equal(countOf(out.ageRange, NOT_AVAILABLE_ID), 5, 'sem data de nascimento -> N/A');
     assert.equal(countOf(out.ageRange, 'DE_40_A_49'), 5);
   });
+
+  it('data de nascimento invalida (Date NaN) cai em N/A, nunca em 60+', () => {
+    const out = aggregate(many(3, { dateOfBirth: new Date('invalid') }));
+    assert.equal(countOf(out.ageRange, NOT_AVAILABLE_ID), 3);
+    assert.equal(countOf(out.ageRange, 'MAIS_60'), 0);
+  });
+
+  it('data de referencia invalida (Date NaN) e erro do relatorio, nao N/A em silencio', () => {
+    assert.deepEqual(aggregateTeamDemographics(many(2), { referenceDate: new Date('invalid') }), {
+      ok: false,
+      error: 'team-demographics-invalid-reference-date',
+    });
+  });
 });
 
 describe('partners/demographics - invariante soma = total (CA4)', () => {
@@ -213,7 +209,6 @@ describe('partners/demographics - faixa etaria calculada no servidor', () => {
   }
 
   it('aniversario ainda nao feito no ano de referencia conta a idade menor', () => {
-    // Nasceu em 1996-12-31: em 2026-07-20 ainda tem 29 (faz 30 em dezembro).
     const out = aggregate(many(5, { dateOfBirth: new Date('1996-12-31T00:00:00.000Z') }));
     assert.equal(countOf(out.ageRange, 'ATE_29'), 5);
     assert.equal(countOf(out.ageRange, 'DE_30_A_39'), 0);

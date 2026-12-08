@@ -1,14 +1,3 @@
-/**
- * Mapper `CollaboratorInviteToken`: row MySQL ↔ agregado (US5). Espelha
- * `auth/.../mappers/password-reset-token.mapper.ts`.
- *
- *  - `inviteTokenFromRow(row)`: rehydrate dos ids na borda; `usedAt` Date|null (mode:'date').
- *    Tagged errors (Padrão D) — o repo converte para `invite-token-repo-unavailable`.
- *  - `inviteTokenToInsert(token)`: sem Clock (o token carrega seus instantes).
- *
- * ADR-0020 (MySQL único, sem JSON). ADR-0014 (par_* isolado). Zero throw/class.
- */
-
 import { type Result, ok, err } from '#src/shared/primitives/result.ts';
 import * as InviteTokenId from '#src/modules/partners/domain/collaborator/invite-token-id.ts';
 import * as CollaboratorId from '#src/modules/partners/domain/collaborator/collaborator-id.ts';
@@ -35,11 +24,9 @@ export const inviteTokenFromRow = (
   return ok({
     id: idR.value,
     collaboratorId: collabR.value,
-    // tokenHash opaco — armazenado e retornado como-está (ASCII hex).
     tokenHash: row.tokenHash,
     issuedAt: row.issuedAt,
     expiresAt: row.expiresAt,
-    // usedAt: null = pending; Date = consumido (uso-único).
     usedAt: row.usedAt,
   });
 };

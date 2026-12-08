@@ -1,15 +1,3 @@
-/**
- * LINT-GAPS — autoteste das três regras reimplementadas sobre a AST do TypeScript 7.
- *
- * Roda os fixtures de `lint-gaps.fixtures.ts` num projeto TEMPORÁRIO fora do repositório e exige
- * que cada regra acuse exatamente as linhas marcadas com `@expect` — nem mais, nem menos. Os
- * marcadores foram conferidos contra o ESLint enquanto ele era o gate; este teste é o que mantém
- * a reimplementação fiel depois que ele sair.
- *
- * Sem este teste, o gate de `tests/cleanup/lint-gaps.test.ts` pode ficar verde por regra que parou
- * de acusar — o mesmo modo de falha que fez a migração de setembro perder o `no-restricted-imports`.
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';

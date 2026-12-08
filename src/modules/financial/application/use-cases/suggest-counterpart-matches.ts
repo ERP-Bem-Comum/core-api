@@ -29,9 +29,6 @@ export type SuggestCounterpartMatchesError =
   | BankStatementRepositoryError
   | ExpectedCounterpartStoreError;
 
-// US2 (#269): sugere o casamento transação real de B × contrapartida esperada `Pending` da MESMA conta.
-// Casa por valor EXATO + movimento igual ao esperado + data na janela (~5d, reusa `match-score`). Empate
-// → mais antiga (`expectedDate` asc) primeiro (CA4). Read-model — NUNCA concilia (R1).
 export const suggestCounterpartMatches =
   (deps: SuggestCounterpartMatchesDeps) =>
   async (
@@ -55,7 +52,6 @@ export const suggestCounterpartMatches =
       const withinWindow = dateWithinTolerance(transaction.date, counterpart.expectedDate);
       if (!exactValue || !sameMovement || !withinWindow) continue;
 
-      // Score p/ a UI: valor exato + data na janela são pré-requisitos → banda 'media' consistente.
       const score = compute({
         exactValue: true,
         dateD0: true,
@@ -72,6 +68,5 @@ export const suggestCounterpartMatches =
       });
     }
 
-    // CA4: empate → contrapartida mais antiga primeiro (expectedDate asc).
     return ok([...matches].sort((a, b) => a.expectedDate.getTime() - b.expectedDate.getTime()));
   };

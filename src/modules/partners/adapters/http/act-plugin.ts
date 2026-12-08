@@ -1,16 +1,3 @@
-/**
- * Plugin HTTP do recurso Acts (ADR-0024/0025/0026/0028/0033). Encapsula `/acts`;
- * o root registra sob `/api/v1`. Espelha `supplier-plugin.ts` / `plugin.ts` (collaborators).
- *
- * Rotas:
- *   POST   /acts              → 201 + Location (cadastro, act:write)
- *   GET    /acts              → 200 lista paginada (act:read)
- *   GET    /acts/:id          → 200 detalhe (act:read)
- *   PUT    /acts/:id          → 200 edição total (act:write)
- *   POST   /acts/:id/deactivate  → 200 soft-delete (act:write)
- *   POST   /acts/:id/reactivate  → 200 reativação (act:write)
- */
-
 import type { FastifyPluginAsync, FastifyReply, preHandlerAsyncHookHandler } from 'fastify';
 import type {
   FastifyPluginAsyncZodOpenApi,
@@ -44,7 +31,6 @@ export type ActsHttpHooks = Readonly<{
   authorize: (permissionName: string) => preHandlerAsyncHookHandler;
 }>;
 
-// Conflito de estado/unicidade → 409.
 const CONFLICT_CODES: ReadonlySet<string> = new Set([
   'register-act-number-duplicate',
   'edit-act-number-duplicate',
@@ -64,7 +50,6 @@ const BAD_REQUEST_CODES: ReadonlySet<string> = new Set([
 ]);
 const REPO_UNAVAILABLE_CODES: ReadonlySet<string> = new Set(['act-repo-unavailable']);
 
-// Erro de escrita → status. Default 422 (invariante de domínio: cnpj/repasse/vigência/enum inválidos).
 const writeErrorStatus = (code: string): number => {
   if (CONFLICT_CODES.has(code)) return 409;
   if (NOT_FOUND_CODES.has(code)) return 404;
@@ -83,7 +68,6 @@ const sendWriteError = (reply: FastifyReply, code: string): Promise<void> => {
 const actsRoutes =
   (deps: PartnersHttpDeps, hooks: ActsHttpHooks): FastifyPluginAsyncZodOpenApi =>
   async (scope) => {
-    // Lista paginada. Filtro simples (search/active) composto na borda.
     scope.route({
       method: 'GET',
       url: '/acts',
@@ -131,8 +115,6 @@ const actsRoutes =
       },
     });
 
-    // Export CSV (US-002 / spec 003): filtra (search/active) e serializa via util compartilhado.
-    // Rota estática tem precedência sobre `/:id`. `act:read`.
     scope.route({
       method: 'GET',
       url: '/acts/export',
@@ -157,7 +139,6 @@ const actsRoutes =
       },
     });
 
-    // Detalhe: :id é UUID (Zod → 400); inexistente → 404; reader indisponível → 503.
     scope.route({
       method: 'GET',
       url: '/acts/:id',
@@ -193,7 +174,6 @@ const actsRoutes =
       },
     });
 
-    // Cadastro: cria pré-cadastro. 201 + Location (sem corpo).
     scope.route({
       method: 'POST',
       url: '/acts',
@@ -212,7 +192,6 @@ const actsRoutes =
       },
     });
 
-    // Edição cadastral (PUT total dos 7 campos; status preservado).
     scope.route({
       method: 'PUT',
       url: '/acts/:id',
@@ -231,7 +210,6 @@ const actsRoutes =
       },
     });
 
-    // Desativar: Active → Inactive (soft-delete simples, sem disableBy).
     scope.route({
       method: 'POST',
       url: '/acts/:id/deactivate',
@@ -246,7 +224,6 @@ const actsRoutes =
       },
     });
 
-    // Reativar: Inactive → Active.
     scope.route({
       method: 'POST',
       url: '/acts/:id/reactivate',

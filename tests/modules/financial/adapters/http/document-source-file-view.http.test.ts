@@ -1,15 +1,3 @@
-/**
- * FIN-DOC-SOURCEFILE-VIEW — W0 (RED) — o comprovante-fonte lido na ingestão (#62) precisa VOLTAR ao
- * front: hoje a área de OCR da tela de edição reabre vazia mesmo com lançamento feito por leitura.
- *
- * A ref É persistida (ingest → saveDraft grava as colunas source_file_*), mas:
- *  1. `GET /documents/:id` NÃO expõe o anexo → o front não sabe que há arquivo (badge + área OCR).
- *  2. Não há endpoint que devolva os BYTES → a área de OCR não tem o que renderizar.
- *
- * Cobre via fastify.inject (memory + in-memory storage): expõe `attachment` no detalhe e serve o
- * arquivo INLINE (sem download). Sem anexo → 404.
- */
-
 import { describe, it, before, after } from 'node:test';
 import { strict as assert } from 'node:assert';
 import type { preHandlerAsyncHookHandler } from 'fastify';
@@ -50,7 +38,6 @@ interface AppHandle {
 
 let handle: AppHandle;
 
-// XML mínimo — magic-bytes '<' passa; o reader pode falhar (classe 'read') mas o arquivo é guardado.
 const XML = '<nfse><n>1</n></nfse>';
 
 before(async () => {

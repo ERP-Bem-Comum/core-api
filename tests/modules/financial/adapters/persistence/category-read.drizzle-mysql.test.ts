@@ -1,7 +1,3 @@
-// Teste de integração: CategoryReadPort (Drizzle + MySQL real) — dados de referência 020 · US1.
-// Valida list() lendo as categorias SEMEADAS pela migration 0012 (ativas, group válido, ordenado).
-// GATE: só roda com MYSQL_INTEGRATION=1 (package.json §test:integration:financial).
-
 import { describe, it, before, after } from 'node:test';
 import { strict as assert } from 'node:assert';
 import process from 'node:process';
@@ -95,7 +91,6 @@ if (!process.env['MYSQL_INTEGRATION']) {
           'read retorna o centro de custo (Centro→Categoria)',
         );
 
-        // Back-compat: categoria do seed 0012 (sem cost_center_id) → null.
         const seedCat = r.value.find(
           (c) => String(c.id) === 'f1ca7e90-0000-4000-8000-000000000001',
         );

@@ -1,12 +1,3 @@
-/**
- * W0/W1 - use case authenticateUser (A5 + A5b). Ticket: AUTH-USECASE-AUTHENTICATE-REFRESH.
- *
- * Login: valida credencial -> access JWT + refresh opaco (mint + persist). Popula via registerUser.
- * Cobre login OK (access+refresh+persistencia) + regressao (invalid/disabled). ASCII puro.
- *
- * Convencao do fake minter: tokenHash === `${token}-hash` (usada para localizar o refresh persistido).
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 
@@ -26,7 +17,7 @@ import * as User from '#src/modules/auth/domain/identity/user/user.ts';
 const AT = new Date('2026-05-27T12:00:00.000Z');
 const EMAIL = 'user@example.com';
 const PASSWORD = 'super-secret-123';
-const REFRESH_TTL = 2_592_000; // 30 dias
+const REFRESH_TTL = 2_592_000;
 
 const makeCtx = () => {
   const store = makeInMemoryUserStore();
@@ -82,7 +73,6 @@ describe('authenticateUser (com refresh)', () => {
     assert.equal(r.ok, true);
     if (!r.ok) return;
 
-    // convencao do fake minter: tokenHash = `${token}-hash`
     const found = await refreshStore.repository.findByTokenHash(`${r.value.refreshToken}-hash`);
     assert.equal(found.ok, true);
     if (found.ok && found.value !== null) {
@@ -126,8 +116,6 @@ describe('authenticateUser (com refresh)', () => {
     if (!r.ok) assert.equal(r.error, 'user-disabled');
   });
 
-  // BE-REC-002 (anti-timing): com usuario inexistente, o verify ainda roda (contra o dummy hash),
-  // para que o tempo de resposta seja equivalente ao ramo "senha errada".
   it('BE-REC-002: roda verify (dummy) mesmo quando o usuario nao existe', async () => {
     const base = makeFakePasswordHasher();
     let verifyCalls = 0;
@@ -160,8 +148,6 @@ describe('authenticateUser (com refresh)', () => {
     assert.equal(verifyCalls, 1);
   });
 
-  // BE-REC-001 (account lockout): após `threshold` falhas, a conta entra em cooldown — mesmo a
-  // senha CORRETA é rejeitada com a resposta genérica (não vaza o bloqueio).
   it('BE-REC-001: cooldown após threshold falhas bloqueia até senha correta', async () => {
     const { register, authenticate } = makeCtx();
     await register({ email: EMAIL, password: PASSWORD });

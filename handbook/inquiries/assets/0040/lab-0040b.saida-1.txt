@@ -1,0 +1,204 @@
+versao_e_isolamento: 8.4.9	REPEATABLE-READ	1
+
+== E6: retry SINCRONIZADO do save atual, 8 contas novas, tabela vazia, REPEATABLE READ (15 ensaios) ==
+   Cada rodada relança juntas, com os MESMOS ids, as vítimas da rodada anterior.
+ensaio 1: gravadas por rodada = 1 2 2 2 1 | sem gravar após 3 rodadas = 3 | rodadas até todas = 5
+ensaio 2: gravadas por rodada = 1 2 2 2 1 | sem gravar após 3 rodadas = 3 | rodadas até todas = 5
+ensaio 3: gravadas por rodada = 1 2 2 1 2 | sem gravar após 3 rodadas = 3 | rodadas até todas = 5
+ensaio 4: gravadas por rodada = 1 2 3 1 1 | sem gravar após 3 rodadas = 2 | rodadas até todas = 5
+ensaio 5: gravadas por rodada = 1 1 1 2 2 1 | sem gravar após 3 rodadas = 5 | rodadas até todas = 6
+ensaio 6: gravadas por rodada = 1 2 2 2 1 | sem gravar após 3 rodadas = 3 | rodadas até todas = 5
+ensaio 7: gravadas por rodada = 1 2 2 3 | sem gravar após 3 rodadas = 3 | rodadas até todas = 4
+ensaio 8: gravadas por rodada = 1 2 2 3 | sem gravar após 3 rodadas = 3 | rodadas até todas = 4
+ensaio 9: gravadas por rodada = 1 2 2 2 1 | sem gravar após 3 rodadas = 3 | rodadas até todas = 5
+ensaio 10: gravadas por rodada = 1 2 2 2 1 | sem gravar após 3 rodadas = 3 | rodadas até todas = 5
+ensaio 11: gravadas por rodada = 1 2 2 1 1 1 | sem gravar após 3 rodadas = 3 | rodadas até todas = 6
+ensaio 12: gravadas por rodada = 1 2 2 1 1 1 | sem gravar após 3 rodadas = 3 | rodadas até todas = 6
+ensaio 13: gravadas por rodada = 1 2 2 2 1 | sem gravar após 3 rodadas = 3 | rodadas até todas = 5
+ensaio 14: gravadas por rodada = 1 2 3 2 | sem gravar após 3 rodadas = 2 | rodadas até todas = 4
+ensaio 15: gravadas por rodada = 1 2 2 1 1 1 | sem gravar após 3 rodadas = 3 | rodadas até todas = 6
+E6 resumo: esgotariam 3 tentativas, em média = 3.00 de 8; rodadas até todas, em média = 5.07
+
+== E7: INSERT direto (sem leitura), 8 contas novas distintas, REPEATABLE READ (10 rodadas) ==
+rodada 1: ok=8 e1213=0 e1062=0 outros=0 metric=+0
+rodada 2: ok=8 e1213=0 e1062=0 outros=0 metric=+0
+rodada 3: ok=8 e1213=0 e1062=0 outros=0 metric=+0
+rodada 4: ok=8 e1213=0 e1062=0 outros=0 metric=+0
+rodada 5: ok=8 e1213=0 e1062=0 outros=0 metric=+0
+rodada 6: ok=8 e1213=0 e1062=0 outros=0 metric=+0
+rodada 7: ok=8 e1213=0 e1062=0 outros=0 metric=+0
+rodada 8: ok=8 e1213=0 e1062=0 outros=0 metric=+0
+rodada 9: ok=8 e1213=0 e1062=0 outros=0 metric=+0
+rodada 10: ok=8 e1213=0 e1062=0 outros=0 metric=+0
+--- data_locks durante a espera (rodada 1): trx, índice, tipo, modo, status, dado
+2233	NULL	TABLE	IX	GRANTED	NULL
+2234	NULL	TABLE	IX	GRANTED	NULL
+2235	NULL	TABLE	IX	GRANTED	NULL
+2236	NULL	TABLE	IX	GRANTED	NULL
+2237	NULL	TABLE	IX	GRANTED	NULL
+2238	NULL	TABLE	IX	GRANTED	NULL
+2239	NULL	TABLE	IX	GRANTED	NULL
+2240	NULL	TABLE	IX	GRANTED	NULL
+
+== E8: leitura SEM trava e depois INSERT, 8 contas novas distintas, REPEATABLE READ (10 rodadas) ==
+rodada 1: ok=8 e1213=0 e1062=0 outros=0 metric=+0
+rodada 2: ok=8 e1213=0 e1062=0 outros=0 metric=+0
+rodada 3: ok=8 e1213=0 e1062=0 outros=0 metric=+0
+rodada 4: ok=8 e1213=0 e1062=0 outros=0 metric=+0
+rodada 5: ok=8 e1213=0 e1062=0 outros=0 metric=+0
+rodada 6: ok=8 e1213=0 e1062=0 outros=0 metric=+0
+rodada 7: ok=8 e1213=0 e1062=0 outros=0 metric=+0
+rodada 8: ok=8 e1213=0 e1062=0 outros=0 metric=+0
+rodada 9: ok=8 e1213=0 e1062=0 outros=0 metric=+0
+rodada 10: ok=8 e1213=0 e1062=0 outros=0 metric=+0
+--- data_locks durante a espera (rodada 1): trx, índice, tipo, modo, status, dado
+
+== E9: UPDATE primeiro e depois INSERT, 8 contas novas distintas, REPEATABLE READ (10 rodadas) ==
+rodada 1: ok=1 e1213=7 e1062=0 outros=0 metric=+7
+rodada 2: ok=1 e1213=7 e1062=0 outros=0 metric=+7
+rodada 3: ok=1 e1213=7 e1062=0 outros=0 metric=+7
+rodada 4: ok=1 e1213=7 e1062=0 outros=0 metric=+7
+rodada 5: ok=1 e1213=7 e1062=0 outros=0 metric=+7
+rodada 6: ok=1 e1213=7 e1062=0 outros=0 metric=+7
+rodada 7: ok=1 e1213=7 e1062=0 outros=0 metric=+7
+rodada 8: ok=1 e1213=7 e1062=0 outros=0 metric=+7
+rodada 9: ok=1 e1213=7 e1062=0 outros=0 metric=+7
+rodada 10: ok=1 e1213=7 e1062=0 outros=0 metric=+7
+--- data_locks durante a espera (rodada 1): trx, índice, tipo, modo, status, dado
+2445	PRIMARY	RECORD	X	GRANTED	supremum pseudo-record
+2445	NULL	TABLE	IX	GRANTED	NULL
+2446	PRIMARY	RECORD	X	GRANTED	supremum pseudo-record
+2446	NULL	TABLE	IX	GRANTED	NULL
+2447	PRIMARY	RECORD	X	GRANTED	supremum pseudo-record
+2447	NULL	TABLE	IX	GRANTED	NULL
+2448	PRIMARY	RECORD	X	GRANTED	supremum pseudo-record
+2448	NULL	TABLE	IX	GRANTED	NULL
+2449	PRIMARY	RECORD	X	GRANTED	supremum pseudo-record
+2449	NULL	TABLE	IX	GRANTED	NULL
+2450	PRIMARY	RECORD	X	GRANTED	supremum pseudo-record
+2450	NULL	TABLE	IX	GRANTED	NULL
+2451	PRIMARY	RECORD	X	GRANTED	supremum pseudo-record
+2451	NULL	TABLE	IX	GRANTED	NULL
+2452	PRIMARY	RECORD	X	GRANTED	supremum pseudo-record
+2452	NULL	TABLE	IX	GRANTED	NULL
+
+== E10: save atual, 8 criações da MESMA chave natural, REPEATABLE READ (5 rodadas) ==
+rodada 1: ok=1 e1213=7 e1062=0 outros=0 metric=+7
+rodada 2: ok=1 e1213=7 e1062=0 outros=0 metric=+7
+rodada 3: ok=1 e1213=7 e1062=0 outros=0 metric=+7
+rodada 4: ok=1 e1213=7 e1062=0 outros=0 metric=+7
+rodada 5: ok=1 e1213=7 e1062=0 outros=0 metric=+7
+--- data_locks durante a espera (rodada 1): trx, índice, tipo, modo, status, dado
+2549	PRIMARY	RECORD	X	GRANTED	supremum pseudo-record
+2549	NULL	TABLE	IX	GRANTED	NULL
+2550	PRIMARY	RECORD	X	GRANTED	supremum pseudo-record
+2550	NULL	TABLE	IX	GRANTED	NULL
+2551	PRIMARY	RECORD	X	GRANTED	supremum pseudo-record
+2551	NULL	TABLE	IX	GRANTED	NULL
+2552	PRIMARY	RECORD	X	GRANTED	supremum pseudo-record
+2552	NULL	TABLE	IX	GRANTED	NULL
+2553	PRIMARY	RECORD	X	GRANTED	supremum pseudo-record
+2553	NULL	TABLE	IX	GRANTED	NULL
+2554	PRIMARY	RECORD	X	GRANTED	supremum pseudo-record
+2554	NULL	TABLE	IX	GRANTED	NULL
+2555	PRIMARY	RECORD	X	GRANTED	supremum pseudo-record
+2555	NULL	TABLE	IX	GRANTED	NULL
+2556	PRIMARY	RECORD	X	GRANTED	supremum pseudo-record
+2556	NULL	TABLE	IX	GRANTED	NULL
+
+== E11: save atual em READ COMMITTED, 8 criações da MESMA chave natural (10 rodadas) ==
+rodada 1: ok=1 e1213=0 e1062=7 outros=0 metric=+0
+rodada 2: ok=1 e1213=0 e1062=7 outros=0 metric=+0
+rodada 3: ok=1 e1213=0 e1062=7 outros=0 metric=+0
+rodada 4: ok=1 e1213=0 e1062=7 outros=0 metric=+0
+rodada 5: ok=1 e1213=0 e1062=7 outros=0 metric=+0
+rodada 6: ok=1 e1213=0 e1062=7 outros=0 metric=+0
+rodada 7: ok=1 e1213=0 e1062=7 outros=0 metric=+0
+rodada 8: ok=1 e1213=0 e1062=7 outros=0 metric=+0
+rodada 9: ok=1 e1213=0 e1062=7 outros=0 metric=+0
+rodada 10: ok=1 e1213=0 e1062=7 outros=0 metric=+0
+--- data_locks durante a espera (rodada 1): trx, índice, tipo, modo, status, dado
+2601	NULL	TABLE	IX	GRANTED	NULL
+2602	NULL	TABLE	IX	GRANTED	NULL
+2603	NULL	TABLE	IX	GRANTED	NULL
+2604	NULL	TABLE	IX	GRANTED	NULL
+2605	NULL	TABLE	IX	GRANTED	NULL
+2606	NULL	TABLE	IX	GRANTED	NULL
+2607	NULL	TABLE	IX	GRANTED	NULL
+2608	NULL	TABLE	IX	GRANTED	NULL
+
+== E12: INSERT direto, 8 criações da MESMA chave natural, REPEATABLE READ (10 rodadas) ==
+rodada 1: ok=1 e1213=0 e1062=7 outros=0 metric=+0
+rodada 2: ok=1 e1213=0 e1062=7 outros=0 metric=+0
+rodada 3: ok=1 e1213=0 e1062=7 outros=0 metric=+0
+rodada 4: ok=1 e1213=0 e1062=7 outros=0 metric=+0
+rodada 5: ok=1 e1213=0 e1062=7 outros=0 metric=+0
+rodada 6: ok=1 e1213=0 e1062=7 outros=0 metric=+0
+rodada 7: ok=1 e1213=0 e1062=7 outros=0 metric=+0
+rodada 8: ok=1 e1213=0 e1062=7 outros=0 metric=+0
+rodada 9: ok=1 e1213=0 e1062=7 outros=0 metric=+0
+rodada 10: ok=1 e1213=0 e1062=7 outros=0 metric=+0
+--- data_locks durante a espera (rodada 1): trx, índice, tipo, modo, status, dado
+2705	fin_cedente_accounts_natural_key_uq	RECORD	X,REC_NOT_GAP	GRANTED	'237', '4321', '77000001', '7', 'LIVE', '36d76fbe-f76c-494c-95a7-d26887eb5583'
+2705	NULL	TABLE	IX	GRANTED	NULL
+2706	fin_cedente_accounts_natural_key_uq	RECORD	S	WAITING	'237', '4321', '77000001', '7', 'LIVE', '36d76fbe-f76c-494c-95a7-d26887eb5583'
+2706	NULL	TABLE	IX	GRANTED	NULL
+2707	fin_cedente_accounts_natural_key_uq	RECORD	S	WAITING	'237', '4321', '77000001', '7', 'LIVE', '36d76fbe-f76c-494c-95a7-d26887eb5583'
+2707	NULL	TABLE	IX	GRANTED	NULL
+2708	fin_cedente_accounts_natural_key_uq	RECORD	S	WAITING	'237', '4321', '77000001', '7', 'LIVE', '36d76fbe-f76c-494c-95a7-d26887eb5583'
+2708	NULL	TABLE	IX	GRANTED	NULL
+2709	fin_cedente_accounts_natural_key_uq	RECORD	S	WAITING	'237', '4321', '77000001', '7', 'LIVE', '36d76fbe-f76c-494c-95a7-d26887eb5583'
+2709	NULL	TABLE	IX	GRANTED	NULL
+2710	fin_cedente_accounts_natural_key_uq	RECORD	S	WAITING	'237', '4321', '77000001', '7', 'LIVE', '36d76fbe-f76c-494c-95a7-d26887eb5583'
+2710	NULL	TABLE	IX	GRANTED	NULL
+2711	fin_cedente_accounts_natural_key_uq	RECORD	S	WAITING	'237', '4321', '77000001', '7', 'LIVE', '36d76fbe-f76c-494c-95a7-d26887eb5583'
+2711	NULL	TABLE	IX	GRANTED	NULL
+2712	fin_cedente_accounts_natural_key_uq	RECORD	S	WAITING	'237', '4321', '77000001', '7', 'LIVE', '36d76fbe-f76c-494c-95a7-d26887eb5583'
+2712	NULL	TABLE	IX	GRANTED	NULL
+
+== E13: leitura SEM trava e depois INSERT, 8 criações da MESMA chave natural, REPEATABLE READ (10 rodadas) ==
+rodada 1: ok=1 e1213=0 e1062=7 outros=0 metric=+0
+rodada 2: ok=1 e1213=0 e1062=7 outros=0 metric=+0
+rodada 3: ok=1 e1213=0 e1062=7 outros=0 metric=+0
+rodada 4: ok=1 e1213=0 e1062=7 outros=0 metric=+0
+rodada 5: ok=1 e1213=0 e1062=7 outros=0 metric=+0
+rodada 6: ok=1 e1213=0 e1062=7 outros=0 metric=+0
+rodada 7: ok=1 e1213=0 e1062=7 outros=0 metric=+0
+rodada 8: ok=1 e1213=0 e1062=7 outros=0 metric=+0
+rodada 9: ok=1 e1213=0 e1062=7 outros=0 metric=+0
+rodada 10: ok=1 e1213=0 e1062=7 outros=0 metric=+0
+--- data_locks durante a espera (rodada 1): trx, índice, tipo, modo, status, dado
+
+== E14: políticas de retry com o tempo NATURAL do driver (mysql2, pool de 8), tabela esvaziada por DELETE a cada iteração ==
+-- A. O save atual sob cada política de retry (300 iterações cada)
+k=8 | save atual (FOR UPDATE + INSERT), RR | sem retry (1 execução) | vermelhas 293/300 (97.7 %) | saves esgotados 1466 | outros erros 0 | deadlocks 1466 (4.89 por iteração) | tempo p50 10 ms, p95 20 ms, máx 81 ms
+k=8 | save atual (FOR UPDATE + INSERT), RR | atual: 3 execuções, 25/50 ms fixos | vermelhas 74/300 (24.7 %) | saves esgotados 124 | outros erros 0 | deadlocks 1635 (5.45 por iteração) | tempo p50 90 ms, p95 98 ms, máx 109 ms
+k=8 | save atual (FOR UPDATE + INSERT), RR | 3 execuções, jitter total (0 a 50·n ms) | vermelhas 0/300 (0.0 %) | saves esgotados 0 | outros erros 0 | deadlocks 990 (3.30 por iteração) | tempo p50 50 ms, p95 81 ms, máx 129 ms
+k=8 | save atual (FOR UPDATE + INSERT), RR | 5 execuções, 25·n ms fixos | vermelhas 1/300 (0.3 %) | saves esgotados 1 | outros erros 0 | deadlocks 1442 (4.81 por iteração) | tempo p50 89 ms, p95 182 ms, máx 300 ms
+k=8 | save atual (FOR UPDATE + INSERT), RR | 5 execuções, jitter total (0 a 50·n ms) | vermelhas 0/300 (0.0 %) | saves esgotados 0 | outros erros 0 | deadlocks 1018 (3.39 por iteração) | tempo p50 53 ms, p95 82 ms, máx 135 ms
+k=8 | save atual (FOR UPDATE + INSERT), RR | 8 execuções, 25·n ms fixos | vermelhas 0/300 (0.0 %) | saves esgotados 0 | outros erros 0 | deadlocks 1478 (4.93 por iteração) | tempo p50 90 ms, p95 277 ms, máx 312 ms
+k=8 | save atual (FOR UPDATE + INSERT), RR | 8 execuções, jitter exponencial (0 a 25·2^n ms) | vermelhas 0/300 (0.0 %) | saves esgotados 0 | outros erros 0 | deadlocks 970 (3.23 por iteração) | tempo p50 52 ms, p95 83 ms, máx 139 ms
+k=6 | save atual (FOR UPDATE + INSERT), RR | sem retry (1 execução) | vermelhas 286/300 (95.3 %) | saves esgotados 1028 | outros erros 0 | deadlocks 1028 (3.43 por iteração) | tempo p50 9 ms, p95 20 ms, máx 38 ms
+k=6 | save atual (FOR UPDATE + INSERT), RR | atual: 3 execuções, 25/50 ms fixos | vermelhas 51/300 (17.0 %) | saves esgotados 72 | outros erros 0 | deadlocks 1108 (3.69 por iteração) | tempo p50 90 ms, p95 103 ms, máx 133 ms
+k=6 | save atual (FOR UPDATE + INSERT), RR | 3 execuções, jitter total (0 a 50·n ms) | vermelhas 0/300 (0.0 %) | saves esgotados 0 | outros erros 0 | deadlocks 725 (2.42 por iteração) | tempo p50 47 ms, p95 74 ms, máx 154 ms
+k=6 | save atual (FOR UPDATE + INSERT), RR | 5 execuções, 25·n ms fixos | vermelhas 1/300 (0.3 %) | saves esgotados 1 | outros erros 0 | deadlocks 986 (3.29 por iteração) | tempo p50 39 ms, p95 174 ms, máx 282 ms
+k=6 | save atual (FOR UPDATE + INSERT), RR | 5 execuções, jitter total (0 a 50·n ms) | vermelhas 0/300 (0.0 %) | saves esgotados 0 | outros erros 0 | deadlocks 752 (2.51 por iteração) | tempo p50 46 ms, p95 81 ms, máx 155 ms
+k=6 | save atual (FOR UPDATE + INSERT), RR | 8 execuções, 25·n ms fixos | vermelhas 0/300 (0.0 %) | saves esgotados 0 | outros erros 0 | deadlocks 1069 (3.56 por iteração) | tempo p50 40 ms, p95 179 ms, máx 415 ms
+k=6 | save atual (FOR UPDATE + INSERT), RR | 8 execuções, jitter exponencial (0 a 25·2^n ms) | vermelhas 0/300 (0.0 %) | saves esgotados 0 | outros erros 0 | deadlocks 722 (2.41 por iteração) | tempo p50 49 ms, p95 68 ms, máx 145 ms
+k=2 | save atual (FOR UPDATE + INSERT), RR | sem retry (1 execução) | vermelhas 200/300 (66.7 %) | saves esgotados 200 | outros erros 0 | deadlocks 200 (0.67 por iteração) | tempo p50 6 ms, p95 11 ms, máx 24 ms
+k=2 | save atual (FOR UPDATE + INSERT), RR | atual: 3 execuções, 25/50 ms fixos | vermelhas 0/300 (0.0 %) | saves esgotados 0 | outros erros 0 | deadlocks 119 (0.40 por iteração) | tempo p50 6 ms, p95 38 ms, máx 41 ms
+k=2 | save atual (FOR UPDATE + INSERT), RR | 3 execuções, jitter total (0 a 50·n ms) | vermelhas 0/300 (0.0 %) | saves esgotados 0 | outros erros 0 | deadlocks 103 (0.34 por iteração) | tempo p50 5 ms, p95 54 ms, máx 62 ms
+k=2 | save atual (FOR UPDATE + INSERT), RR | 5 execuções, 25·n ms fixos | vermelhas 0/300 (0.0 %) | saves esgotados 0 | outros erros 0 | deadlocks 95 (0.32 por iteração) | tempo p50 6 ms, p95 39 ms, máx 52 ms
+k=2 | save atual (FOR UPDATE + INSERT), RR | 5 execuções, jitter total (0 a 50·n ms) | vermelhas 0/300 (0.0 %) | saves esgotados 0 | outros erros 0 | deadlocks 130 (0.43 por iteração) | tempo p50 13 ms, p95 64 ms, máx 112 ms
+k=2 | save atual (FOR UPDATE + INSERT), RR | 8 execuções, 25·n ms fixos | vermelhas 0/300 (0.0 %) | saves esgotados 0 | outros erros 0 | deadlocks 108 (0.36 por iteração) | tempo p50 6 ms, p95 40 ms, máx 60 ms
+k=2 | save atual (FOR UPDATE + INSERT), RR | 8 execuções, jitter exponencial (0 a 25·2^n ms) | vermelhas 0/300 (0.0 %) | saves esgotados 0 | outros erros 0 | deadlocks 117 (0.39 por iteração) | tempo p50 14 ms, p95 65 ms, máx 116 ms
+-- B. Os outros idiomas, SEM retry (300 iterações cada)
+k=8 | save atual em READ COMMITTED | sem retry (1 execução) | vermelhas 0/300 (0.0 %) | saves esgotados 0 | outros erros 0 | deadlocks 0 (0.00 por iteração) | tempo p50 34 ms, p95 68 ms, máx 122 ms
+k=8 | leitura sem trava + INSERT, RR | sem retry (1 execução) | vermelhas 0/300 (0.0 %) | saves esgotados 0 | outros erros 0 | deadlocks 0 (0.00 por iteração) | tempo p50 23 ms, p95 51 ms, máx 113 ms
+k=8 | INSERT direto, RR | sem retry (1 execução) | vermelhas 0/300 (0.0 %) | saves esgotados 0 | outros erros 0 | deadlocks 0 (0.00 por iteração) | tempo p50 8 ms, p95 14 ms, máx 22 ms
+k=2 | save atual em READ COMMITTED | sem retry (1 execução) | vermelhas 0/300 (0.0 %) | saves esgotados 0 | outros erros 0 | deadlocks 0 (0.00 por iteração) | tempo p50 5 ms, p95 9 ms, máx 14 ms
+k=2 | leitura sem trava + INSERT, RR | sem retry (1 execução) | vermelhas 0/300 (0.0 %) | saves esgotados 0 | outros erros 0 | deadlocks 0 (0.00 por iteração) | tempo p50 6 ms, p95 10 ms, máx 16 ms
+k=2 | INSERT direto, RR | sem retry (1 execução) | vermelhas 0/300 (0.0 %) | saves esgotados 0 | outros erros 0 | deadlocks 0 (0.00 por iteração) | tempo p50 3 ms, p95 6 ms, máx 9 ms
+
+FIM
+exit=0

@@ -6,9 +6,6 @@ import type {
   ProgramView,
 } from '../../../application/ports/program-read.ts';
 
-// Adapta a public-api de programs (ADR-0006) → ProgramReadPort do financeiro: lista todos os
-// programas e projeta `{id,name}` (descarta sigla/programNumber, que o select não usa). O erro de
-// infra (`program-read-unavailable`) é o mesmo slug nos dois lados → repassado direto.
 export const createProgramsApiReadStore = (programsRead: ProgramsReadPort): ProgramReadPort => ({
   list: async (): Promise<Result<readonly ProgramView[], ProgramReadError>> => {
     const r = await programsRead.listAll();

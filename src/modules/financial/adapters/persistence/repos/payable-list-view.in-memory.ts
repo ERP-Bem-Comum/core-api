@@ -13,9 +13,7 @@ import type {
   PayableStatusCounts,
 } from '#src/modules/financial/application/ports/payable-list-view.ts';
 import type { DocumentStatus } from '#src/modules/financial/domain/document/types.ts';
-
-// Adapter in-memory do PayableListView (#221): deriva os itens (pai + filhos como linhas) dos
-// `StoredDocument` da fonte injetada — espelha o JOIN do Drizzle sobre o agregado em memória.
+import { inDateWindow } from './in-date-window.ts';
 
 const toItem = (doc: Document, p: Payable, version: number): PayableListItem => ({
   payableId: String(p.id),
@@ -34,7 +32,6 @@ const toItem = (doc: Document, p: Payable, version: number): PayableListItem => 
   paymentMethod: doc.paymentMethod,
   version,
   grossValueCents: doc.grossValue === null ? null : doc.grossValue.cents,
-  // `netValue` só existe em documento submetido (DocumentCore); rascunho não tem líquido calculado.
   netValueCents: 'netValue' in doc ? doc.netValue.cents : null,
   paidAt: p.paidAt,
 });
@@ -43,14 +40,11 @@ const matchesFilter = (it: PayableListItem, f: PayableListFilter): boolean => {
   if (f.status !== undefined && it.status !== f.status) return false;
   if (f.documentType !== undefined && it.documentType !== f.documentType) return false;
   if (f.supplierRef !== undefined && it.supplierRef !== f.supplierRef) return false;
-  if (f.dueFrom !== undefined && it.dueDate < f.dueFrom) return false;
-  if (f.dueTo !== undefined && it.dueDate > f.dueTo) return false;
+  if (!inDateWindow(it.dueDate, f.dueFrom, f.dueTo)) return false;
+  if (!inDateWindow(it.issueDate, f.issuedFrom, f.issuedTo)) return false;
   return true;
 };
 
-// Derivação canônica `LoadedDocument[] → PayableListItem[]` (pai + filhos como linhas), extraída
-// de `findPaged` para reuso (#357 — `payable-summary-by-ids-view.in-memory.ts` reaproveita esta
-// mesma derivação em vez de reimplementar o loop sobre payables.parent/children).
 export const derivePayableListItems = (
   documents: readonly LoadedDocument[],
 ): readonly PayableListItem[] => {
@@ -72,8 +66,6 @@ export const createInMemoryPayableListView = (
     page: number,
     pageSize: number,
   ): Promise<Result<Page<PayableListItem>, PayableListViewError>> => {
-    // #263: mais recente (último inserido) primeiro — proxy fiel do `createdAt desc` do Drizzle
-    // (o modelo in-memory não guarda createdAt). Pai antes dos filhos dentro do mesmo documento.
     const ordered: PayableListItem[] = [];
     for (const stored of [...source()].reverse()) {
       if (stored.payables === null) continue;

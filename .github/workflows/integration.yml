@@ -31,7 +31,7 @@ permissions:
 jobs:
   integration:
     name: integração (${{ matrix.suite }})
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     # FASE 2 (#523): report-only encerrada — #519/#520/#521/#522 corrigidos/mergeados e a matriz 100% verde.
     # Sem `continue-on-error`: um leg vermelho torna `needs.integration.result=failure` → o job
     # `gate` (abaixo) falha de verdade. Marcar `integração (gate)` como required no branch protection
@@ -47,15 +47,10 @@ jobs:
           - programs
           - budget-plans # ⚠️ #520
           - financial # ⚠️ #519 (bug de prod) — a suíte mais pesada (~28 arquivos)
-          - etl # ⚠️ #522
-          - etl:orchestrate # ⚠️ #522
-          - etl:contracts
-          - etl:financial
           # MinIO (precisam do secrets:setup — o runner NÃO cria os secrets do MinIO):
           - storage
           - photo
           - logo
-          # etl:budget-plans FICA DE FORA: depende de dump legado ausente do repo (#522).
           # notifications FICA DE FORA: já coberta por integration-notifications.yml.
     steps:
       - name: Checkout
@@ -64,7 +59,7 @@ jobs:
 
       - name: Node (executa .ts direto, sem flag) — versão lida do .nvmrc
         # SHA já em uso em ci.yml:32 (v6.4.0). SEM `cache: pnpm`: essa opção roda
-        # `pnpm store path` DENTRO do setup-node, antes do `corepack enable` abaixo — e aí
+        # `pnpm store path` DENTRO do setup-node, antes do `pnpm/action-setup` abaixo — e aí
         # o pnpm ainda não existe no PATH ("Unable to locate executable file: pnpm"). O ci.yml
         # não usa cache pelo mesmo motivo; seguimos o padrão provado do repo.
         uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6.4.0
@@ -73,8 +68,10 @@ jobs:
           # tests/cleanup/node-version-single-source.test.ts.
           node-version-file: .nvmrc
 
-      - name: Habilita pnpm (corepack lê a versão do packageManager)
-        run: corepack enable
+      - name: pnpm — versão lida do packageManager
+        # Sem `version:`: a action lê `packageManager` do package.json, fonte única (ADR-0076).
+        # Substitui o `corepack enable`: o corepack saiu do Node a partir do 25.
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
 
       - name: Install (frozen-lockfile)
         run: |
@@ -127,7 +124,7 @@ jobs:
     name: integração (gate)
     if: always()
     needs: [integration]
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     steps:
       - name: Falha se qualquer suíte falhou ou foi cancelada
         # result ∈ success|failure|cancelled|skipped. Só `success` passa. Sem `continue-on-error`

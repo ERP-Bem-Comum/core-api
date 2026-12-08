@@ -2,13 +2,6 @@ import { type Result, ok, err } from '#src/shared/primitives/result.ts';
 import { isUuidV4 } from '#src/shared/utils/id.ts';
 import type { Brand } from '#src/shared/primitives/brand.ts';
 
-// Referências de parceiro expostas a outros módulos (ADR-0031 §7). Contratos e
-// Financeiro guardam um parceiro por ID branded, NUNCA importam o domínio de
-// `partners`. Rehydrate-only: o ID nasce dentro de `partners`, não aqui.
-//
-// Cada ref é um namespace-objeto (`SupplierRef.rehydrate(...)`). O algoritmo é
-// idêntico ao `UserRef` do kernel — UUID v4 ou erro.
-
 export type SupplierRef = Brand<string, 'SupplierRef'>;
 export type FinancierRef = Brand<string, 'FinancierRef'>;
 export type CollaboratorRef = Brand<string, 'CollaboratorRef'>;

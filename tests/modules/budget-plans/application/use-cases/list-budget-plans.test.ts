@@ -1,10 +1,3 @@
-/**
- * BGP-PLAN-CRUD — W0 (RED) — use case listBudgetPlans (issue #315, CA3).
- *
- * Lista planos raiz com status/programa (nome resolvido via catálogo)/ano/
- * versão formatada/total em centavos, com filtros year/status/programRef.
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 import { isOk } from '#src/shared/index.ts';
@@ -24,9 +17,6 @@ import {
 
 const baseQuery = { page: 1, limit: 20 } as const;
 
-// Deriva um cenário (filho RASCUNHO nomeado) de um plano-raiz e o persiste direto no repo — o
-// suficiente para exercitar a projeção parentId/scenarioName + o filtro rootsOnly (#423), sem depender
-// da orquestração completa de clone (coberta em create-scenery.test.ts).
 const seedScenery = async (
   deps: Deps,
   root: Awaited<ReturnType<typeof createPlanOrFail>>,
@@ -41,7 +31,7 @@ const seedScenery = async (
     { now: NOW, actor: actor.value },
   );
   assert.ok(isOk(scenery));
-  assert.ok(isOk(await deps.planRepo.save(scenery.value.plan, [])));
+  assert.ok(isOk(await deps.planRepo.create(scenery.value.plan, [])));
   return scenery.value.plan;
 };
 
@@ -106,9 +96,6 @@ describe('listBudgetPlans', () => {
   });
 });
 
-// BGP-LIST-NEST-SCENARIOS — W0 (RED) — issue #423.
-// DEVE FALHAR: hoje o item da lista não projeta parentId/scenarioName e o use case ignora rootsOnly
-// (o filtro só passa a existir no W1).
 describe('listBudgetPlans — aninhar cenários (#423)', () => {
   it('CA2: item traz parentId/scenarioName (raiz null/null; cenário id-do-pai/nome)', async () => {
     const deps = makeDeps();

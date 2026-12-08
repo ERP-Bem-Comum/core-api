@@ -1,8 +1,3 @@
-/**
- * Borda /statement-transactions/:id/counterpart-suggestions + /reconciliations/counterpart (US2 · #269).
- * Driver memory com stores SEMEADOS (contrapartida Pending em B + extrato Credit Pending). Auth fake.
- */
-
 import { describe, it, before, after } from 'node:test';
 import { strict as assert } from 'node:assert';
 import type { preHandlerAsyncHookHandler, LightMyRequestResponse } from 'fastify';
@@ -115,7 +110,7 @@ before(async () => {
   const statementStore: BankStatementStore = new Map([[statement.id, statement]]);
   const statementRepo = createInMemoryBankStatementRepository(statementStore);
   const cedenteStore = createInMemoryCedenteAccountStore();
-  await cedenteStore.save(accountB.value);
+  await cedenteStore.create(accountB.value);
 
   const cpMap = new Map<string, ExpectedCounterpartT>();
   const counterpartStore = createInMemoryExpectedCounterpartStore(cpMap);
@@ -186,7 +181,6 @@ describe('financial/http — contrapartida de transferência (US2 · #269)', () 
   it('fluxo E2E: sugestão → confirm bogus (422) → confirm real (201) → sugestão vazia', async () => {
     const url = `/statement-transactions/${txId}/counterpart-suggestions`;
 
-    // 1. GET sugestões → 1 contrapartida que casa (valor exato + janela).
     const sug = await get(url);
     assert.equal(sug.statusCode, 200, sug.body);
     const sugBody = sug.json() as { suggestions: { counterpartId: string; valueCents: string }[] };
@@ -194,14 +188,12 @@ describe('financial/http — contrapartida de transferência (US2 · #269)', () 
     assert.equal(sugBody.suggestions[0]!.counterpartId, counterpartId);
     assert.equal(sugBody.suggestions[0]!.valueCents, '150000', 'money como string');
 
-    // 2. POST confirm com contrapartida inexistente → 422 (counterpart-not-found).
     const bogus = await post('/reconciliations/counterpart', {
       transactionId: txId,
       counterpartId: newUuid(),
     });
     assert.equal(bogus.statusCode, 422, bogus.body);
 
-    // 3. POST confirm real → 201, consome a contrapartida.
     const ok = await post('/reconciliations/counterpart', {
       transactionId: txId,
       counterpartId,
@@ -210,7 +202,6 @@ describe('financial/http — contrapartida de transferência (US2 · #269)', () 
     const okBody = ok.json() as { counterpartId: string; reconciliationId: string };
     assert.equal(okBody.counterpartId, counterpartId);
 
-    // 4. GET sugestões de novo → vazio (contrapartida virou Matched).
     const after2 = await get(url);
     assert.equal(after2.statusCode, 200);
     assert.equal((after2.json() as { suggestions: unknown[] }).suggestions.length, 0);

@@ -1,11 +1,3 @@
-/**
- * PAR-GEO-ADDED-MUNICIPALITIES — W0 (RED) — GET /partner-municipalities/added.
- *
- * DEVE FALHAR: a rota cross-state ainda não existe. GREEN no W1.
- *
- * Lista paginada/buscável dos municípios parceiros de TODAS as UFs (painel "Adicionados").
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 
@@ -25,8 +17,8 @@ const STRONG = 'Str0ng-Passphrase-2026!';
 const READER = 'geo.reader@example.com';
 const WRITER = 'geo.writer@example.com';
 const NOPERM = 'geo.noperm@example.com';
-const SP = '3550308'; // São Paulo/SP
-const RJ = '3304557'; // Rio de Janeiro/RJ
+const SP = '3550308';
+const RJ = '3304557';
 
 const makeApp = async () => {
   const authDeps = await buildAuthHttpDeps({
