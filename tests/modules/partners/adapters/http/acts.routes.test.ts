@@ -255,8 +255,9 @@ describe('ACTS-HTTP — GET /api/v1/acts', () => {
       headers: { authorization: `Bearer ${rToken}` },
     });
     assert.equal(res.statusCode, 200);
-    const body = res.json() as { items: unknown[]; meta: { totalItems: number } };
+    const body = res.json() as { items: object[]; meta: { totalItems: number } };
     assert.equal(body.meta.totalItems, 1);
+    assert.equal('legacyId' in body.items[0]!, false);
     await teardown();
   });
 });
@@ -299,6 +300,7 @@ describe('ACTS-HTTP — GET /api/v1/acts/:id', () => {
     assert.equal(res.statusCode, 200);
     const body = res.json() as Record<string, unknown>;
     assert.equal(body['id'], id);
+    assert.equal('legacyId' in body, false);
     assert.equal(body['active'], true);
     assert.equal(typeof body['name'], 'string');
     assert.equal(body['actNumber'], 'ACT-2026-001');
