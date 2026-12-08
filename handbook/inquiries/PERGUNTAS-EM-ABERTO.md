@@ -7,12 +7,12 @@
 > recorte de _o que ainda falta responder_. Para contexto, fundamentação e alternativas pesadas, sempre
 > voltar à inquiry-fonte linkada em cada bloco.
 
-- **Última revisão da prosa:** 2026-12-07 — a 0040 abriu em 04/12 e virou `decided` em 07/12, com o [ADR-0079](../architecture/adr/0079-aggregate-creation-by-direct-insert.md) e o conserto aplicado; não chegou a ter bloco versionado aqui. Revisão anterior em 2026-12-02 — revisão dos 90 dias de três inquiries: a 0026 virou `deferred`, por decisão do dono do repo (perguntas 3 e 4 respondidas, o resto preso a gatilho), e o bloco saiu daqui; a 0035 segue `open`, e a premissa de (b1) e (b2) caiu; a 0036 segue `open`, com o inventário feito pelo MCP `biblioteca` no lugar do `acdg-skills` (revisão anterior em 2026-11-23: a 0031 virou `decided`, porque o gatilho estava cumprido desde 24/08; a 0032 segue `open`, com a resposta da P.O. de 23/11 sobre título Transmitido)
+- **Última revisão da prosa:** 2026-12-08 — a 0041 abriu, com o plano de pôr bibliotecas e runtime do Node atrás de abstrações nossas e sete perguntas ao dono do repo. Revisão anterior em 2026-12-07 — a 0040 abriu em 04/12 e virou `decided` em 07/12, com o [ADR-0079](../architecture/adr/0079-aggregate-creation-by-direct-insert.md) e o conserto aplicado; não chegou a ter bloco versionado aqui. Revisão anterior em 2026-12-02 — revisão dos 90 dias de três inquiries: a 0026 virou `deferred`, por decisão do dono do repo (perguntas 3 e 4 respondidas, o resto preso a gatilho), e o bloco saiu daqui; a 0035 segue `open`, e a premissa de (b1) e (b2) caiu; a 0036 segue `open`, com o inventário feito pelo MCP `biblioteca` no lugar do `acdg-skills` (revisão anterior em 2026-11-23: a 0031 virou `decided`, porque o gatilho estava cumprido desde 24/08; a 0032 segue `open`, com a resposta da P.O. de 23/11 sobre título Transmitido)
 
 <!-- BEGIN:generated -->
 
-- **Inquiries cobertas:** 5 de 40 — [0032](./0032-titulo-remetido-fronteira-do-agregado.md) · [0035](./0035-norma-de-migration-e-proibicao-de-odku.md) · [0036](./0036-onde-a-documentacao-deve-viver.md) · [0038](./0038-fim-do-compose-como-modelo-de-execucao.md) · [0039](./0039-postgresql-no-lugar-do-mysql.md)
-- **Total de perguntas em aberto:** **14**
+- **Inquiries cobertas:** 6 de 41 — [0032](./0032-titulo-remetido-fronteira-do-agregado.md) · [0035](./0035-norma-de-migration-e-proibicao-de-odku.md) · [0036](./0036-onde-a-documentacao-deve-viver.md) · [0038](./0038-fim-do-compose-como-modelo-de-execucao.md) · [0039](./0039-postgresql-no-lugar-do-mysql.md) · [0041](./0041-bibliotecas-e-runtime-atras-de-abstracao.md)
+- **Total de perguntas em aberto:** **21**
 
 As demais 35 estão `decided` (26), `deferred` (6, com gatilho declarado) ou `superseded` (3) — nenhuma
 espera resposta de alguém. Ver [`INDEX.md`](./INDEX.md).
@@ -30,6 +30,7 @@ espera resposta de alguém. Ver [`INDEX.md`](./INDEX.md).
 | [0036](#inquiry-0036--onde-a-documentação-deve-viver) | `open` | Dono do repo, entre A e B. Revisada em 02/12: o inventário pelo MCP `biblioteca`, no lugar do `acdg-skills`, cobre a teoria e zero da doc de fornecedor | Nada de código — decide o layout do repositório: 1.442 arquivos (84 % do volume) e 649 citações do harness | 2 |
 | [0038](#inquiry-0038--o-fim-do-composeyaml-como-modelo-de-execução) | `open` | Dono do repo em (a); em (b), olhar o `ERP-INFRA` | Remoção dos serviços do `compose.yaml` — hoje o único caminho local de integração, usado pelos 4 scripts de e2e; e a direção `compose → taskdef` que três artefatos afirmam e o [ADR-0068](../architecture/adr/0068-env-fail-fast-every-environment.md) nega | 2 |
 | [0039](#inquiry-0039--postgresql-no-lugar-do-mysql-84) | `open` | Quem trabalha nela — P1 a P5 respondidas em 23/11 (premissas do ADR-0013 caíram; PG 18.7 em todos os ambientes; stack provada por spike; deadlocks e linha de base medidos); balanço mudar × não mudar favorece mudar; resta escrever o ADR | Supersede do [ADR-0013](../architecture/adr/0013-mysql-database-engine.md) e do [ADR-0020](../architecture/adr/0020-mysql-only-supersedes-dual-dialect.md); a reescrita do SQL, que deve nascer já no engine escolhido | 1 |
+| [0041](#inquiry-0041--bibliotecas-e-runtime-do-node-atrás-de-abstrações-nossas) | `open` | Dono do repo — sete respostas sobre escopo, formato de log, o que fazer em casa e ordem | As ondas de refatoração depois da primeira (XML, já em PR); o ADR da regra geral; e a decisão sobre o SDK da AWS, que toca o [ADR-0019](../architecture/adr/0019-document-storage-s3-with-minio-dev.md) | 7 |
 
 ---
 
@@ -181,6 +182,26 @@ tem o que `supersede`. E o "0 de 47" não vale para `fin_cedente_accounts`: PK m
   - O padrão dominante é agregação sobre a tabela inteira (`recon`) para servir uma página.
 - [ ] **P6.** Escrever o ADR que substitui o [ADR-0013](../architecture/adr/0013-mysql-database-engine.md) e o [ADR-0020](../architecture/adr/0020-mysql-only-supersedes-dual-dialect.md), com a versão, a stack, as condições de adoção (P3/P4) e a linha de base da P5.
 - [x] ~~**P7.** Há dado de produção a migrar?~~ — Sim, desatualizado, e precisa ser carregado de qualquer forma; fica um dump de reserva (Gabriel, 23/11). Deixa de ser impedimento e vira condição: um script de conversão verificado contra o dump.
+
+---
+
+## Inquiry-0041 — Bibliotecas e runtime do Node atrás de abstrações nossas
+
+> **Origem:** [`0041-bibliotecas-e-runtime-atras-de-abstracao.md`](./0041-bibliotecas-e-runtime-atras-de-abstracao.md) §4 e §5
+> **Aberta em:** 2026-12-08 · **Destinatário:** dono do repo — o plano está escrito, e as sete respostas decidem o escopo e a ordem
+> **Por que importa:** a troca de API do `fast-xml-parser` exigiu mexer no código que mapeia a nota, porque ele
+> chamava a biblioteca direto. O inventário mostra onde isso se repete: 119 arquivos escrevem log direto no
+> `stderr`, 5 adapters criam cada um o seu cliente S3, e 5 pontos da aplicação usam API do runtime.
+
+- [ ] **1.** Escopo: frameworks da camada (Drizzle, mysql2, Fastify, Zod) ficam confinados e **não** embrulhados?
+- [ ] **2.** Log: o formato passa a ser evento estruturado em JSON. Quem lê o log hoje aceita a mudança?
+- [ ] **3.** S3: primeiro o `ObjectStore` único sobre o SDK oficial e depois a decisão de falar o protocolo direto, ou já o experimento em casa?
+- [ ] **4.** XML em casa: parser próprio (tira 13 pacotes, entra código nosso sobre entrada não confiável), ou a abstração já basta?
+- [ ] **5.** `resend` por `fetch`: tirar o SDK e falar a API direto?
+- [ ] **6.** Senha: esperar o `crypto.argon2` nativo ficar estável e trocar, ou manter o `hash-wasm` sem prazo?
+- [ ] **7.** Ordem: começar pela onda 1 (runtime fora da aplicação) e seguir a tabela da §4, ou outra prioridade?
+
+**O que NÃO se decide aqui:** a troca do MySQL pelo PostgreSQL e do Drizzle por SQL escrito à mão, que é da [0039](#inquiry-0039--postgresql-no-lugar-do-mysql-84). O plano só garante que o Drizzle fique atrás dos repositórios, que é o que protege essa troca.
 
 **O que NÃO se decide aqui:** a tradução em si (97 upserts, 136 migrations, mapeamento de errno), que só começa depois de um ADR que substitua o 0013 e o 0020.
 
