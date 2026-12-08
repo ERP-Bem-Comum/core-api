@@ -91,7 +91,7 @@ if (integrationEnabled()) {
     it('role customizado perde só a permissão removida, e a linha da permissão some', async () => {
       const { repository } = createDrizzleRoleStore(open(), fixedClock);
       const custom = buildRole('Custom', [REMOVED_PERMISSION, 'contract:read', 'act:read']);
-      assert.equal((await repository.save(custom)).ok, true);
+      assert.equal((await repository.create(custom)).ok, true);
 
       await runCleanup();
 
@@ -107,8 +107,8 @@ if (integrationEnabled()) {
       const { repository } = createDrizzleRoleStore(open(), fixedClock);
       const massApprover = buildRole(MASS_APPROVER_ROLE_NAME, ['contract:mass-approve']);
       const custom = buildRole('Custom', [REMOVED_PERMISSION, 'contract:mass-approve']);
-      assert.equal((await repository.save(massApprover)).ok, true);
-      assert.equal((await repository.save(custom)).ok, true);
+      assert.equal((await repository.create(massApprover)).ok, true);
+      assert.equal((await repository.create(custom)).ok, true);
 
       await runCleanup();
 
@@ -121,7 +121,7 @@ if (integrationEnabled()) {
     it('rodar de novo não falha nem muda nada', async () => {
       const { repository } = createDrizzleRoleStore(open(), fixedClock);
       const custom = buildRole('Custom', [REMOVED_PERMISSION, 'contract:read']);
-      assert.equal((await repository.save(custom)).ok, true);
+      assert.equal((await repository.create(custom)).ok, true);
 
       await runCleanup();
       await runCleanup();
@@ -138,7 +138,7 @@ if (integrationEnabled()) {
     it('update-role do role customizado volta a funcionar depois da limpeza', async () => {
       const { repository } = createDrizzleRoleStore(open(), fixedClock);
       const custom = buildRole('Custom', [REMOVED_PERMISSION, 'contract:read']);
-      assert.equal((await repository.save(custom)).ok, true);
+      assert.equal((await repository.create(custom)).ok, true);
       const update = updateRole({ roleRepository: repository });
 
       const stale = await update({ id: custom.id, permissions: await permissionsOf(custom) });
