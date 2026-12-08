@@ -172,6 +172,7 @@ describe('FINANCIERS-HTTP-V1 — reads', () => {
     };
     assert.equal(body.meta.totalItems, 1);
     assert.ok(body.items.some((f) => f.id === id));
+    assert.equal('legacyId' in body.items[0]!, false);
 
     const detail = await app.inject({
       method: 'GET',
@@ -186,6 +187,7 @@ describe('FINANCIERS-HTTP-V1 — reads', () => {
       active: boolean;
     };
     assert.equal(dto.id, id);
+    assert.equal('legacyId' in dto, false);
     assert.equal(dto.cnpj, '11222333000181');
     assert.equal(dto.legalRepresentative, 'Maria Diretora');
     assert.equal(dto.active, true);
