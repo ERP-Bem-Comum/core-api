@@ -12,7 +12,7 @@
 <!-- BEGIN:generated -->
 
 - **Inquiries cobertas:** 6 de 41 — [0032](./0032-titulo-remetido-fronteira-do-agregado.md) · [0035](./0035-norma-de-migration-e-proibicao-de-odku.md) · [0036](./0036-onde-a-documentacao-deve-viver.md) · [0038](./0038-fim-do-compose-como-modelo-de-execucao.md) · [0039](./0039-postgresql-no-lugar-do-mysql.md) · [0041](./0041-bibliotecas-e-runtime-atras-de-abstracao.md)
-- **Total de perguntas em aberto:** **21**
+- **Total de perguntas em aberto:** **15**
 
 As demais 35 estão `decided` (26), `deferred` (6, com gatilho declarado) ou `superseded` (3) — nenhuma
 espera resposta de alguém. Ver [`INDEX.md`](./INDEX.md).
@@ -30,7 +30,7 @@ espera resposta de alguém. Ver [`INDEX.md`](./INDEX.md).
 | [0036](#inquiry-0036--onde-a-documentação-deve-viver) | `open` | Dono do repo, entre A e B. Revisada em 02/12: o inventário pelo MCP `biblioteca`, no lugar do `acdg-skills`, cobre a teoria e zero da doc de fornecedor | Nada de código — decide o layout do repositório: 1.442 arquivos (84 % do volume) e 649 citações do harness | 2 |
 | [0038](#inquiry-0038--o-fim-do-composeyaml-como-modelo-de-execução) | `open` | Dono do repo em (a); em (b), olhar o `ERP-INFRA` | Remoção dos serviços do `compose.yaml` — hoje o único caminho local de integração, usado pelos 4 scripts de e2e; e a direção `compose → taskdef` que três artefatos afirmam e o [ADR-0068](../architecture/adr/0068-env-fail-fast-every-environment.md) nega | 2 |
 | [0039](#inquiry-0039--postgresql-no-lugar-do-mysql-84) | `open` | Quem trabalha nela — P1 a P5 respondidas em 23/11 (premissas do ADR-0013 caíram; PG 18.7 em todos os ambientes; stack provada por spike; deadlocks e linha de base medidos); balanço mudar × não mudar favorece mudar; resta escrever o ADR | Supersede do [ADR-0013](../architecture/adr/0013-mysql-database-engine.md) e do [ADR-0020](../architecture/adr/0020-mysql-only-supersedes-dual-dialect.md); a reescrita do SQL, que deve nascer já no engine escolhido | 1 |
-| [0041](#inquiry-0041--bibliotecas-e-runtime-do-node-atrás-de-abstrações-nossas) | `open` | Dono do repo — sete respostas sobre escopo, formato de log, o que fazer em casa e ordem | As ondas de refatoração depois da primeira (XML, já em PR); o ADR da regra geral; e a decisão sobre o SDK da AWS, que toca o [ADR-0019](../architecture/adr/0019-document-storage-s3-with-minio-dev.md) | 7 |
+| [0041](#inquiry-0041--bibliotecas-e-runtime-do-node-atrás-de-abstrações-nossas) | `open` | Quem trabalha nela — as sete perguntas foram respondidas pelo Gabriel em 08/12; resta escrever o ADR da regra geral, depois que o número 0080 entrar na `dev` | A rule em `.claude/rules/` com a regra de desenho. As ondas de refatoração **não** estão bloqueadas: seguem as decisões da §5 da inquiry | 1 |
 
 ---
 
@@ -193,13 +193,14 @@ tem o que `supersede`. E o "0 de 47" não vale para `fin_cedente_accounts`: PK m
 > chamava a biblioteca direto. O inventário mostra onde isso se repete: 119 arquivos escrevem log direto no
 > `stderr`, 5 adapters criam cada um o seu cliente S3, e 5 pontos da aplicação usam API do runtime.
 
-- [ ] **1.** Escopo: frameworks da camada (Drizzle, mysql2, Fastify, Zod) ficam confinados e **não** embrulhados?
-- [ ] **2.** Log: o formato passa a ser evento estruturado em JSON. Quem lê o log hoje aceita a mudança?
-- [ ] **3.** S3: primeiro o `ObjectStore` único sobre o SDK oficial e depois a decisão de falar o protocolo direto, ou já o experimento em casa?
-- [ ] **4.** XML em casa: parser próprio (tira 13 pacotes, entra código nosso sobre entrada não confiável), ou a abstração já basta?
-- [ ] **5.** `resend` por `fetch`: tirar o SDK e falar a API direto?
-- [ ] **6.** Senha: esperar o `crypto.argon2` nativo ficar estável e trocar, ou manter o `hash-wasm` sem prazo?
-- [ ] **7.** Ordem: começar pela onda 1 (runtime fora da aplicação) e seguir a tabela da §4, ou outra prioridade?
+- [x] ~~**1.** Escopo: frameworks da camada (Drizzle, mysql2, Fastify, Zod) ficam confinados e não embrulhados?~~ — **Sim**, confinar sem embrulhar; arquivos, caminho e timers, ao contrário, **serão** abstraídos (Gabriel, 08/12).
+- [x] ~~**2.** Log: o formato passa a ser evento estruturado em JSON?~~ — **Sim**, `EventLog` em JSON.
+- [x] ~~**3.** S3: `ObjectStore` sobre o SDK oficial primeiro, ou já em casa?~~ — `ObjectStore` sobre o SDK; o protocolo direto não foi aprovado agora.
+- [x] ~~**4.** XML em casa?~~ — experimento com régua: só troca em produção se passar no contrato, no diferencial e em entrada gerada.
+- [x] ~~**5.** `resend` por `fetch`?~~ — **Sim**.
+- [x] ~~**6.** Senha: esperar o `crypto.argon2` nativo?~~ — **Sim**; `jose` concentrado num adapter, as duas bibliotecas ficam.
+- [x] ~~**7.** Ordem?~~ — começar pela onda 1 e seguir a tabela da §4.
+- [ ] **8.** Escrever o ADR da regra geral (biblioteca e runtime atrás de abstração, com a lista do que fica só confinado). Espera o número 0080 entrar na `dev` pelo PR [#1133](https://github.com/ERP-Bem-Comum/core-api/pull/1133), para não repetir a colisão de numeração.
 
 **O que NÃO se decide aqui:** a troca do MySQL pelo PostgreSQL e do Drizzle por SQL escrito à mão, que é da [0039](#inquiry-0039--postgresql-no-lugar-do-mysql-84). O plano só garante que o Drizzle fique atrás dos repositórios, que é o que protege essa troca.
 

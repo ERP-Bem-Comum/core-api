@@ -13,7 +13,7 @@ last_reviewed: 2026-12-08
 - **Opened by:** Gabriel Aderaldo
 - **Asked to:** time interno, com a Biblioteca (acervo de livros) como fonte de hipóteses por situação.
 - **Impact:** [ADR-0011](../architecture/adr/0011-supply-chain-hardening.md) (política de dependência) · [ADR-0019](../architecture/adr/0019-document-storage-s3-with-minio-dev.md) (SDK oficial "sem wrapper caseiro") · [ADR-0027](../architecture/adr/0027-zod-openapi-contract-first-http-edge.md) · [ADR-0050](../architecture/adr/0050-document-reader-cascade-supersedes-0034.md) · um gate novo de importadores · sete ondas de refatoração.
-- **Gatilho de fechamento:** resposta às sete decisões da §5. Cada onda aprovada vira PR próprio; o que pedir norma vira ADR.
+- **Gatilho de fechamento:** existir o ADR da regra geral. As decisões da §5 já foram tomadas; cada onda vira PR próprio.
 
 ---
 
@@ -189,15 +189,23 @@ O gate de importadores cresce a cada onda: passa a cobrir `node:*` e as globais 
 
 ## 5. Decisão final
 
-**PENDENTE.** Bloqueador: as sete respostas abaixo.
+**Decidido pelo Gabriel em 2026-12-08**, item a item, com as alternativas e os custos da §4 à vista. Falta só o ADR da regra geral (§6), e por isso a inquiry segue `open`.
 
-1. **Escopo.** Vale a divisão em três grupos, com os frameworks da camada (Drizzle, mysql2, Fastify, Zod) confinados e **não** embrulhados?
-2. **Log.** O formato passa a ser evento estruturado em JSON. Quem lê o log hoje (pessoa, ferramenta) aceita a mudança?
-3. **S3.** Primeiro o `ObjectStore` único sobre o SDK oficial e só depois a decisão de falar o protocolo direto, ou já o experimento em casa?
-4. **XML em casa.** Vale escrever o parser próprio (tira 13 pacotes, entra código nosso sobre entrada não confiável), ou a abstração já basta?
-5. **`resend` por `fetch`.** Tirar o SDK e falar a API direto?
-6. **Senha.** Esperar o `crypto.argon2` ficar estável e trocar, ou manter o `hash-wasm` sem prazo?
-7. **Ordem.** Começar pela onda 1 e seguir a tabela, ou outra prioridade?
+| Item | Decisão |
+| :-- | :-- |
+| Log | `EventLog` com evento estruturado em JSON, um escritor só. Aceita a mudança de formato e a migração dos 119 arquivos |
+| Configuração | registro validado na inicialização, por módulo, para servidor, workers e jobs |
+| Hora, id, hash e bytes | tirar os cinco vazamentos da aplicação e pôr o gate de camada. A hora implícita nos 24 adapters fica para onda posterior |
+| Arquivos, caminho e timers | **abstrair também**, com `FileStore` e `Scheduler` nossos. Diverge da recomendação da §4: o custo (cerca de 30 arquivos de delegação) foi apresentado e aceito em troca da uniformidade |
+| S3 | `ObjectStore` único em shared sobre o SDK oficial. Falar o protocolo direto não foi aprovado agora; o ADR-0019 segue valendo |
+| `resend` | trocar o SDK por `fetch` |
+| JWT e senha | concentrar o `jose` num adapter e manter as duas bibliotecas; o `hash-wasm` sai quando o `crypto.argon2` nativo ficar estável |
+| XML | experimento com régua: escrever a implementação própria e só trocá-la em produção se passar no contrato, num diferencial contra a biblioteca e em entrada gerada, com limite de profundidade |
+| PDF | `PdfTextExtractor` num arquivo só e um evento de log a cada uso da reserva, para a decisão de tirar o `unpdf` ter número |
+| Frameworks da camada | confinar, sem embrulhar. Tirar o Drizzle de `public-api` e dos jobs |
+| Ordem | começar pela onda 1 (runtime fora da aplicação) e seguir a tabela da §4 |
+
+A decisão sobre arquivos e timers muda duas linhas da §4: o item sai da lista "o que este plano recomenda não fazer" e entra como onda própria, depois da de configuração.
 
 ---
 
