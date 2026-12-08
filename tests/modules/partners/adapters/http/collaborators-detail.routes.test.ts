@@ -163,7 +163,7 @@ describe('COLLABORATORS-HTTP-DETAIL (P1a) — GET /api/v1/collaborators/:id', ()
     assert.equal(res.statusCode, 200);
     const body = res.json() as Record<string, unknown>;
     assert.equal(body['id'], id);
-    assert.equal(body['legacyId'], null);
+    assert.equal('legacyId' in body, false);
     assert.equal(body['name'], 'Maria Silva');
     assert.equal(body['email'], 'maria@bemcomum.org');
     assert.equal(body['cpf'], '11144477735');
