@@ -14,18 +14,23 @@ const BUSINESS_LAYER = /^src\/(modules\/[^/]+\/(domain|application)|shared\/(ker
 
 const RUNTIME_USES: Readonly<Record<string, RegExp>> = {
   'process.*': /\bprocess\./,
+  'globalThis.*': /\bglobalThis\./,
   Buffer: /\bBuffer\b/,
-  'TextEncoder / TextDecoder': /\bnew Text(?:En|De)coder\b/,
-  'URL / URLSearchParams': /\bnew URL(?:SearchParams)?\(/,
+  'TextEncoder / TextDecoder': /\bnew\s+Text(?:En|De)coder\b/,
+  'URL / URLSearchParams': /\bnew\s+URL(?:SearchParams)?\s*\(/,
   'fetch()': /(?:^|[^.\w])fetch\(/,
   timers: /\bset(?:Timeout|Interval|Immediate)\(/,
-  'new Date() sem argumento': /\bnew Date\(\)/,
+  'new Date() sem argumento': /\bnew\s+Date\(\s*\)/,
   'Date.now()': /\bDate\.now\(/,
+  'performance.now()': /\bperformance\.now\(/,
   'Math.random()': /\bMath\.random\(/,
   'crypto global': /(?:^|[^.\w])crypto\./,
   'console.*': /\bconsole\./,
   'AbortController / AbortSignal': /\bAbort(?:Controller|Signal)\b/,
+  'import() de node:*': /\bimport\(\s*['"]node:/,
 };
+
+const withoutTrailingComment = (line: string): string => line.replace(/\s\/\/.*$/, '');
 
 const businessFiles = walkFiles(join(PROJECT_ROOT, 'src'), { ext: '.ts' }).filter((file) =>
   BUSINESS_LAYER.test(file),
@@ -38,11 +43,11 @@ const codeLines = (file: string): readonly string[] =>
 
 const runtimeUsesIn = (lines: readonly string[]): readonly string[] =>
   Object.entries(RUNTIME_USES)
-    .filter(([, pattern]) => lines.some((line) => pattern.test(line)))
+    .filter(([, pattern]) => lines.some((line) => pattern.test(withoutTrailingComment(line))))
     .map(([label]) => label);
 
 describe('BUSINESS-LAYERS-RUNTIME-FREE — domínio e aplicação não chamam o runtime do Node', () => {
-  it('nenhum arquivo de domain, application, kernel ou primitives importa node:*', () => {
+  it('nenhum arquivo de domain, application, kernel ou primitives importa node:* diretamente', () => {
     const offenders = businessFiles.flatMap((file) =>
       importSpecifiers(file)
         .filter((specifier) => specifier.startsWith('node:'))
@@ -85,5 +90,16 @@ describe('BUSINESS-LAYERS-RUNTIME-FREE — domínio e aplicação não chamam o 
     assert.deepEqual(runtimeUsesIn(['await deps.fetch(url);']), []);
     assert.deepEqual(runtimeUsesIn(['await fetch(url);']), ['fetch()']);
     assert.deepEqual(runtimeUsesIn(['if (Buffer.byteLength(raw) > 1) {}']), ['Buffer']);
+    assert.deepEqual(runtimeUsesIn(['const now = new Date( );']), ['new Date() sem argumento']);
+    assert.deepEqual(runtimeUsesIn(['const d = new  TextDecoder();']), [
+      'TextEncoder / TextDecoder',
+    ]);
+    assert.deepEqual(runtimeUsesIn(['const id = globalThis.crypto.randomUUID();']), [
+      'globalThis.*',
+    ]);
+    assert.deepEqual(runtimeUsesIn(["const fs = await import('node:fs');"]), [
+      'import() de node:*',
+    ]);
+    assert.deepEqual(runtimeUsesIn(['const size = bytes.length; // sem Buffer aqui']), []);
   });
 });
