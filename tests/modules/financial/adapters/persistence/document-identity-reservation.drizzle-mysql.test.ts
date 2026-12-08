@@ -16,6 +16,7 @@ import {
 } from '#src/modules/financial/adapters/persistence/drivers/mysql-driver.ts';
 import { createDrizzleDocumentRepository } from '#src/modules/financial/adapters/persistence/repos/document-repository.drizzle.ts';
 import { mysqlTestConnectionString } from '#tests/support/mysql-conn.ts';
+import { countDeadlocksDuring } from '#tests/support/innodb-deadlocks.ts';
 
 const money = (cents: number): Money.Money => {
   const r = Money.fromCents(cents);
@@ -79,7 +80,11 @@ if (!process.env['MYSQL_INTEGRATION']) {
     let handle: FinancialMysqlHandle;
 
     before(async () => {
-      const r = await openMysqlFinancial({ connectionString, applyMigrations: true, poolLimit: 4 });
+      const r = await openMysqlFinancial({
+        connectionString,
+        applyMigrations: true,
+        poolLimit: 10,
+      });
       if (!r.ok) throw new Error(`[document-identity-reservation] falha ao conectar: ${r.error}`);
       handle = r.value;
     });
@@ -128,6 +133,48 @@ if (!process.env['MYSQL_INTEGRATION']) {
         results.filter((r) => !r.ok),
         [{ ok: false, error: 'document-duplicate-number' }],
       );
+    });
+
+    it('oito lançamentos concorrentes da mesma chave de acesso: um passa, sete recebem duplicidade, sem deadlock', async () => {
+      const repo = createDrizzleDocumentRepository(handle);
+      const accessKey = freshAccessKey();
+      const docs = Array.from({ length: 8 }, (_unused, i) =>
+        openDanfe(freshSupplier(), accessKey, String(i + 1)),
+      );
+
+      let results: Awaited<ReturnType<typeof repo.save>>[] = [];
+      const deadlocks = await countDeadlocksDuring(handle.db, async () => {
+        results = await Promise.all(docs.map(async (d) => repo.save(d, [])));
+      });
+
+      assert.deepEqual(
+        results.map((r) => (r.ok ? 'ok' : r.error)).sort(),
+        ['ok', ...Array.from({ length: 7 }, () => 'document-duplicate-access-key')].sort(),
+      );
+      assert.equal(deadlocks, 0, `o InnoDB registrou ${String(deadlocks)} deadlock(s)`);
+    });
+
+    it('oito lançamentos concorrentes da mesma nota (fornecedor, número, série e chave): só um é gravado', async () => {
+      const repo = createDrizzleDocumentRepository(handle);
+      const supplier = freshSupplier();
+      const accessKey = freshAccessKey();
+      const docs = Array.from({ length: 8 }, () => openDanfe(supplier, accessKey, '900'));
+
+      let results: Awaited<ReturnType<typeof repo.save>>[] = [];
+      const deadlocks = await countDeadlocksDuring(handle.db, async () => {
+        results = await Promise.all(docs.map(async (d) => repo.save(d, [])));
+      });
+
+      assert.equal(results.filter((r) => r.ok).length, 1, JSON.stringify(results));
+      for (const refused of results.filter((r) => !r.ok)) {
+        assert.match(refused.ok ? '' : refused.error, /^document-duplicate-(access-key|number)$/);
+      }
+      const stored = await handle.db
+        .select({ id: handle.schema.finDocuments.id })
+        .from(handle.schema.finDocuments)
+        .where(eq(handle.schema.finDocuments.accessKey, accessKey));
+      assert.equal(stored.length, 1, 'a mesma nota foi gravada mais de uma vez');
+      assert.equal(deadlocks, 0, `o InnoDB registrou ${String(deadlocks)} deadlock(s)`);
     });
 
     it('a recusa reverte a transação inteira: o documento recusado não fica gravado', async () => {
