@@ -38,13 +38,24 @@ body="$(printf '%s\n\n%s\n\n%s\n\n%s\n\n%s\n' \
   "Como tratar: atualizar para a versão em *Patched versions* respeitando \`minimumReleaseAge\` e \`trustPolicy\` do \`pnpm-workspace.yaml\` (nunca contornar), PR para a \`dev\`, depois promoção." \
   "Run: ${RUN_URL}")"
 
+create_issue() {
+  gh issue create --title "🔴 ${marker}" --body "$body" --label "seguranca,needs-triage" "$@"
+}
+
 if [ -n "$existing" ]; then
   gh issue comment "$existing" --body "$body" || echo "::warning::falha ao comentar na #${existing}"
   echo "::notice::alerta anexado à issue #${existing} (dedup)"
 else
-  gh issue create --title "🔴 ${marker}" --body "$body" \
-    --label "seguranca,needs-triage" --assignee "${ASSIGNEES:-}" \
-    || echo "::warning::falha ao abrir a issue de alerta"
+  # O `gh` recusa a issue INTEIRA quando um login de `--assignee` não pode ser atribuído. O alerta
+  # vale mais que o responsável: se a criação atribuída falhar, abre sem atribuir.
+  created=0
+  if [ -n "${ASSIGNEES:-}" ] && create_issue --assignee "$ASSIGNEES"; then
+    created=1
+  fi
+  if [ "$created" -eq 0 ]; then
+    [ -n "${ASSIGNEES:-}" ] && echo "::warning::issue de alerta não pôde ser atribuída a ${ASSIGNEES} — abrindo sem responsável"
+    create_issue || echo "::error::falha ao abrir a issue de alerta"
+  fi
 fi
 
 # Discord é o empurrão (best-effort); a issue é o registro auditável. Falha dele não suprime nada.

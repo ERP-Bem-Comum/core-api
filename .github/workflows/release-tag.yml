@@ -4,7 +4,8 @@ name: release-tag
 # `v<version>` no commit do merge e a release do GitHub com as notas da seção do CHANGELOG.
 #
 # Por quê: os dois passos eram manuais e foram pulados duas vezes — a rc.4 ficou nove dias sem tag e a
-# rc.5 foi promovida em 21/10 e nunca ganhou tag. Idempotente: se a tag já existe, não faz nada.
+# rc.5 foi promovida em 21/10 e nunca ganhou tag. Idempotente: com tag e release já criadas, não faz nada; com tag e sem
+# release, cria só a release.
 # O `promotion-gate.yml` garante, antes do merge, que a versão é nova e o CHANGELOG bate.
 
 on:
@@ -38,8 +39,14 @@ jobs:
           version="$(node -p "require('./package.json').version")"
           tag="v${version}"
 
+          # Tag e release são conferidas em separado: se a release falhar depois do push da tag,
+          # o re-run tem de criar só a release, e não sair verde com a versão sem release.
+          tag_exists=0
           if git ls-remote --exit-code --tags origin "refs/tags/${tag}" >/dev/null 2>&1; then
-            echo "::notice::${tag} já existe — nada a fazer (integração sem bump? o promotion-gate deveria ter barrado)."
+            tag_exists=1
+          fi
+          if [ "$tag_exists" -eq 1 ] && gh release view "$tag" >/dev/null 2>&1; then
+            echo "::notice::${tag} já tem tag e release — nada a fazer (integração sem bump? o promotion-gate deveria ter barrado)."
             exit 0
           fi
 
@@ -52,10 +59,14 @@ jobs:
           ' CHANGELOG.md > "$notes"
           [ -s "$notes" ] || echo "Ver CHANGELOG.md." > "$notes"
 
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git tag -a "$tag" "$SHA" -m "Versão ${version} — promovida para a main em $(date -u +%Y-%m-%d)."
-          git push origin "refs/tags/${tag}"
+          if [ "$tag_exists" -eq 0 ]; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git tag -a "$tag" "$SHA" -m "Versão ${version} — promovida para a main em $(date -u +%Y-%m-%d)."
+            git push origin "refs/tags/${tag}"
+          else
+            echo "::warning::${tag} já existia sem release — criando só a release."
+          fi
 
           prerelease=()
           case "$version" in *-*) prerelease=(--prerelease) ;; esac

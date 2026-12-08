@@ -85,23 +85,35 @@ jobs:
       matrix:
         ref: [main, dev]
     steps:
-      - name: Checkout
+      # Dois checkouts: os scripts vêm do commit do PRÓPRIO workflow, e a branch auditada fica em
+      # `audited/`. Rodar o script a partir da branch auditada faria o gate depender de ela já ter
+      # `.github/scripts/` e deixaria um commit nela trocar o gate e o alerta, que roda com
+      # `issues: write`.
+      - name: Checkout dos scripts (commit do workflow)
+        uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+        with:
+          persist-credentials: false
+      - name: Checkout da branch auditada
         uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
         with:
           ref: ${{ matrix.ref }}
+          path: audited
           persist-credentials: false
       - name: Node — versão lida do .nvmrc
         uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6.4.0
         with:
           node-version-file: .nvmrc
-      - name: pnpm — versão lida do packageManager
-        # Sem `version:`: a action lê `packageManager` do package.json, fonte única (ADR-0076).
-        # Substitui o `corepack enable`: o corepack saiu do Node a partir do 25.
+      - name: pnpm — versão lida do packageManager da branch auditada
+        # Sem `version:`: a action lê `packageManager` do package.json (ADR-0076). O da branch
+        # auditada, porque quem lê o lockfile tem de ser o pnpm que o escreveu.
         uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          package_json_file: audited/package.json
       - name: Audit (dependencies de runtime ≥ high)
+        working-directory: audited
         env:
           AUDIT_OUT: ${{ runner.temp }}/audit.txt
-        run: bash .github/scripts/audit-gate.sh --prod
+        run: bash "$GITHUB_WORKSPACE/.github/scripts/audit-gate.sh" --prod
 
       - name: Alerta — abre ou atualiza a issue (atribuída)
         if: failure()

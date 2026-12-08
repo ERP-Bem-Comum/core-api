@@ -6,7 +6,8 @@
 # promotion-gate.yml as barra lá de propósito. Nesse caso, refaça a atualização num PR para a `dev` e
 # feche o do Dependabot (foi o caso do #1088 → #1090).
 #
-# `cooldown` espelha a quarentena do pnpm (`minimumReleaseAge`). Agrupado e semanal.
+# `cooldown` segue a ideia da quarentena do pnpm (`minimumReleaseAge`) e é mais conservador de
+# propósito: 3 dias aqui, contra 1 dia lá. Os dois valores não precisam andar juntos. Agrupado e semanal.
 version: 2
 updates:
   - package-ecosystem: npm
