@@ -8,11 +8,6 @@ import type {
   ReconciliationPeriodStoreError,
 } from '../ports/reconciliation-period-store.ts';
 
-// Exclui um extrato importado (OFX/PDF/CSV — já normalizado). GUARDA, sem cascata (decisão P.O.):
-// só exclui se o extrato existe, NENHUMA transação está conciliada e o período NÃO está fechado.
-// Conciliada/período fechado → o usuário desfaz/reabre pelos fluxos existentes e tenta de novo.
-// O hard delete apaga as transações por FK cascade (fin_statement_transactions → fin_bank_statements).
-
 export type DeleteBankStatementDeps = Readonly<{
   repo: Pick<BankStatementRepository, 'listTransactions' | 'findTransaction' | 'deleteById'>;
   periods: Pick<ReconciliationPeriodStore, 'isClosed'>;
@@ -35,13 +30,10 @@ export const deleteBankStatement =
     if (txsR.value === null) return err('bank-statement-not-found');
     const transactions = txsR.value;
 
-    // Guarda 1: qualquer transação conciliada (Reconciled/ManualEntry) bloqueia — desfaça antes.
     if (transactions.some((t) => t.reconciliationStatus !== 'Pending')) {
       return err('statement-has-reconciled-transactions');
     }
 
-    // Guarda 2: período fechado bloqueia — reabra antes. O `debitAccountRef` da raiz vem via
-    // findTransaction (desnormalizado); qualquer data do período serve para a checagem.
     const first = transactions[0];
     if (first !== undefined) {
       const ftR = await deps.repo.findTransaction(String(first.id));

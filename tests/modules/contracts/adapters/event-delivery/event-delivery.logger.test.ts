@@ -1,12 +1,3 @@
-/**
- * Smoke test para LoggerEventDelivery.
- * CA5: LoggerEventDelivery adapter.
- *
- * Verifica que:
- *   1. deliver() retorna ok(undefined)
- *   2. algo é escrito em stdout (captura via mock de process.stdout.write)
- */
-
 import { describe, it, mock } from 'node:test';
 import { strict as assert } from 'node:assert';
 
@@ -49,7 +40,6 @@ describe('LoggerEventDelivery — smoke', () => {
   it('escreve algo em stdout ao fazer deliver', async () => {
     const written: string[] = [];
     const original = process.stdout.write.bind(process.stdout);
-    // Intercept stdout writes
     mock.method(process.stdout, 'write', (chunk: unknown) => {
       written.push(String(chunk));
       return true;
@@ -67,7 +57,6 @@ describe('LoggerEventDelivery — smoke', () => {
       );
     } finally {
       mock.restoreAll();
-      // Suppress unused-variable warning for original — kept for restoration reference
       void original;
     }
   });

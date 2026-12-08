@@ -3,7 +3,6 @@ import { strict as assert } from 'node:assert';
 
 import { isErr } from '#src/shared/index.ts';
 import * as CedenteAccountId from '#src/modules/financial/domain/cedente/cedente-account-id.ts';
-// W0 RED: o domínio CedenteAccount ainda não existe.
 import {
   create,
   isActive,
@@ -31,7 +30,6 @@ const validInput = (overrides: Overrides = {}) => ({
   ...overrides,
 });
 
-// Critérios em .claude/.pipeline/FIN-CEDENTE-ACCOUNT/000-request.md (CA1–CA5).
 describe('financial/domain/cedente/cedente-account — create', () => {
   it('CA1: campos válidos → ok; status Active e nextNsa 1 por default', () => {
     const r = create(validInput());
@@ -83,8 +81,6 @@ describe('financial/domain/cedente/cedente-account — status', () => {
   });
 });
 
-// ─── Extensão conciliação (feature 019 / FIN-RECON-CEDENTE-ACCOUNT) — W0 RED ───
-// create() ainda não aceita/valida os campos de conciliação; estes casos falham até a extensão.
 describe('financial/domain/cedente/cedente-account — extensão conciliação (019)', () => {
   const conciliacaoInput = (over: Record<string, unknown> = {}) => ({
     ...validInput(),
@@ -132,7 +128,6 @@ describe('financial/domain/cedente/cedente-account — extensão conciliação (
   });
 });
 
-// ─── #206 — tipo estendido (cartão corporativo / outro) + texto livre typeLabel — W0 RED ───
 describe('financial/domain/cedente/cedente-account — tipo estendido (#206)', () => {
   it('CA1: type=cartao (cartão corporativo) → ok e refletido', () => {
     const r = create({ ...validInput(), type: 'cartao' } as never);

@@ -1,15 +1,3 @@
-/**
- * AUTH-RBAC-BYPASS-FLAG (ADR-0052) — W0 RED — CA4/CA5/CA6/CA7 (comportamento na borda).
- *
- * O bypass é ligado em `buildAuthHttpDeps({ rbacMode: 'bypass' })` — um ponto, todos os módulos
- * herdam. Provamos contra um módulo real (budget-plans) que:
- *   - `bypass`  : usuário logado SEM a permissão de escrita passa (CA4); e `hasPermission` libera (CA7).
- *   - `enforced`: o mesmo usuário toma 403 (CA5 — não regride).
- *   - qualquer modo: sem token → 401 (CA6 — autenticação intacta).
- *
- * RED esperado: `buildAuthHttpDeps` ainda não aceita `rbacMode`; no modo bypass hoje ainda dá 403.
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 
@@ -27,7 +15,6 @@ import { BUDGET_PLAN_PERMISSION } from '#src/modules/budget-plans/public-api/per
 
 const STRONG = 'Str0ng-Passphrase-2026!';
 const PROGRAM_ETI = '11111111-1111-4111-8111-111111111111';
-// Um usuário só com `read` — NÃO tem `write`. Numa rota de escrita: 403 em enforced, passa em bypass.
 const READER_EMAIL = 'rbac.reader@example.com';
 
 const makeApp = async (rbacMode: 'enforced' | 'bypass') => {
@@ -74,7 +61,6 @@ const login = async (app: App): Promise<string> => {
   return (res.json() as { accessToken: string }).accessToken;
 };
 
-// Rota de ESCRITA (exige budget-plan:write, que o READER não tem).
 const createPlan = (app: App, token: string) =>
   app.inject({
     method: 'POST',
@@ -118,9 +104,6 @@ describe('RBAC bypass — comportamento na borda (ADR-0052)', () => {
     }
   });
 
-  // CA7 — a rota de PATCH de estrutura passa por authorize(write); no bypass, um leitor a alcança.
-  // Cobre o segundo ponto de checagem junto do primeiro: se só o preHandler fosse bypassado e o
-  // hasPermission não, as rotas do partners com autorização condicional continuariam barrando.
   it('CA7: bypass libera também rotas de escrita subsequentes (mesmo token de leitor)', async () => {
     const { app, teardown } = await makeApp('bypass');
     try {

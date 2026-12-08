@@ -43,8 +43,6 @@ export type ExportReconciliationNiboDeps = Readonly<{
   niboExporter: NiboExporter;
 }>;
 
-// #649: por PERÍODO (`:id`) OU por RANGE direto (conta + intervalo), sem depender de período fechado.
-// O período sempre foi só carona da tripla `(debitAccountRef, periodStart, periodEnd)`.
 export type ExportReconciliationNiboInput =
   | Readonly<{ by: 'period'; periodId: string }>
   | Readonly<{ by: 'range'; debitAccountRef: string; periodStart: Date; periodEnd: Date }>;
@@ -65,8 +63,6 @@ export type ExportReconciliationNiboError =
 
 type ExportTriple = Readonly<{ debitAccountRef: string; periodStart: Date; periodEnd: Date }>;
 
-// Resolve a tripla `(debitAccountRef, periodStart, periodEnd)`: do range direto, ou do período
-// (`:id`) via findById. O período sempre foi só carona da tripla — nenhum caminho checa `status`.
 const resolveTriple = async (
   input: ExportReconciliationNiboInput,
   periodStore: Pick<ReconciliationPeriodStore, 'findById'>,
@@ -94,8 +90,6 @@ const resolveTriple = async (
   return ok({ debitAccountRef, periodStart, periodEnd });
 };
 
-// Projeção concreta (não-domínio): mapeamento de apresentação do layout Nibo. Espelha o EXPORT-
-// ABSTRACTION-DESIGN — a composição da visão é da borda/app, transitória; `domain/` permanece intocado.
 const PAYEE_KIND_TO_CONTACT_TYPE: Record<PayeeKind, string> = {
   supplier: 'Fornecedor',
   collaborator: 'Funcionário',
@@ -103,15 +97,12 @@ const PAYEE_KIND_TO_CONTACT_TYPE: Record<PayeeKind, string> = {
   act: 'Fornecedor',
 };
 
-// `payeeKind` chega como string crua do read; valida antes de mapear (desconhecido → vazio).
 const contactTypeOf = (raw: string | null): string =>
   raw !== null && isPayeeKind(raw) ? PAYEE_KIND_TO_CONTACT_TYPE[raw] : '';
 
-// Sinal do Nibo: pagamento (Debit) negativo, recebimento (Credit) positivo.
 const signed = (cents: number, movement: Movement): number =>
   movement === 'Debit' ? -Math.abs(cents) : Math.abs(cents);
 
-// `competencia` persistida é `YYYY-MM` (varchar(7)); o Nibo formata a data — projeta para o 1º dia (UTC).
 const parseCompetencia = (raw: string | null): Date | null => {
   if (raw === null) return null;
   const match = /^(\d{4})-(\d{2})$/.exec(raw);
@@ -123,17 +114,12 @@ const parseCompetencia = (raw: string | null): Date | null => {
   return new Date(Date.UTC(Number(year), monthNum - 1, 1));
 };
 
-// Resolve ref → nome via read-model; ref ausente/não-resolvível → célula vazia (CA5).
 const lookup = (names: ReadonlyMap<string, string>, ref: string | null | undefined): string =>
   ref == null ? '' : (names.get(ref) ?? '');
 
-// "Nome do contato" = favorecido: o contato registrado (fornecedor) quando resolve; senão o `payeeName`
-// do extrato (coluna "NOME"). Garante que o nome nunca saia vazio numa linha conciliada (regra da P.O.).
 const favorecido = (resolved: string, payeeName: string): string =>
   resolved !== '' ? resolved : payeeName;
 
-// Coluna "Conta": DADOS da conta (banco + agência + conta), não o apelido interno — o arquivo vai para
-// terceiros (Nibo), que precisam identificar a conta, não o nome que demos a ela (regra da P.O.).
 const formatAccountData = (
   a: Readonly<{
     bankCode: string;
@@ -155,9 +141,6 @@ const TRANSFER_TYPES: ReadonlySet<ManualEntry['type']> = new Set([
   'Redemption',
 ]);
 
-// Exporta a conciliação de um período no layout de Importação em Lotes do Nibo (#146). Read-only:
-// enriquece cada conciliação ativa (título → documento + nomes de referência; manual #141; transferência
-// #143), monta `NiboExportRow[]` e delega a serialização ao port (Node puro, sem IO).
 export const exportReconciliationNibo =
   (deps: ExportReconciliationNiboDeps) =>
   async (
@@ -174,9 +157,6 @@ export const exportReconciliationNibo =
     );
     if (!txsR.ok) return err(txsR.error);
 
-    // Conciliação ativa por transação. Pending não tem conciliação (vira linha crua do extrato no loop
-    // final); ausência de conciliação ativa numa transação não-Pending é inconsistência tolerada (degrada
-    // sem 5xx). Mapa por txId para o loop final poder iterar o extrato NA ORDEM e decidir por transação.
     const recByTx = new Map<string, Reconciliation>();
     for (const tx of txsR.value) {
       if (tx.reconciliationStatus === 'Pending') continue;
@@ -186,7 +166,6 @@ export const exportReconciliationNibo =
       recByTx.set(String(tx.id), recR.value);
     }
 
-    // Documentos dos títulos — uma única leitura batch (sem N+1).
     const payableIds = [...recByTx.values()].flatMap((rec) =>
       rec.items.map((i) => String(i.payableId)),
     );
@@ -196,7 +175,6 @@ export const exportReconciliationNibo =
       docsR.value.map((d) => [d.payableId, d]),
     );
 
-    // Read-models de referência (ref → nome) — uma leitura cada.
     const catsR = await deps.categoryRead.list();
     if (!catsR.ok) return err(catsR.error);
     const categoryName = new Map<string, string>(catsR.value.map((c) => [c.id, c.name]));
@@ -227,7 +205,7 @@ export const exportReconciliationNibo =
       const cached = accountCache.get(ref);
       if (cached !== undefined) return ok(cached);
       const refIdR = CedenteAccountId.rehydrate(ref);
-      if (!refIdR.ok) return ok(''); // ref não-resolvível → célula vazia (CA5)
+      if (!refIdR.ok) return ok('');
       const r = await deps.cedenteStore.findById(refIdR.value);
       if (!r.ok) return err(r.error);
       const data = r.value === null ? '' : formatAccountData(r.value);
@@ -239,20 +217,13 @@ export const exportReconciliationNibo =
     if (!periodAccountR.ok) return err(periodAccountR.error);
     const periodAccount = periodAccountR.value;
 
-    // Itera o extrato NA ORDEM: conciliada → linha enriquecida; não conciliada → linha crua do extrato.
     const rows: NiboExportRow[] = [];
     for (const tx of txsR.value) {
       const rec = recByTx.get(String(tx.id));
       if (rec === undefined) {
-        // Requisito P.O.: o arquivo mostra TODAS as movimentações, não só as conciliadas (#649 permite
-        // exportar antes de concluir a conciliação). A linha traz só o que o extrato já tem — valor, data
-        // e descrição (favorecido/memo); o enriquecimento (contato/categoria/centro/documento) fica em
-        // branco até conciliar. Não-Pending sem conciliação ativa é inconsistência tolerada → sem linha.
         if (tx.reconciliationStatus === 'Pending') {
           rows.push({
             transactionType: 'Lançamento',
-            // Mapeamento 1:1 com as colunas do extrato (decisão da P.O.): o `payeeName` (coluna "NOME" =
-            // favorecido) vai para "Nome do contato"; o `memo` (coluna "DESCRIÇÃO") vai para "Descrição".
             contactName: tx.payeeName,
             description: tx.memo,
             category: '',
@@ -273,19 +244,11 @@ export const exportReconciliationNibo =
       }
       const manualEntry = rec.manualEntry;
       if (manualEntry !== null && TRANSFER_TYPES.has(manualEntry.type)) {
-        // #143 — transferência/aplicação/resgate. Conta = destino (Transfer) ou produto (Investment/Redemption).
         const accountR =
           manualEntry.type === 'Transfer'
             ? await resolveAccount(manualEntry.destinationAccountRef)
             : ok(manualEntry.productLabel ?? '');
         if (!accountR.ok) return err(accountR.error);
-        // #664: os vazios abaixo são INTENCIONAIS, não hardcode esquecido — a realocação patrimonial
-        // circula entre contas da própria empresa e não é despesa/receita:
-        //  · `contactName` — o domínio PROÍBE `supplierRef` em realocação (`realloc-forbids-supplier`),
-        //    então nunca há contato a resolver;
-        //  · `category`/`costCenter` — a P.O. definiu que Transferência/Aplicação/Resgate NÃO classificam
-        //    (mesma isenção da Opção 1 / `isCapitalReallocation`); o Nibo tampouco classifica uma
-        //    "Transferência". Preencher aqui contradiria a regra.
         rows.push({
           transactionType: 'Transferência',
           contactName: '',
@@ -307,13 +270,10 @@ export const exportReconciliationNibo =
       }
 
       if (manualEntry !== null) {
-        // #141 — manual classificado (FeePenaltyInterest/Payment/Receipt): 1 linha de Lançamento.
         const contactR = await resolveSupplier(manualEntry.supplierRef);
         if (!contactR.ok) return err(contactR.error);
         rows.push({
           transactionType: 'Lançamento',
-          // Nome e descrição nunca vazios (regra P.O.): fornecedor registrado ou o favorecido do extrato;
-          // descrição do manual ou o memo do extrato.
           contactName: favorecido(contactR.value, tx.payeeName),
           description: manualEntry.description ?? tx.memo,
           category: lookup(categoryName, manualEntry.categoryRef),
@@ -323,11 +283,7 @@ export const exportReconciliationNibo =
           competencia: null,
           costCenter: lookup(costCenterName, manualEntry.costCenterRef),
           favorite: 'Não',
-          // #664: o lançamento manual só referencia FORNECEDOR (`supplierRef`; o domínio não carrega
-          // outro tipo de contato), então o tipo de contato é 'Fornecedor' quando há fornecedor — espelha
-          // o `contactTypeOf(payeeKind)` da linha de título. Sem `supplierRef` → vazio.
           contactType: manualEntry.supplierRef !== null ? PAYEE_KIND_TO_CONTACT_TYPE.supplier : '',
-          // #664: nº do documento do lançamento manual (#370) — o domínio já tem, o export descartava.
           reference: manualEntry.documentNumber ?? '',
           account: periodAccount,
           paymentDate: tx.date,
@@ -336,14 +292,12 @@ export const exportReconciliationNibo =
         continue;
       }
 
-      // Lançamento de título conciliado: 1 linha por item (N:1 → N linhas).
       for (const item of rec.items) {
         const doc = docByPayable.get(String(item.payableId)) ?? null;
         const contactR = await resolveSupplier(doc?.supplierRef ?? null);
         if (!contactR.ok) return err(contactR.error);
         rows.push({
           transactionType: 'Lançamento',
-          // Nome nunca vazio (regra P.O.): fornecedor registrado do título ou o favorecido do extrato.
           contactName: favorecido(contactR.value, tx.payeeName),
           description: tx.memo,
           category: lookup(categoryName, doc?.categoryRef),

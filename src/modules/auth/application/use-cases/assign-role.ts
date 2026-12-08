@@ -1,12 +1,3 @@
-/**
- * assignRole - use case do modulo auth (A9). Imperative Shell (async, Result).
- *
- * Atribui um Role a um usuario, AUTORIZANDO o ator (DD-USER-07, 1a aplicacao de DD-USER-02):
- * carrega o ator -> authorize(actor, 'user:assign-role') -> carrega o target -> carrega o role ->
- * User.assignRole (idempotente) -> save. Fail-closed: ator ausente/desabilitado/sem-permissao -> forbidden.
- * Retorna { user, event }; nao publica (EventBus futuro). ASCII puro.
- */
-
 import { type Result, ok, err } from '../../../../shared/primitives/result.ts';
 import type { Clock } from '../../../../shared/ports/clock.ts';
 import * as User from '../../domain/identity/user/user.ts';
@@ -59,7 +50,6 @@ export const assignRole =
     const activeActor = User.parseActive(actor.value);
     if (!activeActor.ok) return err('forbidden');
 
-    // ADR-0052 — em bypass, todo autenticado gere papéis (permite se auto-recuperar do #462).
     if (!authorizeActor(deps.rbacMode, activeActor.value, 'user:assign-role').ok) {
       return err('forbidden');
     }

@@ -391,7 +391,27 @@
       {
         "checkParameterProperties": false,
         "ignoreInferredTypes": true,
-        "treatMethodsAsReadonly": true
+        "treatMethodsAsReadonly": true,
+        "allow": [
+          { "from": "lib", "name": ["Uint8Array", "RegExp"] },
+          { "from": "package", "package": "node", "name": ["CryptoKey"] },
+          {
+            "from": "package",
+            "package": "mysql2",
+            "name": ["Pool", "PoolConnection", "Connection"]
+          },
+          {
+            "from": "package",
+            "package": "drizzle-orm",
+            "name": [
+              "MySql2Database",
+              "MySqlTransaction",
+              "MySqlTable",
+              "SQL",
+              "MySqlTableWithColumns"
+            ]
+          }
+        ]
       }
     ]
   },

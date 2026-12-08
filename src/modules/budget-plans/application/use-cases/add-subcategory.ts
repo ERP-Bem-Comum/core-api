@@ -25,8 +25,6 @@ export type AddSubcategoryDeps = Readonly<{
   costStructureRepo: CostStructureRepository;
 }>;
 
-// Valida id + categoryId (pai) -> gera o SubcategoryId -> delega ao domínio dentro de `mutate`.
-// A folha carrega o launchType (US3); direção/lançamento inválidos vêm do domínio.
 export const addSubcategory =
   (deps: AddSubcategoryDeps) =>
   async (cmd: AddSubcategoryCommand): Promise<Result<CostStructure, AddSubcategoryError>> => {

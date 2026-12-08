@@ -1,18 +1,3 @@
-/**
- * FIN-RECON-EXECUTOR-NAME (#207) — borda HTTP: nome do executor/closer na conciliação.
- *
- * Padrão ADR-0032 (composição síncrona de leitura na borda, idêntico ao payeeBank #255).
- * A rota resolve o NOME de quem executou (`reconciledByName`, #175) e de quem fechou o
- * período (`closedByName`, #173) server-side via um `AuthUserReadPort` FAKE injetado em
- * `buildFinancialHttpDeps`, SEM exigir `user:read` do operador.
- *
- * Driver memory. Conciliação real criada via POST /reconciliations (escreve
- * `reconciledBy = TEST_USER_ID`). Auth via hooks FAKE.
- *
- * Critérios: CA1 (nome resolvido), CA2 (degradação graciosa → null), CA3 (período closedByName),
- * CA4 (reader sem user:read recebe o nome — 200, resolução server-side).
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 import type { preHandlerAsyncHookHandler } from 'fastify';
@@ -55,7 +40,6 @@ import { m2DepsStub } from '../../../../support/reconciliation-m2-deps.ts';
 const WRITER = 'reconciliation:write,reconciliation:read';
 const READER = 'reconciliation:read';
 const CLOSER = 'reconciliation:close,reconciliation:read';
-// O TEST_USER_ID é quem o hook fake injeta como req.userId → vira reconciledBy/closedBy.
 const TEST_USER_ID = '99999999-9999-4999-8999-999999999999';
 const TEST_USER_NAME = 'Maria Operadora';
 
@@ -83,8 +67,6 @@ const fitidOf = (raw: string) => {
   return f.value;
 };
 
-// Fake do AuthUserReadPort: resolve só o TEST_USER_ID; qualquer outro id → ok(null). A alçada do
-// aprovador (#289) é irrelevante neste teste (executor/closer, não aprovador) — stub sem alçada.
 const fakeAuthUserReadPort = (
   name: string | null,
 ): AuthUserReadPort & ApproverAuthorityReadPort => ({
@@ -98,7 +80,6 @@ interface AppHandle {
   teardown: () => Promise<void>;
 }
 
-// Monta um app com a conciliação semeada + um AuthUserReadPort específico.
 const buildHandle = async (
   authUserReadPort: (AuthUserReadPort & ApproverAuthorityReadPort) | undefined,
 ): Promise<{
@@ -172,7 +153,7 @@ const buildHandle = async (
   ]);
 
   const cedenteStore = createInMemoryCedenteAccountStore();
-  await cedenteStore.save(account.value);
+  await cedenteStore.create(account.value);
   const statementRepo = createInMemoryBankStatementRepository(statementStore);
   const payableView = createInMemoryPayableReconciliationView(payableStore);
   const reconRepo = createInMemoryReconciliationRepository({
@@ -186,7 +167,6 @@ const buildHandle = async (
     ...base,
     listStatementTransactions: statementRepo.listTransactions,
     confirmReconciliation: confirmReconciliation({
-      // M2: inertes — esta suíte não exercita a reclassificação.
       ...m2DepsStub,
       reconciliationRepo: reconRepo,
       payables: payableView,
@@ -195,7 +175,6 @@ const buildHandle = async (
       periods,
       clock,
     }),
-    // Aponta para o reconRepo SEMEADO deste handle (o da base está vazio).
     getTransactionReconciliation: getTransactionReconciliation({ reconciliationRepo: reconRepo }),
     closeReconciliationPeriod: closeReconciliationPeriod({
       periodStore: periods,
@@ -211,7 +190,6 @@ const buildHandle = async (
     routes: [financialHttpPlugin(deps, { requireAuth, authorize })],
   });
 
-  // Cria a conciliação real (reconciledBy = TEST_USER_ID).
   const created = await app.inject({
     method: 'POST',
     url: '/api/v2/financial/reconciliations',
@@ -286,7 +264,6 @@ describe('financial/http — reconciledByName no lookup #175 (CA1/CA2/CA4)', () 
   it('CA4: operador com reconciliation:read (sem user:read) recebe o nome (200, server-side)', async () => {
     const { handle, txId } = await buildHandle(fakeAuthUserReadPort(TEST_USER_NAME));
     try {
-      // READER = só reconciliation:read; não tem user:read e a rota não chama GET /users/:id.
       const res = await handle.app.inject({
         method: 'GET',
         url: `/api/v2/financial/statement-transactions/${txId}/reconciliation`,
@@ -305,7 +282,6 @@ describe('financial/http — closedByName nos períodos #173 (CA3)', () => {
   it('CA3: período fechado com closedBy → lista inclui closedByName resolvido', async () => {
     const { handle, debitAccountRef } = await buildHandle(fakeAuthUserReadPort(TEST_USER_NAME));
     try {
-      // Fecha o período (closedBy = TEST_USER_ID).
       const closed = await handle.app.inject({
         method: 'POST',
         url: '/api/v2/financial/reconciliation-periods/close',

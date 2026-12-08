@@ -71,9 +71,6 @@ export type ConfirmCounterpartMatchError =
   | ReconciliationPeriodStoreError
   | ExpectedCounterpartStoreError;
 
-// US2 (#269): confirma o casamento transação real de B × contrapartida esperada. Consome a contrapartida
-// (Pending → Matched) e concilia a perna de B como um ManualEntry Transfer (espelho da perna A) — vínculo
-// A↔B, 0 duplicata, tudo na MESMA unit-of-work atômica (reconciliationRepo.confirmCounterpartMatch).
 export const confirmCounterpartMatch =
   (deps: ConfirmCounterpartMatchDeps) =>
   async (
@@ -104,19 +101,14 @@ export const confirmCounterpartMatch =
     if (cpR.value === null) return err('counterpart-not-found');
     const counterpart = cpR.value;
 
-    // A transação real deve estar na conta de DESTINO da contrapartida (a outra perna chegou em B).
     if (String(counterpart.destinationAccountRef) !== debitAccountRef)
       return err('counterpart-account-mismatch');
     if (Number(counterpart.valueCents) !== transaction.valueCents)
       return err('counterpart-value-mismatch');
 
-    // Domínio: consome a contrapartida (Pending → Matched, grava a transação real que a casou).
     const matched = match(counterpart, String(transaction.id));
     if (!matched.ok) return err(matched.error);
 
-    // Perna B: ManualEntry espelho da perna A — o destino aponta de volta para a conta A. #428: herda o
-    // tipo REAL da contrapartida (Transfer/Investment/Redemption) e o `productLabel` da operação de origem
-    // (exigido pelo guard `investment-requires-product` para Investment/Redemption); nulo → não propaga.
     const legB = confirmManualEntry({
       reconciliationId: ReconciliationId.generate(),
       transactionId: transaction.id,

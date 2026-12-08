@@ -1,9 +1,3 @@
-/**
- * Mensagem pública de erro: o texto PT-BR que vai no `message` do envelope 4xx/5xx no lugar do
- * código interno. Cada módulo mantém a SUA tabela código → frase; o mecanismo de consulta, as
- * frases genéricas por classe de status e as frases dos erros do shared kernel vivem aqui.
- */
-
 import type { Result } from '../primitives/result.ts';
 import type { MoneyError } from '../kernel/money.ts';
 import type { UserRefError } from '../kernel/user-ref.ts';
@@ -57,12 +51,10 @@ const isOwnKey = <C extends string>(table: Readonly<Record<C, string>>, key: str
 
 /**
  * Monta a consulta código → mensagem pública sobre a tabela de um módulo.
- *
  * @param messages - Tabela do módulo, código interno → frase PT-BR.
  * @returns Função que, com status 500 ou mais, devolve a frase genérica `internal` mesmo para
- *   código da tabela; abaixo de 500, devolve a frase da tabela quando o código é chave própria
- *   dela e, quando não é, a frase genérica da classe do status. Nome herdado do protótipo de
- *   `Object`, como `constructor`, não conta como chave da tabela.
+ *   código da tabela; abaixo de 500, devolve a frase da tabela quando o código é chave própria dela
+ *   e, quando não é, a frase genérica da classe do status.
  */
 export const publicMessageResolver =
   <C extends string>(messages: Readonly<Record<C, string>>): PublicMessage =>
@@ -84,8 +76,8 @@ type LiteralCode<T extends string> = T extends string
   : never;
 
 /**
- * Código de um erro de domínio: a própria string literal, ou o `tag` da variante registro
- * `{ tag, ... }`. Membro ou `tag` não literal vira `'non-literal-error-code'`.
+ * Código de um erro de domínio: a própria string literal, ou o `tag` da variante registro `{ tag,
+ * ... }`.
  */
 export type ErrorCodeOf<E> = E extends string
   ? LiteralCode<E>

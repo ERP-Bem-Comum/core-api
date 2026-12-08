@@ -28,8 +28,6 @@ type Deps = Readonly<{
   suggestMatches: ReturnType<typeof suggestMatches>;
 }>;
 
-// #174: palpite de topo (banda/score) por transação de um extrato — evita N requisições no front.
-// Só transações `Pending` recebem palpite (conciliadas → null; o front já mostra "conciliado").
 export const getStatementSuggestions =
   (deps: Deps) =>
   async (
@@ -47,7 +45,7 @@ export const getStatementSuggestions =
       }
       const suggestions = await deps.suggestMatches(String(tx.id));
       if (!suggestions.ok) return err(suggestions.error);
-      const top = suggestions.value[0]; // já ordenado por score desc
+      const top = suggestions.value[0];
       items.push({
         transactionId: String(tx.id),
         topBand: top?.band ?? null,

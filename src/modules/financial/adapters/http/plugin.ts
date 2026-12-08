@@ -1,32 +1,3 @@
-/**
- * Plugin HTTP do módulo financial (ADR-0025/0027/0037).
- *
- * Greenfield V2 → montado sob `/api/v2/financial` (ADR-0033; DEFAULT_API_PREFIX='/api/v2').
- * Zod contract-first (ADR-0027): schemas em schemas.ts, validação na borda, domínio recebe primitivos.
- * RBAC: requireAuth (401) + authorize(permission) (403) por rota.
- *
- * Rotas (todas sob /financial/documents):
- *   POST   /financial/documents                      fiscal-document:write  → saveDocument | saveDraft
- *   PATCH  /financial/documents/:id                  fiscal-document:write  → adjustDocument
- *   PATCH  /financial/documents/:id/payables/:pid    fiscal-document:write  → updatePayableDueDate (#270)
- *   POST   /financial/documents/:id/approve          payable:approve        → approveDocument
- *   POST   /financial/documents/:id/undo-approval    payable:approve        → undoApproval
- *   DELETE /financial/documents/:id                  fiscal-document:cancel → cancelDocument (204)
- *   GET    /financial/documents                      fiscal-document:read   → listDocuments
- *   GET    /financial/documents/:id                  fiscal-document:read   → findDocumentById
- *   GET    /financial/dashboard/recent-payments      reference:read         → listRecentPaid (#239)
- *   GET    /financial/dashboard/cost-centers         reference:read         → listDashboardCostCenters (#241)
- *   POST   /financial/payables:batch                 fiscal-document:read   → getPayablesSummaryByIds (#357)
- *   POST   /financial/documents:batch                fiscal-document:read   → getDocumentsSummaryByIds (#358)
- *
- * Mapa erro→HTTP (financial-http.md §Status codes):
- *   400 schema/ref inválida         Zod + financial-ref-invalid + document-id-invalid
- *   401/403                         requireAuth / authorize
- *   404 document-not-found
- *   409 transição inválida / cancel fora de Open
- *   422 net-value-not-positive / retention-not-allowed-for-type / document-incomplete
- */
-
 import type { FastifyPluginAsync, FastifyReply, preHandlerAsyncHookHandler } from 'fastify';
 import type {
   FastifyPluginAsyncZodOpenApi,
@@ -34,10 +5,7 @@ import type {
   FastifyZodOpenApiTypeProvider,
 } from 'fastify-zod-openapi';
 
-import process from 'node:process';
-
 import { ok } from '#src/shared/primitives/result.ts';
-// import { resolveRbacMode } from '#src/modules/auth/public-api/http.ts';  ← descomentar junto com a guarda
 import { sendResult } from '#src/shared/http/reply.ts';
 import { toErrorEnvelope } from '#src/shared/http/errors.ts';
 import { currentCorrelationId } from '#src/shared/observability/correlation.ts';
@@ -51,6 +19,8 @@ import type { CedenteAccount } from '../../domain/cedente/types.ts';
 import { allMetadata } from '../../domain/document/document-type-metadata.ts';
 import type { RetentionInput } from '../../domain/shared/retention.ts';
 import type { SaveDraftCommand } from '../../application/use-cases/save-draft.ts';
+import type { FindDuplicateDocumentQuery } from '../../application/use-cases/find-duplicate-document.ts';
+import type { DocumentType } from '../../domain/document/types.ts';
 import type { RegisteredTaxInput } from '../../domain/shared/registered-tax.ts';
 import { FINANCIAL_PERMISSION } from '../../public-api/permissions.ts';
 import {
@@ -83,7 +53,7 @@ import {
 } from './dto.ts';
 import type { DocumentListFilter } from '../../domain/document/query.ts';
 import type { PayableListFilter, PayableListItem } from '../../domain/payable/query.ts';
-import { isProductionEnv } from '#src/shared/runtime/node-env.ts';
+import { replaceAsciiControl } from '#src/shared/utils/string.ts';
 import type { FinancialHttpDeps } from './composition.ts';
 import { DATE_WINDOW_QUERY_FIELDS, dateWindowFromQuery } from './date-window-query.ts';
 import {
@@ -179,6 +149,11 @@ import {
   parseDocumentQuerySchema,
   parseDocumentResponseSchema,
   ingestDocumentResponseSchema,
+  duplicateCheckQuerySchema,
+  duplicateCheckResponseSchema,
+  writeConflictResponseSchema,
+  type DuplicateCheckResponseDto,
+  type DuplicateReason,
 } from './schemas.ts';
 
 export type FinancialHttpHooks = Readonly<{
@@ -187,14 +162,10 @@ export type FinancialHttpHooks = Readonly<{
   authorize: (permissionName: string) => preHandlerAsyncHookHandler;
 }>;
 
-// ─── Classificação de erros → status HTTP + envelope público (OWASP API8 — #52) ──
-
 const sendDomainError = (reply: FastifyReply, error: string): Promise<void> => {
   const requestId = currentCorrelationId() ?? reply.request.id;
   const status = writeErrorStatus(error);
 
-  // 5xx não revela o componente interno (ex.: 'document-repository-failure', 'outbox-append-failed'):
-  // envelope genérico ao cliente, code real apenas no log do servidor (espelha shared/http/reply.ts).
   if (status >= 500) {
     reply.request.log.error({ errorCode: error, status, requestId }, 'financial-domain-error-5xx');
     return reply
@@ -204,8 +175,6 @@ const sendDomainError = (reply: FastifyReply, error: string): Promise<void> => {
       ) as unknown as Promise<void>;
   }
 
-  // 4xx: o slug interno (mecanismo de concorrência, máquina de estados) NUNCA vaza no body —
-  // code público estável + message PT-BR; o slug fica só no log (OWASP API8:2023).
   reply.request.log.debug({ errorCode: error, status, requestId }, 'financial-domain-error-4xx');
   return reply
     .code(status)
@@ -214,8 +183,6 @@ const sendDomainError = (reply: FastifyReply, error: string): Promise<void> => {
     ) as unknown as Promise<void>;
 };
 
-// #579: 400 de body inválido via FastifyReply plano (o type-provider da rota restringe `.code()` aos
-// status declarados no response schema; o helper recebe o reply widened, como o sendDomainError).
 const sendBadRequest = (reply: FastifyReply, message: string): Promise<void> =>
   reply
     .code(400)
@@ -223,11 +190,102 @@ const sendBadRequest = (reply: FastifyReply, message: string): Promise<void> =>
       toErrorEnvelope('validation', message, currentCorrelationId() ?? reply.request.id),
     ) as unknown as Promise<void>;
 
-// ─── Helper: carrega stored document e serializa ──────────────────────────────
+type DocumentIdentityFields = Readonly<{
+  type?: DocumentType | null | undefined;
+  supplierRef?: string | null | undefined;
+  documentNumber?: string | null | undefined;
+  series?: string | null | undefined;
+  accessKey?: string | null | undefined;
+}>;
 
-// Lê o estado pós-mutação do repositório e envia como DTO.
-// `reply` já deve ter o status code correto definido pelo caller (200 ou 201).
-// `composePayee=true` resolve o bloco bancário do favorecido via ADR-0032 (só no GET /:id).
+const DUPLICATE_REASONS: ReadonlyMap<string, DuplicateReason> = new Map([
+  ['document-duplicate-access-key', 'access-key'],
+  ['document-duplicate-number', 'number'],
+]);
+
+const duplicateQueryOf = (
+  fields: DocumentIdentityFields,
+  documentId?: string,
+): FindDuplicateDocumentQuery | null =>
+  fields.type == null
+    ? null
+    : {
+        type: fields.type,
+        ...(fields.supplierRef != null ? { supplierRef: fields.supplierRef } : {}),
+        ...(fields.documentNumber != null ? { documentNumber: fields.documentNumber } : {}),
+        ...(fields.series != null ? { series: fields.series } : {}),
+        ...(fields.accessKey != null ? { accessKey: fields.accessKey } : {}),
+        ...(documentId !== undefined ? { documentId } : {}),
+      };
+
+const storedDuplicateQuery = async (
+  deps: FinancialHttpDeps,
+  rawId: string,
+): Promise<FindDuplicateDocumentQuery | null> => {
+  const id = DocumentId.rehydrate(rawId);
+  if (!id.ok) return null;
+  const found = await deps.findDocumentById(id.value);
+  if (!found.ok) return null;
+  const doc = found.value.document;
+  return duplicateQueryOf(
+    {
+      type: doc.type,
+      supplierRef: doc.supplier === null ? null : String(doc.supplier),
+      documentNumber: doc.documentNumber,
+      series: doc.series,
+      accessKey: doc.accessKey,
+    },
+    rawId,
+  );
+};
+
+const ingestDuplicateQuery = async (
+  deps: FinancialHttpDeps,
+  bytes: Uint8Array,
+  mimeType: string,
+): Promise<FindDuplicateDocumentQuery | null> => {
+  const parsed = await deps.parseDocument({ bytes, mimeType });
+  if (!parsed.ok) return null;
+  return duplicateQueryOf({
+    type: parsed.value.result?.type ?? null,
+    supplierRef: parsed.value.supplierRef,
+    documentNumber: parsed.value.result?.documentNumber ?? null,
+  });
+};
+
+/**
+ * Erro de escrita de documento.
+ * @param deps - dependências HTTP do módulo
+ * @param reply - resposta Fastify
+ * @param error - slug interno do erro
+ * @param identity - identidade do documento recusado, ou `null` quando não se conhece
+ * @returns a resposta enviada
+ * @see tests/modules/financial/adapters/http/document-duplicate.http.test.ts
+ */
+const sendWriteError = async (
+  deps: FinancialHttpDeps,
+  reply: FastifyReply,
+  error: string,
+  identity: FindDuplicateDocumentQuery | null,
+): Promise<void> => {
+  const duplicateReason = DUPLICATE_REASONS.get(error);
+  if (duplicateReason === undefined) return sendDomainError(reply, error);
+
+  const found = identity === null ? null : await deps.findDuplicateDocument(identity);
+  const existingId = found?.ok === true && found.value !== null ? found.value.existingId : null;
+
+  const requestId = currentCorrelationId() ?? reply.request.id;
+  reply.request.log.debug({ errorCode: error, requestId }, 'financial-domain-error-4xx');
+  const envelope = toErrorEnvelope(toPublicCode(error), toPublicMessage(error), requestId);
+  return reply.code(writeErrorStatus(error)).send({
+    error: {
+      ...envelope.error,
+      duplicateReason,
+      ...(existingId !== null ? { existingDocumentId: String(existingId) } : {}),
+    },
+  }) as unknown as Promise<void>;
+};
+
 const loadAndSerialize = async (
   deps: FinancialHttpDeps,
   reply: FastifyReply,
@@ -252,12 +310,6 @@ const loadAndSerialize = async (
     ok: reply.statusCode === 201 ? 201 : 200,
   });
 };
-
-// ─── Mapeadores de body Zod → command (bridge undefined→null para exactOptionalPropertyTypes) ──
-
-// Campos opcionais do Zod chegam como `string | undefined`; os commands do domínio tipam como
-// `string | null` (exactOptionalPropertyTypes proíbe undefined onde não é explícito). A ponte
-// `?? null` converte antes de passar ao use case.
 
 const toRetentionInputs = (
   retentions: readonly {
@@ -289,8 +341,6 @@ const toRegisteredTaxInputs = (
     valueCents: Number(t.valueCents),
   }));
 
-// #579: campos crus do body → comando do rascunho (sem id/sourceFile — o caller adiciona). Defaults de
-// cents/arrays garantidos pelo schema. Espelha o mapeamento do POST /documents asDraft.
 const buildSaveDraftCommand = (
   body: SubmitDraftBody,
 ): Omit<SaveDraftCommand, 'id' | 'sourceFile'> => ({
@@ -323,8 +373,6 @@ const buildSaveDraftCommand = (
   paymentDetail: body.paymentDetail ?? null,
 });
 
-// Serializa a conta-cedente (019). Money em string (convenção); opcionais → null.
-// #222: item da listagem payable-centric → DTO (centavos em string; data ISO).
 const payableListItemToDto = (it: PayableListItem): PayableSummaryDto => ({
   payableId: it.payableId,
   documentId: it.documentId,
@@ -334,7 +382,7 @@ const payableListItemToDto = (it: PayableListItem): PayableSummaryDto => ({
   kind: it.kind,
   retentionType: it.retentionType,
   valueCents: String(it.valueCents),
-  dueDate: it.dueDate.toISOString().slice(0, 10), // #229: date-only (YYYY-MM-DD)
+  dueDate: it.dueDate.toISOString().slice(0, 10),
   status: it.status,
   supplierRef: it.supplierRef,
   contractRef: it.contractRef,
@@ -364,86 +412,32 @@ const cedenteAccountToDto = (a: CedenteAccount): CedenteAccountResponseDto => ({
   openingBalanceDate: a.openingBalanceDate ?? null,
 });
 
-// #62: upload seguro da ingestão (portado de contracts/http/plugin.ts:125-167). bodyLimit por rota
-// (não vaza o global de 1 MiB); magic-bytes contra mimeType mentido; sanitização anti header-injection.
-const MAX_INGEST_BYTES = 20 * 1024 * 1024; // 20 MiB
-// #577: base64 infla ~33%; + envelope JSON. bodyLimit ISOLADO na rota /with-source-file (não vaza p/
-// as demais /financial — mesmo princípio do sub-scope octet-stream do ingest). ~28 MiB cobre 20 MiB
-// em base64 + os campos do create; acima disso o Fastify rejeita no parse (413).
+const MAX_INGEST_BYTES = 20 * 1024 * 1024;
 const MAX_CREATE_WITH_FILE_BYTES = Math.ceil(MAX_INGEST_BYTES * 1.4);
 const PDF_MAGIC = Buffer.from('%PDF');
 const XML_MIMES: ReadonlySet<string> = new Set(['text/xml', 'application/xml']);
-// Sniff de conteúdo vs mimeType declarado (M2, CWE-434): PDF começa com `%PDF`; XML, com `<` (após
-// BOM/whitespace). Bloqueia upload de blob arbitrário com Content-Type mentido.
 const magicBytesMatch = (mimeType: string, bytes: Buffer): boolean => {
   if (mimeType === 'application/pdf') return bytes.subarray(0, 4).equals(PDF_MAGIC);
   if (XML_MIMES.has(mimeType)) {
-    let i = bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf ? 3 : 0; // pula BOM UTF-8
+    let i = bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf ? 3 : 0;
     while (i < bytes.length) {
       const b = bytes[i];
-      if (b !== 0x20 && b !== 0x09 && b !== 0x0a && b !== 0x0d) break; // pula whitespace
+      if (b !== 0x20 && b !== 0x09 && b !== 0x0a && b !== 0x0d) break;
       i += 1;
     }
-    return bytes[i] === 0x3c; // '<'
+    return bytes[i] === 0x3c;
   }
   return true;
 };
-// eslint-disable-next-line no-control-regex
-const FILENAME_UNSAFE = /["\\\r\n\x00-\x1F\x7F]/g;
+const QUOTE_OR_BACKSLASH = /["\\]/g;
 const sanitizeFilename = (name: string): string => {
-  const cleaned = name.replace(FILENAME_UNSAFE, '_').trim();
+  const cleaned = replaceAsciiControl(name.replace(QUOTE_OR_BACKSLASH, '_'), '_').trim();
   return cleaned.length > 0 ? cleaned : 'document';
 };
-
-// ─── Rotas ───────────────────────────────────────────────────────────────────
-
-// A guarda `refuseUnderRbacBypass` viveu aqui (#634 / ADR-0052 / PR #723) e foi RETIRADA, não
-// comentada — o mecanismo que a substitui está na rota `POST /financial/remittances`, no
-// `hooks.authorize(..., { strict: true })`, com o raciocínio da troca escrito lá.
-//
-// Por que não sobreviveu: ela recusava com 503 sempre que o modo fosse `bypass`. Quando o bypass
-// passou a ser o modo permanente da homologação, a condição deixou de discriminar coisa alguma —
-// recusaria em todo ambiente, o tempo todo. Uma guarda que não distingue os casos que existem não
-// protege: ou está desligada, ou derruba tudo.
-//
-// O que ela acertava, e o substituto preserva: a rota que move dinheiro não pode herdar a permissão
-// aberta que o bypass concede às demais. O que ela acertava e se PERDEU: recusar antes da
-// autenticação — ver a nota na rota.
-
-/**
- * Força o registro de `GET /financial/remittances/:id/file` em TODO ambiente — decisão do dono
- * (Gabriel, 24/08/2026), risco assumido.
- *
- * MECANISMO, e a razão de ele ser um OR: a condição original (`!isProductionEnv`) fica **intacta**
- * logo ao lado. Para desfazer, apaga-se esta constante e o `|| FORCE_REMITTANCE_FILE_ROUTE` do `if`
- * — a validação de origem volta a valer sozinha, sem ninguém precisar reconstruí-la de memória.
- *
- * POR QUE existe: o comentário da rota promete "homologação apenas", mas o discriminador é o
- * `NODE_ENV`, e `Dockerfile:96` fixa `NODE_ENV=production` em toda imagem. Para o helper,
- * homologação **é** produção — então a rota não existia em nenhum ambiente containerizado, só em dev
- * local. O front recebia `404 Route not found` e o operador via o texto cru em inglês.
- *
- * ⚠️ O QUE ISSO ABRE: a rota passa a existir em produção, e serve um arquivo com o cadastro bancário
- * de TODOS os favorecidos do lote. O `authorize(remittanceRead)` dela não segura mais nada enquanto
- * `resolveRbacMode` estiver fixo em `bypass` — e o comentário da própria rota (logo abaixo) dizia que
- * não-registrar era a defesa justamente contra isso. Enquanto este toggle estiver `true`, não há
- * defesa nenhuma nessa rota. A via segura é território da #822.
- *
- * O `eslint-disable` no ponto de uso é parte do mecanismo, não descuido: o TS estreita esta const
- * para o literal `true`, e o `no-unnecessary-condition` está CERTO ao dizer que o OR é sempre
- * verdadeiro — é exatamente o que se quer aqui. Anotar `: boolean` para escapar dele apenas troca o
- * erro pelo `no-inferrable-types`. O disable fica como marcador visível da dívida e sai junto com o
- * resto do toggle.
- */
-const FORCE_REMITTANCE_FILE_ROUTE = true;
 
 const financialRoutes =
   (deps: FinancialHttpDeps, hooks: FinancialHttpHooks): FastifyPluginAsyncZodOpenApi =>
   async (scope) => {
-    // #62 (M1): parser + rota de ingest ISOLADOS num sub-scope — o parser octet-stream (bodyLimit
-    // 20 MiB) fica encapsulado aqui e NÃO vaza para as demais rotas de /financial. Sem isolamento, o
-    // Parsing (que ocorre ANTES do preHandler no lifecycle do Fastify) alocaria 20 MiB pré-auth em
-    // qualquer POST /financial/* com Content-Type: application/octet-stream.
     await scope.register(async (ingestScope: typeof scope) => {
       ingestScope.addContentTypeParser(
         'application/octet-stream',
@@ -453,8 +447,6 @@ const financialRoutes =
         },
       );
 
-      // #62: POST /financial/documents/ingest — lê o PDF/XML, guarda o comprovante-fonte, cria
-      // rascunho pré-preenchido (humano confere/submete). Upload seguro: magic-bytes + mime allowlist + auth.
       ingestScope.route({
         method: 'POST',
         url: '/financial/documents/ingest',
@@ -462,7 +454,7 @@ const financialRoutes =
         schema: {
           querystring: ingestDocumentQuerySchema,
           body: octetStreamIngestBody(),
-          response: { 201: ingestDocumentResponseSchema },
+          response: { 201: ingestDocumentResponseSchema, 409: writeConflictResponseSchema },
         } satisfies FastifyZodOpenApiSchema,
         handler: async (req, reply) => {
           const bytes = req.body as unknown as Buffer;
@@ -471,12 +463,17 @@ const financialRoutes =
             return sendDomainError(reply, 'document-magic-bytes-mismatch');
           }
           const result = await deps.ingestDocument({
-            bytes, // Buffer é Uint8Array — sem cópia extra (m2)
+            bytes,
             fileName: sanitizeFilename(q.fileName),
             mimeType: q.mimeType,
             uploadedBy: req.userId,
           });
-          if (!result.ok) return sendDomainError(reply, result.error);
+          if (!result.ok) {
+            const identity = DUPLICATE_REASONS.has(result.error)
+              ? await ingestDuplicateQuery(deps, bytes, q.mimeType)
+              : null;
+            return sendWriteError(deps, reply, result.error, identity);
+          }
           return reply.code(201).send({
             documentId: String(result.value.documentId),
             resolvedVia: result.value.resolvedVia,
@@ -484,10 +481,6 @@ const financialRoutes =
         },
       });
 
-      // #580: POST /financial/documents/parse — leitura PURA. Roda o mesmo leitor da ingestão e devolve
-      // os campos extraídos (incl. supplierRef casado por CNPJ) SEM criar rascunho nem persistir nada.
-      // Reusa o parser octet-stream + magic-bytes deste sub-scope. Restaura o auto-fill do fornecedor
-      // no upload (que caiu quando o upload deixou de criar rascunho) p/ todos os layouts do leitor.
       ingestScope.route({
         method: 'POST',
         url: '/financial/documents/parse',
@@ -510,10 +503,6 @@ const financialRoutes =
       });
     });
 
-    // #577: POST /financial/documents/with-source-file — cria o documento (Draft OU Open) JÁ COM o
-    // comprovante, em UMA chamada atômica (base64 no JSON). Rota ISOLADA num sub-scope com bodyLimit
-    // próprio (~28 MiB) — o base64 não vaza o limite p/ o create comum (parsing é pré-auth). Substitui
-    // o fluxo ingest→rascunho-fantasma: o arquivo nasce no MESMO doc que o usuário salva.
     await scope.register(async (withFileScope: typeof scope) => {
       withFileScope.route({
         method: 'POST',
@@ -522,13 +511,11 @@ const financialRoutes =
         preHandler: [hooks.requireAuth, hooks.authorize(FINANCIAL_PERMISSION.write)],
         schema: {
           body: createDocumentWithSourceFileBodySchema,
-          response: { 201: documentResponseSchema },
+          response: { 201: documentResponseSchema, 409: writeConflictResponseSchema },
         } satisfies FastifyZodOpenApiSchema,
         handler: async (req, reply) => {
           const body = req.body;
 
-          // 1. Anexo (opcional): decodifica + revalida magic-bytes/tamanho (a allowlist de mime já
-          //    é garantida pelo schema). Sem anexo → segue o fluxo normal, sem `sourceFile`.
           let sourceFileInput: SourceFileRefInput | undefined = undefined;
           let storedRef: SourceFileRef | undefined = undefined;
           const documentId = DocumentId.generate();
@@ -556,7 +543,6 @@ const financialRoutes =
             };
           }
 
-          // Compensação (F4): remove o comprovante órfão se o save falhar depois do upload.
           const compensate = async (): Promise<void> => {
             if (storedRef !== undefined) await deps.removeSourceFile(storedRef);
           };
@@ -596,7 +582,7 @@ const financialRoutes =
             });
             if (!result.ok) {
               await compensate();
-              return sendDomainError(reply, result.error);
+              return sendWriteError(deps, reply, result.error, duplicateQueryOf(body));
             }
             const idStr = String(result.value.documentId);
             reply.header('location', `/api/v2/financial/documents/${idStr}`);
@@ -648,7 +634,7 @@ const financialRoutes =
           });
           if (!result.ok) {
             await compensate();
-            return sendDomainError(reply, result.error);
+            return sendWriteError(deps, reply, result.error, duplicateQueryOf(body));
           }
           const idStr = String(result.value.documentId);
           reply.header('location', `/api/v2/financial/documents/${idStr}`);
@@ -658,20 +644,18 @@ const financialRoutes =
       });
     });
 
-    // POST /financial/documents — cria documento (Open ou Draft).
     scope.route({
       method: 'POST',
       url: '/financial/documents',
       preHandler: [hooks.requireAuth, hooks.authorize(FINANCIAL_PERMISSION.write)],
       schema: {
         body: createDocumentBodySchema,
-        response: { 201: documentResponseSchema },
+        response: { 201: documentResponseSchema, 409: writeConflictResponseSchema },
       } satisfies FastifyZodOpenApiSchema,
       handler: async (req, reply) => {
         const body = req.body;
 
         if (body.asDraft) {
-          // Rascunho — campos opcionais. `undefined` → `null` (exactOptionalPropertyTypes).
           const result = await deps.saveDraft({
             documentNumber: body.documentNumber ?? null,
             series: body.series ?? null,
@@ -702,15 +686,15 @@ const financialRoutes =
             contaDebitoRef: body.contaDebitoRef ?? null,
             paymentDetail: body.paymentDetail ?? null,
           });
-          if (!result.ok) return sendDomainError(reply, result.error);
+          if (!result.ok) {
+            return sendWriteError(deps, reply, result.error, duplicateQueryOf(body));
+          }
           const idStr = String(result.value.documentId);
           reply.header('location', `/api/v2/financial/documents/${idStr}`);
           reply.code(201);
           return loadAndSerialize(deps, reply, idStr);
         }
 
-        // Open — dueDate + os 5 campos do #534 obrigatórios (o superRefine já garante o 400; este
-        // guard estreita os opcionais do tipo para o saveDocument sem non-null assertion).
         if (
           body.dueDate === undefined ||
           body.type === undefined ||
@@ -750,7 +734,9 @@ const financialRoutes =
           contaDebitoRef: body.contaDebitoRef ?? null,
           paymentDetail: body.paymentDetail ?? null,
         });
-        if (!result.ok) return sendDomainError(reply, result.error);
+        if (!result.ok) {
+          return sendWriteError(deps, reply, result.error, duplicateQueryOf(body));
+        }
         const idStr = String(result.value.documentId);
         reply.header('location', `/api/v2/financial/documents/${idStr}`);
         reply.code(201);
@@ -758,9 +744,6 @@ const financialRoutes =
       },
     });
 
-    // PATCH /financial/documents/due-date — alteração de vencimento em LOTE (#162).
-    // Rota ESTÁTICA: no find-my-way precede `/:id` (não é sombreada pelo parametrico).
-    // Falha PARCIAL por item — sempre 200 com o mapa de resultados; 400 só p/ payload inválido.
     scope.route({
       method: 'PATCH',
       url: '/financial/documents/due-date',
@@ -781,7 +764,6 @@ const financialRoutes =
       },
     });
 
-    // PATCH /financial/documents/:id — ajusta documento Open.
     scope.route({
       method: 'PATCH',
       url: '/financial/documents/:id',
@@ -789,15 +771,13 @@ const financialRoutes =
       schema: {
         params: documentIdParamSchema,
         body: adjustDocumentBodySchema,
-        response: { 200: documentResponseSchema },
+        response: { 200: documentResponseSchema, 409: writeConflictResponseSchema },
       } satisfies FastifyZodOpenApiSchema,
       handler: async (req, reply) => {
         const body = req.body;
         const result = await deps.adjustDocument({
           documentId: req.params.id,
-          // #1057: autor do ajuste na trilha.
           actor: req.userId,
-          // Optimistic lock (FR-009): propaga `body.version` → `cmd.expectedVersion`.
           expectedVersion: body.version,
           ...(body.grossValueCents !== undefined
             ? { grossValueCents: Number(body.grossValueCents) }
@@ -817,23 +797,20 @@ const financialRoutes =
             : {}),
           ...(body.dueDate !== undefined ? { dueDate: new Date(body.dueDate) } : {}),
           ...(body.description !== undefined ? { description: body.description } : {}),
-          // #273 US2: null apaga; undefined preserva (exactOptionalPropertyTypes).
           ...(body.paymentDetail !== undefined ? { paymentDetail: body.paymentDetail } : {}),
-          // #1057: edição do Aprovado — forma do título pai e categorização (5 níveis).
           ...(body.paymentMethod !== undefined ? { paymentMethod: body.paymentMethod } : {}),
           ...(body.taxonomy !== undefined ? { taxonomy: body.taxonomy } : {}),
         });
-        // `.error.error` é o preço do envelope discriminado (`AdjustDocumentFailure`): ambos os
-        // `kind` carregam o slug, então o mapeamento atual segue valendo sem ramificar. Quando a
-        // evidência da recusa por título preso for ligada, é aqui que `kind === 'held-payables'`
-        // ganha tratamento próprio — e é aqui que a exceção à regra de não vazar detalhe no body
-        // (linhas 201-202) precisará da justificativa por escrito, ao lado dela.
-        if (!result.ok) return sendDomainError(reply, result.error.error);
+        if (!result.ok) {
+          const identity = DUPLICATE_REASONS.has(result.error.error)
+            ? await storedDuplicateQuery(deps, req.params.id)
+            : null;
+          return sendWriteError(deps, reply, result.error.error, identity);
+        }
         return loadAndSerialize(deps, reply, req.params.id);
       },
     });
 
-    // POST /financial/documents/:id/approve — Open → Approved.
     scope.route({
       method: 'POST',
       url: '/financial/documents/:id/approve',
@@ -847,7 +824,6 @@ const financialRoutes =
         const result = await deps.approveDocument({
           documentId: req.params.id,
           approvedBy: req.userId,
-          // Optimistic lock (FR-009): propaga `body.version` → `cmd.expectedVersion`.
           expectedVersion: req.body.version,
         });
         if (!result.ok) return sendDomainError(reply, result.error);
@@ -855,8 +831,6 @@ const financialRoutes =
       },
     });
 
-    // POST /financial/documents/:id/payables/:payableId/manual-payment — baixa manual de UM título
-    // (Aprovado→Pago, por título — #201/#219). RBAC payable:approve; actor = usuário autenticado.
     scope.route({
       method: 'POST',
       url: '/financial/documents/:id/payables/:payableId/manual-payment',
@@ -871,9 +845,7 @@ const financialRoutes =
           documentId: req.params.id,
           payableId: req.params.payableId,
           paidBy: req.userId,
-          // Optimistic lock (FR-009): propaga `body.version` → `cmd.expectedVersion`.
           expectedVersion: req.body.version,
-          // #232: data de pagamento informada pelo operador (ancora o match da conciliação).
           ...(req.body.paidAt !== undefined ? { paidAt: req.body.paidAt } : {}),
           ...(req.body.reason !== undefined ? { reason: req.body.reason } : {}),
         });
@@ -882,8 +854,6 @@ const financialRoutes =
       },
     });
 
-    // #61 — desfazer a baixa de UM título: `Paid` → status anterior à baixa (Aprovado ou Transmitido),
-    // data de pagamento some, motivo obrigatório na trilha. Mesma permissão da baixa (decisão da P.O.).
     scope.route({
       method: 'POST',
       url: '/financial/documents/:id/payables/:payableId/undo-manual-payment',
@@ -905,8 +875,6 @@ const financialRoutes =
       },
     });
 
-    // PATCH /financial/documents/:id/payables/:payableId — vencimento de UM título isolado (#270).
-    // Não propaga ao documento-pai nem aos irmãos (contrasta com PATCH /documents/:id → editMetadata).
     scope.route({
       method: 'PATCH',
       url: '/financial/documents/:id/payables/:payableId',
@@ -920,8 +888,6 @@ const financialRoutes =
         const result = await deps.updatePayableDueDate({
           documentId: req.params.id,
           payableId: req.params.payableId,
-          // `version` segue no contrato, mas não protege mais esta escrita: ela não altera o
-          // documento. Quem protege é o `expectedDueDate` abaixo, comparado no próprio título.
           expectedVersion: req.body.version,
           dueDate: new Date(req.body.dueDate),
           expectedDueDate: new Date(req.body.expectedDueDate),
@@ -931,7 +897,6 @@ const financialRoutes =
       },
     });
 
-    // POST /financial/documents/:id/undo-approval — Approved → Open.
     scope.route({
       method: 'POST',
       url: '/financial/documents/:id/undo-approval',
@@ -944,7 +909,6 @@ const financialRoutes =
       handler: async (req, reply) => {
         const result = await deps.undoApproval({
           documentId: req.params.id,
-          // Optimistic lock (FR-009): propaga `body.version` → `cmd.expectedVersion`.
           expectedVersion: req.body.version,
         });
         if (!result.ok) return sendDomainError(reply, result.error);
@@ -952,20 +916,15 @@ const financialRoutes =
       },
     });
 
-    // POST /financial/documents/:id/submit — finaliza rascunho (Draft → Open) (#91).
     scope.route({
       method: 'POST',
       url: '/financial/documents/:id/submit',
       preHandler: [hooks.requireAuth, hooks.authorize(FINANCIAL_PERMISSION.write)],
-      // #579: body OPCIONAL com os campos revisados (não declarado no schema p/ preservar o submit
-      // SEM corpo — backward-compat; validado por safeParse abaixo).
       schema: {
         params: documentIdParamSchema,
-        response: { 200: documentResponseSchema },
+        response: { 200: documentResponseSchema, 409: writeConflictResponseSchema },
       } satisfies FastifyZodOpenApiSchema,
       handler: async (req, reply) => {
-        // #579: promover NO LUGAR com os campos revisados (sem duplicata). Se o corpo traz campos,
-        // atualiza o rascunho (upsert por id, preservando o comprovante) e então promove — numa chamada.
         const raw = req.body;
         const hasFields = raw != null && typeof raw === 'object' && Object.keys(raw).length > 0;
         if (hasFields) {
@@ -978,7 +937,6 @@ const financialRoutes =
           const found = await deps.findDocumentById(idR.value);
           if (!found.ok) return sendDomainError(reply, found.error);
 
-          // Preserva o comprovante-fonte já anexado ao rascunho (a remontagem zeraria a ref sem isto).
           const ref = found.value.document.sourceFileRef;
           const draftResult = await deps.saveDraft({
             id: idR.value,
@@ -995,17 +953,23 @@ const financialRoutes =
                 }
               : {}),
           });
-          if (!draftResult.ok) return sendDomainError(reply, draftResult.error);
+          if (!draftResult.ok) {
+            const identity = duplicateQueryOf(parsed.data, req.params.id);
+            return sendWriteError(deps, reply, draftResult.error, identity);
+          }
         }
 
         const result = await deps.submitDraft({ documentId: req.params.id });
-        if (!result.ok) return sendDomainError(reply, result.error);
+        if (!result.ok) {
+          const identity = DUPLICATE_REASONS.has(result.error)
+            ? await storedDuplicateQuery(deps, req.params.id)
+            : null;
+          return sendWriteError(deps, reply, result.error, identity);
+        }
         return loadAndSerialize(deps, reply, req.params.id);
       },
     });
 
-    // DELETE /financial/documents/:id — cancela (só Open); hard delete. 204 sem corpo.
-    // Exige `version` no body (optimistic lock — #55/FR-009): versão defasada → 409.
     scope.route({
       method: 'DELETE',
       url: '/financial/documents/:id',
@@ -1013,7 +977,6 @@ const financialRoutes =
       schema: {
         params: documentIdParamSchema,
         body: cancelDocumentBodySchema,
-        // 204 sem body → sem response schema (convenção das rotas 204 deste projeto).
       } satisfies FastifyZodOpenApiSchema,
       handler: async (req, reply) => {
         const result = await deps.cancelDocument({
@@ -1025,7 +988,6 @@ const financialRoutes =
       },
     });
 
-    // GET /financial/documents — listagem paginada real (US1; read path no writer pool — ADR-0003).
     scope.route({
       method: 'GET',
       url: '/financial/documents',
@@ -1036,7 +998,6 @@ const financialRoutes =
       } satisfies FastifyZodOpenApiSchema,
       handler: async (req, reply) => {
         const q = req.query;
-        // #164: type/supplierRef aceitam single (retrocompat) ou lista → normaliza para o campo certo.
         const supplierFilter = Array.isArray(q.supplierRef)
           ? { supplierRefs: q.supplierRef }
           : q.supplierRef !== undefined
@@ -1052,7 +1013,7 @@ const financialRoutes =
           ...supplierFilter,
           ...typeFilter,
           ...dateWindowFromQuery(q, DATE_WINDOW_QUERY_FIELDS),
-          ...(q.q !== undefined ? { q: q.q } : {}), // #167: busca textual (já trimada pelo schema)
+          ...(q.q !== undefined ? { q: q.q } : {}),
           ...(q.contractRef !== undefined ? { contractRef: q.contractRef } : {}),
           ...(q.programRef !== undefined ? { programRef: q.programRef } : {}),
           ...(q.valorMin !== undefined ? { valorMin: q.valorMin } : {}),
@@ -1075,8 +1036,6 @@ const financialRoutes =
       },
     });
 
-    // GET /financial/payable-titles/counts — contagem agregada por status (#536). 1 request no lugar
-    // de ~6 (chips do grid). Rota estática — precede a lista `/payable-titles` (sem conflito no find-my-way).
     scope.route({
       method: 'GET',
       url: '/financial/payable-titles/counts',
@@ -1087,7 +1046,6 @@ const financialRoutes =
       } satisfies FastifyZodOpenApiSchema,
       handler: async (req, reply) => {
         const q = req.query;
-        // Filtro dos TÍTULOS (sem `status` — queremos o breakdown completo).
         const payableFilter: PayableListFilter = {
           ...(q.documentType !== undefined ? { documentType: q.documentType } : {}),
           ...(q.supplierRef !== undefined ? { supplierRef: q.supplierRef } : {}),
@@ -1096,8 +1054,6 @@ const financialRoutes =
         const counts = await deps.countPayableTitles(payableFilter);
         if (!counts.ok) return sendDomainError(reply, counts.error);
 
-        // Rascunho (Draft) vive na tabela de documentos (sem título) — reusa a listagem com pageSize 1
-        // só para o `total`, aplicando os mesmos filtros da lista.
         const draftFilter: DocumentListFilter = {
           status: 'Draft',
           ...(q.supplierRef !== undefined ? { supplierRef: q.supplierRef } : {}),
@@ -1119,8 +1075,6 @@ const financialRoutes =
       },
     });
 
-    // GET /financial/payable-titles — listagem payable-centric (#201/#222): pai + filhos como linhas
-    // pagáveis (status próprio por título). Distinta da busca de conciliação GET /payables?status=Paid.
     scope.route({
       method: 'GET',
       url: '/financial/payable-titles',
@@ -1152,11 +1106,6 @@ const financialRoutes =
       },
     });
 
-    // POST /financial/payables:batch — resolve payableId[] em lote (#357, ADR-0049). Custom method
-    // AIP-136: find-my-way trata ':' como início de parâmetro, então `/payables:batch` cru capturaria
-    // qualquer `/payables*` (ex.: POST /payablesXYZ → 200). A regex `^:batch$` fixa o literal e devolve
-    // 404 p/ paths irmãos fora do custom method (ver 000-request.md §Decisão de roteamento). Declarada
-    // como rota estática, antes de eventuais `/:id` irmãs.
     scope.route({
       method: 'POST',
       url: '/financial/payables:action(^:batch$)',
@@ -1178,9 +1127,6 @@ const financialRoutes =
       },
     });
 
-    // POST /financial/documents:batch — resolve documentId[] em lote (#358, ADR-0049). Custom method
-    // AIP-136: mesma técnica do payables:batch — a regex `^:batch$` fixa o literal e devolve 404 p/
-    // paths irmãos (ex.: POST /documentsXYZ). Declarada como rota estática, antes da `/:id` irmã.
     scope.route({
       method: 'POST',
       url: '/financial/documents:action(^:batch$)',
@@ -1202,27 +1148,6 @@ const financialRoutes =
       },
     });
 
-    // POST /financial/remittances — GERA a remessa (#720).
-    //
-    // ⚠️ Única rota do módulo cuja chamada MOVE DINHEIRO: consome NSA, prende os documentos e grava
-    // em `saida/`, e gravar ali é enfileirar pagamento no banco (ADR-0060).
-    //
-    // ⚠️ ESTA ROTA NÃO TEM GUARDA DE AUTORIZAÇÃO EFETIVA HOJE, e isso é decisão, não esquecimento.
-    //
-    // `hooks.authorize` abaixo é no-op sob `AUTH_RBAC_MODE=bypass` (ADR-0052), que é como todo
-    // ambiente roda — inclusive produção, por decisão do dono (#634). Na prática: **qualquer usuário
-    // autenticado gera remessa**, o que consome NSA, prende os documentos e grava em `saida/` —
-    // enfileirar pagamento no banco (ADR-0060), sem desfazer.
-    //
-    // Uma guarda por MODO viveu aqui e foi retirada (bloco acima). Uma guarda por PERMISSÃO chegou a
-    // ser desenhada e medida — `authorize` com `{ strict: true }`, cobrando `remittance:generate`
-    // mesmo sob bypass — e foi **recusada em 25/08/2026 pelo dono**: enquanto o modelo de permissões
-    // não for validado com a gerência e o time de negócio, nenhuma rota exige permissão, e a que
-    // move dinheiro não é exceção. Fixar permissão em código antes desse acordo é congelar um
-    // desenho que ainda vai mudar.
-    //
-    // **O gatilho para reabrir é de negócio, não técnico:** o aceite do modelo de permissões. Quem
-    // for reabrir, a análise já está feita (H1+H3, sessão de 25/08) e o custo medido: ~6 arquivos.
     scope.route({
       method: 'POST',
       url: '/financial/remittances',
@@ -1234,7 +1159,6 @@ const financialRoutes =
       handler: async (req, reply) => {
         const cedenteAccountId = CedenteAccountId.rehydrate(req.body.cedenteAccountId);
         if (!cedenteAccountId.ok) return sendDomainError(reply, 'financial-ref-invalid');
-        // #823: o autor do marco "Transmitido" na trilha de cada título.
         const generatedBy = UserRef.rehydrate(req.userId);
         if (!generatedBy.ok) return sendDomainError(reply, generatedBy.error);
 
@@ -1249,22 +1173,6 @@ const financialRoutes =
       },
     });
 
-    // POST /financial/remittances/:id/discard — DESCARTA a remessa e devolve os títulos (#792,
-    // ADR-0065 §4).
-    //
-    // ⚠️ **A assimetria com a geração, logo acima, é deliberada — não a "corrija".** A geração leva
-    // `refuseUnderRbacBypass` porque gravar em `saida/` é enfileirar pagamento no banco (ADR-0060), e
-    // sob `AUTH_RBAC_MODE=bypass` todo autenticado é super-usuário (ADR-0052): a rota se recusa
-    // sozinha em vez de confiar na disciplina de deploy.
-    //
-    // O descarte NÃO tem essa guarda, por decisão do Gabriel (24/08): ele **desfaz** um registro
-    // nosso e devolve títulos a `Approved` — nenhum efeito no banco, nenhum dinheiro em movimento —,
-    // e precisa funcionar em ambiente com bypass, que é como a demo roda. Copiar a guarda para cá
-    // deixaria a operação de correção indisponível justamente onde ela é mais necessária.
-    //
-    // A alçada é a MESMA da geração (`remittance:generate`), e não uma permissão nova: descartar
-    // libera título para entrar em remessa nova, então quem pode descartar é quem já pode disparar.
-    // Uma `remittance:discard` própria exigiria semeadura (#462/#496) sem separar poder algum.
     scope.route({
       method: 'POST',
       url: '/financial/remittances/:id/discard',
@@ -1284,13 +1192,6 @@ const financialRoutes =
       },
     });
 
-    // POST /financial/remittances:preview — pré-voo do lote (#720). Custom method AIP-136, mesma
-    // técnica do `payables:batch`: a regex `^:preview$` fixa o literal, senão `/remittances*`
-    // capturaria paths irmãos.
-    //
-    // Leitura pura, e é isso que a separa da geração: não consome NSA, não prende documento e não
-    // toca no bucket. Por isso exige `remittance:read`, não `remittance:generate` — conferir o que
-    // sai não é disparar pagamento.
     scope.route({
       method: 'POST',
       url: '/financial/remittances:action(^:preview$)',
@@ -1300,8 +1201,6 @@ const financialRoutes =
         response: { 200: remittancePreviewResponseSchema },
       } satisfies FastifyZodOpenApiSchema,
       handler: async (req, reply) => {
-        // Mesma reidratação da geração: o Zod garante o SHAPE (uuid bem-formado), o smart
-        // constructor garante a REGRA. A dupla validação é intencional (ADR-0027).
         const cedenteAccountId = CedenteAccountId.rehydrate(req.body.cedenteAccountId);
         if (!cedenteAccountId.ok) return sendDomainError(reply, 'financial-ref-invalid');
 
@@ -1314,8 +1213,6 @@ const financialRoutes =
       },
     });
 
-    // GET /financial/remittances — lista paginada de acompanhamento (#728). Leitura pura: não
-    // consome NSA nem toca no bucket, por isso exige `remittance:read`. Ordem por generatedAt DESC.
     scope.route({
       method: 'GET',
       url: '/financial/remittances',
@@ -1342,9 +1239,6 @@ const financialRoutes =
       },
     });
 
-    // GET /financial/remittances/:id — detalhe de uma remessa (#728), com os documentIds presos.
-    // `null` (não existe) → 404; id malformado → 400 (remittance-id-invalid). Ambos via sendResult
-    // com o mapa de erros da rota, sem inflar o error-mapping de escrita.
     scope.route({
       method: 'GET',
       url: '/financial/remittances/:id',
@@ -1361,71 +1255,27 @@ const financialRoutes =
       },
     });
 
-    // GET /financial/remittances/:id/file — baixa o arquivo QUE FOI AO BANCO.
-    //
-    // ⚠️ A restrição descrita abaixo está SUSPENSA por `FORCE_REMITTANCE_FILE_ROUTE` (ver o docblock
-    // da constante). Hoje a rota é registrada em TODO ambiente, produção inclusive. O texto original
-    // segue aqui porque é a intenção de origem e volta a valer inteira quando o toggle sair — não é
-    // descrição do comportamento atual.
-    //
-    // [intenção original] **Homologação apenas.** Não existe em produção: a rota nem é registrada,
-    // então lá o caminho é 404 por ausência, não 403 por decisão. É o mesmo mecanismo do Swagger em
-    // `shared/http/app.ts:148` e a diferença importa — um 403 confirma que o recurso existe, e a
-    // superfície que não se registra não tem como vazar por erro de permissão, de ordem de preHandler
-    // ou de bypass de RBAC (ADR-0052).
-    //
-    // [intenção original] Por que homologação: o arquivo carrega o cadastro bancário de todos os
-    // favorecidos do lote. Em homologação o dado é sintético e baixá-lo é como se confere layout com
-    // o banco; em produção o mesmo GET é uma exportação de dados de pagamento por HTTP, e isso pede
-    // decisão de negócio e trilha de auditoria que esta rota não tem.
-    //
-    // ⚠️ O discriminador nunca cumpriu a promessa, e é por isso que o toggle existe: `isProductionEnv`
-    // lê o `NODE_ENV`, e `Dockerfile:96` fixa `NODE_ENV=production` em toda imagem. Homologação, PBE e
-    // demo são `production` para o helper — a rota só existia em dev local. Corrigir de verdade é
-    // escolher um discriminador que saiba o que o `NODE_ENV` não sabe, e isso é a #822.
-    //
-    // Serve BYTES do objeto, nunca regeração (ver o docblock do use case) e nunca URL assinada
-    // (ADR-0050) — o backend lê do storage privado e repassa, como o proxy do comprovante-fonte.
-    // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- o OR é sempre verdadeiro DE PROPÓSITO; ver FORCE_REMITTANCE_FILE_ROUTE
-    if (!isProductionEnv(process.env) || FORCE_REMITTANCE_FILE_ROUTE) {
-      scope.route({
-        method: 'GET',
-        url: '/financial/remittances/:id/file',
-        preHandler: [hooks.requireAuth, hooks.authorize(FINANCIAL_PERMISSION.remittanceRead)],
-        schema: {
-          params: remittanceIdParamSchema,
-        } satisfies FastifyZodOpenApiSchema,
-        handler: async (req, reply) => {
-          const result = await deps.downloadRemittanceFile(req.params.id);
-          if (!result.ok) return sendDomainError(reply, result.error);
+    scope.route({
+      method: 'GET',
+      url: '/financial/remittances/:id/file',
+      preHandler: [hooks.requireAuth, hooks.authorize(FINANCIAL_PERMISSION.remittanceRead)],
+      schema: {
+        params: remittanceIdParamSchema,
+      } satisfies FastifyZodOpenApiSchema,
+      handler: async (req, reply) => {
+        const result = await deps.downloadRemittanceFile(req.params.id);
+        if (!result.ok) return sendDomainError(reply, result.error);
 
-          // `application/octet-stream` mesmo o conteúdo sendo texto posicional: o que se entrega é um
-          // arquivo para conferir ou reenviar, não um documento para o browser interpretar. Com
-          // `text/plain` o navegador abriria na aba e poderia normalizar quebra de linha ao salvar —
-          // e CNAB com terminador trocado é arquivo recusado pelo banco.
-          reply.header('content-type', 'application/octet-stream');
-          reply.header(
-            'content-disposition',
-            `attachment; filename="${sanitizeFilename(result.value.fileName)}"`,
-          );
-          // De qual prefixo veio. `falhas/` significa que o envio não completou, e quem baixa
-          // precisa saber disso ANTES de comparar bytes com o banco.
-          reply.header('x-van-object-key', result.value.key);
-          return reply.send(Buffer.from(result.value.bytes)) as unknown as Promise<void>;
-        },
-      });
-    }
+        reply.header('content-type', 'application/octet-stream');
+        reply.header(
+          'content-disposition',
+          `attachment; filename="${sanitizeFilename(result.value.fileName)}"`,
+        );
+        reply.header('x-van-object-key', result.value.key);
+        return reply.send(Buffer.from(result.value.bytes)) as unknown as Promise<void>;
+      },
+    });
 
-    // GET /financial/van-returns/quarantine — o que do prefixo de retorno NÃO tem direito de entrar
-    // (#753). É o que fecha o "consultável" da issue: sem esta rota a quarentena existiria só para
-    // quem tem acesso ao banco.
-    //
-    // Reusa `remittance:read` em vez de estrear uma permissão própria, e a escolha é deliberada:
-    // quem acompanha remessa é quem investiga o retorno — é a mesma frente operacional —, e uma
-    // permissão nova nasceria sem estar atribuída a papel nenhum, produzindo o 403 mudo do #403 no
-    // primeiro operador que abrisse a tela. Separar passa a valer no dia em que a quarentena expuser
-    // conteúdo do arquivo; hoje ela devolve chave, motivo e hash, que é menos do que a lista de
-    // remessas já mostra.
     scope.route({
       method: 'GET',
       url: '/financial/van-returns/quarantine',
@@ -1435,8 +1285,6 @@ const financialRoutes =
         response: { 200: vanReturnQuarantineResponseSchema },
       } satisfies FastifyZodOpenApiSchema,
       handler: async (req, reply) => {
-        // Default = só o que está PRESO. A pergunta operacional é "o que está parado agora"; o
-        // histórico sai apenas quando pedido explicitamente.
         const includeReleased = req.query.includeReleased === 'true';
         const result = await deps.listVanReturnQuarantine({ includeReleased });
         if (!result.ok) return sendDomainError(reply, result.error);
@@ -1447,8 +1295,6 @@ const financialRoutes =
               objectKey: q.key,
               reason: q.reason,
               observedSha256: q.observedSha256,
-              // O port omite o campo quando não há declaração; o DTO o expõe como `null`, para o
-              // consumidor distinguir "não havia" de "a API não manda este campo".
               expectedSha256: q.expectedSha256 ?? null,
               firstSeenAt: q.firstSeenAt,
               lastSeenAt: q.lastSeenAt,
@@ -1461,7 +1307,6 @@ const financialRoutes =
       },
     });
 
-    // GET /financial/documents/:id — detalhe completo.
     scope.route({
       method: 'GET',
       url: '/financial/documents/:id',
@@ -1475,7 +1320,6 @@ const financialRoutes =
       },
     });
 
-    // GET /financial/documents/:id/timeline — trilha por-campo (Time Travel, US2).
     scope.route({
       method: 'GET',
       url: '/financial/documents/:id/timeline',
@@ -1485,14 +1329,12 @@ const financialRoutes =
         response: { 200: documentTimelineResponseSchema },
       } satisfies FastifyZodOpenApiSchema,
       handler: async (req, reply) => {
-        // 1. Verificar existência do documento → 404 se não encontrado.
         const idR = DocumentId.rehydrate(req.params.id);
         if (!idR.ok) return sendDomainError(reply, 'document-id-invalid');
 
         const found = await deps.findDocumentById(idR.value);
         if (!found.ok) return sendDomainError(reply, found.error);
 
-        // 2. Buscar trilha.
         const result = await deps.getDocumentTimeline({ documentId: req.params.id });
         if (!result.ok) return sendDomainError(reply, result.error);
 
@@ -1500,9 +1342,6 @@ const financialRoutes =
       },
     });
 
-    // GET /financial/documents/:id/source-file — serve o comprovante-fonte INLINE (#62/Feature 2).
-    // Proxy: o backend lê os bytes do storage privado e os repassa (nunca URL/presigned — ADR-0050);
-    // a área de OCR da tela de edição renderiza o arquivo. 404 quando o documento não tem anexo.
     scope.route({
       method: 'GET',
       url: '/financial/documents/:id/source-file',
@@ -1531,7 +1370,6 @@ const financialRoutes =
       },
     });
 
-    // POST /financial/bank-statements — importa extrato OFX/CSV (US1 conciliação).
     scope.route({
       method: 'POST',
       url: '/financial/bank-statements',
@@ -1565,7 +1403,6 @@ const financialRoutes =
       },
     });
 
-    // GET /financial/bank-statements/:id/transactions — transações do extrato importado.
     scope.route({
       method: 'GET',
       url: '/financial/bank-statements/:id/transactions',
@@ -1582,16 +1419,12 @@ const financialRoutes =
       },
     });
 
-    // DELETE /financial/bank-statements/:id — exclui o extrato importado (hard delete; transações somem
-    // por FK cascade). GUARDA (sem cascata): 409 se houver transação conciliada (desfaça antes) ou período
-    // fechado (reabra antes); 404 se inexistente. 204 sem corpo.
     scope.route({
       method: 'DELETE',
       url: '/financial/bank-statements/:id',
       preHandler: [hooks.requireAuth, hooks.authorize(FINANCIAL_PERMISSION.reconciliationImport)],
       schema: {
         params: bankStatementIdParamSchema,
-        // 204 sem body → sem response schema (convenção das rotas 204 deste projeto).
       } satisfies FastifyZodOpenApiSchema,
       handler: async (req, reply) => {
         const result = await deps.deleteBankStatement({ statementId: req.params.id });
@@ -1600,7 +1433,6 @@ const financialRoutes =
       },
     });
 
-    // GET /financial/bank-statements/:id/suggestions — palpite de topo por transação (#174, lote).
     scope.route({
       method: 'GET',
       url: '/financial/bank-statements/:id/suggestions',
@@ -1616,7 +1448,6 @@ const financialRoutes =
       },
     });
 
-    // POST /financial/reconciliations — concilia transação↔título(s) (US2/US4). Nunca automático (R1).
     scope.route({
       method: 'POST',
       url: '/financial/reconciliations',
@@ -1627,8 +1458,6 @@ const financialRoutes =
       } satisfies FastifyZodOpenApiSchema,
       handler: async (req, reply) => {
         const body = req.body;
-        // exactOptionalPropertyTypes: monta a diferença omitindo chaves opcionais ausentes (não
-        // pode passar `categoryRef: undefined`). Mantém valueCents/treatment e só inclui o que veio.
         const difference =
           body.difference !== undefined
             ? {
@@ -1648,8 +1477,6 @@ const financialRoutes =
           payableIds: body.payableIds,
           ...(difference !== undefined ? { difference } : {}),
           ...(body.allocations !== undefined ? { allocations: body.allocations } : {}),
-          // M2: os 5 refs viajam JUNTOS ou nenhum. O schema já garante que o bloco, quando presente,
-          // está completo — nada de espalhar aqui, que é como o #505 nasceu no caminho vizinho.
           ...(body.taxonomy !== undefined ? { taxonomy: body.taxonomy } : {}),
           reconciledBy: req.userId,
         });
@@ -1666,7 +1493,6 @@ const financialRoutes =
       },
     });
 
-    // POST /financial/reconciliations/:id/undo — desfaz a conciliação (US3, R7).
     scope.route({
       method: 'POST',
       url: '/financial/reconciliations/:id/undo',
@@ -1694,7 +1520,6 @@ const financialRoutes =
       },
     });
 
-    // GET /financial/payables?status=Paid — títulos disponíveis para conciliar (US2).
     scope.route({
       method: 'GET',
       url: '/financial/payables',
@@ -1710,7 +1535,6 @@ const financialRoutes =
       },
     });
 
-    // GET /financial/statement-transactions/:id/suggestions — sugestões de match (US2, read; R1).
     scope.route({
       method: 'GET',
       url: '/financial/statement-transactions/:id/suggestions',
@@ -1726,8 +1550,6 @@ const financialRoutes =
       },
     });
 
-    // GET /financial/statement-transactions/:id/counterpart-suggestions — casa a transação real de B
-    // com a contrapartida esperada da transferência (#269/US2, read; R1).
     scope.route({
       method: 'GET',
       url: '/financial/statement-transactions/:id/counterpart-suggestions',
@@ -1743,8 +1565,6 @@ const financialRoutes =
       },
     });
 
-    // POST /financial/reconciliations/counterpart — confirma o casamento transação×contrapartida:
-    // concilia a perna de B (ManualEntry Transfer) e consome a contrapartida (#269/US2).
     scope.route({
       method: 'POST',
       url: '/financial/reconciliations/counterpart',
@@ -1771,8 +1591,6 @@ const financialRoutes =
       },
     });
 
-    // GET /financial/statement-transactions/:id/reconciliation — conciliação ativa da transação (#175).
-    // Destrava o "Desfazer" pós-reload (id p/ POST /reconciliations/:id/undo) + modal de detalhes.
     scope.route({
       method: 'GET',
       url: '/financial/statement-transactions/:id/reconciliation',
@@ -1784,14 +1602,7 @@ const financialRoutes =
       handler: async (req, reply) => {
         const result = await deps.getTransactionReconciliation({ transactionId: req.params.id });
         if (!result.ok) return sendDomainError(reply, result.error);
-        // #207: compõe o nome do executor server-side (ADR-0032). Graceful → null.
         const reconciledByName = await deps.resolveUserName(result.value.audit.reconciledBy);
-        // Categoria (ref → nome) — modal "Conciliação realizada". Lançamento manual tem precedência
-        // (fatia 1); senão, vem do documento do 1º título conciliado (fatia 2).
-        //
-        // #268: além do NOME (rótulo), a resposta passa a devolver os 5 refs vigentes — é deles que a
-        // tela precisa para reabrir o "Editar" já posicionado na classificação atual. O nome sozinho
-        // não serve: não dá para pré-selecionar um `<select>` com um rótulo.
         const manualEntry = result.value.manualEntry;
         let taxonomy =
           manualEntry === null
@@ -1818,7 +1629,6 @@ const financialRoutes =
       },
     });
 
-    // POST /financial/statement-transactions/:id/reject-suggestion — rejeita sugestão (US2).
     scope.route({
       method: 'POST',
       url: '/financial/statement-transactions/:id/reject-suggestion',
@@ -1839,7 +1649,6 @@ const financialRoutes =
       },
     });
 
-    // POST /financial/statement-transactions/:id/manual-entry — lançamento manual (US5; transação sem título).
     scope.route({
       method: 'POST',
       url: '/financial/statement-transactions/:id/manual-entry',
@@ -1880,10 +1689,8 @@ const financialRoutes =
             reconciliationId: String(result.value.reconciliationId),
             type: 'ManualEntry' as const,
             manualEntryId: String(result.value.manualEntryId),
-            // #502/S2: ecoa o carimbo de taxonomia recebido (opaco; null quando ausente — back-compat).
             budgetPlanRef: body.budgetPlanRef ?? null,
             subcategoryRef: body.subcategoryRef ?? null,
-            // #370: eco dos campos de documento (documentValueCents já com o default do domínio aplicado).
             documentNumber: result.value.documentNumber,
             documentType: result.value.documentType,
             issueDate:
@@ -1897,7 +1704,6 @@ const financialRoutes =
       },
     });
 
-    // POST /financial/reconciliations/batch — conciliação em lote (US5; N transações × 1 template).
     scope.route({
       method: 'POST',
       url: '/financial/reconciliations/batch',
@@ -1911,11 +1717,6 @@ const financialRoutes =
         const t = body.template;
         const result = await deps.confirmBatch({
           transactionIds: body.transactionIds,
-          // Bridge undefined→omitido (exactOptionalPropertyTypes vs Zod .optional()).
-          // #505: os CINCO níveis atravessam. `budgetPlanRef` e `subcategoryRef` sempre existiram no
-          // `manualEntryBodySchema` (o mesmo schema desta rota) e no `recordManualEntry` do outro
-          // lado — o descarte acontecia AQUI, neste mapeamento, e por isso não havia erro nenhum
-          // para investigar: o lote gravava três de cinco e reportava sucesso.
           template: {
             type: t.type,
             ...(t.supplierRef !== undefined ? { supplierRef: t.supplierRef } : {}),
@@ -1934,7 +1735,6 @@ const financialRoutes =
           ok({
             created: result.value.created,
             reconciliationIds: result.value.reconciliationIds.map((id) => String(id)),
-            // Code público estável por transação falha (não vaza o slug interno — OWASP API8).
             failed: result.value.failed.map((f) => ({
               transactionId: f.transactionId,
               error: toPublicCode(f.error),
@@ -1945,7 +1745,6 @@ const financialRoutes =
       },
     });
 
-    // GET /financial/reconciliation-periods?debitAccountRef=... — lista períodos da conta (#173).
     scope.route({
       method: 'GET',
       url: '/financial/reconciliation-periods',
@@ -1959,7 +1758,6 @@ const financialRoutes =
           debitAccountRef: req.query.debitAccountRef,
         });
         if (!result.ok) return sendDomainError(reply, result.error);
-        // #207: resolve o nome de cada closer distinto server-side (ADR-0032). Graceful → null.
         const closerIds = [
           ...new Set(result.value.flatMap((p) => (p.closedBy !== null ? [p.closedBy] : []))),
         ];
@@ -1977,7 +1775,6 @@ const financialRoutes =
       },
     });
 
-    // POST /financial/reconciliation-periods/close — fecha o período (US6, FR-013).
     scope.route({
       method: 'POST',
       url: '/financial/reconciliation-periods/close',
@@ -2003,7 +1800,6 @@ const financialRoutes =
       },
     });
 
-    // POST /financial/reconciliation-periods/:id/reopen — reabre o período (#203, Closed → Open).
     scope.route({
       method: 'POST',
       url: '/financial/reconciliation-periods/:id/reopen',
@@ -2026,7 +1822,6 @@ const financialRoutes =
       },
     });
 
-    // GET /financial/reconciliation-periods/:id/export?format=ofx|csv|csv-nibo — exporta a conciliação (US6 + #146).
     scope.route({
       method: 'GET',
       url: '/financial/reconciliation-periods/:id/export',
@@ -2034,7 +1829,6 @@ const financialRoutes =
       schema: {
         params: reconciliationPeriodIdParamSchema,
         querystring: exportReconciliationQuerySchema,
-        // Resposta é arquivo texto (OFX/CSV) — sem response schema JSON (convenção das rotas não-JSON).
       } satisfies FastifyZodOpenApiSchema,
       handler: async (req, reply) => {
         const { format } = req.query;
@@ -2049,7 +1843,6 @@ const financialRoutes =
             .header('content-type', 'text/csv; charset=utf-8')
             .send(result.value.content) as unknown as Promise<void>;
         }
-        // format narrowed to 'ofx' | 'csv' após o branch csv-nibo acima.
         const result = await deps.exportReconciliation({
           by: 'period',
           periodId: req.params.id,
@@ -2064,9 +1857,6 @@ const financialRoutes =
       },
     });
 
-    // GET /financial/reconciliation/export?debitAccountRef=…&periodStart=…&periodEnd=…&format=… (#649)
-    // Export por CONTA + INTERVALO, sem periodId — exporta a qualquer momento, sem período fechado
-    // (o export nunca dependeu de `status`; o período era só carona da tripla). Mantém a rota `:id`.
     scope.route({
       method: 'GET',
       url: '/financial/reconciliation/export',
@@ -2076,7 +1866,6 @@ const financialRoutes =
       } satisfies FastifyZodOpenApiSchema,
       handler: async (req, reply) => {
         const { debitAccountRef, periodStart, periodEnd, format } = req.query;
-        // `new Date('YYYY-MM-DD')` = UTC 00:00 — IDÊNTICO ao close (schemas.ts) → export idêntico.
         const range = {
           by: 'range' as const,
           debitAccountRef,
@@ -2101,8 +1890,6 @@ const financialRoutes =
       },
     });
 
-    // ─── Conta-cedente (019 — CRUD + encerrar) ─────────────────────────────────
-    // POST /financial/cedente-accounts — cria conta (bank-account:write).
     scope.route({
       method: 'POST',
       url: '/financial/cedente-accounts',
@@ -2138,7 +1925,6 @@ const financialRoutes =
       },
     });
 
-    // GET /financial/categories — dados de referência de categorização (020 · US1, reference:read).
     scope.route({
       method: 'GET',
       url: '/financial/categories',
@@ -2153,7 +1939,6 @@ const financialRoutes =
       },
     });
 
-    // GET /financial/cost-centers — dados de referência de rateio (020 · US2, reference:read).
     scope.route({
       method: 'GET',
       url: '/financial/cost-centers',
@@ -2168,7 +1953,6 @@ const financialRoutes =
       },
     });
 
-    // GET /financial/programs — passthrough da fonte canônica de programa (020 · US3, reference:read).
     scope.route({
       method: 'GET',
       url: '/financial/programs',
@@ -2183,8 +1967,34 @@ const financialRoutes =
       },
     });
 
-    // GET /financial/document-types/metadata — catálogo estático por tipo de documento (#292,
-    // reference:read). Domínio PURO (sem I/O): não usa `deps`/port, só `allMetadata()`.
+    scope.route({
+      method: 'GET',
+      url: '/financial/documents/duplicate-check',
+      preHandler: [hooks.requireAuth, hooks.authorize(FINANCIAL_PERMISSION.read)],
+      schema: {
+        querystring: duplicateCheckQuerySchema,
+        response: { 200: duplicateCheckResponseSchema },
+      } satisfies FastifyZodOpenApiSchema,
+      handler: async (req, reply) => {
+        const q = req.query;
+        const identity = duplicateQueryOf(q, q.documentId);
+        if (identity === null) return sendDomainError(reply, 'document-incomplete');
+        const result = await deps.findDuplicateDocument(identity);
+        if (!result.ok) return sendDomainError(reply, result.error);
+        const finding = result.value;
+        const dto: DuplicateCheckResponseDto =
+          finding === null
+            ? { duplicate: false, reason: null, existingDocumentId: null, message: null }
+            : {
+                duplicate: true,
+                reason: finding.error === 'document-duplicate-access-key' ? 'access-key' : 'number',
+                existingDocumentId: String(finding.existingId),
+                message: toPublicMessage(finding.error),
+              };
+        return sendResult(reply, ok(dto), { ok: 200 });
+      },
+    });
+
     scope.route({
       method: 'GET',
       url: '/financial/document-types/metadata',
@@ -2197,9 +2007,6 @@ const financialRoutes =
       },
     });
 
-    // GET /financial/dashboard/recent-payments — widget "Últimos pagamentos" (#239, reference:read).
-    // Top-5 títulos Pagos, ordenados por data de pagamento (paidAt) desc. Read-model `fin_payable_view`
-    // (#235/ADR-0022) alimentado assincronamente pelo worker payable-view-projection.
     scope.route({
       method: 'GET',
       url: '/financial/dashboard/recent-payments',
@@ -2214,10 +2021,6 @@ const financialRoutes =
       },
     });
 
-    // GET /financial/dashboard/no-contract-suppliers — widget "Fornecedores sem Contrato" (#242,
-    // reference:read). Top-5 fornecedores sem contrato por total desc (corte no SQL — reader.listTop;
-    // desempate estável por supplier_ref asc). Reusa o read path do REP-2/#240 (mesma agregação de
-    // fin_payable_view ⟕ fin_supplier_view). Molde: GET /financial/dashboard/recent-payments (#239).
     scope.route({
       method: 'GET',
       url: '/financial/dashboard/no-contract-suppliers',
@@ -2232,10 +2035,6 @@ const financialRoutes =
       },
     });
 
-    // GET /financial/dashboard/cost-centers — KPI "Despesas por Centro de Custo" (#241, reference:read).
-    // Base = títulos Pagos no mês de referência (M-1, paid_at); variação M-1 vs M-2 (motor #237). O
-    // reader agrega fin_payable_view por CC em 2 baldes de mês (as janelas vêm do clock da composição);
-    // o assembler puro monta totalExpenses/variation/topCostCenter/distribution. Molde: no-contract-suppliers.
     scope.route({
       method: 'GET',
       url: '/financial/dashboard/cost-centers',
@@ -2250,7 +2049,6 @@ const financialRoutes =
       },
     });
 
-    // GET /financial/cedente-accounts — lista (bank-account:read).
     scope.route({
       method: 'GET',
       url: '/financial/cedente-accounts',
@@ -2260,8 +2058,6 @@ const financialRoutes =
         response: { 200: cedenteAccountListResponseSchema },
       } satisfies FastifyZodOpenApiSchema,
       handler: async (req, reply) => {
-        // #89c F1: saldo atual (abertura + Σ extratos) por conta junto da listagem.
-        // #293: `?status=active` filtra contas encerradas para o seletor "Pagar da Conta".
         const result = await deps.listCedenteAccountsWithBalance({
           onlyActive: req.query.status === 'active',
         });
@@ -2279,7 +2075,6 @@ const financialRoutes =
       },
     });
 
-    // GET /financial/cedente-accounts/:id — consulta por id (bank-account:read).
     scope.route({
       method: 'GET',
       url: '/financial/cedente-accounts/:id',
@@ -2298,8 +2093,6 @@ const financialRoutes =
       },
     });
 
-    // GET /financial/cedente-accounts/:id/statement — read-model do extrato por período (#139).
-    // `to` é estendido ao fim do dia (UTC) para incluir todo o dia final do intervalo.
     scope.route({
       method: 'GET',
       url: '/financial/cedente-accounts/:id/statement',
@@ -2321,7 +2114,6 @@ const financialRoutes =
       },
     });
 
-    // PATCH /financial/cedente-accounts/:id — edita (bank-account:write; FR-008 trava dados bancários).
     scope.route({
       method: 'PATCH',
       url: '/financial/cedente-accounts/:id',
@@ -2345,7 +2137,6 @@ const financialRoutes =
           ...(b.typeLabel !== undefined ? { typeLabel: b.typeLabel } : {}),
           ...(b.nickname !== undefined ? { nickname: b.nickname } : {}),
           ...(b.bankName !== undefined ? { bankName: b.bankName } : {}),
-          // Money em string de centavos na borda (convenção do módulo) → número no domínio.
           ...(b.openingBalanceCents !== undefined
             ? { openingBalanceCents: Number(b.openingBalanceCents) }
             : {}),
@@ -2358,7 +2149,6 @@ const financialRoutes =
       },
     });
 
-    // POST /financial/cedente-accounts/:id/close — encerra (bank-account:write).
     scope.route({
       method: 'POST',
       url: '/financial/cedente-accounts/:id/close',
@@ -2374,11 +2164,6 @@ const financialRoutes =
       },
     });
 
-    // POST /financial/cedente-accounts/:id/reopen — desfaz o encerramento (#995 B1).
-    //
-    // ⚠️ POST e não PATCH: é uma TRANSIÇÃO de estado nomeada, irmã do `close`, e não a edição de um
-    // campo. O `PATCH` do recurso segue sem aceitar `status` — o que impede que reabrir vire efeito
-    // colateral de quem só queria trocar o apelido.
     scope.route({
       method: 'POST',
       url: '/financial/cedente-accounts/:id/reopen',
@@ -2394,11 +2179,6 @@ const financialRoutes =
       },
     });
 
-    // DELETE /financial/cedente-accounts/:id — exclui (#995 B3). SOFT delete: a linha permanece.
-    //
-    // ⚠️ Responde 200 com o recurso, e não 204: a conta continua EXISTINDO (é soft delete), e o
-    // corpo é o que permite ao front confirmar o novo `status` sem uma segunda chamada. Um 204 diria
-    // "não há mais nada aqui", que é falso — o histórico segue alcançável por este mesmo id.
     scope.route({
       method: 'DELETE',
       url: '/financial/cedente-accounts/:id',

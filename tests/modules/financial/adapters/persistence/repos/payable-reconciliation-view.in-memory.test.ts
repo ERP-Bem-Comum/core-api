@@ -1,7 +1,3 @@
-// Unit (#323) — PayableReconciliationView InMemory: `searchPaid` reflete o MESMO critério do adapter
-// real (paridade com o grid Contas a Pagar). Regressão: "TODO título pago aparece na conciliação".
-// Candidato ⇔ (documento Pago  OU  título Paid)  E  título ≠ Reconciled.
-
 import { describe, it, before } from 'node:test';
 import { strict as assert } from 'node:assert';
 
@@ -26,21 +22,17 @@ const payable = (documentId: string, status: DocumentStatus): PayableRecord => (
 });
 
 describe('PayableReconciliationView InMemory — searchPaid (#323)', () => {
-  // Documento PAGO com 3 títulos: 1 líquido Paid + 2 retenções (IRRF Open, CSRF Approved).
   const paidDoc = newUuid();
   const netPaid = payable(paidDoc, 'Paid');
   const irrfOpen = payable(paidDoc, 'Open');
   const csrfApproved = payable(paidDoc, 'Approved');
 
-  // Documento PAGO com um título já CONCILIADO (salvaguarda: não reofertar).
   const reconciledDoc = newUuid();
   const alreadyReconciled = payable(reconciledDoc, 'Reconciled');
 
-  // Documento NÃO-PAGO (Open) com títulos abertos → nenhum candidato.
   const openDoc = newUuid();
   const openNet = payable(openDoc, 'Open');
 
-  // Borda (P.O.): título individualmente Paid cujo DOCUMENTO não está Pago → deve aparecer (via OR).
   const edgeDoc = newUuid();
   const edgePaid = payable(edgeDoc, 'Paid');
 

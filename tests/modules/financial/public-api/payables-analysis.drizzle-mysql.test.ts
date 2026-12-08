@@ -1,14 +1,3 @@
-/**
- * Integração (REP-3 · #114/#446 Slice C) — openPayablesAnalysisReader (financial public-api).
- * Agrega `fin_payable_view` por **Plano Orçamentário × centro-de-custo × mês** (DATE_FORMAT
- * due_date), filtrando período half-open [dueStart, dueEnd) e excluindo Cancelled. Valida contra
- * MySQL real (x99). #446: a raiz é o `budget_plan_ref` (carimbado no Slice B); a CATEGORIA saiu do
- * grão. Nome da folha (CC) via LEFT JOIN `fin_cost_centers`; o rótulo do plano é costurado no
- * reports (sem JOIN cross-módulo aqui).
- *
- * GATE: só roda com MYSQL_INTEGRATION=1 (suíte `financial`).
- */
-
 import { describe, it, before, after, beforeEach } from 'node:test';
 import { strict as assert } from 'node:assert';
 import process from 'node:process';
@@ -48,11 +37,7 @@ if (!process.env['MYSQL_INTEGRATION']) {
     });
 
     beforeEach(async () => {
-      // `fin_payable_view` é read-model sem seed de migration e a asserção de contagem exige
-      // exclusividade → o teste é dono da tabela inteira.
       await handle.db.delete(handle.schema.finPayableView);
-      // `fin_cost_centers` TEM seed (migration 0035) do qual outros testes da suíte dependem —
-      // limpar só os ids deste teste, nunca a tabela.
       await handle.db
         .delete(handle.schema.finCostCenters)
         .where(inArray(handle.schema.finCostCenters.id, [CC_1]));
@@ -93,7 +78,6 @@ if (!process.env['MYSQL_INTEGRATION']) {
         .values({ id: CC_1, code: 'CC-001', name: 'Administrativo', active: true });
 
       await handle.db.insert(handle.schema.finPayableView).values([
-        // dentro do período (jul + ago 2026) — Plano A no CC_1
         payable({
           payableId: '11000000-0000-4000-8000-000000000011',
           budgetPlanRef: PLAN_A,
@@ -110,7 +94,6 @@ if (!process.env['MYSQL_INTEGRATION']) {
           status: 'Approved',
           dueDate: '2026-08-10',
         }),
-        // Plano B, sem CC → grupo folha id null
         payable({
           payableId: '31000000-0000-4000-8000-000000000031',
           budgetPlanRef: PLAN_B,
@@ -119,7 +102,6 @@ if (!process.env['MYSQL_INTEGRATION']) {
           status: 'Paid',
           dueDate: '2026-07-20',
         }),
-        // antes do período (< dueStart) → fora
         payable({
           payableId: '41000000-0000-4000-8000-000000000041',
           budgetPlanRef: PLAN_A,
@@ -128,7 +110,6 @@ if (!process.env['MYSQL_INTEGRATION']) {
           status: 'Open',
           dueDate: '2026-06-15',
         }),
-        // >= dueEnd (half-open) → fora
         payable({
           payableId: '51000000-0000-4000-8000-000000000051',
           budgetPlanRef: PLAN_A,
@@ -137,7 +118,6 @@ if (!process.env['MYSQL_INTEGRATION']) {
           status: 'Open',
           dueDate: '2026-09-05',
         }),
-        // Cancelled → fora
         payable({
           payableId: '61000000-0000-4000-8000-000000000061',
           budgetPlanRef: PLAN_A,
@@ -157,7 +137,6 @@ if (!process.env['MYSQL_INTEGRATION']) {
 
       assert.equal(r.ok, true, JSON.stringify(r));
       if (!r.ok) return;
-      // 3 grupos: (A,CC1,jul) (A,CC1,ago) (B,null,jul)
       assert.equal(r.value.length, 3, JSON.stringify(r.value));
       const key = (x: {
         budgetPlanRef: string | null;
@@ -190,7 +169,6 @@ if (!process.env['MYSQL_INTEGRATION']) {
         .insert(handle.schema.finCostCenters)
         .values({ id: CC_1, code: 'CC-001', name: 'Administrativo', active: true });
 
-      // Duas linhas no MESMO grão (Plano A × CC_1 × jul) — só diferem nos refs de recorte.
       await handle.db.insert(handle.schema.finPayableView).values([
         payable({
           payableId: '12000000-0000-4000-8000-000000000012',
@@ -233,9 +211,7 @@ if (!process.env['MYSQL_INTEGRATION']) {
         };
       };
 
-      // Sem filtro: 1 grupo (A×CC1×jul), soma das duas linhas.
       assert.deepEqual(await totalOf({}), { groups: 1, total: 140000 });
-      // Cada recorte mantém 1 grupo (grão intocado) e estreita o total.
       assert.deepEqual(await totalOf({ categoryRef: CAT_X }), { groups: 1, total: 100000 });
       assert.deepEqual(await totalOf({ subcategoryRef: SUB_2 }), { groups: 1, total: 40000 });
       assert.deepEqual(await totalOf({ programRef: PROG_2 }), { groups: 1, total: 40000 });

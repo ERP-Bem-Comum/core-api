@@ -1,6 +1,3 @@
-// Contract mapper para MySQL (dialeto único — ADR-0020).
-// `DATETIME(3)` retorna `Date` nativo (schemas/mysql.ts: `datetime(..., { mode: 'date' })`).
-
 import { type Result, ok, err } from '../../../../../shared/primitives/result.ts';
 import type {
   Contract,
@@ -28,12 +25,6 @@ import type { contracts as contractsTable } from '../schemas/mysql.ts';
 export type ContractRow = typeof contractsTable.$inferSelect;
 export type ContractInsert = typeof contractsTable.$inferInsert;
 
-// ─── Tagged error variants (Padrão D — DO D§22/23/24) ────────────────────────
-//
-// Cada variant carrega payload de evidência da colisão (DO D§23).
-// Case constructors são free functions (DO D§22 — module-as-namespace).
-// Padrão espelha `src/modules/contracts/domain/contract/errors.ts`.
-
 export type ContractMapperInvalidId = Readonly<{
   tag: 'ContractMapperInvalidId';
   attemptedValue: string;
@@ -44,7 +35,6 @@ export type ContractMapperInvalidStatus = Readonly<{
   attemptedValue: string;
 }>;
 
-// CTR-NUMBER-PROGRAM: classificação corrompida no banco (fora de CT|OS).
 export type ContractMapperInvalidClassification = Readonly<{
   tag: 'ContractMapperInvalidClassification';
   attemptedValue: string;
@@ -62,7 +52,6 @@ export type ContractMapperInvalidPeriod = Readonly<{
   reason: string;
 }>;
 
-// Coluna de vigência que o banco devolveu como `Date` inválido; `reason` é o erro do kernel.
 export type ContractMapperInvalidDate = Readonly<{
   tag: 'ContractMapperInvalidDate';
   column: 'originalPeriodStart' | 'originalPeriodEnd' | 'currentPeriodStart' | 'currentPeriodEnd';
@@ -80,9 +69,6 @@ export type ContractMapperInvalidEndedAt = Readonly<{
   endedAtPresent: boolean;
 }>;
 
-// ADR-0023: inconsistência entre `status` e a presença da vigência/assinatura.
-// `Pending` exige vigência NULL; estados efetivos exigem vigência preenchida.
-// (O CHECK `pending_consistency_chk` evita gravar; este erro é a rede do mapper.)
 export type ContractMapperInvalidPendingShape = Readonly<{
   tag: 'ContractMapperInvalidPendingShape';
   status: ContractStatus;
@@ -95,8 +81,6 @@ export type ContractMapperInvalidContractor = Readonly<{
   attemptedId: string;
 }>;
 
-// ─── Union ────────────────────────────────────────────────────────────────────
-
 export type ContractMapperError =
   | ContractMapperInvalidId
   | ContractMapperInvalidStatus
@@ -108,11 +92,6 @@ export type ContractMapperError =
   | ContractMapperInvalidEndedAt
   | ContractMapperInvalidPendingShape
   | ContractMapperInvalidContractor;
-
-// ─── Case constructors (Padrão D — free functions, DO D§22) ──────────────────
-//
-// Cada constructor declara o subtipo exato que produz — preserva narrowing
-// nos callers via `r.error.tag === 'ContractMapperInvalidId'`.
 
 export const contractMapperInvalidId = (attemptedValue: string): ContractMapperInvalidId => ({
   tag: 'ContractMapperInvalidId',
@@ -185,17 +164,12 @@ export const contractMapperInvalidContractor = (
   attemptedId,
 });
 
-// ─── Helpers internos ────────────────────────────────────────────────────────
-
 const KNOWN_STATUSES = ['Pending', 'Active', 'Expired', 'Terminated', 'Cancelled'] as const;
 const isStatus = (v: string): v is (typeof KNOWN_STATUSES)[number] =>
   (KNOWN_STATUSES as readonly string[]).includes(v);
 
 const isPeriodKind = (v: string): v is PeriodKindRaw => v === 'Fixed' || v === 'Indefinite';
 
-// Traduz o PeriodMapperError heterogêneo para o erro do contrato: data inválida vira
-// `ContractMapperInvalidDate` com o nome da coluna da row; o resto vira
-// `ContractMapperInvalidPeriod` com o literal (PeriodError) ou a tag (erro tagged) como reason.
 const periodMapperErrorToContract = (
   field: 'originalPeriod' | 'currentPeriod',
   e: PeriodMapperError,
@@ -216,8 +190,6 @@ export const contractToInsert = (
 ): { row: ContractInsert; homologatedAmendmentIds: readonly string[] } => {
   const orig = periodToColumns(c.originalPeriod);
 
-  // ADR-0023/0039: `Pending` e `Cancelled` não têm assinatura nem vigência efetiva
-  // (colunas NULL). `Cancelled` (terminal) carrega `endedAt`; `Pending` não.
   if (c.status === 'Pending' || c.status === 'Cancelled') {
     return {
       row: {
@@ -243,7 +215,6 @@ export const contractToInsert = (
         budgetPlanId: c.budgetPlanId,
         categorizacao: c.categorizacao,
         centroDeCusto: c.centroDeCusto,
-        // CTR-TAXONOMY-REFS: refs da árvore do plano — string pura, copiada 1:1 (padrão program/budget).
         costCenterRef: c.costCenterRef,
         categoryRef: c.categoryRef,
         subcategoryRef: c.subcategoryRef,
@@ -255,7 +226,6 @@ export const contractToInsert = (
     };
   }
 
-  // `c` é efetivo (Active | Expired | Terminated) — vigência presente.
   const curr = periodToColumns(c.currentPeriod);
   return {
     row: {
@@ -273,10 +243,7 @@ export const contractToInsert = (
       currentPeriodStart: curr.start,
       currentPeriodEnd: curr.end,
       status: c.status,
-      // `endedAt` só existe em ExpiredContract / TerminatedContract (DO C§29).
-      // ActiveContract não tem o campo — usa null para a coluna MySQL.
       endedAt: c.status === 'Active' ? null : c.endedAt,
-      // Motivo só existe em TerminatedContract; demais estados → null (CHECK no schema).
       terminationReason: c.status === 'Terminated' ? c.terminationReason : null,
       contractorType: c.contractor.type,
       contractorId: c.contractor.id as unknown as string,
@@ -285,7 +252,6 @@ export const contractToInsert = (
       budgetPlanId: c.budgetPlanId,
       categorizacao: c.categorizacao,
       centroDeCusto: c.centroDeCusto,
-      // CTR-TAXONOMY-REFS: refs da árvore do plano — string pura, copiada 1:1 (padrão program/budget).
       costCenterRef: c.costCenterRef,
       categoryRef: c.categoryRef,
       subcategoryRef: c.subcategoryRef,
@@ -319,17 +285,14 @@ export const contractFromRow = (
   });
   if (!origPeriod.ok) return err(periodMapperErrorToContract('originalPeriod', origPeriod.error));
 
-  // Contratado — reidrata e valida (rejeita estado inválido vindo do banco).
   const contractorR = ContractorRef.make(row.contractorType, row.contractorId);
   if (!contractorR.ok)
     return err(contractMapperInvalidContractor(row.contractorType, row.contractorId));
 
-  // CTR-NUMBER-PROGRAM: classificação restrita a CT|OS (CHECK garante; defesa em profundidade).
   if (row.classification !== 'CT' && row.classification !== 'OS') {
     return err(contractMapperInvalidClassification(row.classification));
   }
 
-  // Campos de cadastro — comuns a todos os estados (inclusive Pending).
   const registration = {
     id: idR.value,
     sequentialNumber: row.sequentialNumber,
@@ -343,7 +306,6 @@ export const contractFromRow = (
     budgetPlanId: row.budgetPlanId,
     categorizacao: row.categorizacao,
     centroDeCusto: row.centroDeCusto,
-    // CTR-TAXONOMY-REFS: refs da árvore do plano — string pura, sem rehydrate (padrão program/budget).
     costCenterRef: row.costCenterRef,
     categoryRef: row.categoryRef,
     subcategoryRef: row.subcategoryRef,
@@ -352,9 +314,6 @@ export const contractFromRow = (
     telephone: row.telephone,
   } as const;
 
-  // ADR-0023: `Pending` bifurca ANTES de exigir vigência/assinatura. As colunas
-  // efetivas devem vir NULL (garantido pelo CHECK `pending_consistency_chk`);
-  // defesa em profundidade rejeita shape corrompido.
   if (row.status === 'Pending') {
     if (row.signedAt !== null || row.currentValueCents !== null || row.currentPeriodKind !== null) {
       return err(contractMapperInvalidPendingShape('Pending', true));
@@ -363,9 +322,6 @@ export const contractFromRow = (
     return ok(pending);
   }
 
-  // ADR-0039: `Cancelled` é terminal mas registration-only (signed/current NULL) —
-  // como Pending, mas com `endedAt` preenchido. Defesa em profundidade contra shape
-  // corrompido (CHECKs `pending_consistency` + `ended_at_consistency` garantem na gravação).
   if (row.status === 'Cancelled') {
     if (row.signedAt !== null || row.currentValueCents !== null || row.currentPeriodKind !== null) {
       return err(contractMapperInvalidPendingShape('Cancelled', true));
@@ -379,8 +335,6 @@ export const contractFromRow = (
     return ok(cancelled);
   }
 
-  // Estados efetivos (Active | Expired | Terminated) — exigem vigência + assinatura
-  // não-nulas (CHECK `pending_consistency_chk` garante; guard defensivo + narrowing).
   if (
     row.signedAt === null ||
     row.currentValueCents === null ||
@@ -408,7 +362,6 @@ export const contractFromRow = (
     homologatedIds.push(r.value);
   }
 
-  // Núcleo efetivo (cadastro + vigência), excluindo status e endedAt.
   const core = {
     ...registration,
     signedAt: row.signedAt,
@@ -417,36 +370,26 @@ export const contractFromRow = (
     homologatedAmendmentIds: homologatedIds,
   } as const;
 
-  // Switch exaustivo em `row.status` decide o subtipo refinado (DO D§20).
-  // Shapes impossíveis (bicondicional endedAt ↔ status violada) retornam
-  // err(contractMapperInvalidEndedAt(...)) — Padrão D, payload de evidência.
   switch (row.status) {
     case 'Active': {
-      // Active + endedAt preenchido = estado corrompido no DB (DON'T C§29).
       if (row.endedAt !== null) return err(contractMapperInvalidEndedAt('Active', true));
       const contract: ActiveContract = { ...core, status: 'Active' };
       return ok(contract);
     }
     case 'Expired': {
-      // Expired + endedAt null = estado corrompido no DB (DON'T C§29).
       if (row.endedAt === null) return err(contractMapperInvalidEndedAt('Expired', false));
       const contract: ExpiredContract = { ...core, status: 'Expired', endedAt: row.endedAt };
       return ok(contract);
     }
     case 'Terminated': {
-      // Terminated + endedAt null = estado corrompido no DB (DON'T C§29).
       if (row.endedAt === null) return err(contractMapperInvalidEndedAt('Terminated', false));
       const contract: TerminatedContract = {
         ...core,
         status: 'Terminated',
         endedAt: row.endedAt,
-        // Terminated legado (pré-feature) pode ter motivo null.
         terminationReason: row.terminationReason ?? null,
       };
       return ok(contract);
     }
   }
-  // Switch acima é exaustivo sobre ContractStatus ('Active' | 'Expired' | 'Terminated').
-  // tsconfig.noFallthroughCasesInSwitch + isStatus guard garantem que row.status
-  // só pode ser um desses três valores ao chegar aqui. Sem `default` com `throw`.
 };

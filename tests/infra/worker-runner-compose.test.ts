@@ -1,31 +1,14 @@
-/**
- * CORE-WORKER-CONSOLIDATION-DEPLOY — Wave W0 (RED)
- *
- * Valida a CONSOLIDAÇÃO dos workers no compose (#407, Fatia 2): os 6 serviços standalone do
- * profile `workers` viram 3 serviços de GRUPO (`worker-outbox`, `worker-projections`,
- * `worker-email`), cada um rodando o worker-runner (`src/workers/runner/run.ts`) com
- * `WORKER_GROUP` + a união dos secrets do grupo. Sem subir container — só `docker compose
- * config` (resolve profiles/secrets/env/anchors).
- *
- * Skip-guard (FIN-TEST-INFRA-SKIP-GUARD): pulado sem o plugin `docker compose` no PATH —
- * NUNCA falha por ambiente.
- *
- * RED esperado: o compose ainda expõe os 6 serviços antigos; os 3 de grupo não existem.
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 import { spawnSync } from 'node:child_process';
 import { resolve, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 
-const HERE = fileURLToPath(new URL('.', import.meta.url));
+const HERE = import.meta.dirname;
 const PROJECT_ROOT = resolve(HERE, '..', '..');
 const COMPOSE_YAML = join(PROJECT_ROOT, 'compose.yaml');
 
 const RUNNER = 'src/workers/runner/run.ts';
 
-// Serviços de grupo esperados após a consolidação → contrato de secrets + WORKER_GROUP.
 const EXPECTED = {
   'worker-outbox': {
     group: 'outbox',
@@ -41,7 +24,6 @@ const EXPECTED = {
   },
 } as const;
 
-// Nomes standalone da Fatia 0 que NÃO podem sobreviver à consolidação.
 const LEGACY_WORKERS = [
   'outbox-contracts',
   'outbox-partners',
@@ -85,10 +67,6 @@ interface ComposeConfig {
   readonly secrets?: Readonly<Record<string, unknown>>;
 }
 
-// Os workers herdam `depends_on: http` (profile `app`) via x-worker-base. `docker compose config`
-// valida depends_on contra o conjunto de serviços ativos → resolver só com `--profile workers`
-// falha ("depends on undefined service http"). Ativa-se `app` junto e isolam-se os workers pela
-// diferença (workers+app) − (app).
 const WORKER_PROFILES = '--profile workers --profile app';
 const APP_PROFILE = '--profile app';
 
@@ -102,7 +80,6 @@ const configWithWorkers = (): ComposeConfig | null => {
   }
 };
 
-// Lista os serviços ativados por um dado conjunto de profiles (vazio = default).
 const activeServices = (profileFlag: string): readonly string[] => {
   const r = sh(`docker compose -f "${COMPOSE_YAML}" ${profileFlag} config --services`);
   if (r.code !== 0) return [];
@@ -112,8 +89,6 @@ const activeServices = (profileFlag: string): readonly string[] => {
     .filter(Boolean);
 };
 
-// `docker compose config --format json` emite campos AUSENTES como `null` (não undefined) —
-// ex.: um serviço só com `entrypoint` traz `command: null`. Trata-se null junto de undefined.
 const asArr = (v: readonly string[] | string | null | undefined): readonly string[] =>
   v === undefined || v === null ? [] : typeof v === 'string' ? [v] : v;
 
@@ -155,11 +130,7 @@ describe('CORE-WORKER-CONSOLIDATION-DEPLOY — 6→3 workers no compose (W0)', {
 
       it('CA-2: executa o worker-runner (não server.ts nem run.ts por-worker)', () => {
         const full = [...asArr(svc()?.entrypoint), ...asArr(svc()?.command)].join(' ');
-        assert.match(
-          full,
-          new RegExp(RUNNER.replace(/[/.]/g, '\\$&')),
-          `deveria rodar o runner: "${full}"`,
-        );
+        assert.ok(full.includes(RUNNER), `deveria rodar o runner: "${full}"`);
         assert.doesNotMatch(full, /src\/server\.ts/, `worker não pode rodar o server: "${full}"`);
         assert.doesNotMatch(
           full,

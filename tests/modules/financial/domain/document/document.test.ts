@@ -5,7 +5,6 @@ import { isOk } from '#src/shared/index.ts';
 import * as Money from '#src/shared/kernel/money.ts';
 import { SupplierRef } from '#src/modules/partners/public-api/refs.ts';
 import { DocumentId } from '#src/modules/financial/domain/shared/ids.ts';
-// W0 RED: agregado Document ainda não existe.
 import * as Document from '#src/modules/financial/domain/document/document.ts';
 
 const SUP = '11111111-1111-4111-8111-111111111111';
@@ -22,7 +21,6 @@ const money = (n: number): Money.Money => {
   return r.value;
 };
 
-// Input de DOMÍNIO (VOs já construídos; a borda/use case faz a tradução de primitivos).
 const baseInput = (): Document.CreateDocumentInput => ({
   id: DocumentId.generate(),
   documentNumber: 'BOL-001',

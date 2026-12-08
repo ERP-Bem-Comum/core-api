@@ -1,16 +1,3 @@
-/**
- * CONTRACTS-HTTP-COMPOSITION-RW (C0) — W0 (RED) — composition dual-pool + plugin + GET list.
- *
- * DEVE FALHAR: `buildContractsHttpDeps` e `contractsHttpPlugin` ainda não existem em
- * `#src/modules/contracts/public-api/http.ts`. GREEN quando o W1 entregar o composition
- * root (dual-pool RW split, ADR-0026) + o plugin factory protegido por `requireAuth` (do
- * auth) + a rota `GET /api/v2/contracts` (list, reader).
- *
- * Driver memory (sem Docker): reader=writer=mesmo store; lista vazia é válida. O split
- * físico (reader real) é validado no C5 (E2E mysql). O token vem do fluxo real auth
- * (register+login via app.inject), espelhando o smoke E2E auth.
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 
@@ -29,8 +16,6 @@ const STRONG = 'Str0ng-Passphrase-2026!';
 const EMAIL = 'operador@example.com';
 
 const makeApp = async () => {
-  // #202: a listagem passou a exigir contract:read (paridade com as demais leituras).
-  // O usuario do caminho feliz e semeado com a permissao via seed RBAC.
   const authDeps = await buildAuthHttpDeps({
     driver: 'memory',
     seed: { users: [{ email: EMAIL, password: STRONG, permissions: ['contract:read'] }] },
@@ -52,7 +37,6 @@ const makeApp = async () => {
 };
 
 const login = async (app: Awaited<ReturnType<typeof buildApp>>): Promise<string> => {
-  // EMAIL e semeado via seed RBAC (com contract:read) — basta logar.
   const res = await app.inject({
     method: 'POST',
     url: '/api/v2/auth/login',
@@ -89,7 +73,6 @@ describe('CONTRACTS-HTTP (C0) — GET /api/v2/contracts', () => {
       headers: { authorization: `Bearer ${token}` },
     });
     assert.equal(res.statusCode, 200);
-    // CTR-HTTP-CONTRACT-LIST-FILTERS — response paginado: { items: [], meta }.
     const body = res.json() as { items: unknown[]; meta: { totalItems: number } };
     assert.ok(Array.isArray(body.items));
     assert.equal(body.meta.totalItems, 0);

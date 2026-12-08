@@ -1,12 +1,9 @@
 import { type Result, ok, err } from '../../../../shared/primitives/result.ts';
 import { immutable } from '../../../../shared/primitives/immutable.ts';
 
-// Competência contábil (#197, R-1a): mês de referência (ano + mês) do documento, distinta de emissão
-// (#163) e vencimento. Smart constructor a partir de 'YYYY-MM'; persistida como char(7).
-
 export type Competencia = Readonly<{
   year: number;
-  month: number; // 1..12
+  month: number;
 }>;
 
 export type CompetenciaError = 'invalid-competencia';

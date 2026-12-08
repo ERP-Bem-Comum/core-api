@@ -1,13 +1,3 @@
-/**
- * InMemoryEmailSender - adapter de teste para EmailSender.
- *
- * Padrao "observable test double": expoe getSent() e clear() alem de send().
- * Consistente com src/shared/adapters/clock-fixed.ts.
- *
- * Producao usa o adapter Nodemailer (CTR-EMAIL-ADAPTER-NODEMAILER, futuro).
- * ASCII puro.
- */
-
 import { randomUUID } from 'node:crypto';
 
 import { ok } from '../../../../shared/primitives/result.ts';

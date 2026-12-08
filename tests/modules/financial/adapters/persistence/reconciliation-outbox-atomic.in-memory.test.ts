@@ -26,10 +26,6 @@ import type {
   PayableRecord,
 } from '#src/modules/financial/adapters/persistence/repos/payable-reconciliation-view.in-memory.ts';
 
-// CA1/CA3 (#127, Fatia B) — paridade in-memory da atomicidade conciliação+evento provada no Drizzle
-// (Docker). O use-case encaminha os eventos PARA DENTRO de `repo.confirm`/`confirmManualEntry`/`undo`;
-// uma falha no append do outbox (na unit-of-work) reverte TUDO — título/transação preservam o estado.
-
 const D = new Date('2024-05-18T00:00:00.000Z');
 
 const failingOutbox: FinancialOutbox = {
@@ -117,7 +113,6 @@ describe('financial/adapters — atomicidade conciliação+outbox (in-memory)', 
 
     assert.equal(isErr(r), true);
     if (!r.ok) assert.equal(r.error, 'reconciliation-repository-failure');
-    // Nada mutado: título segue Paid, transação Pending, conciliação não persistida.
     assert.equal(payables.get(String(payableId))?.status, 'Paid');
     assert.equal(txStatusOf(statements), 'Pending');
     const found = await repo.findById(reconciliation.id);
@@ -129,7 +124,6 @@ describe('financial/adapters — atomicidade conciliação+outbox (in-memory)', 
     const { reconciliation } = buildRecon(transactionId, payableId);
     const reconciliations: ReconciliationStore = new Map();
 
-    // Setup: confirma com outbox default (não tocada — sem events) → estado Reconciled.
     const setupRepo = createInMemoryReconciliationRepository({
       reconciliations,
       payables,
@@ -140,7 +134,6 @@ describe('financial/adapters — atomicidade conciliação+outbox (in-memory)', 
     assert.equal(payables.get(String(payableId))?.status, 'Reconciled');
     assert.equal(txStatusOf(statements), 'Reconciled');
 
-    // Undo com outbox que falha → rollback: estado conciliado preservado.
     const undone = domainUndo(reconciliation, { undoneBy: 'u2', occurredAt: D });
     if (!undone.ok) throw new Error('setup: domainUndo');
     const repo = createInMemoryReconciliationRepository(

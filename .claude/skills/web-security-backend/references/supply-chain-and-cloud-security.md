@@ -1,29 +1,31 @@
 # Supply-Chain (pnpm) & Cloud/Storage (Magalu · S3) Security Spec
 
-> Regras `SC-NNN` (supply-chain) e `CL-NNN` (cloud/storage). Ancorado em ADR-0011/0012 e
-> `handbook/reference/pnpm/` + `handbook/reference/magalu-cloud/`. Adaptado de openai/skills `security-best-practices`.
+> Regras `SC-NNN` (supply-chain) e `CL-NNN` (cloud/storage). Ancoradas no ADR-0011, na decisão
+> vigente de pnpm (a skill `estado-do-repo` diz qual ADR vale), na rule `supply-chain.md`,
+> em `handbook/reference/pnpm/` e em `handbook/reference/magalu-cloud/`. Adaptado do
+> `security-best-practices` do openai/skills.
 
 ---
 
-## A) Supply-chain — pnpm (ADR-0011/0012)
+## A) Supply-chain — pnpm
 
-Ref: `handbook/reference/pnpm/{supply-chain-security,only-allow-pnpm,npmrc,continuous-integration}.md`.
+Ref: `handbook/reference/pnpm/` (supply-chain, only-allow, settings, CI). As settings do pnpm vivem em `pnpm-workspace.yaml`; o repositório não tem `.npmrc`.
 
-- **SC-001 (MUST):** **`pnpm` sempre, `npm`/`yarn` nunca.** `only-allow=pnpm` no `.npmrc` + hook `block-npm.sh`. Qualquer `npm install`/`npm run` em doc/script/PR ⇒ finding **Alta** (converter).
+- **SC-001 (MUST):** **`pnpm` sempre, `npm`/`yarn` nunca.** Barrado pelo `preinstall` (`scripts/ci/only-allow-pnpm.ts`) e pelo hook `block-npm.pl`. Qualquer `npm install`/`npm run` em doc, script ou PR ⇒ finding **Alta** (converter para `pnpm`).
 - **SC-002 (MUST):** **`approve-builds`** — scripts de lifecycle (`postinstall` etc.) de dependências só rodam se explicitamente aprovados. Dependência nova com build script não-aprovado ⇒ revisar antes (vetor clássico de supply-chain attack).
 - **SC-003 (MUST):** **lockfile congelado em CI** (`pnpm install --frozen-lockfile`); `pnpm-lock.yaml` commitado e revisado. Drift de lockfile ⇒ build não-reprodutível.
 - **SC-004 (MUST):** **versões pinadas** para deps sensíveis (exatas, sem `^`/`~` quando o ADR exigir); dep nova **auditada** (origem, manutenção, alternativa nativa) antes de entrar — ver Inquiry-0005.
-- **SC-005 (SHOULD):** **corepack** fixa a versão do pnpm (`packageManager` no `package.json`). Sem isso, versão do gerenciador varia entre máquinas.
-- **SC-006 (SHOULD):** preferir **API nativa do Node 24** a dep externa quando equivalente (menos superfície). Ex.: `node:crypto` em vez de lib de hash; `Result` homemade em vez de neverthrow.
-- **SC-007 (MUST):** nenhum secret no `package.json`/scripts/`.npmrc` commitado (token de registry privado vai em env/`.npmrc` local fora do git).
+- **SC-005 (SHOULD):** **`packageManager`** no `package.json` fixa a versão do pnpm (o próprio pnpm troca para ela, sem corepack — ver a decisão vigente de pnpm). Sem isso, a versão do gerenciador varia entre máquinas.
+- **SC-006 (SHOULD):** preferir **API nativa do Node** a dep externa quando equivalente (menos superfície). Ex.: `node:crypto` em vez de lib de hash; `Result` homemade em vez de neverthrow.
+- **SC-007 (MUST):** nenhum segredo em `package.json`, script ou `pnpm-workspace.yaml` versionado (token de registry privado vai em variável de ambiente ou em configuração local fora do git).
 
 *Detecção:* `git diff` em `package.json`/`pnpm-lock.yaml` adicionando dep desconhecida; `postinstall` novo; `npm` em qualquer arquivo; `^`/`latest` em dep de segurança.
 
 ---
 
-## B) Cloud & Object Storage — Magalu Cloud / AWS S3 (ADR-0019/0021)
+## B) Cloud & Object Storage — S3 na AWS e na Magalu Cloud (ADR-0021; ADR-0019 com partes substituídas pelo ADR-0071)
 
-Ref: `handbook/reference/magalu-cloud/{security,object-storage}/`. Cliente único: `@aws-sdk/client-s3` (S3-compat).
+Ref: `handbook/reference/magalu-cloud/{security,object-storage}/`. Cliente único: `@aws-sdk/client-s3` (S3-compatível); os adapters são os `*.s3.ts` em `src/modules/<m>/adapters/storage/`.
 
 - **CL-001 (MUST):** **bucket privado por default.** Nenhuma ACL pública (`public-read`) acidental. Objeto sensível (documento de contrato) **nunca** com URL pública permanente. ⇒ exposição pública = **Crítica**.
 - **CL-002 (MUST):** acesso a objeto via **URL pré-assinada** com **expiração curta** (minutos), gerada server-side sob authz. Não vazar a URL em log.

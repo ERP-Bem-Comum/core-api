@@ -8,8 +8,6 @@ import { isLaunchType } from '#src/modules/budget-plans/domain/cost-structure/la
 import type { BudgetResult } from '#src/modules/budget-plans/domain/budget-result/budget-result.ts';
 import type * as schema from '../schemas/mysql.ts';
 
-// Row inválida vinda do banco (id fora do formato, model fora do enum, cents negativo/overflow) é
-// corrupção — o domínio rejeita via smart constructors. Um único erro opaco (adapters.md).
 export type BudgetResultMapperError = 'budget-result-corrupt';
 
 type BudgetResultRow = typeof schema.budgetResults.$inferSelect;
@@ -66,7 +64,6 @@ export const budgetResultFromRow = (
   const subcategoryId = SubcategoryId.rehydrate(row.subcategoryId);
   if (!subcategoryId.ok) return err('budget-result-corrupt');
 
-  // Mês fora de 1..12 é corrupção — o domínio não confia no banco, mesmo com o CHECK no lugar.
   const month = ExerciseMonth.rehydrate(row.month);
   if (!month.ok) return err('budget-result-corrupt');
 

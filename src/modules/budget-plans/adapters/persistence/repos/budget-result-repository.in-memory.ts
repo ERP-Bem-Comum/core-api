@@ -12,23 +12,18 @@ export type InMemoryBudgetResultRepositoryHandle = Readonly<{
 export const InMemoryBudgetResultRepository = (): InMemoryBudgetResultRepositoryHandle => {
   let store: BudgetResult[] = [];
 
-  // Paridade com o drizzle (ON DUPLICATE KEY UPDATE sobre a UNIQUE): a chave natural é
-  // (budgetId, subcategoryId, month) — #413.
   const sameTarget = (a: BudgetResult, b: BudgetResult): boolean =>
     String(a.budgetId) === String(b.budgetId) &&
     String(a.subcategoryId) === String(b.subcategoryId) &&
     a.month === b.month;
 
   const repo: BudgetResultRepository = {
-    // Devolve o PERSISTIDO (não a entrada): no recálculo o id do chamador é descartado — mesma
-    // semântica do ON DUPLICATE KEY UPDATE no drizzle (paridade).
     save: async (result: BudgetResult) => {
       const existing = store.findIndex((r) => sameTarget(r, result));
       if (existing === -1) {
         store.push(result);
         return ok(result);
       }
-      // Recálculo: sobrescreve valor/modelo e PRESERVA o id da linha existente.
       const previous = store[existing];
       if (previous === undefined) return ok(result);
       const merged: BudgetResult = { ...result, id: previous.id };
@@ -50,9 +45,7 @@ export const InMemoryBudgetResultRepository = (): InMemoryBudgetResultRepository
       for (const r of store) {
         const key = String(r.budgetId);
         if (!wanted.has(key)) continue;
-        const values = valuesByBudget.get(key) ?? [];
-        values.push(r.value);
-        valuesByBudget.set(key, values);
+        valuesByBudget.getOrInsert(key, []).push(r.value);
       }
       const sums = new Map<string, Money.Money>();
       for (const [key, values] of valuesByBudget) {

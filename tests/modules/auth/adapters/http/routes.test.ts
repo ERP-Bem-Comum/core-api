@@ -1,12 +1,3 @@
-/**
- * AUTH-HTTP-ROUTES (H1a) — W0 (RED) — register + login.
- *
- * DEVE FALHAR: `buildAuthHttpDeps` e a factory `authHttpPlugin(deps)` ainda não existem
- * em `#src/modules/auth/public-api/http.ts` (o plugin atual é a sentinela __ping).
- * GREEN quando o W1 entregar o composition root + as 2 rotas. refresh/logout = H1b.
- * ASCII puro.
- */
-
 import { describe, it, before } from 'node:test';
 import { strict as assert } from 'node:assert';
 
@@ -144,7 +135,6 @@ describe('AUTH-HTTP-ROUTES (H1a) — contrato', () => {
   });
 });
 
-// BE-REC-004: rotas autenticadas de troca de senha e revogacao de todas as sessoes.
 describe('AUTH-HTTP-ROUTES — change-password + revoke-all (BE-REC-004)', () => {
   const NEW_STRONG = 'New-Str0ng-Phrase-2027!';
 
@@ -249,7 +239,6 @@ describe('AUTH-HTTP-ROUTES — change-password + revoke-all (BE-REC-004)', () =>
   });
 });
 
-// BE-REC-003: solicitação de reset responde 202 uniforme (anti-enumeração).
 describe('AUTH-HTTP-ROUTES — forgot-password (BE-REC-003)', () => {
   it('responde 202 tanto para conta existente quanto inexistente', async () => {
     const app = await makeApp();
@@ -287,7 +276,6 @@ describe('AUTH-HTTP-ROUTES — forgot-password (BE-REC-003)', () => {
   });
 });
 
-// Sentinela para garantir que o composition memory sobe sem segredo externo (chaves ES256 efêmeras).
 before(() => {
   assert.equal(typeof buildAuthHttpDeps, 'function');
   assert.equal(typeof authHttpPlugin, 'function');

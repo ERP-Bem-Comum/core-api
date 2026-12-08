@@ -21,13 +21,13 @@ olhar quando cada crítica dispara. Como o G063 ocupa 18-61 do Segmento J, **pos
 Por eliminação: barcode 4 = moeda, barcode 6-9 = fator de vencimento.
 
 **Por que guardar:** é fonte **primária e local** para validar conversão de linha digitável (47) →
-código de barras (44), sem depender de documento FEBRABAN que não está no acervo. Usado em 25/08/2026
-para confirmar o mapeamento da #788 — o §`CC` confirma sozinho o movimento mais arriscado da
-conversão (linha 33 → barcode 5, muda de lugar e não de valor).
+código de barras (44), sem depender de documento FEBRABAN que não está no acervo. Confirmou o
+mapeamento da `resolveBarcode` (`src/modules/financial/domain/payout/digitable-line.ts`): o §`CC`
+sozinho prova o movimento mais arriscado da conversão (linha 33 → barcode 5, muda de lugar e não de
+valor).
 
-⚠️ **O G063 é de COBRANÇA, e só.** Código de barras de arrecadação/tributo (produto `8`) é outra
-espécie e não conforma ao CADOC 24044-4 — 44 dígitos numéricos passam pelo `isBarcode` do emissor
-sem nada acusar. Ver [[tax-guide-sem-emissor-queima-nsa]].
+**O G063 é de COBRANÇA, e só.** Código de barras de arrecadação/tributo (produto `8`) é outra
+espécie e não conforma ao CADOC 24044-4 — 44 dígitos numéricos passam pelo `isBarcode` de
+`multipag-segments.ts` sem nada acusar, porque ele só confere comprimento e dígitos.
 
-⚠️ **`referencias/01-regras-gerais.md` cita "pág. 9" para a tabela de segmentos por modalidade, e a
-p.9 do PDF não a contém.** A skill é mapa, não território — conferir a página antes de citá-la.
+A skill é mapa, não território: conferir no PDF a página que ela cita antes de repeti-la.

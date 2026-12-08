@@ -1,22 +1,3 @@
-/**
- * BLOCK-BASH-FILE-IO — o agente não substitui Read/Edit/Write por shell.
- *
- * Origem: medição de 18/08/2026 (Claude Code 2.1.234). As rules de `.claude/rules/` entram em
- * contexto por `load_reason: path_glob_match`, e quem dispara é a FERRAMENTA DEDICADA, não o
- * conteúdo lido. Experimento controlado, testemunhado por `.claude/.last-instructions.log`:
- * `head -15 src/shared/kernel/cnpj.ts` via Bash não carregou rule alguma; o `Read` do MESMO arquivo
- * gravou `{"load_reason":"path_glob_match","trigger_file_path":".../cnpj.ts"}` e injetou
- * `rules/domain.md` na hora.
- *
- * Ou seja: ler código por `cat` é operar sem o harness, silenciosamente. O modo `auto` induz
- * exatamente esse padrão. Escrever por `sed -i` / `>` tem o mesmo defeito do outro lado — fura o
- * `PostToolUse(Edit|Write)` e o Prettier não roda.
- *
- * Como no `block-inline-interpreter`, os casos de ALLOW são metade da suíte de propósito: um
- * bloqueador que recusa pipeline, `grep` ou `git show` inviabiliza trabalho legítimo e é desligado
- * na primeira semana. Nenhum assert é constante — todos dependem do hook classificar.
- */
-
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
@@ -24,18 +5,17 @@ import { accessSync, constants } from 'node:fs';
 import path from 'node:path';
 
 const PROJECT_DIR = path.resolve(import.meta.dirname, '../..');
-const HOOK = path.join(PROJECT_DIR, '.claude/hooks/block-bash-file-io.sh');
+const HOOK = path.join(PROJECT_DIR, '.claude/hooks/block-bash-file-io.pl');
 
 type Decision = 'allow' | 'deny';
 
 const run = (command: string): string =>
-  execFileSync('bash', [HOOK], {
+  execFileSync('perl', [HOOK], {
     input: JSON.stringify({ tool_name: 'Bash', tool_input: { command } }),
     encoding: 'utf8',
     env: { ...process.env, CLAUDE_PROJECT_DIR: PROJECT_DIR },
   }).trim();
 
-// Contrato do PreToolUse: stdout vazio = allow silencioso; JSON com permissionDecision = veredito.
 const decide = (command: string): Decision => {
   const out = run(command);
   if (out === '') return 'allow';
@@ -54,13 +34,12 @@ describe('block-bash-file-io — o hook alcança este repositório', () => {
 
   it('a lib de heredoc que ele compartilha existe e é legível', () => {
     assert.doesNotThrow(() => {
-      accessSync(path.join(PROJECT_DIR, '.claude/hooks/lib/heredoc.sh'), constants.R_OK);
-    }, 'lib/heredoc.sh ausente — os dois hooks que a consomem quebram juntos');
+      accessSync(path.join(PROJECT_DIR, '.claude/hooks/lib/heredoc.pl'), constants.R_OK);
+    }, 'lib/heredoc.pl ausente — os hooks que a consomem quebram juntos');
   });
 });
 
 describe('block-bash-file-io — recusa LEITURA de código por Bash', () => {
-  // O caso literal medido: foi este comando que provou que a rule não carrega.
   it('recusa o comando que originou o gate', () => {
     assert.equal(decide('head -15 src/shared/kernel/cnpj.ts'), 'deny');
   });
@@ -91,14 +70,12 @@ describe('block-bash-file-io — recusa ESCRITA de código por Bash', () => {
     });
   }
 
-  // A linha que ABRE o heredoc é comando — é onde mora a escrita real.
   it('recusa heredoc que grava arquivo de código', () => {
     assert.equal(decide("cat > src/novo.ts <<'EOF'\nexport const a = 1\nEOF"), 'deny');
   });
 });
 
 describe('block-bash-file-io — o shell continua utilizável', () => {
-  // Pipeline é processamento, não substituição de Read: Grep e jq não têm equivalente dedicado.
   for (const cmd of [
     'cat src/server.ts | grep -n fastify',
     'head -50 src/server.ts | grep prefix',
@@ -116,8 +93,6 @@ describe('block-bash-file-io — o shell continua utilizável', () => {
     });
   }
 
-  // Só arquivo que o Prettier conhece e que as rules cobrem. Log e script ficam de fora — ler o
-  // testemunho do gate é trabalho legítimo e diário.
   for (const cmd of [
     'cat .claude/.last-quality-gate.log',
     'cat .claude/.last-instructions.log',
@@ -129,7 +104,6 @@ describe('block-bash-file-io — o shell continua utilizável', () => {
     });
   }
 
-  // Fora do repositório o hook se cala — o scratchpad da sessão é o lugar certo para temporário.
   for (const cmd of [
     'echo x > /tmp/foo.ts',
     'cat /tmp/analise.json',
@@ -142,8 +116,6 @@ describe('block-bash-file-io — o shell continua utilizável', () => {
 });
 
 describe('block-bash-file-io — MENÇÃO não é uso', () => {
-  // O erro que quase matou o hook irmão na estreia: ele bloqueou o próprio commit que o introduzia,
-  // porque a mensagem descrevia o gate. Corpo de heredoc não é comando.
   it('permite commit cuja mensagem descreve o próprio gate', () => {
     const cmd = [
       "git commit -F - <<'EOF'",

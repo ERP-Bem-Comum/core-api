@@ -1,9 +1,3 @@
-/**
- * FIN-DOC-PARSE-ONLY — W0 (RED) — #580: leitura pura (parse-only). Roda o MESMO leitor da ingestão e
- * devolve os campos extraídos + `supplierRef` casado por CNPJ, SEM criar rascunho nem persistir.
- * O use case não tem repo/storage → a ausência de efeito é estrutural (não há o que persistir).
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 

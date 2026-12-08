@@ -1,10 +1,3 @@
-/**
- * Schemas Zod do agregador `GET /api/v1/partners` (ADR-0027; Zod só na borda).
- * Query (search/type/page/limit) + envelope paginado com `meta` canônico do partners
- * (`itemCount/totalItems/itemsPerPage/totalPages/currentPage`) — consistência com as
- * listas por-tipo (`supplier-schemas.ts`).
- */
-
 import * as z from 'zod/v4';
 
 const LIST_LIMIT_MAX = 100;

@@ -1,7 +1,3 @@
-// Integração (#221): PayableListView Drizzle — JOIN fin_payables ⋈ fin_documents. Semeia um documento
-// NFS-e com 1 retenção (ISS) via saveDocument → pai + 1 filho em fin_payables; a query devolve as 2
-// linhas com os campos do documento. GATE: MYSQL_INTEGRATION=1 (na lista do runner financial).
-
 import { describe, before, after, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 import process from 'node:process';
@@ -14,6 +10,7 @@ import type { FinancialMysqlHandle } from '#src/modules/financial/adapters/persi
 import { createDrizzleDocumentRepository } from '#src/modules/financial/adapters/persistence/repos/document-repository.drizzle.ts';
 import { createDrizzlePayableListView } from '#src/modules/financial/adapters/persistence/repos/payable-list-view.drizzle.ts';
 import { saveDocument } from '#src/modules/financial/application/use-cases/save-document.ts';
+import { noDuplicateDocuments } from '#tests/support/no-duplicate-documents.ts';
 import type { PayableListFilter } from '#src/modules/financial/domain/payable/query.ts';
 import { createInMemoryCedenteAccountStore } from '#src/modules/financial/adapters/persistence/repos/cedente-account-store.in-memory.ts';
 import { mysqlTestConnectionString } from '#tests/support/mysql-conn.ts';
@@ -44,6 +41,7 @@ if (!process.env['MYSQL_INTEGRATION']) {
       const save = saveDocument({
         repo: createDrizzleDocumentRepository(handle),
         clock: ClockReal(),
+        documentIdentityReader: noDuplicateDocuments,
         contractCategorizationReader: createInMemoryContractCategorizationReadStore(),
         cedenteAccountStore: createInMemoryCedenteAccountStore(),
       });
@@ -65,7 +63,7 @@ if (!process.env['MYSQL_INTEGRATION']) {
       assert.equal(r.ok, true, JSON.stringify(r));
       if (!r.ok) return;
 
-      assert.equal(r.value.total, 2); // pai + 1 filho (ISS)
+      assert.equal(r.value.total, 2);
       const parent = r.value.items.find((i) => i.kind === 'Parent');
       const child = r.value.items.find((i) => i.kind === 'Child');
       assert.ok(parent !== undefined, 'esperava o título pai');
@@ -73,22 +71,18 @@ if (!process.env['MYSQL_INTEGRATION']) {
       assert.equal(parent?.documentNumber, documentNumber);
       assert.equal(parent?.documentType, 'NFS-e');
       assert.equal(parent?.supplierRef, supplierRef);
-      assert.equal(parent?.valueCents, 965000); // 1.000.000 - 35.000 (ISS)
+      assert.equal(parent?.valueCents, 965000);
       assert.equal(child?.retentionType, 'ISS');
       assert.equal(child?.valueCents, 35000);
     });
 
-    // Filtro pela EMISSÃO do documento (fin_documents.issue_date). Fornecedor único por execução
-    // isola a massa (o arquivo não limpa tabela; a suíte roda no mesmo banco, rerun-safe).
-    //   EARLY — emitido 2026-03-10, vence 2026-07-01, ISS → 2 títulos (pai + filho)
-    //   LATE  — emitido 2026-05-20, vence 2026-08-01, sem retenção → 1 título
-    //   NONE  — sem emissão (NULL), vence 2026-07-01, sem retenção → 1 título
     it('filtro por emissão: issuedFrom/issuedTo isolados e combinados, NULL excluído, counts == lista, AND com vencimento', async () => {
       const supplierRef = newUuid();
       const tag = newUuid().slice(0, 8);
       const save = saveDocument({
         repo: createDrizzleDocumentRepository(handle),
         clock: ClockReal(),
+        documentIdentityReader: noDuplicateDocuments,
         contractCategorizationReader: createInMemoryContractCategorizationReadStore(),
         cedenteAccountStore: createInMemoryCedenteAccountStore(),
       });
@@ -138,23 +132,19 @@ if (!process.env['MYSQL_INTEGRATION']) {
         return r.value;
       };
 
-      // Sem filtro de emissão, o documento sem issue_date continua aparecendo.
       const all = await list({});
       assert.equal(all.total, 4);
       assert.deepEqual(labels(all.items), ['EARLY', 'LATE', 'NONE']);
 
-      // Só issuedFrom.
       const fromOnly = await list({ issuedFrom: new Date('2026-04-01T00:00:00.000Z') });
       assert.equal(fromOnly.total, 1, 'só issuedFrom: issue_date >= issuedFrom');
       assert.deepEqual(labels(fromOnly.items), ['LATE']);
 
-      // Só issuedTo — o filho ISS herda a emissão do documento.
       const toOnly = await list({ issuedTo: new Date('2026-04-01T00:00:00.000Z') });
       assert.equal(toOnly.total, 2, 'só issuedTo: pai + filho do EARLY');
       assert.deepEqual(labels(toOnly.items), ['EARLY']);
       assert.ok(toOnly.items.some((i) => i.kind === 'Child' && i.retentionType === 'ISS'));
 
-      // Ambos, inclusivo nos extremos; NULL excluído.
       const both = await list({
         issuedFrom: new Date('2026-03-10T00:00:00.000Z'),
         issuedTo: new Date('2026-05-20T00:00:00.000Z'),
@@ -166,15 +156,12 @@ if (!process.env['MYSQL_INTEGRATION']) {
       assert.equal(wide.total, 3, 'NULL excluído com filtro de emissão ativo');
       assert.ok(wide.items.every((i) => i.issueDate !== null));
 
-      // issuedFrom > issuedTo → vazio (a borda não valida a ordem; o SQL não casa nada).
       const inverted = await list({
         issuedFrom: new Date('2026-06-01T00:00:00.000Z'),
         issuedTo: new Date('2026-01-01T00:00:00.000Z'),
       });
       assert.equal(inverted.total, 0);
 
-      // Vencimento: cada extremo vale SOZINHO, como no fake in-memory e no /documents. Antes era
-      // `between` e um lado só era ignorado em silêncio — o /counts divergia do próprio `draft`.
       const dueFromOnly = await list({ dueFrom: new Date('2026-07-15T00:00:00.000Z') });
       assert.equal(dueFromOnly.total, 1, 'só dueFrom: due_date >= dueFrom');
       assert.deepEqual(labels(dueFromOnly.items), ['LATE']);
@@ -187,7 +174,6 @@ if (!process.env['MYSQL_INTEGRATION']) {
       });
       assert.equal(dueCounts.ok && dueCounts.value.total, 1, 'counts com só dueFrom == lista');
 
-      // AND com dueFrom/dueTo.
       const andDue = await list({
         issuedFrom: new Date('2026-04-01T00:00:00.000Z'),
         dueFrom: new Date('2026-06-01T00:00:00.000Z'),
@@ -195,7 +181,6 @@ if (!process.env['MYSQL_INTEGRATION']) {
       });
       assert.equal(andDue.total, 0, 'emissão AND vencimento');
 
-      // counts concorda com a lista para o mesmo filtro de emissão.
       const filter = { supplierRef, issuedTo: new Date('2026-04-01T00:00:00.000Z') };
       const counts = await view.countByStatus(filter);
       assert.equal(counts.ok, true, JSON.stringify(counts));

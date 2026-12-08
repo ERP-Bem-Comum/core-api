@@ -8,9 +8,6 @@ import type { DocumentTaxonomy } from '../document/document.ts';
 import type { Payable, Payables } from '../payable/types.ts';
 import type { FieldChange, FinancialTimelineEntry } from './types.ts';
 
-// Projeção/diff PUROS (ADR-0001): a trilha é derivada do estado do agregado (before→after),
-// não do payload do evento. Serialização atômica (1FN, sem JSON — ADR-0020).
-
 const fromMoney = (m: Money | null): string | null => (m === null ? null : String(m.cents));
 const fromDate = (d: Date | null): string | null => (d === null ? null : d.toISOString());
 
@@ -24,7 +21,6 @@ const documentSnapshot = (d: Document): Readonly<Record<string, string | null>> 
   netValue: d.status === 'Draft' ? null : fromMoney(d.netValue),
   dueDate: fromDate(d.dueDate),
   description: d.description ?? null,
-  // #273: complemento da forma de pagamento — auditado before/after no timeline (CA6.5).
   paymentDetail: d.paymentDetail ?? null,
 });
 
@@ -32,8 +28,6 @@ const payableSnapshot = (p: Payable): Readonly<Record<string, string | null>> =>
   status: p.status,
   value: fromMoney(p.value),
   retentionType: p.retentionType,
-  // #1057: forma e complemento são do TÍTULO, e é dele que a remessa lê — a troca de Boleto para Pix
-  // num Aprovado só fica auditável se o de→para estiver na trilha do título, com o código antigo.
   paymentMethod: p.paymentMethod,
   paymentDetail: p.paymentDetail,
 });
@@ -57,8 +51,6 @@ export const diffDocument = (before: Document | null, after: Document): readonly
 const allPayables = (p: Payables | null): readonly Payable[] =>
   p === null ? [] : [p.parent, ...p.children];
 
-// ─── M2: trilha da reclassificação (RN-M2-07) ────────────────────────────────
-
 const taxonomySnapshot = (t: DocumentTaxonomy): Readonly<Record<string, string | null>> => ({
   programRef: t.programRef,
   budgetPlanRef: t.budgetPlanRef,
@@ -72,22 +64,11 @@ export type ProjectReclassificationInput = Readonly<{
   documentId: DocumentId;
   before: DocumentTaxonomy;
   after: DocumentTaxonomy;
-  // Pai + filhos de retenção: TODOS registram o de→para, porque a classificação de todos mudou.
   payableIds: readonly PayableId[];
   actor: UserRef | null;
   occurredAt: Date;
 }>;
 
-// M2/RN-M2-07: quem, quando, de→para — no pai e nos filhos afetados.
-//
-// Projetor PRÓPRIO, e não um campo a mais em `documentSnapshot`, por uma razão de leitura: a
-// taxonomia é do documento, mas a pergunta que a auditoria faz é "por que ESTE imposto está sob
-// ESTE projeto?". A resposta tem de estar na trilha DO TÍTULO de retenção, senão quem abre o filho
-// vê a classificação ter mudado e nenhum registro do ato. Emitir uma entry por título é o que torna
-// a cascata auditável do lado em que ela é observada.
-//
-// `changes` vazio → nenhuma entry (invariante 6: reclassificar para o mesmo valor não deixa rastro
-// de mudança que não houve). Quem chama não precisa checar antes.
 export const projectReclassification = (
   input: ProjectReclassificationInput,
 ): readonly FinancialTimelineEntry[] => {
@@ -98,8 +79,6 @@ export const projectReclassification = (
     eventId: input.eventId,
     documentId: input.documentId,
     reason: null,
-    // `DocumentSaved` é o marco honesto: a reclassificação É um save do documento, e é o literal que
-    // o CHECK `ck_fin_tl_event_type` já aceita. Um tipo novo custaria migration e não diria mais.
     eventType: 'DocumentSaved' as const,
     occurredAt: input.occurredAt,
     actor: input.actor,
@@ -118,11 +97,6 @@ export type WithReclassificationInput = Readonly<{
   payableIds: readonly PayableId[];
 }>;
 
-// #1057: a edição do Aprovado é UM ato — descrição, forma e categorização num save só. A categorização
-// entra no MESMO marco das outras mudanças (mesmo `eventId`, instante e autor), e não num segundo
-// marco paralelo: o Histórico mostraria dois registros para um clique. Cada título ganha o de→para da
-// taxonomia, como em `projectReclassification`; quem já tinha entry (o pai, se a forma mudou) a recebe
-// somada às outras mudanças.
 export const withReclassification = (
   entries: readonly FinancialTimelineEntry[],
   input: WithReclassificationInput,
@@ -150,31 +124,16 @@ export const withReclassification = (
   return [...merged, ...missing];
 };
 
-// ─── #823: trilha da geração de remessa ──────────────────────────────────────
-
 export type ProjectTransmissionInput = Readonly<{
   eventId: string;
   documentId: DocumentId;
   payableId: PayableId;
-  // Atributo da REMESSA (P.O. na #823) — viaja na entry do título porque é por ele que o operador
-  // procura o pagamento no banco.
   nsa: number;
-  // Por TÍTULO naquela remessa: a chave que casa o retorno do banco com o título (#752).
   yourNumber: string;
   actor: UserRef | null;
   occurredAt: Date;
 }>;
 
-// Uma entry por título, sem entry de Documento: a remessa sai por título — uma nota pode ter saído
-// em parte (o pai no arquivo, a retenção ainda aberta), e uma entry no documento diria que ela saiu
-// inteira.
-//
-// `before` do status é `Approved` por CONSTRUÇÃO, não por suposição: a transição é um CAS
-// `WHERE status = 'Approved'` com veredito por contagem, e qualquer título fora disso desfaz a
-// transação inteira — esta entry nunca é gravada sobre outro estado anterior.
-//
-// Título em duas remessas (a primeira descartada) ganha duas entries, cada uma com o NSA e o
-// `your_number` da sua — é trilha, não campo (#823).
 export const projectTransmission = (input: ProjectTransmissionInput): FinancialTimelineEntry => ({
   eventId: input.eventId,
   documentId: input.documentId,
@@ -190,15 +149,11 @@ export const projectTransmission = (input: ProjectTransmissionInput): FinancialT
   ],
 });
 
-// ─── #406: trilha da conciliação ─────────────────────────────────────────────
-
 export type ProjectReconciliationStatusInput = Readonly<{
   eventType: 'PayableReconciled' | 'ReconciliationUndone';
   eventId: string;
   documentId: DocumentId;
   payableId: PayableId;
-  // Lidos NA transação que muda o status — o anterior não é presumido: um segundo parcial parte de
-  // `PartiallyReconciled`, e desfazer uma de duas conciliações pode manter o título conciliado.
   statusBefore: string;
   statusAfter: string;
   actor: UserRef | null;
@@ -206,9 +161,6 @@ export type ProjectReconciliationStatusInput = Readonly<{
   occurredAt: Date;
 }>;
 
-// Uma entry por título. O marco é gravado mesmo quando o status não muda (2º parcial que não fecha,
-// desfazer uma de duas conciliações): o ato aconteceu e a auditoria o procura — só a mudança de
-// campo é que fica de fora, porque não houve.
 export const projectReconciliationStatus = (
   input: ProjectReconciliationStatusInput,
 ): FinancialTimelineEntry => ({
@@ -236,17 +188,7 @@ export type ProjectEntryInput = Readonly<{
   occurredAt: Date;
 }>;
 
-// Gera as entradas do marco: 1 para o Documento + 1 por título alterado/criado.
 export const projectEntry = (input: ProjectEntryInput): readonly FinancialTimelineEntry[] => {
-  // Cancelar faz hard-delete + cascade — não há marco de trilha para `DocumentCancelled`.
-  // `ApproverEscalated` (#289/CASCADE) também não é marco de estado do Document — vai só pro
-  // outbox (ver `TimelineEventType` em events.ts). O guard narrowa `eventType` para o
-  // subconjunto `TimelineEventType` (sem cancelamento nem escalonamento).
-  //
-  // `PayableTransmitted` e `PayableTransmissionDiscarded` (ADR-0065 §§2,4) saem por um motivo
-  // DIFERENTE dos outros dois: não CHEGAM aqui, porque quem os emite é o `save` da remessa, que não
-  // monta `Payables`. A transmissão vai à trilha por `projectTransmission` (#823), gravada pelo
-  // próprio repositório da remessa; o descarte segue fora (decisão pendente da P.O.).
   const eventType = input.event.type;
   if (
     eventType === 'DocumentCancelled' ||
@@ -258,7 +200,6 @@ export const projectEntry = (input: ProjectEntryInput): readonly FinancialTimeli
   }
 
   const documentId = input.after.id;
-  // #61: o motivo vem do PAYLOAD do evento — é o único dado da trilha que não sai do diff de estado.
   const reason = 'reason' in input.event ? (input.event.reason ?? null) : null;
   const entries: FinancialTimelineEntry[] = [
     {

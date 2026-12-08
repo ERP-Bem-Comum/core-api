@@ -1,12 +1,3 @@
-/**
- * W0 (RED) - getProfilePhoto (USR-ME-PHOTO-DISPLAY).
- *
- * Use case de leitura dos bytes da foto de perfil (servir a imagem que o USR-ME-PHOTO so faz upload).
- * DEVE FALHAR em W0 - get-profile-photo.ts e `download` no port ProfilePhotoStorage nao existem.
- * Sequencia esperada: validar id -> fetch user -> sem foto? user-photo-not-found -> storage.download.
- * ASCII puro.
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 

@@ -1,13 +1,6 @@
-/**
- * Schemas Zod das rotas de parceria territorial (US-002 — ADR-0001 da feature).
- * Rotas: GET/POST/DELETE partner-states e partner-municipalities.
- */
-
 import * as z from 'zod/v4';
 
-// ─── Partner States ───────────────────────────────────────────────────────────
-
-/** Param `:uf` — 2 chars maiúsculos. Validação do catálogo ocorre no use case. */
+/** Param `:uf` — 2 chars maiúsculos. */
 export const ufParamSchema = z.object({
   uf: z.string().min(1).max(2).toUpperCase().meta({ description: 'Sigla UF (2 chars)' }),
 });
@@ -25,8 +18,6 @@ export type PartnerStateDto = z.infer<typeof partnerStateDtoSchema>;
 /** Resposta do GET /partner-states — 27 UFs. */
 export const partnerStatesListSchema = z.array(partnerStateDtoSchema);
 
-// ─── Partner Municipalities ───────────────────────────────────────────────────
-
 /** Query do GET /partner-municipalities?uf= */
 export const partnerMunicipalitiesQuerySchema = z.object({
   uf: z
@@ -39,7 +30,7 @@ export const partnerMunicipalitiesQuerySchema = z.object({
 
 export type PartnerMunicipalitiesQuery = z.infer<typeof partnerMunicipalitiesQuerySchema>;
 
-/** Param `:ibgeCode` — 7 dígitos. Validação do catálogo ocorre no use case. */
+/** Param `:ibgeCode` — 7 dígitos. */
 export const ibgeCodeParamSchema = z.object({
   ibgeCode: z
     .string()
@@ -62,8 +53,6 @@ export type PartnerMunicipalityDto = z.infer<typeof partnerMunicipalityDtoSchema
 
 /** Resposta do GET /partner-municipalities */
 export const partnerMunicipalitiesListSchema = z.array(partnerMunicipalityDtoSchema);
-
-// ─── Added (cross-state) ──────────────────────────────────────────────────────
 
 /** Query do GET /partner-municipalities/added — busca por nome + paginação. */
 export const addedMunicipalitiesQuerySchema = z.object({

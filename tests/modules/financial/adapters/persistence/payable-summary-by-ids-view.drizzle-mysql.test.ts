@@ -1,12 +1,3 @@
-// Integração (#357) — PayableSummaryByIdsView (JOIN fin_payables ⋈ fin_documents ⟕ fin_supplier_view)
-// contra MySQL real. Cobre o que o driver `memory` não cobre (payables-batch.http.test.ts): a
-// resolução de fato do LEFT JOIN com `fin_supplier_view` — supplierName/supplierDocument preenchidos
-// quando o read-model tem a linha, `null` por degradação graciosa quando não tem.
-//
-// GATE: só roda com `MYSQL_INTEGRATION=1` (ver `package.json §test:integration:financial`).
-// Espelha o mecanismo de gate/bootstrap/teardown de
-// tests/modules/financial/adapters/persistence/payable-document-view.drizzle-mysql.test.ts.
-
 import { describe, it, before, after } from 'node:test';
 import { strict as assert } from 'node:assert';
 import process from 'node:process';
@@ -20,6 +11,7 @@ import { createInMemoryContractCategorizationReadStore } from '#src/modules/cont
 import { createInMemoryCedenteAccountStore } from '#src/modules/financial/adapters/persistence/repos/cedente-account-store.in-memory.ts';
 import { ClockReal } from '#src/shared/adapters/clock-real.ts';
 import { saveDocument } from '#src/modules/financial/application/use-cases/save-document.ts';
+import { noDuplicateDocuments } from '#tests/support/no-duplicate-documents.ts';
 import { newUuid } from '#src/shared/utils/id.ts';
 import { mysqlTestConnectionString } from '#tests/support/mysql-conn.ts';
 
@@ -46,9 +38,6 @@ if (!process.env['MYSQL_INTEGRATION']) {
       await handle?.close();
     });
 
-    // Semeia um documento Open (todos os campos obrigatórios presentes) com um título Pai e
-    // retorna seus IDs + o supplierRef usado — mesmo caminho canônico de
-    // payable-document-view.drizzle-mysql.test.ts / payable-list-view.drizzle-mysql.test.ts.
     const seedDocumentWithPayable = async (opts?: {
       documentNumber?: string;
       supplierRef?: string;
@@ -59,6 +48,7 @@ if (!process.env['MYSQL_INTEGRATION']) {
       const save = saveDocument({
         repo: createDrizzleDocumentRepository(handle),
         clock: ClockReal(),
+        documentIdentityReader: noDuplicateDocuments,
         contractCategorizationReader: createInMemoryContractCategorizationReadStore(),
         cedenteAccountStore: createInMemoryCedenteAccountStore(),
       });
@@ -112,7 +102,6 @@ if (!process.env['MYSQL_INTEGRATION']) {
       assert.equal(row?.payableId, payableId);
       assert.equal(row?.documentId, documentId);
       assert.equal(row?.supplierRef, supplierRef);
-      // Ponto central do LEFT JOIN: quando fin_supplier_view TEM a linha, os campos vêm preenchidos.
       assert.equal(row?.supplierName, 'Fornecedor Conhecido Ltda');
       assert.equal(row?.supplierDocument, '12345678000199');
       assert.ok(row?.dueDate instanceof Date, 'dueDate deve ser Date');
@@ -137,8 +126,6 @@ if (!process.env['MYSQL_INTEGRATION']) {
       const row = r.value[0];
       assert.equal(row?.payableId, payableId);
       assert.equal(row?.supplierRef, supplierRef);
-      // Ponto central do LEFT JOIN: sem linha em fin_supplier_view, a projeção degrada para null
-      // (consistência eventual via outbox — ADR-0043) em vez de falhar a query inteira.
       assert.equal(row?.supplierName, null);
       assert.equal(row?.supplierDocument, null);
     });

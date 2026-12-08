@@ -1,18 +1,8 @@
-/**
- * CORE-WORKER-RUNNER-POOL-REGISTRY — W0 (RED) — runWorkerGroup: roda N loops isolados.
- *
- * O runner roda os workers de um grupo em Promise.allSettled: um loop que rejeita NÃO derruba os
- * irmãos (isolamento de processo/loop). Cada worker roda até o AbortSignal (SIGTERM → drena tudo).
- *
- * DEVE FALHAR: `src/workers/runner/group.ts` (runWorkerGroup) ainda não existe.
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 
 import { runWorkerGroup, type WorkerSpec } from '#src/workers/runner/group.ts';
 
-// Loop fake: resolve quando o signal aborta (modela um poller long-running).
 const untilAbort = (signal: AbortSignal): Promise<void> =>
   new Promise((resolve) => {
     if (signal.aborted) {

@@ -54,7 +54,7 @@ describe('financial/domain/document — cancel (US6)', () => {
       assert.ok(cancelled);
       if (cancelled?.type === 'DocumentCancelled') {
         assert.equal(cancelled.documentId, open.document.id);
-        assert.equal(cancelled.payableIds.length, 4); // 1 pai + 3 filhos (hard delete)
+        assert.equal(cancelled.payableIds.length, 4);
       }
     }
   });

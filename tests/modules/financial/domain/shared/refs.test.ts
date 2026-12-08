@@ -3,7 +3,6 @@ import { strict as assert } from 'node:assert';
 
 import type { Result } from '#src/shared/primitives/result.ts';
 import { isErr, isOk } from '#src/shared/index.ts';
-// W0 RED: estes símbolos ainda NÃO existem — o módulo financial será criado na W1.
 import {
   ContractRef,
   BudgetPlanRef,
@@ -15,7 +14,6 @@ import {
 const VALID_V4 = '7f3a1234-5678-4abc-9def-fedcba987654';
 const V1_UUID = '123e4567-e89b-12d3-a456-426614174000';
 
-// Refs cross-BC leves (ADR-0001/0031): rehydrate-only, validação só de formato (UUID v4) — clarify Q2.
 interface AnyRef {
   rehydrate: (raw: string) => Result<unknown, FinancialRefError>;
 }

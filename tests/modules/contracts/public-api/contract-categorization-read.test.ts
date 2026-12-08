@@ -1,9 +1,3 @@
-/**
- * #178 — public-api de leitura da categorização do contrato (ADR-0006).
- * Dado um contractId, o financial lê categoria/programa/plano/CC (refs + labels) sem tocar `ctr_*` cru.
- * W0 RED: o read-port (in-memory) ainda não existe.
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 

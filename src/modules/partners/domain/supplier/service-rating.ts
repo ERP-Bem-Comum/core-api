@@ -1,11 +1,5 @@
 import { type Result, ok, err } from '#src/shared/primitives/result.ts';
 
-// Avaliação de serviço do fornecedor — Standard Type (Vernon, IDDD p.307): conjunto
-// fechado de valores DESCRITIVOS, não código opaco. Smart constructor rejeita valor fora
-// do conjunto (impede estado inválido — o argumento "doolars" de Vernon). O rótulo humano
-// PT-BR (com acento) vive no dicionário do formatter, não aqui (ASCII, precaução strip-types).
-// Ordem canônica: do pior ao melhor.
-
 export type ServiceRating = 'RUIM' | 'REGULAR' | 'BOM' | 'OTIMO';
 
 export type ServiceRatingError = 'invalid-service-rating';

@@ -1,17 +1,3 @@
-// Adapter in-memory do PayableDocumentView (#146).
-//
-// Aceita duas formas de fonte:
-//   - array estático: `readonly PayableDocumentRow[]` (para testes unitários simples).
-//   - thunk lazy: `() => readonly PayableDocumentRow[]` (para composição in-memory onde o
-//     store muda após o seed — ex.: derivação de `documentStore` + `payableStore` na composition).
-//
-// A resolução lazy é feita dentro de `findByPayableIds`, APÓS os ids chegarem.
-// Espelha a semântica do adapter Drizzle: ids vazio → ok([]) sem processamento;
-// id inexistente → ausente no resultado (degradação graciosa).
-//
-// Precedente: payable-list-view.in-memory.ts §"source: () => readonly LoadedDocument[]"
-//   — mesmo padrão de thunk para derivação de store compartilhado.
-
 import { type Result, ok } from '#src/shared/primitives/result.ts';
 import type {
   PayableDocumentRow,

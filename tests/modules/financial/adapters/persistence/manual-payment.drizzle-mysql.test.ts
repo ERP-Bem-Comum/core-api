@@ -1,7 +1,3 @@
-// Integração (#223): baixa manual de título via Drizzle + MySQL real. Prova que a coluna por-payable
-// persiste o `Pago` (irmãos seguem `Aprovado`) E que a trilha aceita `PayableManuallyPaid` (CHECK
-// relaxado pela migration 0020). GATE: MYSQL_INTEGRATION=1 (na lista do runner financial).
-
 import { describe, before, after, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 import process from 'node:process';
@@ -89,8 +85,6 @@ if (!process.env['MYSQL_INTEGRATION']) {
       );
       assert.equal(seeded.ok, true, JSON.stringify(seeded));
 
-      // Fatia 1: a escrita da baixa vai pelo PayableRepository (UPDATE por PK + CAS); o `repo`
-      // segue como port de LEITURA do agregado, que a decisão do domínio ainda exige inteiro.
       const pay = registerManualPayment({
         repo,
         payableRepo: createDrizzlePayableRepository(handle),

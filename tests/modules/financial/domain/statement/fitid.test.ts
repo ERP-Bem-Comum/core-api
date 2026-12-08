@@ -2,10 +2,8 @@ import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 
 import { isErr } from '#src/shared/index.ts';
-// W0 RED: o VO Fitid ainda não existe (src/modules/financial/domain/statement/fitid.ts).
 import * as Fitid from '#src/modules/financial/domain/statement/fitid.ts';
 
-// Critérios de aceite em .claude/.pipeline/FIN-RECON-STATEMENT-DOMAIN/000-request.md (CA4, CA5).
 describe('financial/domain/statement/fitid — VO Fitid', () => {
   it('CA5: fromNative aceita FITID nativo não-vazio e ≤ 64 chars', () => {
     const r = Fitid.fromNative('2024051800012345');

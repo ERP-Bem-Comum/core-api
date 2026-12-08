@@ -1,13 +1,3 @@
-// Adapter Drizzle do SuppliersBatchReadPort (#356) — resolução em lote por ref.
-//
-//   - 1 query com `inArray` (anti-N+1, CA7 validado no W3 contra MySQL real) — seleciona
-//     só as colunas da identidade mínima (id/name/document/service_category); bancário/PIX
-//     nem chegam a ser lidos (minimização em profundidade, CA5).
-//   - refs sem row correspondente → `missing`. Categoria corrompida (dado legado
-//     inválido) → trata como infra: `err('suppliers-batch-read-unavailable')`.
-//
-// ADR-0014: só lê `par_suppliers`. ADR-0020: SELECT. Zero escrita. Zero throw na borda.
-
 import { inArray } from 'drizzle-orm';
 import process from 'node:process';
 
@@ -26,7 +16,7 @@ const logRead = (scope: string, cause: unknown): void => {
 };
 
 export const createDrizzleSuppliersBatchReader = (
-  handle: PartnersMysqlHandle, // eslint-disable-line @typescript-eslint/prefer-readonly-parameter-types
+  handle: PartnersMysqlHandle,
 ): SuppliersBatchReadPort => {
   const { db, schema } = handle;
 

@@ -10,8 +10,6 @@ import type { ProcessedEvent } from '#src/modules/contracts/application/ports/ev
 import { InMemoryTimelineRepository } from '#src/modules/contracts/adapters/persistence/repos/timeline-repository.in-memory.ts';
 import { TimelineProjectionDelivery } from '#src/modules/contracts/adapters/event-delivery/timeline-projection.delivery.ts';
 
-// W0 RED — projetor da Timeline (EventDelivery) + repo in-memory. CA-2/3/4/5/7.
-
 const D = (iso: string): Date => new Date(iso);
 let seq = 0;
 const envelope = (event: ContractsModuleEvent, eventId?: string): ProcessedEvent => ({
@@ -118,7 +116,6 @@ describe('TimelineProjectionDelivery', () => {
     const projector = TimelineProjectionDelivery(repo);
     const amendmentId = AmendmentId.generate();
 
-    // AmendmentHomologated sem AmendmentCreated prévio → contractId não resolve.
     const r = await projector.deliver(
       envelope({
         type: 'AmendmentHomologated',

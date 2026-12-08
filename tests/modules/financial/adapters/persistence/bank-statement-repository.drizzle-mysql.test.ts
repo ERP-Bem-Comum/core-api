@@ -1,12 +1,3 @@
-// CA7 (#120) — integração BankStatementRepository (Drizzle + MySQL real, migration 0005).
-// CA5 (#159) — o CHECK `fin_statement_transactions_entry_type_chk` rejeita `entry_type` fora do union.
-//
-// Valida: (1) save + listTransactions round-trip e knownFitids; (2) o índice ÚNICO
-// `(debit_account_ref, fitid)` rejeita FITID duplicado na MESMA conta (defesa de dedup no DB, R5);
-// (3) mesma FITID em conta-débito diferente é permitida; (4) o CHECK de `entry_type` é a defesa no DB.
-//
-// GATE: só roda com `MYSQL_INTEGRATION=1` (ver `package.json §test:integration:financial`).
-
 import { describe, it, before, beforeEach, after } from 'node:test';
 import { strict as assert } from 'node:assert';
 import process from 'node:process';
@@ -80,14 +71,6 @@ if (!process.env['MYSQL_INTEGRATION']) {
       handle = r.value;
     });
 
-    // Limpeza na ENTRADA e por TABELA (`.claude/rules/testing.md` §"Contrato de isolamento").
-    //
-    // As chaves deste arquivo são LITERAIS — conta e FITID fixos —, então a 2ª execução colide em
-    // `(debit_account_ref, fitid)`. E o caso que verifica a própria UNIQUE fica ambíguo sem isto:
-    // ele passaria por resíduo em vez de pelo que acabou de inserir, provando menos do que diz.
-    //
-    // Filha antes da mãe: `fin_statement_transactions` referencia `fin_bank_statements`, e a ordem
-    // inversa esbarraria na FK. Nenhuma das duas tem seed de migration.
     beforeEach(async () => {
       await handle.db.delete(finStatementTransactions);
       await handle.db.delete(finBankStatements);
@@ -130,7 +113,6 @@ if (!process.env['MYSQL_INTEGRATION']) {
       const first = await repo.save(buildStatement(account, 'fitid-dup'));
       assert.equal(first.ok, true);
 
-      // Segundo extrato (id distinto) com a MESMA (conta, fitid) → viola o UNIQUE → save falha.
       const second = await repo.save(buildStatement(account, 'fitid-dup'));
       assert.equal(second.ok, false);
       if (!second.ok) assert.equal(second.error, 'bank-statement-repository-failure');
@@ -156,7 +138,6 @@ if (!process.env['MYSQL_INTEGRATION']) {
       const txId = statement.transactions[0]?.id;
       assert.ok(txId);
 
-      // UPDATE cru bypassa o domínio para provar a defesa no nível do DB (CHECK constraint).
       await assert.rejects(
         () =>
           handle.db.execute(
@@ -171,7 +152,7 @@ if (!process.env['MYSQL_INTEGRATION']) {
       const account = '66666666-6666-4666-8666-666666666666';
       const statement = buildStatement(account, 'fitid-pdf-1', 'PDF');
       const saved = await repo.save(statement);
-      assert.equal(saved.ok, true, JSON.stringify(saved)); // antes do fix: CHECK barrava 'PDF' → 503
+      assert.equal(saved.ok, true, JSON.stringify(saved));
     });
   });
 }

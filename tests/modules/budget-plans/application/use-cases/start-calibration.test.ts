@@ -1,6 +1,3 @@
-// BDG-PLAN-LIFECYCLE (US4) — W1-C RED. Orquestração da clonagem: startCalibration deriva um filho
-// EM_CALIBRACAO de um plano APROVADO E clona o conteúdo (cost-structure + budgets + budget_results),
-// remapeando ids via os mapas. O aprovado permanece intacto.
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 
@@ -25,7 +22,6 @@ import { InMemoryBudgetResultRepository } from '#src/modules/budget-plans/adapte
 import { InMemoryPlanCloneWriter } from '#src/modules/budget-plans/adapters/persistence/repos/plan-clone-writer.in-memory.ts';
 import { startCalibration } from '#src/modules/budget-plans/application/use-cases/start-calibration.ts';
 
-// #413 — mês do exercício nas fixtures (o VO tem suíte própria; aqui mês inválido é erro de teste).
 const FIXTURE_MONTH = (() => {
   const m = ExerciseMonth.parse(1);
   if (!m.ok) throw new Error('fixture inválida: mês');
@@ -35,7 +31,6 @@ const FIXTURE_MONTH = (() => {
 const NOW = new Date('2026-07-09T12:00:00.000Z');
 const PROGRAM = '11111111-1111-4111-8111-111111111111';
 const STATE = 'CE';
-// Ator padrão dos testes (BGP-UPDATED-BY-AUDIT/#373).
 const ACTOR_REF = '00000000-0000-4000-8000-000000000001';
 const ACTOR = (() => {
   const r = UserRef.rehydrate(ACTOR_REF);
@@ -51,7 +46,6 @@ const buildDeps = () => {
     planStore,
     costStore,
     resultStore,
-    // #1092 — a cópia grava pelo writer atômico, sobre os mesmos stores.
     planCloneWriter: InMemoryPlanCloneWriter({
       planRepo: planStore.repo,
       costStructureRepo: costStore.repo,
@@ -61,7 +55,6 @@ const buildDeps = () => {
   };
 };
 
-// Semeia um plano APROVADO com 1 budget, árvore (cc→cat→2 subs) e 2 budget_results.
 const seedApprovedPlan = async (deps: ReturnType<typeof buildDeps>) => {
   const planId = BudgetPlanId.generate();
   const programRef = ProgramRef.rehydrate(PROGRAM);
@@ -90,9 +83,8 @@ const seedApprovedPlan = async (deps: ReturnType<typeof buildDeps>) => {
   plan = withBudget.value.plan;
   const approved = BudgetPlan.approve(plan, NOW, ACTOR);
   assert.ok(isOk(approved));
-  assert.ok(isOk(await deps.planStore.repo.save(approved.value.plan, [])));
+  assert.ok(isOk(await deps.planStore.repo.create(approved.value.plan, [])));
 
-  // árvore: cc → cat → sub CLT/IPCA + sub PJ/CAED
   const ccId = CostCenterId.generate();
   const catId = CategoryId.generate();
   const subA = SubcategoryId.generate();
@@ -117,7 +109,6 @@ const seedApprovedPlan = async (deps: ReturnType<typeof buildDeps>) => {
   assert.ok(isOk(sub));
   assert.ok(isOk(await deps.costStore.repo.save(sub.value)));
 
-  // 1 budget_result na subcategoria CLT
   const res = BudgetResult.create({
     id: BudgetResultId.generate(),
     budgetId,
@@ -149,24 +140,21 @@ describe('startCalibration (use case) — US4 orquestração da clonagem', () =>
     const child = r.value.plan;
     assert.equal(child.status, 'EM_CALIBRACAO');
     assert.equal(String(child.parentId), String(planId));
-    assert.equal(child.version.major, 2); // pai versão 1.0 (create) → calibração 2.0
+    assert.equal(child.version.major, 2);
     assert.notEqual(String(child.id), String(planId));
     assert.equal(child.updatedByRef, ACTOR_REF, 'CA6: derivador seta updatedByRef');
 
-    // budget clonado (novo id, mesmo valor)
     assert.equal(child.budgets.length, 1);
     const childBudgetId = child.budgets[0]?.id;
     assert.ok(childBudgetId !== undefined);
     assert.notEqual(String(childBudgetId), String(budgetId));
 
-    // cost-structure clonada
     const childStruct = await deps.costStore.repo.findByBudgetPlanId(child.id);
     assert.ok(isOk(childStruct));
     assert.equal(childStruct.value.costCenters.length, 1);
     const childSub = childStruct.value.costCenters[0]?.categories[0]?.subcategories[0];
-    assert.notEqual(String(childSub?.id), String(subA)); // subcategoria com id novo
+    assert.notEqual(String(childSub?.id), String(subA));
 
-    // budget_results clonados (novo budgetId + subcategoryId, mesmo valor)
     assert.ok(childBudgetId !== undefined);
     const childResults = await deps.resultStore.repo.listByBudgetId(childBudgetId);
     assert.ok(isOk(childResults));
@@ -174,7 +162,6 @@ describe('startCalibration (use case) — US4 orquestração da clonagem', () =>
     assert.equal(childResults.value[0]?.value.cents, 104500);
     assert.equal(String(childResults.value[0]?.subcategoryId), String(childSub?.id));
 
-    // aprovado intacto
     const parent = await deps.planStore.repo.findById(planId);
     assert.ok(isOk(parent));
     assert.equal(parent.value?.status, 'APROVADO');
@@ -193,7 +180,7 @@ describe('startCalibration (use case) — US4 orquestração da clonagem', () =>
       actor: ACTOR,
     });
     assert.ok(isOk(created));
-    assert.ok(isOk(await deps.planStore.repo.save(created.value.plan, []))); // RASCUNHO
+    assert.ok(isOk(await deps.planStore.repo.create(created.value.plan, [])));
 
     const r = await startCalibration({
       planRepo: deps.planStore.repo,

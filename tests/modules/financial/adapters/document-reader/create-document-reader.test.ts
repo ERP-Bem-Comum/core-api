@@ -1,12 +1,10 @@
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 
-// W0 RED: a factory de composição ainda não existe (value import → ERR_MODULE_NOT_FOUND).
 import { createDocumentReader } from '#src/modules/financial/adapters/document-reader/create-document-reader.ts';
 import { NFSE_NACIONAL, XXE_ATTACK } from './_fixtures/xml-fixtures.ts';
 import { NFSE_NATIVE, IMAGE_ONLY_PDF, BOMB_PDF } from './_fixtures/pdf-fixtures.ts';
 
-// Integração ponta-a-ponta: os 3 readers REAIS (XML + nativo) montados na cascata (ADR-0050).
 describe('financial/adapters/document-reader/create-document-reader (integração)', () => {
   it('CA1: XML de NFS-e → resolve por XML (resolvedVia=xml)', async () => {
     const reader = createDocumentReader();
@@ -23,7 +21,6 @@ describe('financial/adapters/document-reader/create-document-reader (integraçã
     const r = await reader.read({ bytes: NFSE_NATIVE.bytes() });
     assert.equal(r.ok, true);
     if (!r.ok) return;
-    // resolvedVia='native-text' prova a precedência: só chegou ao nativo porque o XML não reconheceu.
     assert.equal(r.value.resolvedVia, 'native-text');
     assert.equal(r.value.documentNumber, NFSE_NATIVE.expected.documentNumber);
     assert.equal(r.value.grossValue?.cents, NFSE_NATIVE.expected.grossValueCents);
@@ -46,7 +43,6 @@ describe('financial/adapters/document-reader/create-document-reader (integraçã
   it('CA5: XXE (XML com DOCTYPE) → rejeitado, sem vazar conteúdo de arquivo', async () => {
     const reader = createDocumentReader();
     const r = await reader.read({ bytes: XXE_ATTACK.bytes() });
-    // XML rejeita DOCTYPE → cascata cai ao nativo (não é PDF) → erro; nada de /etc/passwd no resultado.
     assert.equal(r.ok, false);
   });
 });

@@ -1,12 +1,3 @@
-/**
- * W0 (RED) - Tests para o agregado RefreshToken do modulo auth.
- *
- * Ticket: AUTH-AGG-SESSION. Decisoes: design-decisions.md DD-SESSION-01..03.
- * Estado computado por state(token, now); precedencia revoked>rotated>expired>active.
- *
- * Cobre CA4..CA14. DEVEM FALHAR em W0. ASCII puro.
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 

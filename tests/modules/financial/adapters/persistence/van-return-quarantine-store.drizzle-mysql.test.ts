@@ -1,18 +1,3 @@
-// Teste de integração: VanReturnQuarantineStore (Drizzle + MySQL real).
-//
-// Prova o que o fake não pode, porque o fake é justamente onde essas propriedades são fáceis:
-//
-//   - que o ODKU deixa `first_seen_at` INTACTO — a idade da anomalia é o que separa incidente de
-//     agora de fila parada há semanas, e um `set` distraído a reescreveria a cada ciclo;
-//   - que reobservar REABRE (`released_at` volta a NULL) no SQL, não só na intenção;
-//   - que o CHECK da migration 0048 recusa motivo fora da união — a união literal do TypeScript não
-//     alcança quem escrever na tabela por fora;
-//   - que `object_key` compara em collation BINÁRIA: chave de S3 é case-sensitive, e `unicode_ci`
-//     faria dois objetos distintos colidirem na PK;
-//   - que o instante faz round-trip fiel ISO → coluna → ISO.
-//
-// GATE: só roda com `MYSQL_INTEGRATION=1`.
-
 import { describe, it, before, beforeEach, after } from 'node:test';
 import { strict as assert } from 'node:assert';
 import process from 'node:process';
@@ -47,8 +32,6 @@ if (!process.env['MYSQL_INTEGRATION']) {
       handle = r.value;
     });
 
-    // Limpeza na ENTRADA e por TABELA (.claude/rules/testing.md): a PK é chave natural vinda de
-    // fora, então resíduo de execução anterior colide sem levantar erro — vira UPDATE silencioso.
     beforeEach(async () => {
       await handle.db.delete(finVanReturnQuarantine);
     });
@@ -81,7 +64,7 @@ if (!process.env['MYSQL_INTEGRATION']) {
       ]);
 
       await store.release([KEY], T1);
-      await store.release([KEY], T2); // 2ª liberação não pode reescrever a 1ª
+      await store.release([KEY], T2);
 
       const preso = await store.list();
       assert.ok(preso.ok);
@@ -119,8 +102,6 @@ if (!process.env['MYSQL_INTEGRATION']) {
       assert.equal(preso.value[0]?.firstSeenAt, T1, 'reabrir não é recomeçar');
     });
 
-    // A união literal do TypeScript não alcança quem escreve na tabela por fora — ETL, correção
-    // manual, versão futura do produtor. O CHECK é o que sobra.
     it('o CHECK da migration recusa motivo fora da união', async () => {
       await assert.rejects(
         handle.db.execute(
@@ -131,8 +112,6 @@ if (!process.env['MYSQL_INTEGRATION']) {
       );
     });
 
-    // Chave de S3 é case-sensitive. Com `utf8mb4_unicode_ci` os dois objetos abaixo colidiriam na
-    // PK e o segundo viraria UPDATE do primeiro — perda silenciosa de evidência.
     it('`object_key` compara em collation binária: caixa distingue objetos', async () => {
       const store = createDrizzleVanReturnQuarantineStore(handle);
       const minuscula = 'retorno/pag_000000.20260819110000_0001.ret';

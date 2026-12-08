@@ -1,16 +1,22 @@
-// Adapter Drizzle do CedenteAccountStore (MySQL). `save` = upsert por PK via ON DUPLICATE KEY UPDATE
-// (ADR-0020 §"ON DUPLICATE KEY UPDATE permitido"); `findById` = SELECT por id.
-// Boundary: todo try/catch converte para Result; nenhum Error cruza a borda
-// (.claude/rules/adapters.md §"converter para Result na borda").
-
 import { eq, ne } from 'drizzle-orm';
 import process from 'node:process';
 
 import { type Result, ok, err } from '#src/shared/primitives/result.ts';
+import {
+  MYSQL_ERRNO_DUP_ENTRY,
+  describeDriverError,
+  readDriverError,
+} from '#src/shared/persistence/driver-error.ts';
+import {
+  DEFAULT_DEADLOCK_RETRY,
+  withDeadlockRetry,
+} from '#src/shared/persistence/retry-on-deadlock.ts';
 import type { CedenteAccount } from '#src/modules/financial/domain/cedente/types.ts';
 import type { CedenteAccountId } from '#src/modules/financial/domain/cedente/cedente-account-id.ts';
 import type {
+  CedenteAccountCreateError,
   CedenteAccountNaturalKey,
+  CedenteAccountSaveError,
   CedenteAccountStore,
   CedenteAccountStoreError,
   NsaAllocationError,
@@ -20,15 +26,66 @@ import * as NsaSequence from '#src/modules/financial/domain/cedente/nsa-sequence
 import { canonicalNaturalKey } from '#src/modules/financial/domain/cedente/natural-key.ts';
 import * as Nsa from '#src/modules/financial/domain/cedente/nsa.ts';
 import type { FinancialMysqlHandle } from '#src/modules/financial/adapters/persistence/drivers/mysql-driver.ts';
-import { finCedenteAccounts, finConvenioNsa } from '../schemas/mysql.ts';
+import { finCedenteAccounts, finConvenioNsa, type NewCedenteAccountRow } from '../schemas/mysql.ts';
 import { toRow, toDomain } from '../mappers/cedente-account.mapper.ts';
 
+/** Nome do índice único de chave natural, como aparece na mensagem do `ER_DUP_ENTRY`. */
+const NATURAL_KEY_INDEX = 'fin_cedente_accounts_natural_key_uq';
+
+/**
+ * Colunas que o UPDATE do `save` grava: todas as da linha, menos a PK e o contador `next_nsa`.
+ *
+ * @param row - a linha completa, vinda de `toRow`.
+ * @returns a linha sem `id` e sem `nextNsa`.
+ * @see tests/modules/financial/adapters/persistence/nsa-allocation.drizzle-mysql.test.ts
+ */
+const updatableColumnsOf = (
+  row: NewCedenteAccountRow,
+): Omit<NewCedenteAccountRow, 'id' | 'nextNsa'> => {
+  const { id: _id, nextNsa: _nextNsa, ...updatable } = row;
+  return updatable;
+};
+
+/**
+ * Verdadeiro quando a falha é `ER_DUP_ENTRY` no índice de chave natural.
+ *
+ * @param cause - o erro capturado na borda.
+ * @returns se a gravação colidiu com outra conta na chave natural.
+ * @see tests/modules/financial/adapters/persistence/nsa-allocation.drizzle-mysql.test.ts
+ */
+const isNaturalKeyCollision = (cause: unknown): boolean => {
+  const info = readDriverError(cause);
+  return (
+    info?.errno === MYSQL_ERRNO_DUP_ENTRY && (info.sqlMessage?.includes(NATURAL_KEY_INDEX) ?? false)
+  );
+};
+
+/**
+ * Verdadeiro quando a falha é `ER_DUP_ENTRY`, em qualquer índice único da tabela.
+ *
+ * @param cause - o erro capturado na borda.
+ * @returns se a inserção colidiu com uma linha já gravada.
+ * @see tests/modules/financial/adapters/persistence/nsa-allocation.drizzle-mysql.test.ts
+ */
+const isDuplicateEntry = (cause: unknown): boolean =>
+  readDriverError(cause)?.errno === MYSQL_ERRNO_DUP_ENTRY;
+
+/**
+ * Linhas que o `WHERE` de um `UPDATE` casou, alteradas ou não.
+ *
+ * @param result - o que o driver devolveu para o `UPDATE`.
+ * @returns o `affectedRows` do cabeçalho do resultado.
+ * @see tests/modules/financial/adapters/persistence/nsa-allocation.drizzle-mysql.test.ts
+ */
+const matchedRowsOf = (result: unknown): number =>
+  (result as [{ affectedRows: number }])[0].affectedRows;
+
 const logStore = (op: string, cause: unknown): void => {
-  process.stderr.write(`[fin-cedente-account-store] ${op} failed: ${String(cause)}\n`);
+  process.stderr.write(`[fin-cedente-account-store] ${op} failed: ${describeDriverError(cause)}\n`);
 };
 
 export const createDrizzleCedenteAccountStore = (
-  handle: FinancialMysqlHandle, // eslint-disable-line @typescript-eslint/prefer-readonly-parameter-types
+  handle: FinancialMysqlHandle,
 ): CedenteAccountStore => {
   const { db } = handle;
 
@@ -57,22 +114,6 @@ export const createDrizzleCedenteAccountStore = (
       }
     },
 
-    // ⚠️ A COMPARAÇÃO É CANÔNICA, E ACONTECE EM TS — não no `where` (#995, bloco A).
-    //
-    // Comparar as colunas cruas com `eq()` era o defeito: `'7'` e `'007'`, `'0012345'` e `'12345'`,
-    // `'1234-1'` e `'1234'` são a MESMA conta para o banco e strings diferentes para o `=`. Foi assim
-    // que o segundo cadastro passou em produção (06/09) sobre uma conta que já existia.
-    //
-    // Escrever `LPAD`/`TRIM LEADING` no `where` resolveria a busca e criaria uma SEGUNDA definição da
-    // regra — com o fake in-memory precisando de uma terceira. Duas réguas para o mesmo fato divergem
-    // na primeira correção feita só numa delas; é a classe que a #863 e a #837 já documentaram aqui.
-    // A régua vive em `domain/cedente/natural-key.ts`, e os dois adapters descem até ela.
-    //
-    // O custo é varrer as linhas vivas em vez de usar o índice. Aceitável por medida, não por
-    // descuido: esta tabela guarda as contas bancárias DA ORGANIZAÇÃO — unidades, não milhares.
-    //
-    // O filtro de `Deleted` continua no SQL (#995, B4): a conta excluída não ocupa mais a chave, e
-    // isso é predicado de linha, não de forma canônica.
     findByNaturalKey: async (
       key: CedenteAccountNaturalKey,
     ): Promise<Result<CedenteAccount | null, CedenteAccountStoreError>> => {
@@ -85,18 +126,6 @@ export const createDrizzleCedenteAccountStore = (
         const wanted = canonicalNaturalKey(key);
         for (const row of rows) {
           const mapped = toDomain(row);
-          // ⚠️ LINHA INMAPEÁVEL É PULADA, NÃO DERRUBA A BUSCA — e a diferença é de RAIO DE DANO.
-          //
-          // Enquanto o filtro era SQL, só a linha candidata era mapeada: uma linha ruim em outro
-          // lugar da tabela era invisível para esta operação. Com a varredura, abortar na primeira
-          // falha faz UMA linha legada com `type` fora do union (ou status, ou id não-UUID) derrubar
-          // TODO cadastro de conta com 503 — a checagem de duplicata morre antes de chegar na linha
-          // que procurava, e o operador não tem como saber por quê.
-          //
-          // Pular preserva o raio anterior: a busca responde sobre as linhas que ela consegue ler, e
-          // a linha ruim fica no log para quem for consertá-la. O custo teórico é a duplicata passar
-          // se a colisão for JUSTAMENTE com a linha inmapeável — e nesse caso o cadastro já está
-          // quebrado de um jeito que esta função não conserta.
           if (!mapped.ok) {
             logStore('findByNaturalKey:map', mapped.error);
             continue;
@@ -110,9 +139,6 @@ export const createDrizzleCedenteAccountStore = (
       }
     },
 
-    // ⚠️ A EXCLUÍDA NÃO APARECE (#995, B4) — nem no grid, nem no filtro "Encerradas", que é servido
-    // por esta mesma listagem. Ela continua alcançável por `findById`, e é assim que o histórico é
-    // lido (B5): sair da lista não é sair do sistema.
     list: async (): Promise<Result<readonly CedenteAccount[], CedenteAccountStoreError>> => {
       try {
         const rows = await db
@@ -135,99 +161,52 @@ export const createDrizzleCedenteAccountStore = (
       }
     },
 
-    // `next_nsa` FICA FORA do `set` do UPDATE, de propósito (correção de lost update em produção).
-    // O contador tem UM caminho de escrita: `allocateNsa`, que serializa com `SELECT ... FOR UPDATE`
-    // na mesma transação. Este `save` não o move — e são DOIS os caminhos que isso fecha:
-    //
-    // 1. Read-modify-write dos use cases (`edit-cedente-account.ts`, `close-cedente-account.ts`):
-    //    ambos montam o objeto por spread de um `found` lido ANTES de qualquer alocação, sem tocar o
-    //    contador. Uma alocação que completasse entre o `findById` e o `save` seria apagada. Envolver
-    //    o `save` em transação NÃO resolve: o valor em mãos do use case já é obsoleto por construção,
-    //    e relê-lo sob lock apenas moveria a corrida.
-    //
-    // 2. Colisão do upsert pela CHAVE NATURAL — e este é DETERMINÍSTICO, sem corrida nenhuma.
-    //    `ON DUPLICATE KEY UPDATE` dispara em QUALQUER índice único, não só na PK, e a tabela tem
-    //    `fin_cedente_accounts_natural_key_uq` (FR-016). Como `create-cedente-account.ts` faz
-    //    check-then-insert (`findByNaturalKey` e depois `save`), recriar a MESMA conta bancária —
-    //    duplo clique, ETL em paralelo — chega aqui como INSERT de id novo, e o banco o executa como
-    //    UPDATE da linha que já existe. Com `next_nsa` no `set`, um contador em 57 voltaria a 1.
-    //
-    // Só há INSERT de fato quando nenhum UNIQUE colide; aí o contador nasce do snapshot, porque não
-    // existe linha anterior — nem valor — a preservar.
-    //
-    // Em qualquer dos dois, o contador RETROCEDE e um NSA já emitido é reemitido — que o banco trata
-    // como RETRANSMISSÃO, não como remessa nova. O que o layout exige do campo está no G018:
-    // "evoluir um número seqüencial a cada header de arquivo" — retroceder viola isso. E o validador
-    // do banco recusa o arquivo se o contador chegar a zero ("Número sequencial de arquivo está
-    // zerado").
-    //
-    // Cobrado por `tests/modules/financial/adapters/persistence/cedente-account-store.contract.ts`
-    // (caminho 1, nos dois adapters) e por `nsa-allocation.drizzle-mysql.test.ts` (caminho 2, que só
-    // o MySQL reproduz: o fake decide "linha existe?" por id e nunca colide na chave natural).
-    save: async (account: CedenteAccount): Promise<Result<void, CedenteAccountStoreError>> => {
+    create: async (account: CedenteAccount): Promise<Result<void, CedenteAccountCreateError>> => {
       try {
         const row = toRow(account);
-        await db
-          .insert(finCedenteAccounts)
-          .values(row)
-          .onDuplicateKeyUpdate({
-            set: {
-              bankCode: row.bankCode,
-              agency: row.agency,
-              // ⚠️ ESTA LISTA É ESCRITA À MÃO, e o que falta nela some no UPDATE sem erro nenhum —
-              // o `values(row)` acima grava a coluna no INSERT, então a conta NOVA sai certa e a
-              // EDIÇÃO não. O use case devolve 200 com o dígito ecoado do agregado em memória
-              // enquanto a coluna continua NULL, e a 058 fica em branco para sempre (#856).
-              //
-              // Coluna nova aqui é coluna nova nesta lista. `$inferInsert` torna coluna nullable
-              // OPCIONAL no tipo, então o compilador não cobra a ausência — quem cobra é
-              // `cedente-account-store.contract.ts`, que passou a conferir o UPDATE campo a campo.
-              agencyDigit: row.agencyDigit,
-              accountNumber: row.accountNumber,
-              accountDigit: row.accountDigit,
-              convenio: row.convenio,
-              document: row.document,
-              status: row.status,
-              type: row.type,
-              nickname: row.nickname,
-              bankName: row.bankName,
-              openingBalanceCents: row.openingBalanceCents,
-              openingBalanceDate: row.openingBalanceDate,
-            },
-          });
+        await withDeadlockRetry(
+          async () => db.insert(finCedenteAccounts).values(row),
+          DEFAULT_DEADLOCK_RETRY,
+          { label: 'fin-cedente-account-store.create' },
+        );
         return ok(undefined);
       } catch (cause) {
-        logStore('save', cause);
-        return err('cedente-account-store-unavailable');
+        logStore('create', cause);
+        return err(
+          isDuplicateEntry(cause)
+            ? 'cedente-account-duplicate'
+            : 'cedente-account-store-unavailable',
+        );
       }
     },
 
-    // Alocação de NSA: SELECT ... FOR UPDATE + UPDATE na MESMA transação.
-    //
-    // O `.for('update')` adquire lock de linha (Refman §15.7.2.4): uma segunda transação que peça
-    // o mesmo NSA fica bloqueada até esta terminar, e então lê o valor JÁ incrementado. Sem o lock,
-    // duas remessas concorrentes leriam o mesmo número — e o banco trata NSA repetido como
-    // RETRANSMISSÃO, não como remessa nova. É o defeito mais caro que este adapter pode ter, e é
-    // por isso que a operação não é composição de `findById` + `save` no use case.
-    //
-    // A decisão de negócio continua no domínio: este método só empresta a serialização.
-    // ⚠️ O LOCK É DA LINHA DO CONVÊNIO, não da conta (#943). A conta ainda diz QUAL convênio — por
-    // isso o port continua recebendo `cedenteAccountId` —, mas quem tem o contador é o contrato
-    // multipag: várias contas de pagamento sob o mesmo convênio compartilham uma sequência só.
-    //
-    // Enquanto o lock era da conta, duas contas irmãs não se serializavam entre si — cada uma
-    // caminhava no próprio contador, ambas partindo de 1. O resultado não era uma corrida perdida:
-    // era o número repetido POR DESENHO, que o banco lê como retransmissão e que o UNIQUE de
-    // `your_number` recusava com 503 opaco (#942).
-    //
-    // A ORDEM DENTRO DA TRANSAÇÃO É REGRA, não arrumação: lê a conta e confere que ela paga ANTES
-    // de tocar a sequência. Invertida, uma conta encerrada queimaria um número do convênio inteiro —
-    // e o número não volta.
+    save: async (account: CedenteAccount): Promise<Result<void, CedenteAccountSaveError>> => {
+      try {
+        const row = toRow(account);
+        const result = await withDeadlockRetry(
+          async () =>
+            db
+              .update(finCedenteAccounts)
+              .set(updatableColumnsOf(row))
+              .where(eq(finCedenteAccounts.id, row.id)),
+          DEFAULT_DEADLOCK_RETRY,
+          { label: 'fin-cedente-account-store.save' },
+        );
+        if (matchedRowsOf(result) === 0) return err('cedente-account-not-found');
+        return ok(undefined);
+      } catch (cause) {
+        logStore('save', cause);
+        return err(
+          isNaturalKeyCollision(cause)
+            ? 'cedente-account-duplicate'
+            : 'cedente-account-store-unavailable',
+        );
+      }
+    },
+
     allocateNsa: async (id: CedenteAccountId): Promise<Result<Nsa.Nsa, NsaAllocationError>> => {
       try {
         return await db.transaction(async (tx) => {
-          // 1. A CONTA — sem lock: ela não é mais o recurso disputado, só a origem do convênio e a
-          // dona da guarda de "pode pagar?".
           const accountRows = await tx
             .select()
             .from(finCedenteAccounts)
@@ -245,33 +224,14 @@ export const createDrizzleCedenteAccountStore = (
 
           if (!isActive(account.value)) return err('cedente-account-not-active');
 
-          // Sem convênio não há sequência a que pertencer (CA6). A recusa nomeada vive em
-          // `checkCedenteConvenio`, ANTES do NSA; chegar aqui com o campo vazio significa que um
-          // chamador novo pulou a elegibilidade — e a PK da sequência não aceita string vazia como
-          // identidade de contrato.
           const convenio = account.value.convenio.trim();
           if (convenio === '') return err('cedente-account-not-found');
 
-          // 2. MATERIALIZA a linha da sequência ANTES de travá-la.
-          //
-          // ⚠️ ESTE INSERT NÃO É REDUNDANTE, e removê-lo traz de volta um DEADLOCK sob concorrência —
-          // medido pelo CA3 da #943, que falhou com `cedente-account-store-unavailable` antes desta
-          // linha existir. Em REPEATABLE READ (o default), um `SELECT … FOR UPDATE` que não encontra
-          // linha trava o GAP, não uma linha: N transações do mesmo convênio novo pegam o mesmo gap,
-          // todas seguem, e todas tentam inserir a mesma PK — `ER_LOCK_DEADLOCK`. É a mesma armadilha
-          // que `.claude/rules/adapters.md` registra para o claim do outbox.
-          //
-          // Com a linha materializada primeiro, o `ON DUPLICATE KEY UPDATE` vira lock de LINHA na PK:
-          // a segunda transação espera a primeira e depois enxerga o valor dela. O `set` é no-op de
-          // propósito — quem move o contador é o UPDATE do passo 4, e escrever aqui sobrescreveria o
-          // trabalho de quem chegou antes.
           await tx
             .insert(finConvenioNsa)
             .values({ convenio, nextNsa: Nsa.MIN })
             .onDuplicateKeyUpdate({ set: { convenio } });
 
-          // 3. A SEQUÊNCIA — COM lock, e agora sobre uma linha que existe. É aqui que as contas irmãs
-          // se serializam.
           const sequenceRows = await tx
             .select()
             .from(finConvenioNsa)
@@ -280,8 +240,6 @@ export const createDrizzleCedenteAccountStore = (
             .limit(1);
 
           const sequenceRow = sequenceRows[0];
-          // Inalcançável: o INSERT acima garante a linha. Explícito porque a alternativa seria um
-          // não-nulo assumido — e se um dia deixar de valer, o erro aqui é melhor que um NSA inventado.
           if (sequenceRow === undefined) {
             logStore('allocateNsa', 'sequência do convênio ausente após o insert');
             return err('cedente-account-store-unavailable');
@@ -293,7 +251,6 @@ export const createDrizzleCedenteAccountStore = (
           });
           if (!allocation.ok) return err('nsa-exhausted');
 
-          // 4. AVANÇA. Só aqui o contador se move, e sob o lock adquirido no passo 3.
           await tx
             .update(finConvenioNsa)
             .set({ nextNsa: allocation.value.sequence.nextNsa })

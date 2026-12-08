@@ -16,6 +16,7 @@ import { approveDocument } from '#src/modules/financial/application/use-cases/ap
 import { undoApproval } from '#src/modules/financial/application/use-cases/undo-approval.ts';
 import { cancelDocument } from '#src/modules/financial/application/use-cases/cancel-document.ts';
 import { submitDraft } from '#src/modules/financial/application/use-cases/submit-draft.ts';
+import { noDuplicateDocuments } from '#tests/support/no-duplicate-documents.ts';
 
 const SUP = '11111111-1111-4111-8111-111111111111';
 const USER = '22222222-2222-4222-8222-222222222222';
@@ -156,7 +157,7 @@ describe('financial/application — cancelDocument', () => {
     });
     assert.equal(isOk(r), true);
     const found = await repo.findById(id as never);
-    assert.equal(found.ok, false); // removido
+    assert.equal(found.ok, false);
     assert.ok(outbox.all().some((e) => e.type === 'DocumentCancelled'));
   });
 
@@ -175,7 +176,7 @@ describe('financial/application — cancelDocument', () => {
   it('rejeita cancelar com versão defasada — document-version-conflict (#55)', async () => {
     const outbox = createInMemoryOutbox();
     const repo = createInMemoryDocumentRepository(undefined, undefined, outbox.port);
-    const id = await seedOpen(repo); // v0
+    const id = await seedOpen(repo);
     const r = await cancelDocument({ repo })({
       documentId: id,
       expectedVersion: 999,
@@ -183,7 +184,7 @@ describe('financial/application — cancelDocument', () => {
     assert.equal(isErr(r), true);
     if (!r.ok) assert.equal(r.error, 'document-version-conflict');
     const found = await repo.findById(id as never);
-    assert.equal(found.ok, true); // permanece (não apagado)
+    assert.equal(found.ok, true);
   });
 });
 
@@ -192,7 +193,11 @@ describe('financial/application — submitDraft', () => {
     const outbox = createInMemoryOutbox();
     const repo = createInMemoryDocumentRepository(undefined, undefined, outbox.port);
     const id = await seedDraft(repo);
-    const r = await submitDraft({ repo, clock: CLOCK })({ documentId: id });
+    const r = await submitDraft({
+      repo,
+      clock: CLOCK,
+      documentIdentityReader: noDuplicateDocuments,
+    })({ documentId: id });
     assert.equal(isOk(r), true);
     const found = await repo.findById(id as never);
     if (found.ok) {

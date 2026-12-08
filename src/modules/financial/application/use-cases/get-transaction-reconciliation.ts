@@ -18,7 +18,6 @@ type Deps = Readonly<{
   reconciliationRepo: Pick<ReconciliationRepository, 'findActiveByTransaction'>;
 }>;
 
-// #175: a conciliação ATIVA de uma transação (destrava o "Desfazer" pós-reload + o modal de detalhes).
 export const getTransactionReconciliation =
   (deps: Deps) =>
   async (

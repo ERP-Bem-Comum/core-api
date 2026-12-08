@@ -1,14 +1,3 @@
-/**
- * Use case `editFinancier` — edição cadastral (PUT total) com RBAC do campo vital.
- *
- * rehydrate id → `findById` (not-found) → `Financier.edit` → se o CNPJ mudou: exige
- * `canEditSensitive` (senão `edit-financier-sensitive-forbidden`) e re-checa unicidade
- * (`findByCnpj` de outro id → `edit-financier-cnpj-duplicate`) → `save`.
- *
- * O boolean `canEditSensitive` é computado na borda (permissão `financier:edit-sensitive`);
- * a regra do vital fica aqui — evita depender do reader (driver memory tem stores distintos).
- */
-
 import { type Result, ok, err } from '#src/shared/index.ts';
 import type { Clock } from '#src/shared/ports/clock.ts';
 import * as FinancierId from '#src/modules/partners/domain/financier/financier-id.ts';
@@ -82,7 +71,6 @@ export const editFinancier =
 
     const cnpjChanged = String(current.cnpj) !== String(edited.value.financier.cnpj);
     if (cnpjChanged) {
-      // Campo vital: só super-role (financier:edit-sensitive) altera o CNPJ.
       if (!cmd.canEditSensitive) return err('edit-financier-sensitive-forbidden');
       const byCnpj = await deps.financierRepo.findByCnpj(edited.value.financier.cnpj);
       if (!byCnpj.ok) return byCnpj;

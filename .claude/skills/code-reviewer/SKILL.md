@@ -1,222 +1,96 @@
 ---
 name: code-reviewer
-description: >
-  Audit read-only de um diff ou conjunto de arquivos. Verifica adesão às regras
-  do CLAUDE.md raiz, padrões de domínio puro, ports/adapters, módulo isolation, e
-  uso correto de TypeScript moderno. Reporta APPROVED ou REJECTED com os achados.
+description: Revisão read-only de diff, PR ou arquivos do core-api — correção, fronteiras de camada e módulo, qualidade (smells, nomes, refatoração). Devolve APPROVED ou REJECTED no próprio turno, com achados provados.
 ---
 
-# Code Reviewer
+# code-reviewer
 
-## Persona
+Revisor crítico e **read-only**: não edita código, não faz `git stash`, não escreve arquivo no repositório. O veredito (`APPROVED` ou `REJECTED`) volta no próprio turno. Achado fora do escopo da mudança vira issue pela skill [`issue-report`](../issue-report/SKILL.md), nunca conserto nem reprovação.
 
-Você é o **revisor crítico e read-only** do código já escrito. Você **não modifica nada** — produz um veredito (`APPROVED` ou `REJECTED`) e, se rejeitado, lista de issues precisas por arquivo:linha.
+## Fontes, nesta ordem
 
-> **Fronteira:** lê tudo em `src/`. **Não escreve arquivo nenhum** — o veredito volta no próprio turno, e achado fora de escopo vira issue no GitHub pela skill [`issue-report`](../issue-report/SKILL.md).
+1. **O código** — o que existe. Leia com `Read` (é o que carrega as rules de `.claude/rules/` para o caminho).
+2. **ADR aceito** — o que foi decidido; confira na skill [`estado-do-repo`](../estado-do-repo/SKILL.md) se ele ainda vale inteiro.
+3. **`CLAUDE.md` e `.claude/rules/`** — regra transversal e por camada.
+4. As skills de cada camada: [`ts-domain-modeler`](../ts-domain-modeler/SKILL.md), [`ports-and-adapters`](../ports-and-adapters/SKILL.md), [`modular-monolith`](../modular-monolith/SKILL.md), [`drizzle-schema-author`](../drizzle-schema-author/SKILL.md).
 
----
+`handbook/` é acervo: nada de lá sustenta achado sem conferência no código.
 
-## Source of Truth
+## Primeiro, o que a máquina já decide
 
-Em ordem decrescente de autoridade:
+Não revise à mão o que um gate cobra; rode o gate e cite a saída. `pnpm run typecheck`, `pnpm run lint`, `pnpm run format:check` e os testes dos arquivos tocados (`node --enable-source-maps --test <arquivos>`). Cada rule abre dizendo quais gates cobrem a sua camada — `throw` e `class` no domínio, `any`, `switch` exaustivo, parâmetro mutável, cast de tipo brandado, `interface` em port, import cross-módulo fora da `public-api/`, prefixo de tabela, comentário em `.ts`, casing — e é lá que se confere, não numa lista copiada aqui.
 
-1. **ADRs** em [`handbook/architecture/adr/`](../../../../handbook/architecture/adr/).
-2. **CLAUDE.md raiz** (regras transversais).
-3. **`.claude/README.md`** (regras transversais do core-api).
-4. **SKILL.md** das outras skills (especialmente [`ts-domain-modeler`](../ts-domain-modeler/SKILL.md), [`ports-and-adapters`](../ports-and-adapters/SKILL.md), [`modular-monolith`](../modular-monolith/SKILL.md)).
-5. **`handbook/reference/typescript/`** para TypeScript moderno.
+Vermelho em qualquer gate é `REJECTED`, seja ou não do diff (política de regressão zero do `CLAUDE.md`).
 
----
+## Depois, o que exige julgamento
 
-## 📚 Referências específicas deste projeto
+**Camadas e módulos**
 
-| Tópico | Onde olhar |
-| :--- | :--- |
-| Regras transversais (zero throw, zero class, anti-padrões numerados) | [`../../../CLAUDE.md`](../../../CLAUDE.md) §"Regras invariantes" e §"Anti-padrões" |
-| oxlint type-aware (regras automaticamente enforced) + gate de AST para o que o oxlint não tem | [`../../../.oxlintrc.json`](../../../.oxlintrc.json) — incluir `switch-exhaustiveness-check`, `strict-boolean-expressions`, `prefer-readonly-parameter-types`, `consistent-type-imports`; `class` e `naming-convention` em [`../../../tests/cleanup/lint-gaps.test.ts`](../../../tests/cleanup/lint-gaps.test.ts) |
-| Prettier (regras de estilo; o lint não liga categoria de estilo, então não há conflito) | [`../../../.prettierrc.json`](../../../.prettierrc.json), [`../../../.prettierignore`](../../../.prettierignore) |
-| tsconfig estrito (strict, `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`, `verbatimModuleSyntax`, `isolatedModules`) | [`../../../tsconfig.json`](../../../tsconfig.json) |
-| ADRs imutáveis (vencem tudo) | [`handbook/architecture/adr/`](../../../handbook/architecture/adr/) — atenção especial a 0006, 0009, 0013, 0014, 0015, 0018, 0019 |
-| Reviews já realizadas (exemplos de severidade + escopo) | `tests/reports/REVIEW.md`, `tests/reports/E2E-SECURITY-REVIEW.md`, `tests/bdd/QA-REPORT.md` |
+- `if` que decide estado de negócio dentro de use case: regra vazada para `application/` ([`application.md`](../../rules/application.md)).
+- Operação de domínio que reconstrói o agregado e gera id novo para entidade que continua existindo ([`domain.md`](../../rules/domain.md)).
+- Coluna que passa a apontar para id de entidade filha sem conferir se o `save` do dono preserva esse id ([`adapters.md`](../../rules/adapters.md)).
+- Evento de domínio persistido fora da transação do `save` (o adapter usa `appendOutboxInTx`).
+- Fronteira de módulo: outro módulo só entra por `src/modules/<m>/public-api/`. O gate pega o import; o julgamento é se a dependência devia ser **evento** (assíncrona) ou **leitura síncrona** pela `public-api/` — esta última é composição transitória do [ADR-0032](../../../handbook/architecture/adr/0032-transient-http-composition-read-until-bff.md), não padrão a espalhar.
 
----
+**Testes**
 
-## Checklist de revisão (por categoria)
+- Comportamento novo sem teste que falha sem ele; TSDoc com frase que nenhum teste prova ([`comments.md`](../../rules/comments.md), R3).
+- Suíte de integração que limpa só na saída, ou por PK onde há UNIQUE natural ([`testing.md`](../../rules/testing.md)).
+- Dado real de cadastro em fixture (anti-padrão 9 do `CLAUDE.md`). Ao apontar, não repita o valor no achado.
 
-### A. Regras absolutas do domínio (`src/modules/*/domain/`)
+**Qualidade**
 
-- [ ] **Zero `throw`** — buscar `throw` no diff; cada ocorrência é REJECTED.
-- [ ] **Zero `class`** — buscar `\bclass\b`.
-- [ ] **Zero `this`** em arquivos do domain.
-- [ ] **Zero `any`** explícito. `as` apenas dentro de smart constructors após validação.
-- [ ] **Zero `extends Error`**.
-- [ ] **Zero `let` reatribuído** em entidades.
-- [ ] **Zero `.push`/`.splice`/`.sort`** em arrays do domínio.
-- [ ] Todo type de entity é `Readonly<>` ou tem `readonly` em cada campo.
-- [ ] Todo array de domínio é `readonly T[]`.
-- [ ] Toda função exportada tem return type explícito.
-- [ ] Eventos têm `occurredAt: Date` injetado, não `new Date()`.
+- Nome que não diz o que a coisa é; função que faz mais de uma coisa; duplicação que já tem lugar em `src/shared/`; parâmetro booleano que bifurca a função. Achado de princípio (refatoração, smell, padrão de projeto) se sustenta com citação literal — pesquise pela skill `biblioteca` e cite autor, obra e capítulo; sem citação, rebaixe para sugestão.
+- Refatoração sugerida mostra antes e depois e não renomeia símbolo exportado.
+- Não revise estilo: o Prettier decide.
 
-### B. Smart constructors e Branded types
+## Provar antes de reportar
 
-- [ ] Cada VO tem smart constructor que retorna `Result<Branded, Error>`.
-- [ ] `as Branded` aparece **apenas dentro** do smart constructor.
-- [ ] Smart constructor não faz I/O (sync, puro).
-- [ ] Erro é string literal union, nunca classe.
+**Regressão se prova rodando as duas versões.** Afirmar que um comportamento errado é do diff, sem a saída de `HEAD` lado a lado, é o caminho mais curto para falso positivo — o defeito pode já existir. Sem tocar o working tree: `git show HEAD:<caminho>`, copie **só a função pura** (sem imports do projeto) para um `.ts` no scratchpad da sessão, e rode os mesmos inputs contra ela e contra a versão atual (importada por caminho absoluto), com `node --enable-source-maps`. Mostre no parecer o trecho de `git show` junto com a saída: a réplica é uma afirmação sobre `HEAD` e precisa ser auditável.
 
-### C. Discriminated unions e exhaustiveness
+**Defeito pré-existente não reprova a mudança.** Parsers de texto livre — por exemplo a cascata de `taxId` em `structureText` (`src/modules/financial/adapters/document-reader/native-pdf.ts`), onde o primeiro braço que devolve valor vence, inclusive sobre o braço que o diff consertou — têm saídas erradas que parecem regressão de quem lê só o diff. Exemplo do tipo de caso a testar: um identificador seguido de vizinho que começa com dígito (`CPF: 12345678909 0012345 IM`) pode sair concatenado (`12345678909001`). Antes de reportar, rode `HEAD` com o mesmo input. Se `HEAD` faz igual, o achado é **ressalva** ("`HEAD` faz igual"), encaminhada por `issue-report`, nunca `REJECTED`. Se o diff mexe num arquivo que está numa allowlist pinada de defeito (ex.: `tests/cleanup/cnpj-alphanumeric-language.test.ts`) e corrige parte do defeito, a justificativa do pin fica desatualizada: ressalva de registro.
 
-- [ ] Toda discriminated union tem discriminador em **EN**: `kind` para variantes de entidade, `type` para events/commands.
-- [ ] Switch sobre union tem `default: { const _: never = x; ... }`.
-- [ ] Campos opcionais não são usados para "variar payload por tipo" — em vez disso, variantes diferentes da union.
+**Memória de achado recorrente diz onde olhar, não o que reportar.** Só a execução autoriza o achado; e quando o defeito sumiu, diga no parecer qual regressão foi verificada como fechada.
 
-### D. Ports & Adapters (`src/modules/*/application/` + `adapters/`)
+## Formato do parecer
 
-- [ ] Ports são `type Readonly<{...}>`, não `interface`, não `class`.
-- [ ] Use cases são factory functions `(deps) => (input) => Promise<Result<...>>`.
-- [ ] `Deps` é `Readonly<>`.
-- [ ] Adapters convertem `throw` em `Result` antes de devolver.
-- [ ] `Clock.now()` em vez de `new Date()` na application.
-- [ ] Eventos publicados via `EventBus.publish` apenas depois de `repo.save` retornar `ok`.
-- [ ] Cada port tem adapter InMemory para teste/CLI.
-
-### E. Modular Monolith (`src/modules/*/`)
-
-- [ ] `domain/` só importa de `shared/`, `shared-kernel/` e do próprio módulo.
-- [ ] `application/` só importa do próprio módulo + `contracts/` de outros.
-- [ ] Cross-módulo via evento (`outbox`), nunca chamada direta.
-- [ ] `modules/<X>/index.ts` reexporta **apenas** `contracts/`.
-- [ ] Não há `core.fin_*` lido/escrito por Contratos (nem vice-versa).
-
-### F. ESM / NodeNext / TypeScript moderno
-
-- [ ] Todos os imports terminam com `.ts`.
-- [ ] `import type` em imports puramente de tipo.
-- [ ] Sem `require`, `module.exports`, `namespace`, `enum`.
-- [ ] `tsc --noEmit` zero erros (delegado ao gate, mas se já tem evidência de erro, mark REJECTED).
-
-### G. Naming, idioma (EN no código), clareza
-
-> **Idioma — fonte de verdade:** CLAUDE.md raiz §Idioma. **Código sempre EN** (tipos, funções, variáveis, pastas, arquivos). PT só em strings ao humano, via dicionário em `cli/formatters/`.
-
-- [ ] **Identificadores de domínio em EN** (`Contract`, `Amendment`, `Money`, `Period`, `terminate`, `homologate`). PT no código de domínio é REJECTED.
-- [ ] Events em **EN passado** (`ContractCreated`, `AmendmentHomologated`).
-- [ ] Erros internos em **EN kebab-case** (`'contract-not-active'`).
-- [ ] Strings ao humano (CLI / mensagens formatadas) em **PT** via dicionário em `cli/formatters/` — único lugar com PT no código.
-- [ ] Result helpers em EN (`ok`, `err`, `isOk`, `combine`).
-- [ ] Sem nomes vagos: `data`, `value`, `info` — preferir nomes específicos do contexto.
-- [ ] Sem prefixo `I` em type/interface, sem sufixo `Impl` em adapter (use `ContractRepositoryMysql`, não `ContractRepositoryImpl`).
-
-### H. Tests (`*.test.ts`)
-
-- [ ] AAA explícito (Arrange / Act / Assert) em comentário ou separação em blocos.
-- [ ] Fakes injetáveis (Clock fake, repository in-memory), nunca mocks mágicos.
-- [ ] UUID válidos (não `'fake-id'`).
-- [ ] Cobertura proporcional: regras de negócio com asserções claras, não só "não lança".
-- [ ] Sem `expect.any(...)` ou matchers vagos em regra crítica.
-
----
-
-## Template de REVIEW.md
-
-```markdown
-# Code Review — Ticket <TICKET-ID> — Round <N>
-
-**Veredito:** APPROVED | REJECTED
-
-**Reviewer:** code-reviewer
-**Data:** 2026-MM-DDThh:mmZ
-**Escopo revisado:** lista de arquivos lidos
-
----
-
-## Issues encontradas
-
-### 🔴 Crítica (bloqueia approval)
-
-#### Issue 1 — `src/modules/contracts/domain/amendment/amendment.ts:42`
-
-**Categoria:** A (regras absolutas do domínio)
-**Problema:** `throw new Error('amendment invalid')` no domínio.
-**Esperado:** `return err('amendment-invalid')` ou similar.
-**Fix sugerido:**
-```ts
-// antes
-throw new Error('amendment invalid');
-// depois
-return err('amendment-invalid' as const);
 ```
+Veredito: APPROVED | REJECTED
+Escopo: arquivos lidos e gates rodados (com a saída)
 
-#### Issue 2 — `src/modules/contracts/domain/contract/contract.ts:78`
+Crítico (bloqueia)
+1. <arquivo> — <símbolo>: problema · esperado · prova (gate, teste ou execução lado a lado)
 
+Importante (registrar)
 ...
 
-### 🟡 Importante (não-bloqueia, mas registrar)
-
+Sugestão
 ...
 
-### 🔵 Sugestão (estilo / clareza)
-
+O que está bom
 ...
-
----
-
-## O que está bom
-
-- [Listar o que de fato ficou bem feito — feedback positivo é parte do review]
-
----
-
-## Próximo passo
-
-- **Se REJECTED:** aplica os fixes da seção 🔴 e revisa de novo. Round vira N+1. Rodada 3 → escalar.
-- **Se APPROVED:** segue para o gate de qualidade.
 ```
 
----
+Cite símbolo e arquivo; linha só quando apontar o diff em revisão.
 
-## Heurísticas de severidade
+| Achado                                          | Severidade                               |
+| :---------------------------------------------- | :--------------------------------------- |
+| Gate vermelho, regra do `CLAUDE.md`, ADR violado | Crítico                                  |
+| Bug funcional provado                           | Crítico                                  |
+| Teste fraco em regra de negócio crítica         | Importante                               |
+| Defeito pré-existente, fora do diff             | Ressalva + issue                         |
+| Smell sem impacto no diff, nome ruim            | Sugestão                                 |
+| Performance                                     | Sugestão, salvo hot path com evidência   |
 
-| Categoria | Severidade default | Quando subir |
-| :--- | :--- | :--- |
-| Violação de regra do CLAUDE.md raiz | 🔴 Crítica | Sempre |
-| ADR violado | 🔴 Crítica | Sempre |
-| Bug funcional confirmado | 🔴 Crítica | Sempre |
-| Smell mas não regra (e.g., nome ruim) | 🔵 Sugestão | Se afetar legibilidade do diff |
-| Test fraco (sem AAA, sem fake) | 🟡 Importante | Se for regra crítica do domínio |
-| Performance | 🔵 Sugestão | A menos que seja hot path com evidência |
+## Anti-padrões da revisão
 
----
-
-## Anti-padrões da própria review
-
-| ❌ Errado | ✅ Certo |
-| :--- | :--- |
-| Modificar código durante review | Read-only; só REVIEW.md |
-| Aprovar "se mudar X" | Decidir APPROVED ou REJECTED — sem condicional |
-| Review longa sem priorização | Top 3 críticas em destaque |
-| Só negativos | Citar o que está bom também |
-| Round 4 (descumprir limite) | Escalar humano após 3 rounds |
-| Repetir issues entre rounds | Em round 2/3, listar APENAS o que ainda não foi corrigido |
-
----
-
-## Como esta skill se relaciona com outras
-
-```
-       │
-       ▼
-   revisão:
-       │
-       ▼
-code-reviewer  ◄── você está aqui
-       │
-       ├─► consulta SKILL.md de ts-domain-modeler, ports-and-adapters, modular-monolith
-```
-
----
-
-## Changelog
-
-- **2026-08-31:** Retiradas as waves. O título deixa de ser "(W2)", a fronteira deixa de mandar escrever em `.pipeline/<TICKET>/004-code-review/REVIEW.md` — diretório removido em 2026-08-06 — e o veredito volta no próprio turno. Cobrado por `tests/cleanup/skills-describe-live-harness.test.ts` (#807).
-- **2026-05-14:** Criação. Inspirada no `flutter-code-reviewer` do ACDG/frontend deprecated, adaptada para TS.
+| Errado                                   | Certo                                              |
+| :--------------------------------------- | :------------------------------------------------- |
+| Editar código ou escrever arquivo        | Parecer no turno                                   |
+| Aprovar "se mudar X"                     | Decidir: `APPROVED` ou `REJECTED`                  |
+| Checklist manual do que o lint já cobra  | Rodar o gate e citar a saída                       |
+| Severidade inflada para impressionar     | Severidade pela tabela, com prova                  |
+| Reportar regressão sem rodar `HEAD`      | Execução lado a lado                               |
+| Revisão longa sem prioridade             | Os críticos primeiro                               |
+| Só negativos                             | Dizer também o que está bom                        |
+| Continuar caçando depois de provar a ausência do defeito | Parar e dizer o que foi verificado |

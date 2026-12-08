@@ -1,7 +1,3 @@
-// BDG-BUDGET-CALC (#317) — W1 RED/GREEN — use case addBudgetResult (US3, CA2).
-// Orquestra: valida ids -> confirma existência do orçamento (budgetReader) -> lê launchType da
-// subcategoria (subcategoryReader) -> BudgetResult.create -> persiste. Sem FK física (D1/D3 —
-// DESIGN-DECISIONS.md): a existência de budgetId/subcategoryId é garantida no fluxo, não no banco.
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 import { isOk, isErr } from '#src/shared/index.ts';
@@ -78,7 +74,7 @@ describe('addBudgetResult (use case)', () => {
         WITHOUT_TREE,
         WITHOUT_PLAN_SCOPE,
       ),
-      budgetReader: InMemoryBudgetExistsReader([]), // nenhum orçamento existe
+      budgetReader: InMemoryBudgetExistsReader([]),
     })({
       budgetId: String(BudgetId.generate()),
       subcategoryId: UUID_VALIDO,

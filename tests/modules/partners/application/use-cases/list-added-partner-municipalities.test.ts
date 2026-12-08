@@ -1,12 +1,3 @@
-/**
- * PAR-GEO-ADDED-MUNICIPALITIES — W0 (RED) — use case cross-state dos municípios parceiros.
- *
- * DEVE FALHAR: `list-added-partner-municipalities.ts` ainda não existe. GREEN no W1.
- *
- * Lista os municípios marcados como parceiros de QUALQUER UF (status Active), resolvendo
- * `name` via catálogo IBGE; ignora os Inactive; ordena por nome.
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 
@@ -14,8 +5,8 @@ import { makeInMemoryPartnerGeographyStore } from '#src/modules/partners/adapter
 import * as PartnerMunicipality from '#src/modules/partners/domain/geography/partner-municipality.ts';
 import { listAddedPartnerMunicipalities } from '#src/modules/partners/application/use-cases/list-added-partner-municipalities.ts';
 
-const SP = '3550308'; // São Paulo/SP
-const RJ = '3304557'; // Rio de Janeiro/RJ
+const SP = '3550308';
+const RJ = '3304557';
 const NOW = new Date('2026-06-09T12:00:00.000Z');
 
 const activate = (code: string) => {

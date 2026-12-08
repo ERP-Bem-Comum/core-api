@@ -1,7 +1,3 @@
-// Integração (#146) — PayableDocumentView (JOIN fin_payables × fin_documents) contra MySQL real.
-//
-// GATE: só roda com `MYSQL_INTEGRATION=1` (ver `package.json §test:integration:financial`).
-
 import { describe, it, before, after } from 'node:test';
 import { strict as assert } from 'node:assert';
 import process from 'node:process';
@@ -14,6 +10,7 @@ import { createInMemoryContractCategorizationReadStore } from '#src/modules/cont
 import { createInMemoryCedenteAccountStore } from '#src/modules/financial/adapters/persistence/repos/cedente-account-store.in-memory.ts';
 import { ClockReal } from '#src/shared/adapters/clock-real.ts';
 import { saveDocument } from '#src/modules/financial/application/use-cases/save-document.ts';
+import { noDuplicateDocuments } from '#tests/support/no-duplicate-documents.ts';
 import { newUuid } from '#src/shared/utils/id.ts';
 import { mysqlTestConnectionString } from '#tests/support/mysql-conn.ts';
 
@@ -40,7 +37,6 @@ if (!process.env['MYSQL_INTEGRATION']) {
       await handle?.close();
     });
 
-    // Semeia um documento com um título Pai e retorna seus IDs.
     const seedDocumentWithPayable = async (opts?: {
       documentNumber?: string;
       supplierRef?: string;
@@ -52,6 +48,7 @@ if (!process.env['MYSQL_INTEGRATION']) {
       const save = saveDocument({
         repo: createDrizzleDocumentRepository(handle),
         clock: ClockReal(),
+        documentIdentityReader: noDuplicateDocuments,
         contractCategorizationReader: createInMemoryContractCategorizationReadStore(),
         cedenteAccountStore: createInMemoryCedenteAccountStore(),
       });
@@ -97,9 +94,7 @@ if (!process.env['MYSQL_INTEGRATION']) {
       const row = r.value[0];
       assert.equal(row?.payableId, payableId);
       assert.equal(row?.documentId, documentId);
-      // dueDate é Date (date mode:'date' no schema)
       assert.ok(row?.dueDate instanceof Date, 'dueDate deve ser Date');
-      // documentNumber e supplierRef não são null (semeados)
       assert.ok(row?.documentNumber !== null, 'documentNumber presente');
       assert.ok(row?.supplierRef !== null, 'supplierRef presente');
     });
@@ -127,8 +122,6 @@ if (!process.env['MYSQL_INTEGRATION']) {
       assert.equal(r.ok, true);
       if (!r.ok) return;
 
-      // Pode haver mais linhas se o banco tiver estado de outros testes, mas os dois semeados
-      // devem estar presentes.
       const ids = new Set(r.value.map((row) => row.payableId));
       assert.equal(ids.has(a.payableId), true);
       assert.equal(ids.has(b.payableId), true);

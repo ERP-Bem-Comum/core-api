@@ -1,11 +1,3 @@
-/**
- * BGP-PLAN-CRUD — W0 (RED) — agregado BudgetPlan (issue #315, US1).
- *
- * DEVE FALHAR: src/modules/budget-plans/ ainda não existe. GREEN quando o W1
- * entregar o agregado puro (create nasce RASCUNHO v1.0; invariante de no máx.
- * 1 orçamento por parceiro — estado XOR município; total = Σ budgets).
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 import { isOk, isErr } from '#src/shared/index.ts';
@@ -24,7 +16,6 @@ import type { BudgetPartner } from '#src/modules/budget-plans/domain/budget-plan
 
 const NOW = new Date('2026-07-02T12:00:00.000Z');
 
-// Ator padrão dos testes (BGP-UPDATED-BY-AUDIT/#373).
 const ACTOR = (() => {
   const r = UserRef.rehydrate('00000000-0000-4000-8000-000000000001');
   assert.ok(isOk(r));
@@ -86,7 +77,6 @@ describe('BudgetPlan.create', () => {
     assert.equal(PlanVersion.format(r.value.plan.version), '1.0');
     assert.equal(r.value.plan.year, 2026);
     assert.equal(r.value.plan.budgets.length, 0);
-    // #458: total agora derivado dos lançamentos — coberto em plan-total.test.ts e budget-total-derived.routes.test.ts
     assert.equal(r.value.plan.createdAt.getTime(), NOW.getTime());
     assert.equal(r.value.event.type, 'BudgetPlanCreated');
   });
@@ -122,7 +112,6 @@ describe('BudgetPlan.addBudget', () => {
     );
     assert.ok(isOk(r2));
     assert.equal(r2.value.plan.budgets.length, 2);
-    // #458: total agora derivado dos lançamentos — coberto em plan-total.test.ts e budget-total-derived.routes.test.ts
   });
 
   it('invariante: no máx. 1 orçamento por estado parceiro -> budget-plan-duplicate-partner', () => {

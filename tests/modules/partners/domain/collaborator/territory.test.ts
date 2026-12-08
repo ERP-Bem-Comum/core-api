@@ -1,8 +1,3 @@
-/**
- * PAR-COLLABORATOR-TERRITORY (US3). VO `Territory` (uf validada vs catálogo; municipality livre).
- * DEVE FALHAR no W0: `domain/collaborator/territory.ts` ainda não existe. GREEN no W1.
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 

@@ -1,8 +1,3 @@
-/**
- * Use case `deactivateCollaborator` — Active → Inactive (soft-delete; exige `disableBy`).
- * rehydrate id → `findById` (not-found) → `Collaborator.deactivate(disableBy, now)` → `save`.
- */
-
 import { type Result, ok, err } from '#src/shared/index.ts';
 import type { Clock } from '#src/shared/ports/clock.ts';
 import * as CollaboratorId from '#src/modules/partners/domain/collaborator/collaborator-id.ts';
@@ -28,8 +23,6 @@ export type DeactivateCollaboratorError =
   | CollaboratorRepositoryError
   | CollaboratorHistoryError;
 
-// `Collaborator` (não `InactiveCollaborator`): o domínio `Collaborator.deactivate` não
-// estreita o retorno (diferente de `Supplier.deactivate`). Alinhado à assinatura do domínio.
 export type DeactivateCollaboratorOutput = Readonly<{
   collaborator: CollaboratorAggregate;
   event: CollaboratorEvent;
@@ -66,7 +59,7 @@ export const deactivateCollaborator =
       before: fetched.value,
       after: transition.value.collaborator,
       occurredAt: now,
-      changedBy: null, // autor na inativação: #1040
+      changedBy: null,
     });
     if (!recorded.ok) return recorded;
 

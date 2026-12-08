@@ -1,23 +1,3 @@
-/**
- * TABLE-PREFIX-ISOLATION — cada módulo só declara tabela com o seu prefixo (ADR-0014).
- *
- * Molde: tests/cleanup/*.test.ts (varrem o fonte e exigem um estado desejado).
- *
- * Norma: o isolamento entre módulos no MySQL é por PREFIXO DE TABELA, não por database nem por
- * servidor — todos compartilham o mesmo `core`. O prefixo é, portanto, a única fronteira física
- * que existe: `ctr_*` é do contracts, `fin_*` do financial, e assim por diante. Um módulo que
- * declare tabela com prefixo alheio apaga essa fronteira em silêncio, e o efeito colateral é
- * duplo — dois donos para a mesma tabela, e o "um único escritor por database" deixa de valer.
- *
- * Complementa `module-boundary.test.ts`, que cobre a fronteira de IMPORT. São buracos distintos:
- * declarar `fin_payables` dentro do `contracts` não é import de outro módulo, então passaria
- * batido por lá.
- *
- * A allowlist tem UMA entrada e é exceção declarada em ADR, não tolerância: `eventos_processados`
- * é deliberadamente cross-módulo e sem prefixo (ADR-0014 §"Exceção linguística"), com o nome em
- * PT-BR justificado no ADR-0015 §"Idempotência". Está anotada nos dois lugares do schema.
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 import { existsSync } from 'node:fs';
@@ -35,25 +15,12 @@ const MODULE_PREFIX: Readonly<Record<string, string>> = {
   programs: 'prg_',
 };
 
-/**
- * 🔒 Allowlist PINADA — tabelas sem o prefixo do módulo que as declara. Cada uma exige exceção
- * registrada em ADR; o pin por deepEqual impede a lista de crescer em silêncio.
- */
-const CROSS_MODULE_TABLES: readonly string[] = [
-  // Idempotência do consumer, compartilhada entre módulos por desenho — ADR-0014/ADR-0015.
-  'eventos_processados',
-];
+/** 🔒 Allowlist PINADA — tabelas sem o prefixo do módulo que as declara. */
+const CROSS_MODULE_TABLES: readonly string[] = ['eventos_processados'];
 
 const TABLE_DECL = /mysqlTable\(\s*'([a-z_0-9]+)'/g;
 
-/**
- * Tabelas declaradas em `src/shared/persistence/schemas/` — fora de qualquer módulo.
- *
- * Varre o disco, e não o git, de propósito: aqui não se decide "este caminho existe" (o caso que
- * a rule de gate estrutural endereça, de alvo deliberadamente gitignored), e sim se enumera fonte
- * para ler o conteúdo. Um gate que consultasse `git ls-files` reprovaria schema recém-escrito e
- * ainda não commitado — exatamente o momento em que ele precisa avisar.
- */
+/** Tabelas declaradas em `src/shared/persistence/schemas/` — fora de qualquer módulo. */
 const sharedDeclaredTables = (): readonly string[] => {
   const dir = join(PROJECT_ROOT, 'src/shared/persistence/schemas');
   if (!existsSync(dir)) return [];
@@ -113,17 +80,6 @@ describe('TABLE-PREFIX — o prefixo é a única fronteira física entre módulo
     assert.deepEqual([...CROSS_MODULE_TABLES].sort(), ['eventos_processados']);
   });
 
-  // A declaração de `eventos_processados` saiu do schema do `contracts` e foi para
-  // `src/shared/persistence/schemas/` (#800, #824): mais de um módulo lê a tabela, e declará-la
-  // em dois `schemas/mysql.ts` faria `drizzle-kit generate` emitir dois `CREATE TABLE` para a
-  // mesma tabela física.
-  //
-  // Isso abriu um buraco NESTE gate, que só varre `src/modules/*/adapters/persistence/schemas/`:
-  // qualquer tabela declarada em `shared/` passaria despercebida — inclusive uma com prefixo
-  // alheio, que é exatamente o que o arquivo existe para impedir. As duas asserções abaixo fecham
-  // o buraco: `shared/` só pode declarar o que está na allowlist, e a allowlist tem de estar
-  // efetivamente declarada em algum lugar (senão vira entrada morta e o pin acima passa a
-  // aprovar uma lista que não descreve nada).
   it('shared/persistence/schemas só declara tabela da allowlist cross-módulo', () => {
     const offenders = sharedDeclaredTables()
       .filter((t) => !CROSS_MODULE_TABLES.includes(t))
@@ -149,14 +105,6 @@ describe('TABLE-PREFIX — o prefixo é a única fronteira física entre módulo
     );
   });
 
-  // `ADR-0014-C7`, promovida a `accepted` em 2026-08-05. A metade PROIBITIVA da norma — "nenhuma
-  // outbox compartilhada" — já é coberta pelas asserções acima: uma tabela `outbox` sem prefixo cai
-  // fora da allowlist e reprova. O que faltava é a metade POSITIVA, que nenhum gate cobria: quem
-  // publica é dono da própria outbox. Um módulo que escrevesse na outbox alheia não seria pego pelo
-  // `module-boundary` (o append passa por helper de `shared/`, não por import de módulo).
-  //
-  // O ADR-0014 previa outbox por DATABASE (`core.outbox`); o que existe é uma por MÓDULO, sete no
-  // total. A propriedade que vale é a de PROPRIEDADE, não a de localização.
   it('todo módulo que escreve na outbox declara a própria, com o seu prefixo', () => {
     const publishers = Object.keys(MODULE_PREFIX).filter((m) =>
       existsSync(join(PROJECT_ROOT, 'src/modules', m))

@@ -1,17 +1,3 @@
-/**
- * M2 — contrato HTTP da reclassificação da taxonomia no POST /financial/reconciliations.
- *
- * É o contrato que o BFF/web-app consome, e o que esta suíte fixa é justamente o que uma leitura
- * apressada do schema erraria: o BLOCO `taxonomy` é opcional, mas os 5 refs DENTRO dele não são.
- *
- * A razão é a RN-M2-09: o que se grava é um CAMINHO da árvore do plano (Programa → Plano → Centro de
- * Custo → Categoria → Subcategoria), e meio caminho não identifica nó nenhum — não há o que validar
- * contra a árvore, e gravá-lo produz exatamente o "caminho morto" que o M2-10 manda recusar. Ao
- * trocar só a subcategoria (M2-2), o front reenvia os outros quatro inalterados.
- *
- * Molde: `recon-detail-title-category.http.test.ts` (#175) — mesma montagem de app in-memory.
- */
-
 import { describe, it, before, after } from 'node:test';
 import { strict as assert } from 'node:assert';
 import type { preHandlerAsyncHookHandler } from 'fastify';
@@ -146,7 +132,7 @@ const buildHandle = async () => {
     ],
   ]);
   const cedenteStore = createInMemoryCedenteAccountStore();
-  await cedenteStore.save(account.value);
+  await cedenteStore.create(account.value);
 
   const deps = {
     ...base,
@@ -160,9 +146,6 @@ const buildHandle = async () => {
       cedenteStore,
       periods: createInMemoryReconciliationPeriodStore(),
       clock: { now: () => new Date('2026-08-27T10:00:00.000Z') },
-      // O documento não está no store: o que esta suíte mede é a BORDA (o que o Zod aceita e o que
-      // ele recusa antes do use case), não a escrita. Um caminho válido chega até a leitura do
-      // documento e para lá — o suficiente para distinguir 400-de-schema de 4xx-de-domínio.
       documents: {
         findById: () =>
           Promise.resolve({ ok: false as const, error: 'document-not-found' as const }),
@@ -232,7 +215,6 @@ describe('financial/http — contrato do bloco `taxonomy` no confirm da concilia
   });
 
   it('bloco `taxonomy` INCOMPLETO é recusado com 400 pelo schema — antes do use case', async () => {
-    // O caso que o front vai tentar: "só mudei a subcategoria, mando só ela".
     const res = await post(handle.app, {
       transactionId: handle.txId,
       payableIds: [handle.payableA],
@@ -256,8 +238,6 @@ describe('financial/http — contrato do bloco `taxonomy` no confirm da concilia
       payableIds: [handle.payableA],
       taxonomy: { ...TAXONOMY, centroDeCusto: COST_CENTER },
     });
-    // Chave desconhecida é ignorada ou rejeitada conforme o modo do objeto; o que NÃO pode acontecer
-    // é ela virar classificação. Qualquer um dos dois desfechos satisfaz o contrato — 5xx, não.
     assert.ok(res.statusCode < 500, res.body);
   });
 
@@ -267,8 +247,6 @@ describe('financial/http — contrato do bloco `taxonomy` no confirm da concilia
       payableIds: [handle.payableA],
       taxonomy: TAXONOMY,
     });
-    // O 400 aqui significaria contrato recusando dado bem-formado. O que vier além disso é decisão
-    // de domínio/persistência, coberta pelas suítes da application e da integração.
     assert.notEqual(res.statusCode, 400, res.body);
   });
 });

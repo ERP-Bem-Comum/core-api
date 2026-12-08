@@ -1,16 +1,3 @@
-/**
- * CTR-DB-SCHEMA-MYSQL-CTR-PREFIX — W0 (RED)
- *
- * Valida os 14 CAs do `000-request.md` inspecionando a config runtime do schema
- * MySQL via `drizzle-orm/mysql-core` `getTableConfig`. Não toca em DB real —
- * apenas o TypeScript schema declarado em `src/.../schemas/mysql.ts`.
- *
- * Sustentação:
- *   - ADR-0020 §"Convenção de nomenclatura" — prefixo `ctr_*`
- *   - DB Audit F-H2 (índice contract_id), F-M2 (índices status/signed_at)
- *   - DB Audit F-L1 (CHECK endedAt/status), F-L2 (CHECK homologation completeness)
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 import { getTableConfig } from 'drizzle-orm/mysql-core';
@@ -21,7 +8,6 @@ import {
   contracts,
 } from '#src/modules/contracts/adapters/persistence/schemas/mysql.ts';
 
-// ─── CA-1 — nomes de tabela com prefixo ctr_ ─────────────────────────────
 describe('CTR-DB-SCHEMA-MYSQL-CTR-PREFIX — CA-1: nomes de tabela', () => {
   it('CA-1a: contracts table name === "ctr_contracts"', () => {
     const cfg = getTableConfig(contracts);
@@ -39,11 +25,7 @@ describe('CTR-DB-SCHEMA-MYSQL-CTR-PREFIX — CA-1: nomes de tabela', () => {
   });
 });
 
-// ─── CA-2 a CA-4 — índices que fecham F-H2 e F-M2 ─────────────────────────
 describe('CTR-DB-SCHEMA-MYSQL-CTR-PREFIX — CA-2..4: índices', () => {
-  // Extrai o nome da coluna de uma entrada de `idx.config.columns`. No Drizzle
-  // 0.45.x, são instâncias de coluna do schema (têm `.name: string`). String
-  // literal pura é caso de borda raríssimo; tratamos via `typeof`.
   const columnName = (col: unknown): string => {
     if (typeof col === 'string') return col;
     if (typeof col === 'object' && col !== null && 'name' in col) {
@@ -85,7 +67,6 @@ describe('CTR-DB-SCHEMA-MYSQL-CTR-PREFIX — CA-2..4: índices', () => {
   });
 });
 
-// ─── CA-5 — CHECKs herdados com prefix ctr_ ───────────────────────────────
 describe('CTR-DB-SCHEMA-MYSQL-CTR-PREFIX — CA-5: CHECKs renomeados com prefix', () => {
   const checkExists = (tableName: 'contracts' | 'amendments', checkName: string): boolean => {
     const cfg = tableName === 'contracts' ? getTableConfig(contracts) : getTableConfig(amendments);
@@ -113,7 +94,6 @@ describe('CTR-DB-SCHEMA-MYSQL-CTR-PREFIX — CA-5: CHECKs renomeados com prefix'
   });
 });
 
-// ─── CA-6 — CHECK F-L1 ────────────────────────────────────────────────────
 describe('CTR-DB-SCHEMA-MYSQL-CTR-PREFIX — CA-6: CHECK F-L1 endedAt ⟺ status terminado', () => {
   it('CA-6: ctr_contracts_ended_at_consistency_chk existe', () => {
     const cfg = getTableConfig(contracts);
@@ -122,7 +102,6 @@ describe('CTR-DB-SCHEMA-MYSQL-CTR-PREFIX — CA-6: CHECK F-L1 endedAt ⟺ status
   });
 });
 
-// ─── CA-7 — CHECK F-L2 ────────────────────────────────────────────────────
 describe('CTR-DB-SCHEMA-MYSQL-CTR-PREFIX — CA-7: CHECK F-L2 homologation completeness', () => {
   it('CA-7: ctr_amendments_homologation_completeness_chk existe', () => {
     const cfg = getTableConfig(amendments);
@@ -131,7 +110,6 @@ describe('CTR-DB-SCHEMA-MYSQL-CTR-PREFIX — CA-7: CHECK F-L2 homologation compl
   });
 });
 
-// ─── CA-8 a CA-10 — constraints estruturais (PK composta, FK, Unique) ─────
 describe('CTR-DB-SCHEMA-MYSQL-CTR-PREFIX — CA-8..10: constraints estruturais', () => {
   it('CA-8: PK composta de ctr_contract_homologated_amendments é (contract_id, amendment_id)', () => {
     const cfg = getTableConfig(contractHomologatedAmendments);

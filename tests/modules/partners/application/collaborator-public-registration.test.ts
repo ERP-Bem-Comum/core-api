@@ -17,7 +17,7 @@ import { completeCollaboratorRegistrationPublic } from '#src/modules/partners/ap
 const NOW = new Date('2026-06-01T12:00:00.000Z');
 const clock: Clock = ClockFixed(NOW);
 
-const CPF = '111.444.777-35'; // prefixo '111'
+const CPF = '111.444.777-35';
 const MISSING_ID = '7f3a1234-5678-4abc-9def-fedcba987654';
 
 const completeInput = () => ({

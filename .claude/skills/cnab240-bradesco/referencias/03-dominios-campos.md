@@ -160,7 +160,7 @@ pagador deve escrever?"_, porque essa pergunta é do negócio de quem paga, não
 A evidência de que a distinção é real está no arquivo irmão. No
 `GOLDEN_TEST_MULTIPAG_TED_TRANSFERENCIA_BOLETO`, o lote de TED sai com `P011 = 00010`, que o
 Dicionário de Domínios do SPB resolve como _"Repasses da Lei 8727"_ — e o emissor deste repositório
-escreve `00005`, _"Pagamento a Fornecedor"_ (`bun …/dominios/dominio.ts FinlddIF 5`), por decisão da
+escreve `00005`, _"Pagamento a Fornecedor"_ (`perl …/scripts/query-domain.pl FinlddIF 5`), por decisão da
 P.O. registrada na [#813](https://github.com/ERP-Bem-Comum/core-api/issues/813). **O código está
 certo e o golden não**, porque ali o golden só exercitava o campo.
 
@@ -320,7 +320,7 @@ bcb.gov.br → Sistema de Pagamentos Brasileiro → Transferência de Arquivos �
 Domínios para o SPB.
 
 **Não invente código aqui.** Consulte a Tabela de Domínio do SPB, que vive local:
-`bun .claude/skills/cnab240-bradesco/dominios/dominio.ts FinlddIF <codigo>` — e **leia a vigência**.
+`perl .claude/skills/cnab240-bradesco/scripts/query-domain.pl FinlddIF <codigo>` — e **leia a vigência**.
 
 ⚠️ **`P011` tem domínio PRÓPRIO e NÃO espelha o `P005`.** Este parágrafo afirmava o contrário até
 25/08/2026, concluindo que `00005` seria "mensalidade escolar" e incompatível com Pagamento

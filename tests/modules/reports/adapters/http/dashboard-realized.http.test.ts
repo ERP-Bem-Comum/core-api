@@ -1,20 +1,3 @@
-/**
- * DASH-F4 (widget "Realizado x Previsto mensal" do Dashboard · parte do #112) — W0 RED · a rota.
- *
- * Borda GET /api/v2/reports/dashboard/realized — serie de 12 meses do ano para UM plano.
- * Query: `budgetPlanId` (uuid, OBRIGATORIO) + `year` (int, OBRIGATORIO). Resposta:
- *   { budgetPlanId, year, chart: [{ month, expectedCents, realizedCents }] } — chart com 12 entradas.
- * Gate = `reference:read` (FINANCIAL_PERMISSION.referenceRead) — mesmo gate dos widgets do dashboard.
- *
- * DEVE FALHAR em W0 por DOIS motivos certos:
- *   (1) import de `dashboard-realized-read.ts` (port) quebra — o port ainda nao existe;
- *   (2) a rota /reports/dashboard/realized nao esta registrada -> 404.
- *
- * Roda no `pnpm test` PURO: driver `memory`, `listDashboardRealized` injetado, `fastify.inject`.
- *
- * ASCII puro. Codigo EN, comentarios PT-BR.
- */
-
 import { describe, it, before, after } from 'node:test';
 import { strict as assert } from 'node:assert';
 import type { preHandlerAsyncHookHandler, LightMyRequestResponse } from 'fastify';
@@ -26,7 +9,7 @@ import { buildReportsHttpDeps, reportsHttpPlugin } from '#src/modules/reports/pu
 import type { DashboardRealizedChart } from '#src/modules/reports/application/ports/dashboard-realized-read.ts';
 import { FINANCIAL_PERMISSION } from '#src/modules/financial/public-api/permissions.ts';
 
-const REF_READ = FINANCIAL_PERMISSION.referenceRead; // 'reference:read'
+const REF_READ = FINANCIAL_PERMISSION.referenceRead;
 const OTHER = 'collaborator:read';
 const PLAN = '10000000-0000-4000-8000-000000000001';
 const TEST_USER_ID = '99999999-9999-4999-8999-999999999999';

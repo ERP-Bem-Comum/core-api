@@ -1,7 +1,3 @@
-// BDG-PLAN-LIFECYCLE (US4/CA4) — createScenery: deriva um cenário RASCUNHO nomeado de um plano
-// não-aprovado e clona o conteúdo (mesma helper clonePlanContent do startCalibration). Foco: a
-// derivação de cenário (versão minor+1, scenarioName) + guards; a clonagem profunda já é coberta em
-// start-calibration.test.ts.
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 
@@ -23,7 +19,6 @@ import { createScenery } from '#src/modules/budget-plans/application/use-cases/c
 
 const NOW = new Date('2026-07-09T12:00:00.000Z');
 const PROGRAM = '11111111-1111-4111-8111-111111111111';
-// Ator padrão dos testes (BGP-UPDATED-BY-AUDIT/#373).
 const ACTOR_REF = '00000000-0000-4000-8000-000000000001';
 const ACTOR = (() => {
   const r = UserRef.rehydrate(ACTOR_REF);
@@ -39,7 +34,6 @@ const buildDeps = () => {
     planStore,
     costStore,
     resultStore,
-    // #1092 — a cópia grava pelo writer atômico, sobre os mesmos stores.
     planCloneWriter: InMemoryPlanCloneWriter({
       planRepo: planStore.repo,
       costStructureRepo: costStore.repo,
@@ -61,13 +55,13 @@ const seedPlanWithTree = async (deps: ReturnType<typeof buildDeps>, approve: boo
     actor: ACTOR,
   });
   assert.ok(isOk(created));
-  let plan = created.value.plan; // RASCUNHO
+  let plan = created.value.plan;
   if (approve) {
     const approved = BudgetPlan.approve(plan, NOW, ACTOR);
     assert.ok(isOk(approved));
     plan = approved.value.plan;
   }
-  assert.ok(isOk(await deps.planStore.repo.save(plan, [])));
+  assert.ok(isOk(await deps.planStore.repo.create(plan, [])));
 
   const ccId = CostCenterId.generate();
   const catId = CategoryId.generate();

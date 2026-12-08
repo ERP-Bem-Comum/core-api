@@ -1,10 +1,3 @@
-/**
- * PAR-PARTNER-BANK-PIX (US1). Banco/PIX (opcionais) no Financiador.
- *
- * Em driver memory o reader e o writer são stores distintos (read-after-write não reflete);
- * por isso o POST testa a escrita (201/422) e o detalhe é verificado por um seed no reader.
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 
@@ -58,7 +51,7 @@ const seedWithBankPix = (): { id: string; record: FinancierReadRecord } => {
   assert.ok(r.ok, `fixture register: ${r.ok ? '' : r.error}`);
   return {
     id: String(id),
-    record: { financier: r.value.financier, legacyId: 9, createdAt: NOW, updatedAt: NOW },
+    record: { financier: r.value.financier, createdAt: NOW, updatedAt: NOW },
   };
 };
 

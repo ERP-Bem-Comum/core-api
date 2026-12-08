@@ -1,8 +1,3 @@
-/**
- * W0 (RED) - Tests para RefreshTokenId do modulo auth. Ticket: AUTH-AGG-SESSION.
- * Espelha role-id.ts (UUID v4). DEVEM FALHAR em W0. ASCII puro.
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 

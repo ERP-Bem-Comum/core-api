@@ -1,8 +1,3 @@
-/**
- * Adapter Drizzle do `FinancierReader` — LEITURA read-only. SELECT → `financierFromRow` +
- * projeta legacyId/createdAt/updatedAt. Espelha `supplier-reader.drizzle.ts`. ADR-0014/0020.
- */
-
 import { eq } from 'drizzle-orm';
 import process from 'node:process';
 
@@ -16,9 +11,7 @@ import type { FinancierId } from '#src/modules/partners/domain/financier/financi
 import { financierFromRow } from '../mappers/financier.mapper.ts';
 import type { PartnersMysqlHandle } from '../drivers/mysql-driver.ts';
 
-export const createDrizzleFinancierReader = (
-  handle: PartnersMysqlHandle, // eslint-disable-line @typescript-eslint/prefer-readonly-parameter-types
-): FinancierReader => {
+export const createDrizzleFinancierReader = (handle: PartnersMysqlHandle): FinancierReader => {
   const { db, schema } = handle;
 
   const getById = async (
@@ -39,7 +32,6 @@ export const createDrizzleFinancierReader = (
       }
       return ok({
         financier: mapped.value,
-        legacyId: row.legacyId,
         createdAt: row.createdAt,
         updatedAt: row.updatedAt,
       });
@@ -61,7 +53,6 @@ export const createDrizzleFinancierReader = (
         }
         records.push({
           financier: mapped.value,
-          legacyId: row.legacyId,
           createdAt: row.createdAt,
           updatedAt: row.updatedAt,
         });

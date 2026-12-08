@@ -1,8 +1,3 @@
-/**
- * Suite de contrato compartilhada para PasswordHasher (modulo auth).
- * Comum a fake (sha256) e argon2 (hash-wasm). NAO executa direto. ASCII puro.
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 

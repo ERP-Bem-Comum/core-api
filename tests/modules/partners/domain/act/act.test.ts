@@ -1,13 +1,3 @@
-/**
- * PAR-ACT-ACORDO — W0 (RED) — Agregado `Act` reescrito como **Acordo de Cooperação Técnica**
- * (instituição parceira, CNPJ). DEVE FALHAR enquanto o agregado modelar pessoa-física
- * (cpf/startOfContract/employmentRelationship/registrationStatus).
- *
- * Cobre: registro do acordo (sem CPF/vínculo), regra de repasse condicional
- * (hasFinancialTransfer ⇒ ≥1 payment target), unicidade de campo (actNumber/cnpj/validity),
- * ciclo de vida (deactivate/reactivate com evento) e rehydrate.
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 
@@ -44,7 +34,7 @@ describe('Act — Acordo de Cooperação Técnica (instituição parceira)', () 
     const { act, event } = r.value;
     assert.equal(act.status, 'Active');
     assert.equal(act.actNumber, 'ACT-2026-001');
-    assert.equal(act.cnpj, '11222333000181'); // normalizado (só dígitos)
+    assert.equal(act.cnpj, '11222333000181');
     assert.equal(act.corporateName, 'Instituição Parceira LTDA');
     assert.equal(act.fantasyName, 'IP');
     assert.equal(act.legalRepresentative, 'João Diretor');

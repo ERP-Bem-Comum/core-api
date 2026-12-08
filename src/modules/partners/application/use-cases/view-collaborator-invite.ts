@@ -1,11 +1,3 @@
-/**
- * Use case `viewCollaboratorInvite` (US5) — passo 1 do fluxo público (GET autocadastro).
- *
- * Hasheia o token claro → `findByTokenHash`. Token desconhecido/expirado/usado → erro de 404
- * UNIFORME (anti-enumeração OWASP: não vaza existência). Pendente → devolve preview de
- * pré-cadastro com **CPF mascarado** (defesa contra vazamento). Tempo via `Clock`.
- */
-
 import { type Result, ok, err } from '#src/shared/index.ts';
 import type { Clock } from '#src/shared/ports/clock.ts';
 import * as InviteToken from '#src/modules/partners/domain/collaborator/invite-token.ts';
@@ -50,7 +42,6 @@ export const viewCollaboratorInvite =
   ): Promise<Result<CollaboratorInvitePreview, ViewCollaboratorInviteError>> => {
     const found = await deps.inviteRepo.findByTokenHash(deps.minter.hash(cmd.token));
     if (!found.ok) return found;
-    // Desconhecido == expirado (404 uniforme; não distingue "nunca existiu" de "expirou").
     if (found.value === null) return err('collaborator-autocadastro-token-expired');
 
     const now = deps.clock.now();

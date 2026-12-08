@@ -1,16 +1,3 @@
-/**
- * Suite de contrato reutilizável para o port `EventDelivery`.
- *
- * - Este arquivo NÃO é descoberto pelo runner de testes (`*.test.ts` apenas).
- * - Adapters (InMemory, Logger) consomem `runEventDeliveryContract` para garantir
- *   comportamento equivalente em todas as implementações.
- *
- * Cenários cobertos (CA2):
- *   1. deliver(event) retorna ok(undefined)
- *   2. deliver registra o ProcessedEvent em deliveredEvents()
- *   3. deliver múltiplos eventos acumula em deliveredEvents()
- */
-
 import { describe, it, beforeEach } from 'node:test';
 import { strict as assert } from 'node:assert';
 
@@ -22,8 +9,6 @@ import { isOk } from '#src/shared/index.ts';
 import * as ContractId from '#src/modules/contracts/domain/shared/contract-id.ts';
 import * as AmendmentId from '#src/modules/contracts/domain/shared/amendment-id.ts';
 import type { ContractsModuleEvent } from '#src/modules/contracts/application/ports/event-bus.ts';
-
-// ─── helpers de fixture ────────────────────────────────────────────────────────
 
 const mkProcessedEvent = (event: ContractsModuleEvent): ProcessedEvent => ({
   eventId: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
@@ -45,15 +30,11 @@ const makeAmendmentCreatedEvent = (): ContractsModuleEvent => ({
   occurredAt: new Date('2026-01-15T10:00:00.000Z'),
 });
 
-// ─── factory type ─────────────────────────────────────────────────────────────
-
 export interface EventDeliveryFactory {
   make: () => Promise<{
     delivery: EventDelivery & { deliveredEvents: () => readonly ProcessedEvent[] };
   }>;
 }
-
-// ─── suite ────────────────────────────────────────────────────────────────────
 
 export const runEventDeliveryContract = (label: string, factory: EventDeliveryFactory): void => {
   describe(`EventDelivery contract — ${label}`, () => {

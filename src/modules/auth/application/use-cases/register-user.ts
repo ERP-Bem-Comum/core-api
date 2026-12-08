@@ -1,11 +1,3 @@
-/**
- * registerUser - use case do modulo auth (A4). Imperative Shell (async, Result).
- *
- * Sequencia: validate (Email/Password) -> fetch (unicidade) -> hash (port) -> domain (User.register)
- * -> persist. Retorna { user, event }; NAO publica (auth ainda sem EventBus/outbox — o evento fica
- * no output para transporte futuro). Senha em claro nunca persiste (DD-USER-04). ASCII puro.
- */
-
 import { type Result, ok, err } from '../../../../shared/primitives/result.ts';
 import type { Clock } from '../../../../shared/ports/clock.ts';
 import * as Email from '../../domain/identity/email.ts';
@@ -60,7 +52,7 @@ export const registerUser =
       deps.clock.now(),
     );
 
-    const saved = await deps.userRepo.save(user);
+    const saved = await deps.userRepo.create(user);
     if (!saved.ok) return saved;
 
     return ok({ user, event });

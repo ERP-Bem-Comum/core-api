@@ -1,13 +1,3 @@
-/**
- * USR-SEED-PERMISSIONS — W0 (RED) — preset canônico de permissões de admin de dev.
- *
- * DEVE FALHAR: `adminDevPermissions` / `buildAdminDevSeedUser` ainda não existem em
- * `auth/adapters/http/dev-seed.ts`. GREEN quando o W1 entregar o preset derivado do catálogo
- * (`permission-catalog.ts`) + o helper de seed.
- *
- * Camada unit (entra no `pnpm test`): preset é puro, sem I/O.
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 

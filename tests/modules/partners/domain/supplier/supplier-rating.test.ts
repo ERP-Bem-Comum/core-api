@@ -1,13 +1,3 @@
-/**
- * PAR-SUPPLIER-AVALIACAO — W0 (RED) — avaliação no agregado Supplier.
- *
- * DEVE FALHAR: `serviceRating`/`ratingComment` ainda não existem no agregado. GREEN no W1.
- *
- * Avaliação é OPCIONAL e independente do cadastro: nasce `null`, pode ser preenchida na
- * edição. `serviceRating` é Standard Type (VO ServiceRating); `ratingComment` é texto livre
- * (trim; vazio → null). Sem invariante cruzada (comentário não exige nota, e vice-versa) — YAGNI.
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 

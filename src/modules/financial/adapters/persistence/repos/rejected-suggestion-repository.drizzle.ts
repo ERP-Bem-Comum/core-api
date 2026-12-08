@@ -1,6 +1,3 @@
-// Adapter Drizzle do RejectedSuggestionRepository (fin_rejected_suggestions, migration 0006/#123).
-// `save` é idempotente via ON DUPLICATE KEY UPDATE (UNIQUE (transaction_id, payable_id)) — ADR-0020.
-
 import { eq } from 'drizzle-orm';
 import process from 'node:process';
 
@@ -19,7 +16,7 @@ const logStore = (op: string, cause: unknown): void => {
 };
 
 export const createDrizzleRejectedSuggestionRepository = (
-  handle: FinancialMysqlHandle, // eslint-disable-line @typescript-eslint/prefer-readonly-parameter-types
+  handle: FinancialMysqlHandle,
 ): RejectedSuggestionRepository => {
   const { db } = handle;
 

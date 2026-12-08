@@ -1,7 +1,3 @@
-// Adapter Drizzle do ReconciliationPeriodStore (#125). `close` insere o período `Closed` (UNIQUE
-// (debit_account_ref, period_start, period_end) impede re-fechar). `isClosed` é o guard R18.
-// Boundary: try/catch → Result.
-
 import { and, eq, gte, lte } from 'drizzle-orm';
 import process from 'node:process';
 
@@ -26,7 +22,7 @@ const logStore = (op: string, cause: unknown): void => {
 };
 
 export const createDrizzleReconciliationPeriodStore = (
-  handle: FinancialMysqlHandle, // eslint-disable-line @typescript-eslint/prefer-readonly-parameter-types
+  handle: FinancialMysqlHandle,
 ): ReconciliationPeriodStore => {
   const { db } = handle;
 
@@ -36,7 +32,6 @@ export const createDrizzleReconciliationPeriodStore = (
       events?: readonly ReconciliationPeriodClosed[],
     ): Promise<Result<void, ReconciliationPeriodStoreError>> => {
       try {
-        // #127: o INSERT do período e o do `fin_outbox` na MESMA tx (atomicidade — ADR-0015).
         await db.transaction(async (tx) => {
           await tx.insert(finReconciliationPeriods).values(toRow(period));
           await appendFinOutboxInTx(tx, events ?? []);
@@ -53,8 +48,6 @@ export const createDrizzleReconciliationPeriodStore = (
       events?: readonly ReconciliationPeriodReopened[],
     ): Promise<Result<void, ReconciliationPeriodStoreError>> => {
       try {
-        // #203/#127: UPDATE Closed→Open (zera closed_at/closed_by) + `fin_outbox` na MESMA tx
-        // (atomicidade — ADR-0015). Sem migration (reusa as colunas existentes).
         await db.transaction(async (tx) => {
           await tx
             .update(finReconciliationPeriods)

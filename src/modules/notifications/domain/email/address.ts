@@ -1,12 +1,3 @@
-/**
- * EmailAddress - branded type + smart constructor.
- *
- * Module-as-namespace: consumir com `import * as EmailAddress from '...address.ts'`.
- *
- * Limite: 320 chars (RFC 5321 §4.5.3.1.3: local-part 64 + @ + domain 255).
- * ASCII puro.
- */
-
 import { type Result, ok, err } from '../../../../shared/primitives/result.ts';
 import type { Brand } from '../../../../shared/primitives/brand.ts';
 

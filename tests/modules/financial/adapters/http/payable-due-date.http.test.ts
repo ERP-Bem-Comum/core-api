@@ -1,15 +1,6 @@
-/**
- * W0 RED — FIN-PAYABLE-DUEDATE-ISOLATED (#270). Borda HTTP:
- *   PATCH /financial/documents/:id/payables/:payableId { dueDate, version }
- * altera o vencimento de UM título isolado (sem propagar pai↔filhos). Driver memory; auth FAKE.
- * Rota inexistente → RED (happy/RBAC/validação recebem 404; CA3 ancora no envelope de domínio).
- *
- * CA1: altera só aquele título (verificado via GET /payable-titles + GET /documents/:id).
- * CA2: dueDate inválido → 400. CA3: documento/título inexistente → 404 (envelope `error.code`).
- */
-
 import { describe, it, before, after } from 'node:test';
 import { strict as assert } from 'node:assert';
+import { randomUUID } from 'node:crypto';
 import type { preHandlerAsyncHookHandler } from 'fastify';
 
 import { buildApp } from '#src/shared/http/app.ts';
@@ -47,7 +38,7 @@ const authorize =
 
 const openNfseBody = () => ({
   type: 'NFS-e',
-  documentNumber: 'NFS-DUE-270',
+  documentNumber: `NFS-DUE-270-${randomUUID()}`,
   supplierRef: SUP,
   paymentMethod: 'PIX',
   grossValueCents: '1000000',
@@ -110,7 +101,6 @@ const titlesOf = async (documentId: string): Promise<TitleRow[]> => {
   return items.filter((i) => i.documentId === documentId);
 };
 
-// Cria doc Open (→ título-pai + 2 filhos). Retorna id + linhas de título (com dueDate inicial).
 const seedDoc = async (): Promise<{ id: string; parent: TitleRow; children: TitleRow[] }> => {
   const created = await handle.app.inject({
     method: 'POST',
@@ -162,7 +152,6 @@ describe('financial/http — PATCH due-date isolado (#270)', () => {
     assert.equal(reSibling.dueDate, ORIGINAL_DUE, 'irmão inalterado');
     assert.equal(reParent.dueDate, ORIGINAL_DUE, 'título-pai inalterado');
 
-    // Documento-pai não propaga.
     const doc = await handle.app.inject({
       method: 'GET',
       url: `/api/v2/financial/documents/${id}`,
@@ -204,12 +193,8 @@ describe('financial/http — PATCH due-date isolado (#270)', () => {
     assert.equal(res.statusCode, 400, res.body);
   });
 
-  // Fatia 2 — o CAS por valor na borda.
   it('CA4: `expectedDueDate` ausente → 400 (o campo é obrigatório, e de propósito)', async () => {
     const { id, children } = await seedDoc();
-    // Este caso fixa o contrato por escrito: um cliente que não mande o vencimento anterior é
-    // recusado na borda, não atendido com uma garantia menor. Se um dia alguém tornar o campo
-    // opcional "para não quebrar o front", é aqui que a decisão volta à mesa.
     const res = await patchDue(id, children[0]!.payableId, { dueDate: NEW_DUE, version: 0 });
     assert.equal(res.statusCode, 400, res.body);
   });
@@ -225,7 +210,6 @@ describe('financial/http — PATCH due-date isolado (#270)', () => {
     });
     assert.equal(first.statusCode, 200, first.body);
 
-    // Segundo operador, mesma tela antiga: ainda acha que o título vence em ORIGINAL_DUE.
     const second = await patchDue(id, target, {
       dueDate: '2028-01-20',
       version: 0,
@@ -235,14 +219,10 @@ describe('financial/http — PATCH due-date isolado (#270)', () => {
     const body = second.json() as { error?: { code?: string } };
     assert.equal(body.error?.code, 'conflict');
 
-    // E o vencimento gravado continua o do primeiro.
     const rows = await titlesOf(id);
     assert.equal(rows.find((r) => r.payableId === target)!.dueDate, NEW_DUE);
   });
 
-  // O notFound handler do app também devolve { error.code: 'not-found', message: 'Route not found' };
-  // por isso o CA3 ancora na MENSAGEM de domínio (toPublicMessage), distinguindo rota-ausente do
-  // not-found de negócio — senão o teste passaria trivialmente sem a rota montada.
   it('CA3: documento inexistente → 404 not-found de domínio (não rota-ausente)', async () => {
     const res = await patchDue(MISSING_UUID, MISSING_UUID, {
       dueDate: NEW_DUE,

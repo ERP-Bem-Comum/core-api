@@ -1,27 +1,3 @@
-/**
- * ENV-ARTIFACTS-GENERATED — o `.env.example` e a doc de env são DERIVADOS, e o disco concorda.
- *
- * Molde: tests/cleanup/*.test.ts (varrem o fonte e exigem um estado desejado).
- *
- * Norma: os dois artefatos saem de `src/deploy/env-catalog.ts` + `src/deploy/workloads.ts` por
- * `pnpm run env:generate`. Este gate é a forma do `format:check` contra o Prettier: não opina sobre
- * o conteúdo, exige que o arquivo no disco seja **idêntico** ao que o gerador produz.
- *
- * O caso que originou o gate: o `.env.example` era escrito à mão, não declarava `VAN_S3_REGION` nem
- * `VAN_S3_BUCKET`, e `cp .env.example .env && pnpm run dev` não subia nem o processo `http` —
- * `buildVanStorage` faz `throw` (`composition.ts:782`) e é chamado de forma eager na composição do
- * `financial` (`:949`). Nenhum gate olhava o template (#1059).
- *
- * POR QUE GERAR, E NÃO CONFERIR CAMPO A CAMPO. O [ADR-0073](../../handbook/architecture/adr/0073-nvmrc-single-source-supersedes-0058-partial.md)
- * mediu a diferença: o gate da versão do Node cobrava só o major, e a divergência de minor
- * (`24.16.0` contra `24.15`) sobreviveu **verde**. Um gate de igualdade byte a byte não tem essa
- * fenda — e a mensagem de erro é acionável, porque o conserto é um comando.
- *
- * O gate invoca o gerador como SUBPROCESSO, em `--check`, em vez de importar as funções: assim o
- * que é testado é o comando que a pessoa vai rodar, incluindo o caminho de escrita e a resolução
- * de `#src/*`. Um teste que importasse as funções passaria com o script quebrado.
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 import { execFileSync, execFileSync as run } from 'node:child_process';

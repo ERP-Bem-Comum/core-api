@@ -1,41 +1,3 @@
-/**
- * FIN-REALIZED-SUBCATEGORY-GRAIN (S5 do épico Taxonomia Planejável Unificada · #502) — W0 RED.
- *
- * Estende o reader `openRealizedProvisionedReader` (public-api do financial) em DOIS eixos:
- *
- *   Parte A — grão SUBCATEGORIA (documentos)
- *     `RealizedProvisionedRow` ganha `subcategoryRef: string | null`; realizado e provisionado dos
- *     DOCUMENTOS agrupam por `(budgetPlanRef, categoryRef, subcategoryRef, mês)`. Dois documentos na
- *     MESMA categoria mas subcategorias diferentes viram DUAS linhas (hoje colapsariam numa só).
- *
- *   Parte B — realizado dos TÍTULOS MANUAIS (regra da P.O., 2026-07-21)
- *     Terceira fonte, somada SÓ ao realizado (nunca ao provisionado — o manual já está conciliado):
- *       `fin_manual_entries → fin_reconciliations (status='Active')`,
- *       groupBy `(budget_plan_ref, subcategory_ref, mês = date_format(reconciled_at,'%Y-%m'))`,
- *       `SUM(value_cents)`.
- *     Regra de INCLUSÃO: soma SE, E SÓ SE, `budget_plan_ref IS NOT NULL`
- *       E `type NOT IN ('Transfer','Investment','Redemption')`.
- *     O manual NÃO tem `category_ref` → entra na costura com `categoryRef = null` (linha própria,
- *     distinta da linha do documento; o consumidor da S6 agrega por subcategoria).
- *
- * ── ESTRATÉGIA DE RED (duas partes, por decisão do ticket + #500) ─────────────────────────────────
- *   1) PURO / TIPO (roda em `pnpm test` e é checado por `pnpm run typecheck`):
- *      - Superfície runtime que JÁ passa hoje (regression guard: a função existe; conn malformada
- *        → Result err kebab). NÃO é o RED — é a rede de proteção.
- *      - Witnesses de TIPO do campo novo `subcategoryRef`. Sob o type stripping do Node os tipos
- *        são apagados → NÃO falham em runtime, mas `pnpm run typecheck` fica VERMELHO até o W1
- *        adicionar `subcategoryRef` a `RealizedProvisionedRow`. Esse é o RED puro DEMONSTRÁVEL do
- *        campo/tipo.
- *   2) INTEGRAÇÃO (opt-in MYSQL_INTEGRATION=1) — CA1..CA7 + o exemplo-âncora da nota 10 contra MySQL
- *      real. RED-LÓGICO: semeia `fin_manual_entries`+`fin_reconciliations`+`fin_documents`+
- *      `fin_payables` e roda a query real; hoje o reader nem lê o manual nem desce ao grão de
- *      subcategoria → as asserções falhariam. NÃO é executado nesta janela (#500 destrói o dev);
- *      registrado no grupo `financial` do runner para o ritual manual.
- *
- * Não toca o arquivo `realized-provisioned.drizzle-mysql.test.ts` (fatia 2) — regressão zero.
- * ASCII puro nos identificadores. Código EN, comentários PT-BR.
- */
-
 import { describe, it, before, after, beforeEach } from 'node:test';
 import { strict as assert } from 'node:assert';
 import process from 'node:process';
@@ -57,23 +19,6 @@ import {
 import { newUuid } from '#src/shared/utils/id.ts';
 import { mysqlTestConnectionString } from '#tests/support/mysql-conn.ts';
 
-// ── Assinatura pinada pelo W0 (o W1 implementa EXATAMENTE isto) ──────────────────────────────────
-//   RealizedProvisionedRow = Readonly<{
-//     budgetPlanRef: string;
-//     categoryRef: string | null;       // documento pode não ter categoria; manual entra sempre null
-//     subcategoryRef: string | null;    // <- NOVO (S5): folha da árvore do plano
-//     month: string;                    // 'YYYY-MM'
-//     realizedCents: number;
-//     provisionedCents: number;
-//   }>
-//   openRealizedProvisionedReader({ connectionString }):
-//     Promise<Result<RealizedProvisionedReader, string>>
-//   RealizedProvisionedReader = {
-//     list(filter: { budgetPlanRef?: string; year?: number }):
-//       Promise<Result<readonly RealizedProvisionedRow[], string>>;
-//     close(): Promise<void>;
-//   }
-
 const connectionString =
   process.env['FINANCIAL_DATABASE_URL'] ??
   process.env['CONTRACTS_DATABASE_URL'] ??
@@ -81,8 +26,6 @@ const connectionString =
 
 const MALFORMED_CONN = 'not-a-mysql-url';
 
-// UUID v4 válidos (versão=4, variante=8/9/a/b, só hex 0-9a-f). CUIDADO: nada de dígito não-hex
-// (a S1 teve um typo `u`; não repetir). Conferidos char a char.
 const P1 = '10000000-0000-4000-8000-000000000001';
 const P2 = '20000000-0000-4000-8000-000000000002';
 const CAT_A = 'aaaa0000-0000-4000-8000-00000000000a';
@@ -91,13 +34,6 @@ const SUB_A2 = '22220000-0000-4000-8000-0000000000a2';
 const SUB_B1 = '33330000-0000-4000-8000-0000000000b1';
 const RECONCILED_BY = '99999999-9999-4999-8999-999999999999';
 
-// ─────────────────────────────────────────────────────────────────────────────────────────────────
-// RED de TIPO (checado por `pnpm run typecheck`) — o campo novo `subcategoryRef`.
-// Sob strip-types NÃO falha em runtime (tipos apagados), portanto `pnpm test` NÃO cai; mas o
-// `typecheck` fica VERMELHO até o W1 acrescentar `subcategoryRef` a `RealizedProvisionedRow`.
-// Esse é o RED puro demonstrável do campo. Removê-los é do W1 só quando o tipo existir.
-// ─────────────────────────────────────────────────────────────────────────────────────────────────
-// Witness 1: literal com o campo novo → TS2353 (excess property) enquanto o tipo não o declara.
 const _rowWitness = {
   budgetPlanRef: P1,
   categoryRef: null,
@@ -108,13 +44,9 @@ const _rowWitness = {
 } satisfies RealizedProvisionedRow;
 void _rowWitness;
 
-// Witness 2: leitura tipada do campo novo → TS2339 (property does not exist) enquanto não existir.
 const _readSubcategory = (row: RealizedProvisionedRow): string | null => row.subcategoryRef;
 void _readSubcategory;
 
-// ─────────────────────────────────────────────────────────────────────────────────────────────────
-// 1) SUPERFÍCIE (roda SEMPRE no `pnpm test` puro) — regression guard, NÃO é o RED.
-// ─────────────────────────────────────────────────────────────────────────────────────────────────
 describe('FIN-REALIZED-SUBCATEGORY-GRAIN — superfície do reader (estrutural)', () => {
   it('exporta openRealizedProvisionedReader como função', () => {
     assert.equal(typeof openRealizedProvisionedReader, 'function');
@@ -132,10 +64,6 @@ describe('FIN-REALIZED-SUBCATEGORY-GRAIN — superfície do reader (estrutural)'
   });
 });
 
-// ─────────────────────────────────────────────────────────────────────────────────────────────────
-// 2) INTEGRAÇÃO (opt-in MYSQL_INTEGRATION=1) — grão subcategoria + soma do manual + a nota 10.
-//    RED-LÓGICO, NÃO executado nesta janela (#500). Registrado no grupo `financial` do runner.
-// ─────────────────────────────────────────────────────────────────────────────────────────────────
 if (!process.env['MYSQL_INTEGRATION']) {
   process.stdout.write(
     '[financial:realized-provisioned-subcategory] MYSQL_INTEGRATION não definido — pulando integração.\n',
@@ -156,8 +84,6 @@ if (!process.env['MYSQL_INTEGRATION']) {
     });
 
     beforeEach(async () => {
-      // Agregação de estado absoluto → dona das próprias precondições (ordem FK-safe:
-      // itens/manual entries antes das reconciliações; payables antes de documents).
       await handle.db.delete(finReconciliationItems);
       await handle.db.delete(finManualEntries);
       await handle.db.delete(finReconciliations);
@@ -165,9 +91,6 @@ if (!process.env['MYSQL_INTEGRATION']) {
       await handle.db.delete(finDocuments);
     });
 
-    // Semeia um título CONCILIADO (realizado via documento): documento (plano+categoria+SUBCATEGORIA)
-    // + payable + reconciliação (status/reconciled_at) + item (reconciled_value_cents). O mês do
-    // realizado vem de reconciled_at.
     const seedReconciled = async (over: {
       planRef: string;
       categoryRef: string | null;
@@ -217,7 +140,6 @@ if (!process.env['MYSQL_INTEGRATION']) {
       });
     };
 
-    // Semeia um título PROVISIONADO (documento): payable Approved SEM conciliação. Mês vem de due_date.
     const seedApproved = async (over: {
       planRef: string;
       categoryRef: string | null;
@@ -249,10 +171,6 @@ if (!process.env['MYSQL_INTEGRATION']) {
       });
     };
 
-    // Semeia um TÍTULO MANUAL: reconciliação (status/reconciled_at) + fin_manual_entries
-    // (type, value, budget_plan_ref, subcategory_ref). SEM documento e SEM payable — é conciliação
-    // avulsa. O mês do realizado do manual vem de reconciled_at. `categoryRef` do manual é sempre
-    // null por design (o manual não tem category_ref).
     const seedManualEntry = async (over: {
       planRef: string | null;
       subcategoryRef: string | null;
@@ -295,7 +213,6 @@ if (!process.env['MYSQL_INTEGRATION']) {
       return r.value;
     };
 
-    // Match exato no grão pleno (plano, categoria, subcategoria, mês).
     const find = (
       rows: readonly RealizedProvisionedRow[],
       plan: string,
@@ -311,9 +228,6 @@ if (!process.env['MYSQL_INTEGRATION']) {
           row.month === month,
       );
 
-    // Soma o realizado de TODAS as linhas de uma (plano, subcategoria, mês) — cruza categorias.
-    // É como o consumidor da S6 lê a subcategoria: a linha do documento (categoryRef=CAT) e a do
-    // manual (categoryRef=null) somam-se no mesmo nó de subcategoria.
     const realizedOfSubcategory = (
       rows: readonly RealizedProvisionedRow[],
       plan: string,
@@ -326,10 +240,7 @@ if (!process.env['MYSQL_INTEGRATION']) {
         )
         .reduce((s, row) => s + row.realizedCents, 0);
 
-    // ── Parte A — grão subcategoria (documentos) ────────────────────────────────────────────────
-
     it('CA1: dois documentos na MESMA categoria mas subcategorias distintas → DUAS linhas (não colapsam)', async () => {
-      // P1/CAT_A, conciliados em 2026-03: um em SUB_A1 (R$100), outro em SUB_A2 (R$70).
       await seedReconciled({
         planRef: P1,
         categoryRef: CAT_A,
@@ -366,7 +277,6 @@ if (!process.env['MYSQL_INTEGRATION']) {
     });
 
     it('CA1: o provisionado também desce ao grão de subcategoria', async () => {
-      // Dois Approved P1/CAT_A vencendo em 2026-05, subcategorias distintas (R$150 / R$250).
       await seedApproved({
         planRef: P1,
         categoryRef: CAT_A,
@@ -395,7 +305,7 @@ if (!process.env['MYSQL_INTEGRATION']) {
       await seedReconciled({
         planRef: P1,
         categoryRef: CAT_A,
-        subcategoryRef: null, // sem subcategoria carimbada — legado / draft
+        subcategoryRef: null,
         payableValueCents: 3000,
         reconciledValueCents: 3000,
         reconStatus: 'Active',
@@ -414,10 +324,7 @@ if (!process.env['MYSQL_INTEGRATION']) {
       );
     });
 
-    // ── Parte B — realizado dos títulos manuais (regra da P.O.) ─────────────────────────────────
-
     it('CA2: título manual Payment/Receipt/FeePenaltyInterest COM plano soma no realizado (grão (plano, subcategoria, mês=reconciled_at)); categoryRef=null', async () => {
-      // Três manuais Active em 2026-06, mesmo plano/subcategoria, tipos orçamentários (R$5 + R$8 + R$2).
       await seedManualEntry({
         planRef: P1,
         subcategoryRef: SUB_A1,
@@ -444,7 +351,6 @@ if (!process.env['MYSQL_INTEGRATION']) {
       });
 
       const rows = await listAll({});
-      // O manual entra com categoryRef=null (não tem categoria) → linha própria.
       const row = find(rows, P1, null, SUB_A1, '2026-06');
       assert.ok(row, 'esperava linha do manual (P1, categoryRef=null, SUB_A1, 2026-06)');
       assert.equal(row.realizedCents, 1500, '500 + 800 + 200 (Fee + Payment + Receipt)');
@@ -488,7 +394,7 @@ if (!process.env['MYSQL_INTEGRATION']) {
 
     it('CA4: manual SEM budget_plan_ref (ex.: tarifa) NÃO soma', async () => {
       await seedManualEntry({
-        planRef: null, // sem plano orçamentário — tarifa bancária
+        planRef: null,
         subcategoryRef: SUB_A1,
         type: 'FeePenaltyInterest',
         valueCents: 990,
@@ -528,7 +434,7 @@ if (!process.env['MYSQL_INTEGRATION']) {
         subcategoryRef: SUB_A1,
         type: 'Payment',
         valueCents: 5000,
-        reconStatus: 'Undone', // desfeita → fora do realizado
+        reconStatus: 'Undone',
         reconciledAt: new Date('2026-10-05T12:00:00.000Z'),
       });
 
@@ -537,10 +443,7 @@ if (!process.env['MYSQL_INTEGRATION']) {
       assert.equal(row?.realizedCents ?? 0, 0, 'Undone não conta (só reconciliação Active)');
     });
 
-    // ── Exemplo-âncora da P.O. (nota 10 líquida R$50 paga atrasada; saída R$55) ──────────────────
-
     it('ANCORA (nota 10): documento R$50 conciliado + título manual R$5 de juros no MESMO plano/subcategoria → realizado da subcategoria/mês = R$55', async () => {
-      // Documento (título gerador) R$50, conciliado em 2026-11, P1/CAT_A/SUB_A1.
       await seedReconciled({
         planRef: P1,
         categoryRef: CAT_A,
@@ -552,7 +455,6 @@ if (!process.env['MYSQL_INTEGRATION']) {
         dueDate: new Date('2026-11-01T00:00:00.000Z'),
         payableStatus: 'Reconciled',
       });
-      // Título manual R$5 de juros (FeePenaltyInterest com plano), MESMO plano/subcategoria, mesmo mês.
       await seedManualEntry({
         planRef: P1,
         subcategoryRef: SUB_A1,
@@ -564,7 +466,6 @@ if (!process.env['MYSQL_INTEGRATION']) {
 
       const rows = await listAll({});
 
-      // O documento entra com categoryRef=CAT_A; o manual com categoryRef=null → DUAS linhas.
       const rowDoc = find(rows, P1, CAT_A, SUB_A1, '2026-11');
       const rowManual = find(rows, P1, null, SUB_A1, '2026-11');
       assert.ok(rowDoc, 'linha do documento (categoryRef=CAT_A)');
@@ -572,7 +473,6 @@ if (!process.env['MYSQL_INTEGRATION']) {
       assert.equal(rowDoc.realizedCents, 5000, 'documento = R$50');
       assert.equal(rowManual.realizedCents, 500, 'manual = R$5');
 
-      // O realizado DAQUELA SUBCATEGORIA/mês (como a S6 lê o nó) = soma das duas linhas = R$55.
       assert.equal(
         realizedOfSubcategory(rows, P1, SUB_A1, '2026-11'),
         5500,

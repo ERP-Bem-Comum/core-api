@@ -3,24 +3,12 @@ import { readFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
-// Gate LOCAL do trailer `Assisted-by` (ADR-0054 §1), rodado pelo hook `commit-msg` ANTES do commit
-// existir. Complementa `check-commit-trailers.ts`, que roda no CI sobre commits já feitos: quando o
-// CI acusa, a história já está escrita e o conserto é rebase.
-//
-// A regra de FORMATO não é redefinida aqui — `ASSISTED_BY_FORMAT` é importado do gate de CI, para
-// que os dois nunca discordem sobre o que é um trailer válido.
 import { ASSISTED_BY_FORMAT } from './check-commit-trailers.ts';
 
 export type MessageViolation =
   | { readonly kind: 'missing-assisted-by' }
   | { readonly kind: 'malformed-assisted-by'; readonly value: string };
 
-// Quem decide o que é bloco de trailers é o PRÓPRIO git (`interpret-trailers --parse`), nunca um
-// regex nosso. Essa escolha é o coração do gate: um trailer escrito logo abaixo de uma linha comum
-// — `Refs #708` seguido de `Assisted-by:` sem linha em branco — não forma bloco válido, e o git o
-// ignora. Um validador caseiro que só procurasse a substring `Assisted-by:` aprovaria essa
-// mensagem, e o CI a reprovaria depois: exatamente a divergência que este arquivo existe para não
-// criar.
 export const parseTrailers = (message: string, key: string): readonly string[] => {
   const parsed = execFileSync('git', ['interpret-trailers', '--parse'], {
     input: message,
@@ -80,14 +68,8 @@ const main = (): void => {
 
   const message = readFileSync(messagePath, 'utf8');
 
-  // Merge commit integra história, não produz conteúdo — mesma isenção do gate de CI, e o que
-  // impede o botão "Update branch" do GitHub de quebrar o próprio PR.
   if (/^Merge /m.test(message.split('\n')[0] ?? '')) process.exit(0);
 
-  // A presença só é exigida quando quem commita é o agente. `CLAUDECODE` é posto no ambiente pela
-  // sessão do Claude Code e chega ao hook porque o `git commit` roda dentro dela. Commit humano
-  // legitimamente não tem o trailer — exigi-lo de todos transformaria um gate de IA em obstáculo
-  // para o time. O FORMATO, esse, é validado dos dois lados.
   const requirePresence = (process.env['CLAUDECODE'] ?? '') !== '';
 
   const violations = checkCommitMessage(parseTrailers(message, 'Assisted-by'), { requirePresence });

@@ -1,12 +1,3 @@
-/**
- * BATCH-PARTNERS-SUPPLIERS · W0 (#356) — rota `POST /api/v2/partners/suppliers:batch`.
- *
- * DEVE FALHAR até o W1 entregar `suppliersBatchHttpPlugin`, a rota v2, o port
- * `getSuppliersView(refs)` e o DTO mínimo. Molde: `suppliers-reads.routes.test.ts` (driver memory,
- * seed + login). Contrato #350 / ADR-0049.
- *
- * CA1 items · CA2 missing · CA4 auth/permissão · CA5 minimização (sem bankAccount/pixKey; taxId presente).
- */
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 
@@ -45,20 +36,18 @@ const mk = (name: string, cnpj: string, cat: string): ReturnType<typeof Supplier
     registeredAt: NOW,
   });
 
-// 2 fornecedores com bankAccount preenchido (p/ provar que o batch NÃO os expõe — CA5).
 const seed = (): { records: readonly SupplierReadRecord[]; ids: readonly string[] } => {
   const a = mk('Alpha', '11.222.333/0001-81', 'INFORMATICA');
   const b = mk('Beta', '11.444.777/0001-61', 'AGUA');
   assert.ok(a.ok && b.ok, 'fixture');
   if (!a.ok || !b.ok) throw new Error('fixture');
-  const rec = (s: SupplierReadRecord['supplier'], legacyId: number): SupplierReadRecord => ({
+  const rec = (s: SupplierReadRecord['supplier']): SupplierReadRecord => ({
     supplier: s,
-    legacyId,
     createdAt: NOW,
     updatedAt: NOW,
   });
   return {
-    records: [rec(a.value.supplier, 1), rec(b.value.supplier, 2)],
+    records: [rec(a.value.supplier), rec(b.value.supplier)],
     ids: [String(a.value.supplier.id), String(b.value.supplier.id)],
   };
 };

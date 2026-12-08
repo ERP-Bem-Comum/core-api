@@ -1,12 +1,3 @@
-/**
- * CTR-NODE-LAST-RESORT-HANDLERS — W0 (RED)
- *
- * Cobre CA1, CA2, CA3 via deps injetáveis (sem registrar handlers no process global).
- *
- * Estado W0: RED — `src/shared/runtime/last-resort.ts` não existe →
- *   import falha com ERR_MODULE_NOT_FOUND.
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 
@@ -81,12 +72,6 @@ describe('last-resort handlers', () => {
     assert.deepEqual(h.order, ['shutdown', 'exit']);
   });
 
-  // CA4 — #632. O docstring promete "roda `shutdown` (best-effort — não relança)", e isso NÃO era
-  // verdade por construção: `void p.finally(cb)` REPASSA a rejeição de `p`. Em produção não virava
-  // `unhandledRejection` só porque `deps.exit(1)` roda DENTRO do `finally` e `process.exit` é
-  // síncrono — o processo morre antes de a rejeição ser reportada. Depender de timing de
-  // `process.exit` para cumprir contrato declarado é frágil, e aqui o dublê de `exit` não encerra
-  // nada: a rejeição fica solta, exatamente como ficaria em qualquer teste do repositório.
   it('CA4: shutdown que REJEITA não vira unhandledRejection, e exit(1) roda mesmo assim', async () => {
     const h = makeHarness();
     const solta: unknown[] = [];
@@ -103,7 +88,6 @@ describe('last-resort handlers', () => {
       }, h.deps);
 
       h.listeners.get('uncaughtException')!('boom');
-      // Duas voltas: a 1ª resolve a cadeia do `finally`, a 2ª deixa o Node reportar rejeição solta.
       await new Promise((r) => {
         setImmediate(r);
       });

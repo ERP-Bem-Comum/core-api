@@ -1,12 +1,3 @@
-/**
- * CORE-OUTBOX-WORKER-GENERIC · W0 — worker de outbox genérico compartilhado.
- *
- * `runOnce<P>`/`runLoop<P>` parametrizados por `rowToProcessed` (contracts desserializa;
- * partners usa payload opaco). Comportamento idêntico aos workers atuais de contracts/partners.
- *
- * DEVE FALHAR em W0 (`#src/shared/outbox/` inexistente).
- */
-
 import { describe, it, beforeEach } from 'node:test';
 import { strict as assert } from 'node:assert';
 
@@ -54,11 +45,6 @@ interface Calls {
 
 const makeOutbox = (rows: readonly OutboxRow[]): { outbox: WorkerOutboxOps; calls: Calls } => {
   const calls: Calls = { processed: [], failed: [], dlq: [], delivered: [] };
-  // `OutboxBatchOps` (ligado ao batch, sem `consumerId`) e `WorkerOutboxOps` (top-level, com
-  // `consumerId`) deixaram de ter a mesma aridade quando o `consumerId` entrou (#800/#824) — não
-  // dá mais para reaproveitar `ops.markFailed` como o `markFailed` top-level direto. O mock aqui
-  // não distingue consumidor (isso é `tests/shared/outbox/fanout-two-consumers.test.ts`); os
-  // wrappers só descartam o `consumerId` e delegam ao mesmo `ops`.
   const ops: OutboxBatchOps = {
     markProcessed: (id) => {
       calls.processed.push(id);

@@ -1,13 +1,3 @@
-/**
- * CORE-MIGRATE-JOB — Slice A — Wave W0 (RED) — CA4
- *
- * `readMigrateConfig(env)` — função pura que lê `MIGRATE_DATABASE_URL`. Ausente,
- * vazia ou só-espaços → err (run.ts traduz para exit 78 / EX_CONFIG). Espelha o
- * `readJobConfig` do sweeper (falha rápida antes de abrir qualquer handle).
- *
- * RED esperado: `src/jobs/migrate/config.ts` ainda não existe.
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 

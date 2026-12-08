@@ -1,11 +1,3 @@
-/**
- * Testes de round-trip para `outbox.mapper.ts`.
- *
- * Cobre CA3 + CA7: eventToOutboxInsert + outboxRowToEvent para os 6 event types.
- * Verifica preservação semântica de Money.cents, Period.kind/start/end,
- * branded UUIDs, occurredAt ISO e schemaVersion mismatch.
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 
@@ -25,8 +17,6 @@ import * as Period from '#src/shared/kernel/period.ts';
 import * as PlainDate from '#src/shared/kernel/plain-date.ts';
 import type { ContractsModuleEvent } from '#src/modules/contracts/application/ports/event-bus.ts';
 
-// ─── helpers ──────────────────────────────────────────────────────────────────
-
 const mkDate = (iso: string) => new Date(iso);
 const NOW = mkDate('2026-01-15T10:00:00.000Z');
 
@@ -41,23 +31,17 @@ const mkFixedPeriod = (start: string, end: string) =>
   unwrap('Period.Fixed', Period.create(mkPlainDate(start), mkPlainDate(end)));
 const mkIndefinitePeriod = (start: string) => Period.createIndefinite(mkPlainDate(start));
 
-// Converte OutboxInsert para OutboxRow adicionando os campos de controle ausentes
-// (processedAt null, attempts 0) — simula o que o banco devolveria após INSERT.
 const insertToRow = (insert: ReturnType<typeof eventToOutboxInsert>): OutboxRow => ({
   ...insert,
   processedAt: null,
   attempts: insert.attempts ?? 0,
 });
 
-// ─── round-trip helper ────────────────────────────────────────────────────────
-
 const roundTrip = (event: ContractsModuleEvent) => {
   const insert = eventToOutboxInsert(event, NOW);
   const row = insertToRow(insert);
   return { insert, row, rehydrated: outboxRowToEvent(row) };
 };
-
-// ─── testes ───────────────────────────────────────────────────────────────────
 
 describe('outbox.mapper — round-trip dos 6 event types', () => {
   it('OUTBOX_SCHEMA_VERSION é 1 (CA9)', () => {
@@ -94,7 +78,6 @@ describe('outbox.mapper — round-trip dos 6 event types', () => {
     });
   });
 
-  // CTR-DOMAIN-CONTRACT-ACTIVATE — evento da transição Pending → Active.
   describe('ContractActivated', () => {
     it('round-trip preserva contractId, occurredAt e eventType', () => {
       const contractId = ContractId.generate();
@@ -228,7 +211,6 @@ describe('outbox.mapper — round-trip dos 6 event types', () => {
       if (!rehydrated.ok) return;
       if (rehydrated.value.type === 'ContractEnded') {
         assert.equal(rehydrated.value.kind, 'Terminated');
-        // CTR-HTTP-DISTRATO-DOCUMENTO: o motivo sobrevive ao round-trip (serial/deserial).
         assert.equal(rehydrated.value.terminationReason, 'Distrato por acordo entre as partes');
       }
     });
@@ -245,7 +227,6 @@ describe('outbox.mapper — round-trip dos 6 event types', () => {
         },
         NOW,
       );
-      // Simula evento gravado antes da feature: remove o campo do payload JSON.
       const payloadV1 = JSON.parse(insert.payload) as Record<string, unknown>;
       delete payloadV1['terminationReason'];
       const rowV1 = insertToRow({ ...insert, payload: JSON.stringify(payloadV1) });
@@ -344,7 +325,7 @@ describe('outbox.mapper — round-trip dos 6 event types', () => {
         ...insert,
         processedAt: null,
         attempts: insert.attempts ?? 0,
-        schemaVersion: 99, // versão desconhecida
+        schemaVersion: 99,
       };
 
       const result = outboxRowToEvent(row);

@@ -1,8 +1,3 @@
-// W0 RED → W1 GREEN (#146 / FIN-RECON-EXPORT-CSV-NIBO) — use-case de export CSV-Nibo da conciliação.
-// Enriquecimento (gathering): Reconciliation → doc (PayableDocumentView) → nomes (category/costCenter/
-// supplier/cedente) → NiboExportRow[] → toNiboCsv. Fakes in-memory, sem Docker.
-// Cobre os 3 caminhos (A lançamento / B manual #141 / C transferência #143) + CA5 (degradação) + CA6 (erros).
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 
@@ -32,7 +27,6 @@ import type { CedenteAccount } from '#src/modules/financial/domain/cedente/types
 
 import { exportReconciliationNibo } from '#src/modules/financial/application/use-cases/export-reconciliation-nibo.ts';
 
-// ── helpers ──────────────────────────────────────────────────────────────────
 const PERIOD_ID = '11111111-1111-4111-8111-111111111111';
 const DEBIT_ACCOUNT = '22222222-2222-4222-8222-222222222222';
 const ACC_DEST = '33333333-3333-4333-8333-333333333333';
@@ -42,7 +36,7 @@ const dataRows = (csv: string): string[][] =>
   (hasBom(csv) ? csv.slice(1) : csv)
     .trimEnd()
     .split('\r\n')
-    .slice(1) // descarta o cabeçalho
+    .slice(1)
     .map((line) => line.split(';'));
 
 const makePeriod = (over: Partial<ReconciliationPeriod> = {}): ReconciliationPeriod =>
@@ -111,7 +105,6 @@ const makeManualEntry = (type: ManualEntryType, over: Partial<ManualEntry> = {})
 const docRow = (payableId: string, over: Partial<PayableDocumentRow> = {}): PayableDocumentRow => ({
   payableId,
   documentId: `doc-${payableId}`,
-  // M2/#268: `kind` + os 5 níveis na row. O export Nibo não os usa — declarados para o shape.
   kind: 'Parent',
   supplierRef: 'sup-1',
   documentNumber: 'NF-123',
@@ -194,7 +187,6 @@ const buildDeps = (cfg: Deps) => {
 const run = async (cfg: Deps, periodId = PERIOD_ID): Promise<Result<{ content: string }, string>> =>
   exportReconciliationNibo(buildDeps(cfg))({ by: 'period', periodId });
 
-// #649: caminho por RANGE (conta + intervalo direto), sem `:id`.
 const runByRange = async (cfg: Deps): Promise<Result<{ content: string }, string>> =>
   exportReconciliationNibo(buildDeps(cfg))({
     by: 'range',
@@ -212,7 +204,6 @@ const baseCfg = (over: Partial<Deps> = {}): Deps => ({
   ...over,
 });
 
-// ── testes ───────────────────────────────────────────────────────────────────
 describe('financial/application — exportReconciliationNibo (#146)', () => {
   it('#649: por RANGE (conta+intervalo) exporta SEM depender do período (period:null) e bate com o :id', async () => {
     const tx = makeTx('tx-1');
@@ -222,7 +213,6 @@ describe('financial/application — exportReconciliationNibo (#146)', () => {
       reconciliations: new Map([['tx-1', rec]]),
       docRows: [docRow('pay-1')],
     };
-    // period:null → se o caminho RANGE chamasse findById, daria 'reconciliation-period-not-found'.
     const rangeR = await runByRange(baseCfg({ period: null, ...seed }));
     assert.ok(rangeR.ok, JSON.stringify(rangeR));
     const periodR = await run(baseCfg(seed));
@@ -245,16 +235,16 @@ describe('financial/application — exportReconciliationNibo (#146)', () => {
     assert.equal(rows.length, 1);
     const c = rows[0]!;
     assert.equal(c[0], 'Lançamento');
-    assert.equal(c[1], 'Fornecedor Alfa'); // contato resolvido (supplier-view)
-    assert.equal(c[3], 'Outras despesas'); // categoria resolvida
-    assert.equal(c[4], '-2000,00'); // Debit → negativo
-    assert.equal(c[5], '10/03/2026'); // vencimento (doc.dueDate)
-    assert.equal(c[7], '01/03/2026'); // competência YYYY-MM → 1º dia
-    assert.equal(c[8], 'Financeiro'); // centro de custo resolvido
-    assert.equal(c[10], 'Fornecedor'); // payeeKind=supplier → Fornecedor
-    assert.equal(c[11], 'NF-123'); // referência = documentNumber
-    assert.equal(c[12], 'Banco 341 Itaú · Ag 1234 · Conta 567890-1'); // conta = DADOS da cedente do período
-    assert.equal(c[13], '12/03/2026'); // data pag = tx.date
+    assert.equal(c[1], 'Fornecedor Alfa');
+    assert.equal(c[3], 'Outras despesas');
+    assert.equal(c[4], '-2000,00');
+    assert.equal(c[5], '10/03/2026');
+    assert.equal(c[7], '01/03/2026');
+    assert.equal(c[8], 'Financeiro');
+    assert.equal(c[10], 'Fornecedor');
+    assert.equal(c[11], 'NF-123');
+    assert.equal(c[12], 'Banco 341 Itaú · Ag 1234 · Conta 567890-1');
+    assert.equal(c[13], '12/03/2026');
   });
 
   it('A: conciliação com N títulos → N linhas (1 por item), cada uma com sua categoria/valor', async () => {
@@ -316,12 +306,12 @@ describe('financial/application — exportReconciliationNibo (#146)', () => {
     assert.equal(rows.length, 1);
     const c = rows[0]!;
     assert.equal(c[0], 'Lançamento');
-    assert.equal(c[1], 'Banco'); // sem fornecedor → nome cai no favorecido do extrato (payeeName). Regra P.O.
-    assert.equal(c[3], 'Despesas bancárias'); // categoria do manualEntry
-    assert.equal(c[4], '-50,00'); // Debit → negativo
-    assert.equal(c[8], 'Administrativo'); // centro do manualEntry
-    assert.equal(c[10], ''); // sem fornecedor → tipo de contato vazio
-    assert.equal(c[11], ''); // sem documento → referência vazia
+    assert.equal(c[1], 'Banco');
+    assert.equal(c[3], 'Despesas bancárias');
+    assert.equal(c[4], '-50,00');
+    assert.equal(c[8], 'Administrativo');
+    assert.equal(c[10], '');
+    assert.equal(c[11], '');
   });
 
   it('B (#664): manual com fornecedor + nº de documento → tipo de contato "Fornecedor" e referência = documentNumber', async () => {
@@ -347,9 +337,9 @@ describe('financial/application — exportReconciliationNibo (#146)', () => {
     );
     assert.ok(r.ok);
     const c = dataRows(r.value.content)[0]!;
-    assert.equal(c[1], 'Fornecedor Alfa'); // contato resolvido pelo supplierRef
-    assert.equal(c[10], 'Fornecedor'); // #664: há fornecedor → tipo de contato
-    assert.equal(c[11], 'NF-777'); // #664: referência = documentNumber (#370)
+    assert.equal(c[1], 'Fornecedor Alfa');
+    assert.equal(c[10], 'Fornecedor');
+    assert.equal(c[11], 'NF-777');
   });
 
   it('C: transferência #143 (Transfer) → 1 linha Transferência com Conta = apelido da conta destino', async () => {
@@ -376,14 +366,12 @@ describe('financial/application — exportReconciliationNibo (#146)', () => {
     assert.equal(rows.length, 1);
     const c = rows[0]!;
     assert.equal(c[0], 'Transferência');
-    // #664: vazios INTENCIONAIS — realocação não tem fornecedor (domínio proíbe) nem classifica
-    // (isenção da Opção 1); o Nibo não classifica uma Transferência.
-    assert.equal(c[1], ''); // sem contato
-    assert.equal(c[3], ''); // sem categoria
-    assert.equal(c[8], ''); // sem centro de custo
-    assert.equal(c[10], ''); // sem tipo de contato
-    assert.equal(c[11], ''); // sem referência
-    assert.equal(c[12], 'Banco 341 Bradesco · Ag 1234 · Conta 567890-1'); // conta destino (dados)
+    assert.equal(c[1], '');
+    assert.equal(c[3], '');
+    assert.equal(c[8], '');
+    assert.equal(c[10], '');
+    assert.equal(c[11], '');
+    assert.equal(c[12], 'Banco 341 Bradesco · Ag 1234 · Conta 567890-1');
     assert.equal(c[4], '500,00');
   });
 
@@ -417,16 +405,15 @@ describe('financial/application — exportReconciliationNibo (#146)', () => {
             costCenterRef: null,
           }),
         ],
-        suppliers: new Map(), // vazio
-        categories: [], // vazio
+        suppliers: new Map(),
+        categories: [],
       }),
     );
     assert.ok(r.ok);
     const c = dataRows(r.value.content)[0]!;
-    // Nome NÃO fica vazio: fornecedor não resolveu → cai no favorecido do extrato (payeeName). Regra P.O.
-    assert.equal(c[1], 'Banco'); // makeTx.payeeName
-    assert.equal(c[3], ''); // categoria não resolvida → degrada para vazio
-    assert.equal(c[8], ''); // centro de custo null → vazio
+    assert.equal(c[1], 'Banco');
+    assert.equal(c[3], '');
+    assert.equal(c[8], '');
   });
 
   it('CA6: período inexistente → erro mapeado (sem 5xx)', async () => {
@@ -453,25 +440,25 @@ describe('financial/application — exportReconciliationNibo (#146)', () => {
     const rec = makeReconciliation('tx-9', { items: [item('pay-1', 200000)] });
     const r = await run(
       baseCfg({
-        txs: [pending, reconciledTx], // pending primeiro no extrato
+        txs: [pending, reconciledTx],
         reconciliations: new Map([['tx-9', rec]]),
         docRows: [docRow('pay-1')],
       }),
     );
     assert.ok(r.ok);
     const rows = dataRows(r.value.content);
-    assert.equal(rows.length, 2); // #649/P.O.: pending TAMBÉM aparece
-    const p = rows[0]!; // ordem do extrato preservada → pending primeiro
+    assert.equal(rows.length, 2);
+    const p = rows[0]!;
     assert.equal(p[0], 'Lançamento');
-    assert.equal(p[1], 'PAGAMENTO - LUIZA'); // Nome do contato = favorecido (payeeName)
-    assert.equal(p[2], ''); // Descrição = memo do extrato (vazio neste caso)
-    assert.equal(p[3], ''); // categoria — em branco
-    assert.equal(p[4], '-2000,00'); // valor do extrato, Debit → negativo
-    assert.equal(p[8], ''); // centro de custo — em branco
-    assert.equal(p[10], ''); // tipo de contato — em branco
-    assert.equal(p[11], ''); // referência — em branco
-    assert.equal(p[13], '12/03/2026'); // data do extrato
-    assert.equal(rows[1]![0], 'Lançamento'); // a conciliada segue presente
+    assert.equal(p[1], 'PAGAMENTO - LUIZA');
+    assert.equal(p[2], '');
+    assert.equal(p[3], '');
+    assert.equal(p[4], '-2000,00');
+    assert.equal(p[8], '');
+    assert.equal(p[10], '');
+    assert.equal(p[11], '');
+    assert.equal(p[13], '12/03/2026');
+    assert.equal(rows[1]![0], 'Lançamento');
   });
 
   it('P.O.: linha Pending mapeia favorecido→Nome do contato e memo→Descrição (1:1 com o extrato)', async () => {
@@ -484,7 +471,7 @@ describe('financial/application — exportReconciliationNibo (#146)', () => {
     assert.ok(r.ok);
     const rows = dataRows(r.value.content);
     assert.equal(rows.length, 1);
-    assert.equal(rows[0]![1], 'FORNECEDOR X'); // Nome do contato = favorecido
-    assert.equal(rows[0]![2], 'NF 555'); // Descrição = memo
+    assert.equal(rows[0]![1], 'FORNECEDOR X');
+    assert.equal(rows[0]![2], 'NF 555');
   });
 });

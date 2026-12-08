@@ -27,8 +27,6 @@ type NewCategoryRow = typeof schema.categories.$inferInsert;
 type SubcategoryRow = typeof schema.subcategories.$inferSelect;
 type NewSubcategoryRow = typeof schema.subcategories.$inferInsert;
 
-// ─── Domínio → rows (para o save) ────────────────────────────────────────────
-// Achata a árvore em 3 listas de rows (1 por nível), prontas p/ INSERT.
 export type CostStructureRows = Readonly<{
   costCenters: readonly NewCostCenterRow[];
   categories: readonly NewCategoryRow[];
@@ -42,9 +40,6 @@ export const costStructureToRows = (structure: CostStructure): CostStructureRows
 
   const budgetPlanId = structure.budgetPlanId as unknown as string;
   for (const cc of structure.costCenters) {
-    // `active` grava a intenção do PRÓPRIO nó — nunca o efetivo (que é derivado na leitura por
-    // `withInheritedActive`). Se o efetivo viesse parar aqui, reativar o pai não teria como saber
-    // quem havia sido desativado à mão.
     costCenterRows.push({
       id: cc.id as unknown as string,
       budgetPlanId,
@@ -72,19 +67,6 @@ export const costStructureToRows = (structure: CostStructure): CostStructureRows
   }
 
   return { costCenters: costCenterRows, categories: categoryRows, subcategories: subcategoryRows };
-};
-
-// ─── Rows → domínio (fail-closed) ────────────────────────────────────────────
-// Rejeita direction/launchType inválidos vindos do banco via os `parse` do domínio.
-const groupBy = <T>(rows: readonly T[], key: (row: T) => string): Map<string, T[]> => {
-  const map = new Map<string, T[]>();
-  for (const row of rows) {
-    const k = key(row);
-    const arr = map.get(k) ?? [];
-    arr.push(row);
-    map.set(k, arr);
-  }
-  return map;
 };
 
 const subcategoryFromRow = (
@@ -146,8 +128,8 @@ export const costStructureFromRows = (
     subcategories: readonly Readonly<SubcategoryRow>[];
   }>,
 ): Result<CostStructure, CostStructureMapperError> => {
-  const categoriesByCostCenter = groupBy(rows.categories, (r) => r.costCenterId);
-  const subcategoriesByCategory = groupBy(rows.subcategories, (r) => r.categoryId);
+  const categoriesByCostCenter = Map.groupBy(rows.categories, (r) => r.costCenterId);
+  const subcategoriesByCategory = Map.groupBy(rows.subcategories, (r) => r.categoryId);
 
   const costCenters: CostCenter[] = [];
   for (const ccRow of rows.costCenters) {

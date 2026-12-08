@@ -11,15 +11,10 @@ import type { BankStatementEvent } from '#src/modules/financial/domain/statement
 import type { FinancialOutbox } from '#src/modules/financial/application/ports/outbox.ts';
 import { createInMemoryOutbox } from '#src/modules/financial/adapters/outbox/outbox.in-memory.ts';
 
-// Store compartilhável: o ReconciliationRepository in-memory mexe na mesma referência para flipar o
-// status da transação (`Pending↔Reconciled`) — espelha o uso do timelineStore em #120.
 export type BankStatementStore = Map<string, BankStatement>;
 
-// Adapter in-memory (testes + composição de memória). Espelha a defesa de dedup do índice único
-// `(debit_account_ref, fitid)` varrendo as transações já salvas da conta-débito.
 export const createInMemoryBankStatementRepository = (
   statements: BankStatementStore = new Map<string, BankStatement>(),
-  // #127: outbox onde os eventos são "publicados" — paridade in-memory da atomicidade do Drizzle.
   outbox: FinancialOutbox = createInMemoryOutbox().port,
 ): BankStatementRepository => {
   return {
@@ -27,7 +22,6 @@ export const createInMemoryBankStatementRepository = (
       statement: BankStatement,
       events?: readonly BankStatementEvent[],
     ): Promise<Result<void, BankStatementRepositoryError>> => {
-      // #127 — atomicidade: publica ANTES de persistir; falha no outbox → não persiste.
       if (events !== undefined && events.length > 0) {
         const appended = await outbox.append(events);
         if (!appended.ok) return err('bank-statement-repository-failure');
@@ -97,7 +91,7 @@ export const createInMemoryBankStatementRepository = (
     deleteById: async (
       statementId: string,
     ): Promise<Result<void, BankStatementRepositoryError>> => {
-      statements.delete(statementId); // idempotente: inexistente → no-op
+      statements.delete(statementId);
       return ok(undefined);
     },
   };

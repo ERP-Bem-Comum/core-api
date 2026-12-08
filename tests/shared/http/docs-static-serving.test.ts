@@ -1,12 +1,3 @@
-/**
- * AUDIT-FASTIFY-ADVISORIES (#573) — regressão de compatibilidade.
- *
- * O override força `@fastify/static@10` (fix da GHSA-83w8-p2f5-377r) sob `@fastify/swagger-ui@5.2.6`,
- * que declara `@fastify/static ^9.1.2`. Este teste prova que o major 10 NÃO quebra o serviço da UI do
- * /docs: o swagger-ui usa o @fastify/static para servir os assets, e a API `register(root/prefix)` é
- * estável entre 9 e 10. Em dev, `GET /docs` deve servir a UI (200 ou 302 para o index).
- */
-
 import { describe, it, afterEach } from 'node:test';
 import { strict as assert } from 'node:assert';
 

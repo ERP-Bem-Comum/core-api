@@ -1,8 +1,3 @@
-// Config do job `auth:sync-permissions` (#462). Função pura — falha antes de abrir handle.
-//
-// Deliberadamente NÃO exige as envs `ADMIN_*` do `seed:admin`: sincronizar catálogo não cria
-// usuário, e exigi-las faria o job sair 78 no deploy — o desfecho que a issue existe para evitar.
-
 import { type Result, ok, err } from '#src/shared/primitives/result.ts';
 
 export type SyncPermissionsConfig = Readonly<{ connectionString: string }>;

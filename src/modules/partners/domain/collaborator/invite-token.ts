@@ -1,12 +1,3 @@
-/**
- * CollaboratorInviteToken — token de convite do autocadastro (US5). Espelha o
- * `PasswordResetToken` do auth: token OPACO de alta entropia gerado no adapter (minter);
- * o `tokenHash` (sha256) persiste e o claro vai ao e-mail. Uso-único + TTL: `consume` só
- * tem sucesso no estado `pending` e marca `usedAt` (segundo uso falha). Estado COMPUTADO por
- * `state(token, now)` (precedência used > expired > pending). `at: Date` injetado (Clock).
- * Imutável. `tokenHash` NUNCA em claro/log.
- */
-
 import { type Result, ok, err } from '#src/shared/primitives/result.ts';
 import { immutable } from '#src/shared/primitives/immutable.ts';
 import type { CollaboratorId } from './collaborator-id.ts';
@@ -46,7 +37,6 @@ export const issue = (
   return ok(immutable({ ...input, usedAt: null }));
 };
 
-// Precedência: used > expired > pending.
 export const state = (token: CollaboratorInviteToken, now: Date): CollaboratorInviteTokenState => {
   if (token.usedAt !== null) return 'used';
   if (now.getTime() >= token.expiresAt.getTime()) return 'expired';

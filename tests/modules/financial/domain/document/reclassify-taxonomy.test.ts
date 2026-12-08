@@ -1,16 +1,3 @@
-// M2 — reclassificação da taxonomia (5 níveis) no agregado Document.
-//
-// Cobre as regras que são DECISÃO do domínio; as que dependem de infraestrutura (atomicidade,
-// reprojeção, validação contra a árvore do plano) têm suíte própria na application e na persistência.
-//
-//   RN-M2-03  — last-write-wins: os 5 refs do documento passam a ser os informados.
-//   RN-M2-04  — cascata pai→filhos: TODOS os títulos do documento passam a responder pela mesma
-//               classificação, e o `DocumentSaved` emitido cobre pai e filhos (é ele que reprojeta).
-//   RN-M2-11  — só o título LÍQUIDO é fonte; reclassificar por um filho de retenção é recusado.
-//   RN-M2-12  — os 5 atravessam, `budgetPlanRef`/`subcategoryRef` inclusive (o descarte do #505).
-//   Inv. 1    — nenhum título é criado, e nenhum id muda.
-//   Inv. 6    — reclassificar para o mesmo valor não altera nada.
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 
@@ -42,7 +29,6 @@ const TAXONOMY = {
   subcategoryRef: SUBCATEGORY,
 } as unknown as DocumentTaxonomy;
 
-// Documento com UM filho de retenção (ISS) — o arranjo mínimo em que a cascata é observável.
 const setup = () => {
   const documentId = DocumentId.generate();
   const parentId = PayableId.generate();
@@ -57,7 +43,6 @@ const setup = () => {
     supplier: '66666666-6666-4666-8666-666666666666',
     payeeKind: 'supplier',
     contractRef: null,
-    // Classificação ANTERIOR — é o "de" do de→para.
     budgetPlanRef: '99999999-9999-4999-8999-999999999999',
     categoryRef: '88888888-8888-4888-8888-888888888888',
     subcategoryRef: null,
@@ -105,7 +90,6 @@ const setup = () => {
         retentionType: 'ISS',
         status: 'Open',
         value: money(5_000),
-        // Vencimento PRÓPRIO, distinto do pai — é o que a cascata NÃO pode tocar.
         dueDate: new Date('2026-10-15T00:00:00.000Z'),
         paymentMethod: 'GuiaRecolhimento',
         paymentDetail: null,
@@ -134,7 +118,6 @@ describe('financial/domain — reclassifyTaxonomy (M2)', () => {
     assert.equal(r.value.document.budgetPlanRef, PLAN);
     assert.equal(r.value.document.costCenterRef, COST_CENTER);
     assert.equal(r.value.document.categoryRef, CATEGORY);
-    // O par que o #505 descartava no caminho vizinho — aqui os dois têm de chegar.
     assert.equal(r.value.document.subcategoryRef, SUBCATEGORY);
   });
 
@@ -154,15 +137,12 @@ describe('financial/domain — reclassifyTaxonomy (M2)', () => {
     assert.ok(saved !== undefined, 'DocumentSaved é o que reprojeta o fin_payable_view');
     if (saved?.type !== 'DocumentSaved') return;
 
-    // Os refs viajam UMA vez (top-level do evento) e valem para todo título do snapshot: é assim
-    // que a projeção escreve a MESMA classificação na linha do pai e na do filho.
     assert.equal(saved.programRef, PROGRAM);
     assert.equal(saved.budgetPlanRef, PLAN);
     assert.equal(saved.costCenterRef, COST_CENTER);
     assert.equal(saved.categoryRef, CATEGORY);
     assert.equal(saved.subcategoryRef, SUBCATEGORY);
 
-    // Invariante 2 da spec, observável aqui: o snapshot cobre os DOIS títulos.
     const ids = saved.payables.map((p) => p.payableId).sort();
     assert.deepEqual(ids, [String(parentId), String(childId)].sort());
   });

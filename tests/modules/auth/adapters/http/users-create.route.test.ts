@@ -1,11 +1,3 @@
-/**
- * W0 (RED) - AUTH-HTTP-CREATE-USER: POST /api/v1/users (criar + convite + RBAC).
- *
- * DEVE FALHAR em W0 - a rota POST /api/v1/users ainda nao existe (deps.createUserByAdmin).
- * Driver memory; inviteMailer = no-op (convite nao enviado de verdade, mas o use case completa).
- * fastify.inject. ASCII puro.
- */
-
 import { describe, it, before, after } from 'node:test';
 import { strict as assert } from 'node:assert';
 
@@ -74,10 +66,6 @@ const login = async (app: AppHandle, email: string): Promise<string> => {
   return (res.json() as { accessToken: string }).accessToken;
 };
 
-// cpf UNICO por chamada: `auth_user_cpf_idx` (migration 0010) recusa documento repetido, e este
-// arquivo cria varios usuarios. Com cpf fixo, o segundo POST virava 409 — e o teste de e-mail
-// duplicado passava a falhar no `first`, acusando a fixture e nao a rota.
-// Quem precisa de COLISAO intencional reusa o MESMO objeto de body (ver CA4), nao chama de novo.
 let cpfSeed = 7000;
 const validBody = () => ({
   name: 'Amanda Manoel',
@@ -126,7 +114,6 @@ describe('AUTH-HTTP-CREATE-USER — POST /api/v1/users', () => {
     assert.equal(res.statusCode, 201);
     const body = res.json() as { id: string };
     assert.ok(typeof body.id === 'string' && body.id.length > 0);
-    // HTTP-LOCATION-HEADER-201: 201 traz Location apontando para o recurso criado.
     assert.equal(res.headers.location, `/api/v1/users/${body.id}`);
   });
 
@@ -148,9 +135,6 @@ describe('AUTH-HTTP-CREATE-USER — POST /api/v1/users', () => {
     assert.equal(second.statusCode, 409);
   });
 
-  // F7 (ciclo de QA 05/10): dois usuarios com o MESMO cpf e e-mails DIFERENTES eram ambos 201.
-  // cpf e documento, logo duplicata e duplicacao de identidade. A garantia e o UNIQUE
-  // auth_user_cpf_idx; aqui se cobra a traducao na borda: `cpf-already-registered` -> 409.
   it('CA4b: 409 cpf duplicado com e-mail diferente', async () => {
     const cpf = syntheticCpf(7777);
     const first = await app.inject({
@@ -167,7 +151,6 @@ describe('AUTH-HTTP-CREATE-USER — POST /api/v1/users', () => {
       headers: { authorization: `Bearer ${adminToken}` },
       payload: { ...validBody(), email: 'cpf.dup.b@example.com', cpf },
     });
-    // 409, nao 201 (duplicata aceita) nem 500 (erro nao mapeado caindo no default).
     assert.equal(second.statusCode, 409);
   });
 
@@ -181,11 +164,6 @@ describe('AUTH-HTTP-CREATE-USER — POST /api/v1/users', () => {
     assert.equal(res.statusCode, 422);
   });
 });
-
-// ---------------------------------------------------------------------------
-// AUTH-MASS-APPROVE-SETTABLE - flag massApprovalPermission no POST /users.
-// ADMIN_MA tem user:create + user:assign-role + user:read (para checar o detalhe).
-// ---------------------------------------------------------------------------
 
 const ADMIN_MA = 'admin.ma.create@example.com';
 const WEAK_MA = 'weak.ma.create@example.com';

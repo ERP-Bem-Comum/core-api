@@ -1,12 +1,3 @@
-/**
- * confirmPasswordReset - fim da cadeia de recuperacao (BE-REC-003). Imperative Shell.
- *
- * token (claro) -> minter.hash -> findByTokenHash. Valida a nova senha (policy) ANTES de consumir
- * (nao "queima" o token por senha fraca). `consume` aplica one-time + TTL (DD). Troca a senha
- * (User.changePassword) e REVOGA TODAS as sessoes do usuario (OWASP ASVS V3.3 - reset deve derrubar
- * sessoes ativas). Ordem canonica: validar -> consume -> domain -> persist. ASCII puro.
- */
-
 import { type Result, ok, err } from '../../../../shared/primitives/result.ts';
 import type { Clock } from '../../../../shared/ports/clock.ts';
 import * as Password from '../../domain/credential/password-policy.ts';
@@ -73,7 +64,6 @@ export const confirmPasswordReset =
     if (!found.ok) return found;
     if (found.value === null) return err('reset-token-invalid');
 
-    // Valida a nova senha ANTES de consumir o token (senha fraca nao queima o token one-time).
     const newPassword = Password.parse(cmd.newPassword);
     if (!newPassword.ok) return newPassword;
 
@@ -95,10 +85,8 @@ export const confirmPasswordReset =
     const savedUser = await deps.userRepo.save(user);
     if (!savedUser.ok) return savedUser;
 
-    // Marca o token como usado (one-time) apos a troca bem-sucedida.
     const savedToken = await deps.resetTokenRepo.save(consumed.value);
     if (!savedToken.ok) return savedToken;
 
-    // Defense-in-depth (OWASP ASVS V3.3): reset derruba todas as sessoes ativas.
     return revokeAllForUser(deps.refreshTokenRepo, found.value.userId, now);
   };

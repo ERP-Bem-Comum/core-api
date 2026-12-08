@@ -1,6 +1,3 @@
-// W0 RED (#143 / FIN-RECON-INTERACCOUNT) — realocação patrimonial no lançamento manual.
-// CA1/CA2/CA3/CA4/CA5 — camada de domínio (guards por tipo + isCapitalReallocation). Domínio puro, gate.
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 
@@ -26,7 +23,6 @@ const baseInput = (type: ManualEntryType, valueCents = 2500) => ({
 });
 
 describe('financial/domain/reconciliation — confirmManualEntry realocação (#143)', () => {
-  // ── CA1: Transfer exige destino ──────────────────────────────────────────────
   it('CA1: Transfer sem destinationAccountRef → transfer-requires-destination', () => {
     const r = confirmManualEntry(baseInput('Transfer'));
     assert.equal(isErr(r), true);
@@ -42,7 +38,6 @@ describe('financial/domain/reconciliation — confirmManualEntry realocação (#
     assert.equal(r.value.manualEntry.productLabel, null);
   });
 
-  // ── CA2: Investment/Redemption exigem produto ────────────────────────────────
   it('CA2: Investment sem productLabel → investment-requires-product', () => {
     const r = confirmManualEntry(baseInput('Investment'));
     assert.equal(isErr(r), true);
@@ -63,7 +58,6 @@ describe('financial/domain/reconciliation — confirmManualEntry realocação (#
     assert.equal(r.value.manualEntry.destinationAccountRef, null);
   });
 
-  // ── CA5: realocação proíbe supplierRef ───────────────────────────────────────
   it('CA5: Transfer com supplierRef → realloc-forbids-supplier', () => {
     const r = confirmManualEntry({
       ...baseInput('Transfer'),
@@ -84,7 +78,6 @@ describe('financial/domain/reconciliation — confirmManualEntry realocação (#
     if (!r.ok) assert.equal(r.error, 'realloc-forbids-supplier');
   });
 
-  // ── CA3: não auto-cria espelho (apenas 1 evento ManualEntryRecorded) ──────────
   it('CA3: realocação grava boundary e emite só 1 evento (sem espelho)', () => {
     const r = confirmManualEntry({ ...baseInput('Transfer'), destinationAccountRef: DEST });
     assert.equal(r.ok, true, JSON.stringify(r));
@@ -94,7 +87,6 @@ describe('financial/domain/reconciliation — confirmManualEntry realocação (#
     assert.equal(r.value.reconciliation.manualEntry?.destinationAccountRef, DEST);
   });
 
-  // ── Tipos não-realocação: classificação obrigatória (categoria + centro de custo) ──
   const CLASSIFICATION = {
     categoryRef: '44444444-4444-4444-8444-444444444444',
     costCenterRef: '55555555-5555-4555-8555-555555555555',

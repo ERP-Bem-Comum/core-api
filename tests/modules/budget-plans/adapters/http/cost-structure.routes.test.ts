@@ -1,25 +1,3 @@
-/**
- * BDG-COST-STRUCTURE — W0 (RED) — contrato HTTP da árvore de custos (Fatia 2/US2).
- *
- * DEVE FALHAR: as rotas de cost-structure, seus schemas/dto e o wiring do
- * CostStructureRepository na composition ainda não existem.
- *
- * 4 rotas sob /budget-plans/:id/cost-structure:
- *   GET    .../cost-structure                 read   -> 200 árvore
- *   POST   .../cost-structure/cost-centers    write  -> 201 árvore
- *   POST   .../cost-structure/categories      write  -> 201 árvore
- *   POST   .../cost-structure/subcategories   write  -> 201 árvore
- *
- * Mapa erro->HTTP (000-request.md / plugin):
- *   budget-plan-not-editable        -> 409 (plano APROVADO bloqueia escrita — CA3)
- *   cost-node-parent-not-found      -> 400 (pai órfão)
- *   cost-node-name-required         -> 400
- *   cost-node-invalid-direction     -> 422
- *   cost-node-invalid-launch-type   -> 422
- *   budget-plan-not-found           -> 404
- *   body malformado (Zod)           -> 400/422
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 
@@ -40,8 +18,6 @@ const WRITER_EMAIL = 'cost.writer@example.com';
 const NOPERM_EMAIL = 'cost.semperm@example.com';
 
 const PROGRAM_ETI_REF = '11111111-1111-4111-8111-111111111111';
-// Plano pré-existente em APROVADO (seed) — o agregado só nasce RASCUNHO, então CA3
-// (bloqueio de escrita) na borda só é exercitável semeando um plano aprovado.
 const APROVADO_PLAN_ID = '77777777-7777-4777-8777-777777777777';
 const UUID_ORFAO = '66666666-6666-4666-8666-666666666666';
 
@@ -109,7 +85,6 @@ const registerAndLogin = async (app: App, email: string): Promise<string> => {
   return login(app, email);
 };
 
-// Cria um plano RASCUNHO (editável) e devolve seu id.
 const createPlan = async (app: App, token: string): Promise<string> => {
   const res = await app.inject({
     method: 'POST',

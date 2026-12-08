@@ -1,23 +1,3 @@
-/**
- * REPORTS-REALIZED-ENDPOINT (S6 do epico #502 · fatia final de REPORTS-REALIZED-VS-PLANNED) —
- * W0 RED · Frente B (a rota).
- *
- * Borda GET /api/v2/reports/realized — a arvore Realizado x Planejado (centro -> categoria ->
- * subcategoria), 3 totais por no + months[12]. Este arquivo cobre a ROTA (shape sobre HTTP, Zod
- * strict, gate de permissao, regressao zero). A LOGICA de costura/somas vive no teste irmao
- * `adapters/persistence/realized-read.stitch.test.ts` (funcao pura).
- *
- * DEVE FALHAR em W0 por DOIS motivos, os dois "certos":
- *   (1) o import de topo de `#src/modules/reports/application/ports/realized-read.ts` quebra
- *       (ERR_MODULE_NOT_FOUND) — o port ainda nao existe;
- *   (2) mesmo que o import passasse, a rota /reports/realized nao esta registrada -> 404.
- * RED por inexistencia de port/rota, nunca assercao frouxa.
- *
- * Roda no `pnpm test` PURO: driver `memory`, `listRealized` injetado, `fastify.inject`.
- *
- * ASCII puro. Codigo EN, comentarios PT-BR.
- */
-
 import { describe, it, before, after } from 'node:test';
 import { strict as assert } from 'node:assert';
 import type { preHandlerAsyncHookHandler, LightMyRequestResponse } from 'fastify';
@@ -30,19 +10,8 @@ import type { RealizedReport } from '#src/modules/reports/application/ports/real
 import { BUDGET_PLAN_PERMISSION } from '#src/modules/budget-plans/public-api/permissions.ts';
 import { FINANCIAL_PERMISSION } from '#src/modules/financial/public-api/permissions.ts';
 
-// ── Assinatura pinada pelo W0 ────────────────────────────────────────────────────────────────────
-//   Nova dep na ReportsHttpDeps:  listRealized: RealizedReadPort['list']
-//     = (filter: RealizedFilter) => Promise<Result<RealizedReport, 'realized-read-unavailable'>>
-//   RealizedFilter = Readonly<{ year: number; programRef?; budgetPlanId?;
-//                               partnerStateRef?; partnerMunicipalityRef? }>  // year OBRIGATORIO
-//   Rota: GET /api/v2/reports/realized?year=YYYY[&programId&budgetPlanId&partnerStateId&partnerMunicipalityId]
-//   Querystring Zod .strict(): year obrigatorio (sem ele -> 400); parametro desconhecido -> 400.
-//   Gate (CA11): requer AS DUAS permissoes (AND) — budget-plan:read + fiscal-document:read
-//     (o relatorio expoe orcado E realizado; ver so um lado nao faz sentido). Dois `authorize()`
-//     no preHandler. `payable:read` NAO existe no catalogo do financial — nao usar.
-
-const BUDGET_READ = BUDGET_PLAN_PERMISSION.read; // 'budget-plan:read'
-const FIN_READ = FINANCIAL_PERMISSION.read; // 'fiscal-document:read'
+const BUDGET_READ = BUDGET_PLAN_PERMISSION.read;
+const FIN_READ = FINANCIAL_PERMISSION.read;
 const BOTH = `${BUDGET_READ},${FIN_READ}`;
 const COLLAB_READ = 'collaborator:read';
 const TEST_USER_ID = '99999999-9999-4999-8999-999999999999';
@@ -55,8 +24,6 @@ const requireAuth: preHandlerAsyncHookHandler = async (req, reply) => {
   (req as unknown as { userId: string }).userId = TEST_USER_ID;
   return undefined;
 };
-// `authorize(p)` passa apenas se `p` estiver na lista do Bearer. Encadear dois `authorize` no
-// preHandler exige AS DUAS (AND) — exatamente o gate do relatorio.
 const authorize =
   (permission: string): preHandlerAsyncHookHandler =>
   async (req, reply) => {
@@ -67,8 +34,6 @@ const authorize =
     return undefined;
   };
 
-// Fixture de saida ja montada (a rota so serializa; a costura tem teste proprio). 1 centro, 1
-// categoria, 1 subcategoria — no NOVO grao a folha carrega o numero (realized/provisioned != 0).
 const month = (m: number, expected: number, realized: number, provisioned: number) => ({
   month: m,
   expected,
@@ -105,7 +70,6 @@ const REPORT: RealizedReport = {
               totalExpected: 1000,
               totalRealized: 250,
               totalProvisioned: 0,
-              // A FOLHA carrega o numero no novo grao (nao mais zero).
               months: [month(3, 1000, 250, 0), ...zeros(3)],
             },
           ],

@@ -1,77 +1,3 @@
-/**
- * IDENTIFIER-COLLATION-FROM-TYPE — coluna com `utf8mb4_bin` no banco é declarada com TIPO, nunca
- * com `varchar`/`char` cru (#636).
- *
- * ## O que este gate impede
- *
- * Antes do #636 a collation binária era inserida à mão no SQL que `drizzle-kit generate` emite. A
- * garantia morava na memória de quem rodava o comando, e o esquecimento é silencioso: a coluna
- * herda `utf8mb4_unicode_ci` e só aparece quando alguém a usa num JOIN — onde o MySQL 8.4 NÃO
- * reclama: ele converte em silêncio e o plano cai de `eq_ref` para `ALL` (medido em 8.4.10 real).
- * Lentidão sem erro, longe da causa.
- *
- * Isso não é hipótese: 34 identificadores vivos ficaram sem `bin` exatamente assim (#637).
- *
- * ## Por que a asserção é nesta direção
- *
- * O gate cobra que toda coluna que JÁ tem `utf8mb4_bin` no DDL aplicado seja declarada com um dos
- * tipos de `identifier-columns.ts`. Ele não cobra o inverso — "todo `*_id` deve ser binário" —
- * porque isso reprovaria as 34 colunas divergentes, que exigem `ALTER` em produção e decisão
- * própria (#637). Este gate protege o que está certo; corrigir o que está errado é outro ciclo.
- *
- * A fonte da verdade é o SQL das migrations, não o snapshot: o snapshot descreve o que o Drizzle
- * acha que existe, e foi justamente ele que divergiu quando a edição manual começou.
- *
- * ## A direção inversa, e onde ela para
- *
- * O gate acima é cego a quem **nunca** teve `bin`. Foi assim que `ctr_documents.deleted_by` e
- * `.superseded_by` atravessaram a migration `0019` — que existia justamente para corrigir collation
- * nessa tabela, e tocou as cinco colunas vizinhas. Não houve descuido de revisão: as duas estavam
- * declaradas com `char(…, { length: 36 })` cru, então `drizzle-kit generate` não tinha diff para
- * emitir. O defeito era invisível ao diff de migration, e só um gate que lê o SCHEMA o alcança.
- *
- * Os dois casos abaixo fecham esse flanco pela largura 36 — ver {@link UUID_WIDTH} para a medição
- * que torna essa largura não-ambígua.
- *
- * ### Por que para na 36 — e o que faria valer estendê-lo
- *
- * A asserção só é possível onde a LARGURA já decide a intenção, e isso vale para três das nove
- * larguras binárias. Medido nas declarações cruas que restam no repositório, por largura:
- *
- *     36     0 cruas  — UUID, e nada mais: nenhum nome, título ou descrição usa 36
- *     14     0 cruas  — CNPJ
- *     11     1 crua   — `auth_user.cpf`, identificador genuíno declarado sem `cpfKey`
- *     64    15 cruas  — `event_type` e `name` (texto) MISTURADOS com `content_hash` e `run_key`
- *    128     2 cruas  — texto
- *    255    42 cruas  — texto
- *    512     0 cruas
- *   1024     1 crua   — `auth_user.image_url`, que é URL e NÃO é chave de storage
- *
- * As três não-ambíguas são as de formato FIXO por definição — UUID, CNPJ, CPF têm comprimento que
- * não é escolha de quem modela. Onde a largura é escolha, ela não classifica: `varchar(64)` é
- * `opaqueKey` E `event_type`; `varchar(255)` é `objectStorageKey` E `pix_key`. Decidir ali exigiria
- * classificar pelo NOME da coluna — a heurística que `tests/support/source-scan.ts:9-14` documenta
- * como tendo invertido veredito seis vezes neste repositório, duas delas em ADR. Um gate assim erra
- * em silêncio e no sentido pior: aprovando o que devia barrar.
- *
- * ⚠️ Ganhar um helper NÃO torna uma largura confiável, e a 1024 é a prova recente: ela passou a ter
- * `documentStorageKey` no mesmo commit que escreveu estas linhas, e continua abrigando uma coluna
- * que é URL. Quem for estender este gate para uma largura nova precisa medir as cruas dela ANTES,
- * não deduzir da existência do tipo.
- *
- * A extensão que se sustenta é para 11 e 14. Ela não entrou aqui por escopo, não por mérito: a
- * única violação de 11 vive em `auth`, e este gate nasceu no conserto de `ctr_documents` — puxá-la
- * para dentro misturaria módulos e faria o gate estrear vermelho por dívida de outro dono, que é
- * como gate novo vira `skip` em duas semanas. É barata (uma coluna) e cabe num ciclo próprio.
- *
- * Acima de 64 não há gate a escrever, porque o que sobra **não é dívida de forma, é dívida de
- * julgamento**: o #637 fechou, e das colunas que restam sem `bin` com nome de identificador, a
- * maioria não deveria mesmo ser binária (`pix_key` é dado de negócio e não chave opaca;
- * `password_hash` nunca entra em predicado). Nenhuma varredura decide isso — alguém precisa olhar
- * coluna a coluna e dizer o que ela é. O que substitui este andaime não é uma varredura maior, é um
- * helper para cada intenção que ainda não tem um.
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 import { readdirSync, readFileSync, existsSync } from 'node:fs';
@@ -87,17 +13,10 @@ const TYPE_FNS = [
   'sha256HexKey',
   'opaqueKey',
   'permissionKey',
+  'fiscalIdentityKey',
 ];
 
-/**
- * Estado de cada coluna char/varchar depois de aplicar as migrations EM ORDEM.
- *
- * As três formas precisam ser lidas, e a primeira versão deste gate lia só uma. Ela casava
- * `^\s*\`col\` tipo` — a linha de coluna dentro de `CREATE TABLE` — e por isso ficava cega a tudo
- * que nasceu de `ALTER TABLE ... ADD \`col\` …`, porque essa linha começa com `ALTER`. O caso que
- * expôs o buraco foi `bgp_budget_plans.parent_id`: ele TEM `utf8mb4_bin` desde a migration 0003 e
- * o gate o classificava como se não tivesse. Onze colunas ficaram fora do #636 por causa disso.
- */
+/** Estado de cada coluna char/varchar depois de aplicar as migrations EM ORDEM. */
 const ddlStateOf = (mod: string): Map<string, { type: string; bin: boolean }> => {
   const dir = join(PROJECT_ROOT, `src/modules/${mod}/adapters/persistence/migrations/mysql`);
   const cols = new Map<string, { type: string; bin: boolean }>();
@@ -150,14 +69,8 @@ const binColumnsOf = (mod: string): Map<string, string> => {
 };
 
 /**
- * Largura canônica do UUID textual — 36 é o comprimento do UUID com hífens, e não é largura
- * natural de nome nem de descrição. Nenhuma coluna de texto humano deste repositório a usa; ver a
- * medição por largura no docblock do topo.
- *
- * É essa exclusividade que permite cobrar a direção INVERSA à do gate acima sem colidir com o
- * #637: aqui não se pergunta "esta coluna tem bin?", e sim "esta coluna é UUID?". A resposta vem
- * da largura, não do DDL aplicado — então a asserção alcança a coluna que **nunca** teve `bin`,
- * que é exatamente o ponto cego que deixou `ctr_documents.deleted_by` passar pela migration 0019.
+ * Largura canônica do UUID textual — 36 é o comprimento do UUID com hífens, e não é largura natural
+ * de nome nem de descrição.
  */
 const UUID_WIDTH = 36;
 
@@ -189,7 +102,7 @@ describe('IDENTIFIER-COLLATION-FROM-TYPE — a collation binária vem do tipo', 
       for (const [key] of binColumnsOf(mod)) {
         const [table = '', col = ''] = key.split('.');
         const block = blocks.get(table);
-        if (block === undefined) continue; // tabela morta ou declarada fora deste schema
+        if (block === undefined) continue;
         const declaredWithType = TYPE_FNS.some((fn) => block.includes(`${fn}('${col}')`));
         const declaredRaw = new RegExp(`\\b(?:var)?char\\('${col}',`).test(block);
         if (!declaredWithType && declaredRaw) offenders.push(`${mod} ${key}`);

@@ -1,11 +1,3 @@
-// Entrypoint standalone do worker de outbox (CLI-RETIRE-EMBEDDED / ADR-0015 / ADR-0037).
-// Processo dedicado, foreground, encerrado por SIGTERM/SIGINT. Lê config do ambiente
-// (`worker/config.ts`), wira o adapter Drizzle do outbox sobre um pool MySQL próprio e roda
-// `runLoop` até o shutdown. NÃO depende de nenhum código de `cli/` — a CLI embutida foi removida.
-//
-// Migrations: o worker NÃO as aplica (`applyMigrations: false`) — são responsabilidade do release
-// (server/job de migração). Espelha o reader pool do módulo (composition.ts), que também não migra.
-
 import process from 'node:process';
 
 import { ClockReal } from '../../../shared/adapters/clock-real.ts';
@@ -19,7 +11,7 @@ import {
   processLastResortDeps,
 } from '#src/shared/runtime/last-resort.ts';
 
-const EX_CONFIG = 78; // sysexits.h — erro de configuração.
+const EX_CONFIG = 78;
 
 const main = async (): Promise<number> => {
   const configR = readWorkerConfig(process.env);
@@ -41,24 +33,18 @@ const main = async (): Promise<number> => {
   const outbox = createDrizzleOutboxRepository(handle);
   const delivery = LoggerEventDelivery(config.consumerId, config.logFile);
 
-  // Graceful shutdown: SIGTERM/SIGINT abortam o loop; runLoop retorna no fim da iteração.
   const controller = new AbortController();
   const shutdown = (): void => {
     controller.abort();
   };
   process.once('SIGTERM', shutdown);
   process.once('SIGINT', shutdown);
-  // Drena de verdade: aborta o loop E fecha o(s) pool(s). Em `uncaughtException` o
-  // `finally` nunca roda, e sem isto o pool fica pendurado ate o `wait_timeout`
-  // (Incident-0001).
   const drain = async (): Promise<void> => {
     controller.abort();
-    // caminho de erro (evita listener pendurado durante/após o handle.close()).
     await handle.close();
   };
   installLastResortHandlers(drain, processLastResortDeps());
 
-  // Daemon: logs operacionais vão para stderr (stdout reservado a dados consumíveis).
   process.stderr.write(
     `[outbox-worker] iniciando — batch=${config.loop.batchSize} maxAttempts=${config.loop.maxAttempts} ` +
       `pollMs=${config.loop.pollIntervalMs} idleMs=${config.loop.idleSleepMs ?? config.loop.pollIntervalMs} ` +
@@ -73,21 +59,16 @@ const main = async (): Promise<number> => {
     process.stderr.write(`[outbox-worker] shutdown limpo — stats: ${JSON.stringify(stats)}\n`);
     return 0;
   } catch (cause) {
-    // Preserva o stack trace (cause pode ser Error) — diagnosticar crash de daemon exige stack.
     const detail = cause instanceof Error ? (cause.stack ?? cause.message) : String(cause);
     process.stderr.write(`[outbox-worker] erro fatal: ${detail}\n`);
     return 1;
   } finally {
-    // No caminho de shutdown por sinal, `process.once` já se auto-removeu; aqui cobre o
-    // caminho de erro (evita listener pendurado durante/após o handle.close()).
     process.off('SIGTERM', shutdown);
     process.off('SIGINT', shutdown);
     await handle.close();
   }
 };
 
-// Defesa em profundidade: o try/catch interno de main() deve capturar tudo, mas um reject
-// inesperado não pode escapar como unhandledRejection (deixaria o pool sem fechar).
 await main()
   .then((code) => {
     process.exitCode = code;

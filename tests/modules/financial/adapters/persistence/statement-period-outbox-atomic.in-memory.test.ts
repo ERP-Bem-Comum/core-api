@@ -15,10 +15,6 @@ import type {
 import { createInMemoryBankStatementRepository } from '#src/modules/financial/adapters/persistence/repos/bank-statement-repository.in-memory.ts';
 import { createInMemoryReconciliationPeriodStore } from '#src/modules/financial/adapters/persistence/repos/reconciliation-period-store.in-memory.ts';
 
-// CA1/CA3 (#127) — atomicidade estado+evento dos agregados Statement e ReconciliationPeriod.
-// O use-case encaminha os eventos PARA DENTRO de `save`/`close`; falha no append do outbox (na tx)
-// reverte tudo — extrato/período não persistem.
-
 const D = new Date('2024-05-18T00:00:00.000Z');
 const failingOutbox: FinancialOutbox = {
   append: (): Promise<Result<void, OutboxAppendError>> =>

@@ -1,16 +1,3 @@
-/**
- * CONTRACTS-CONTRACTOR-METADATA-DOMAIN — W0 (RED) — VO `ContractorRef`.
- *
- * Referência leve do contratado (FR-002, research.md R1). Espelha o padrão de VO
- * folha (`contract-id.ts`, `user-ref.ts`): module-as-namespace, erro string-literal
- * kebab, smart constructor `(raw) => Result`. As 4 variantes ricas
- * (Supplier|Financier|Collaborator|Act) NÃO vivem aqui — só a referência por
- * identidade (Vernon, IDDD p.460).
- *
- * RED por inexistência: o módulo `domain/shared/contractor.ts` ainda não existe →
- * o import falha até o W1.
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 

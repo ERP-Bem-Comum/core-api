@@ -4,9 +4,6 @@ import { strict as assert } from 'node:assert';
 import { isErr, isOk } from '#src/shared/index.ts';
 import { createInMemoryVanStorage } from '#src/modules/financial/adapters/van/van-storage.in-memory.ts';
 
-// Contrato do port, sem rede. O adapter real é provado contra MinIO em
-// `van-storage.s3.integration.test.ts` — este arquivo cobre o comportamento observável, aquele
-// cobre que o SDK e o bucket concordam com ele.
 describe('VanStorage (fake) — escrita', () => {
   it('a remessa vai para o prefixo de saída, e a chave devolvida diz onde caiu', async () => {
     const storage = createInMemoryVanStorage();
@@ -16,7 +13,6 @@ describe('VanStorage (fake) — escrita', () => {
     assert.equal(r.value, 'saida/PAG_X.REM');
   });
 
-  // `sandbox/` é o único prefixo seguro para exercício — e só existe no bucket de homologação.
   it('o sandbox é outro prefixo, não outro nome no mesmo lugar', async () => {
     const storage = createInMemoryVanStorage();
     const r = await storage.putSandbox('PAG_X.REM', 'conteudo');
@@ -25,8 +21,6 @@ describe('VanStorage (fake) — escrita', () => {
     assert.equal(r.value, 'sandbox/PAG_X.REM');
   });
 
-  // Nome com barra viraria outro prefixo — possivelmente um que o agente não varre, e a remessa
-  // sumiria sem erro.
   it('recusa nome com barra ou vazio, em vez de criar chave em prefixo alheio', async () => {
     const storage = createInMemoryVanStorage();
 
@@ -62,8 +56,6 @@ describe('VanStorage (fake) — leitura', () => {
     assert.equal(r.value, '{"situacao":"transmitido"}');
   });
 
-  // Chave ausente é caso ESPERADO — o status de uma remessa pode ainda não existir. Distinguir de
-  // indisponibilidade muda o que o chamador faz: esperar o próximo ciclo vs. alarmar.
   it('chave ausente é not-found, não indisponibilidade', async () => {
     const storage = createInMemoryVanStorage();
     const r = await storage.getText('status/nao-existe.json');
@@ -74,9 +66,6 @@ describe('VanStorage (fake) — leitura', () => {
 });
 
 describe('VanStorage (fake) — o que ele deliberadamente NÃO faz', () => {
-  // Quem move objeto entre prefixos é o AGENTE, na instância. Simular isso aqui daria a impressão
-  // falsa de que o ciclo fecha dentro do nosso processo — e esconderia que, sem o agente no ar, a
-  // remessa fica parada em `saida/` para sempre.
   it('não move a remessa de saída para processados sozinho', async () => {
     const storage = createInMemoryVanStorage();
     await storage.putRemittance('PAG_X.REM', 'conteudo');

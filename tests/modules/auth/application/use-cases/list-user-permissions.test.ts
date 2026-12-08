@@ -1,17 +1,3 @@
-/**
- * W0 (RED) — AUTH-BYPASS-ME-PERMISSIONS. Use case `listUserPermissions` (GET /me -> `can()` do front).
- *
- * Bug: o bypass do ADR-0052 foi aplicado ao ENFORCEMENT (authorize/hasPermission) mas NAO a esta
- * lista. Resultado em producao (bypass ligado 17/07, sintoma ate 20/07): o backend libera, mas o
- * /me devolve as permissoes REAIS do usuario, o front pergunta `can('fiscal-document:read')`,
- * recebe nao, e ESCONDE o modulo financeiro.
- *
- * Decisao P.O. (opcao A): em `bypass`, o /me devolve o CATALOGO COMPLETO — coerente com "todo
- * usuario autenticado e super-usuario".
- *
- * DEVE FALHAR em W0: o use case ainda nao aceita `rbacMode`. ASCII puro.
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 
@@ -67,7 +53,6 @@ describe('listUserPermissions — bypass devolve o catalogo (AUTH-BYPASS-ME-PERM
 
     assert.equal(r.ok, true);
     if (!r.ok) return;
-    // Todo autenticado e super-usuario no bypass: o front tem de enxergar todos os modulos.
     assert.equal(r.value.length, PermissionCatalog.all.length);
     assert.ok(
       r.value.includes('fiscal-document:read'),
@@ -97,7 +82,6 @@ describe('listUserPermissions — bypass devolve o catalogo (AUTH-BYPASS-ME-PERM
       const missing = await listUserPermissions(deps)(String(UserId.generate()));
       assert.equal(missing.ok && missing.value.length, 0, `inexistente (${mode}) deve dar []`);
 
-      // Inativo NAO e super-usuario, nem no bypass.
       const disabled = await listUserPermissions(deps)(String(inactive.id));
       assert.equal(disabled.ok && disabled.value.length, 0, `inativo (${mode}) deve dar []`);
     }

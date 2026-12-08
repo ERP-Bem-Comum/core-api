@@ -1,12 +1,3 @@
-/**
- * W0 (RED) - AUTH-ARCHIVE-ROLE: use case archiveRole (US7 da spec 006).
- *
- * DEVE FALHAR em W0 - o use case archive-role.ts ainda nao existe.
- * Desativa (arquiva) um papel existente, tornando-o nao-atribuivel (status archived). Bloqueado
- * se o papel ainda estiver atribuido a usuarios (FR-012) -> role-in-use, sem save. Usa o adapter
- * InMemory real de RoleRepository (markInUse simula a juncao auth_user_role). ASCII puro.
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 
@@ -38,7 +29,7 @@ const seedStore = async (): Promise<{
 }> => {
   const store = makeInMemoryRoleStore();
   const gerente = makeRole('gerente', ['role:read', 'user:list']);
-  await store.repository.save(gerente);
+  await store.repository.create(gerente);
   return { store, gerenteId: String(gerente.id) };
 };
 
@@ -51,7 +42,6 @@ describe('AUTH-ARCHIVE-ROLE — archiveRole', () => {
     assert.equal(result.value.status, 'archived');
     assert.equal(String(result.value.id), gerenteId);
 
-    // Persistiu: a releitura traz o papel ja arquivado.
     const reread = await store.repository.findById(result.value.id);
     assert.equal(reread.ok, true);
     if (!reread.ok || reread.value === null) return assert.fail('papel sumiu');
@@ -70,7 +60,6 @@ describe('AUTH-ARCHIVE-ROLE — archiveRole', () => {
     if (result.ok) return;
     assert.equal(result.error, 'role-in-use');
 
-    // Nao persistiu: o papel continua active.
     const reread = await store.repository.findById(id.value);
     assert.equal(reread.ok, true);
     if (!reread.ok || reread.value === null) return assert.fail('papel sumiu');
@@ -95,6 +84,7 @@ describe('AUTH-ARCHIVE-ROLE — archiveRole', () => {
 
   it('propaga o erro do repositorio (findById)', async () => {
     const failing: RoleRepository = {
+      create: () => Promise.reject(new Error('create fora do escopo do teste')),
       save: () => Promise.resolve(ok(undefined)),
       findById: () => Promise.resolve(err('role-repo-unavailable')),
       list: () => Promise.resolve(ok([])),
@@ -109,6 +99,7 @@ describe('AUTH-ARCHIVE-ROLE — archiveRole', () => {
   it('propaga o erro do repositorio (isInUse)', async () => {
     const role = makeRole('gerente', ['role:read']);
     const failing: RoleRepository = {
+      create: () => Promise.reject(new Error('create fora do escopo do teste')),
       save: () => Promise.resolve(ok(undefined)),
       findById: () => Promise.resolve(ok(role)),
       list: () => Promise.resolve(ok([])),
@@ -123,6 +114,7 @@ describe('AUTH-ARCHIVE-ROLE — archiveRole', () => {
   it('propaga o erro do repositorio (save)', async () => {
     const role = makeRole('gerente', ['role:read']);
     const failing: RoleRepository = {
+      create: () => Promise.reject(new Error('create fora do escopo do teste')),
       save: () => Promise.resolve(err('role-repo-unavailable')),
       findById: () => Promise.resolve(ok(role)),
       list: () => Promise.resolve(ok([])),

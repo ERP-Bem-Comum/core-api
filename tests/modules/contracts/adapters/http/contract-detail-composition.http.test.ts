@@ -1,14 +1,3 @@
-/**
- * CONTRACTS-DETAIL-COMPOSITION-HTTP — W0 (RED) — GET /api/v2/contracts/:id compõe contratado.
- *
- * Rota gorda transitória (ADR-0032): o detalhe inclui o bloco `contractor`
- * `{ type, id, snapshot|null }` composto via `ContractorReadPort` injetado, e declara
- * `Deprecation`/`Sunset`. Driver memory + port fake (sem MySQL/partners real).
- *
- * RED até o W1: `buildContractsHttpDeps` não aceita `contractorReadPort` e a rota
- * não compõe o bloco nem seta os headers.
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 
@@ -29,7 +18,7 @@ import { buildContract } from '../persistence/fixtures.ts';
 const STRONG = 'Str0ng-Passphrase-2026!';
 const READER_EMAIL = 'reader@example.com';
 const CONTRACT_ID = '11111111-1111-4111-8111-111111111111';
-const CONTRACTOR_ID = '55555555-5555-4555-8555-555555555555'; // = someContractor() do fixture
+const CONTRACTOR_ID = '55555555-5555-4555-8555-555555555555';
 const UPDATED = new Date('2026-05-30T09:30:00.000Z');
 
 const supplierPort = (): ContractorReadPort => ({
@@ -137,7 +126,6 @@ describe('CONTRACTS-DETAIL-COMPOSITION-HTTP — GET /contracts/:id', () => {
         accountNumber: '123456',
         checkDigit: '7',
       });
-      // ADR-0032: rota transitória declara Deprecation/Sunset.
       assert.equal(res.headers['deprecation'], 'true');
       assert.ok(res.headers['sunset'], 'header Sunset ausente');
     } finally {

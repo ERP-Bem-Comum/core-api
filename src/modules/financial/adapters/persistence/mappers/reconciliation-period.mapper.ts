@@ -1,5 +1,3 @@
-// Mapper row↔domínio do período de conciliação (#125). `toDomain` revalida id + status (Open|Closed).
-
 import { type Result, ok, err } from '#src/shared/primitives/result.ts';
 import { immutable } from '#src/shared/primitives/immutable.ts';
 import * as ReconciliationPeriodId from '#src/modules/financial/domain/reconciliation/reconciliation-period-id.ts';

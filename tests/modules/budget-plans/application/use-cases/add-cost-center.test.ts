@@ -1,13 +1,3 @@
-/**
- * BDG-COST-STRUCTURE — W0 (RED) — use case addCostCenter (Fatia 2/US2, CA2/CA3).
- *
- * DEVE FALHAR: application/use-cases/add-cost-center.ts + o writer atômico
- * `CostStructureRepository.mutate` ainda não existem.
- *
- * addCostCenter(deps)(cmd) valida budgetPlanId, gera o CostCenterId e delega ao domínio
- * dentro de `mutate` (leitura de status + escrita atômica). Retorna a árvore atualizada.
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 import { isOk, isErr } from '#src/shared/index.ts';
@@ -35,7 +25,6 @@ describe('addCostCenter (use case)', () => {
     assert.equal(r.value.costCenters[0]?.name, 'Pessoal');
     assert.equal(r.value.costCenters[0]?.direction, 'A PAGAR');
 
-    // Persistência: uma releitura reflete o nó recém-criado.
     const found = await repo.findByBudgetPlanId(RASCUNHO_PLAN);
     assert.ok(isOk(found));
     assert.equal(found.value.costCenters.length, 1);

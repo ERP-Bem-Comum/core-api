@@ -1,12 +1,3 @@
-/**
- * W0 RED — REPORTS-TEAM-ABC (REP-1 · #238). Borda GET /api/v2/reports/team — projeção Equipe ABC
- * (9 colunas LGPD-safe). RED por inexistência do módulo `reports`.
- *
- * CA1: 200 com as 9 colunas por collaborator (program: null — sem fonte no core-api).
- * CA2: RBAC — sem `collaborator:read` → 403; com → 200.
- * CA3: dado sensível (CPF/salário/etc.) NÃO aparece no payload.
- */
-
 import { describe, it, before, after } from 'node:test';
 import { strict as assert } from 'node:assert';
 import type { preHandlerAsyncHookHandler, LightMyRequestResponse } from 'fastify';
@@ -50,14 +41,10 @@ const member = (over: Partial<TeamMember> = {}): TeamMember => ({
   active: true,
   education: 'Superior completo',
   experienceInPublicSector: true,
-  // 3 colunas demográficas (REPORTS-TEAM-DEMOGRAPHIC-COLUMNS) — passaram a fazer parte do
-  // contrato; a fixture as declara para seguir espelhando `TeamMember`.
   genderIdentity: 'MULHER_CIS',
   race: 'PARDO',
   age: 41,
-  // #1055: geração entrou no contrato de `TeamMember` — a fixture a declara para seguir espelhando o port.
   generation: 'MILLENNIAL',
-  // Spec 131: PcD como códigos.
   pwdAnswer: 'NAO',
   pwdTypes: [],
   ...over,

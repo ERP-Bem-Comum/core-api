@@ -1,17 +1,11 @@
 import type { ContractId, AmendmentId } from '../shared/ids.ts';
 import type { TimelineEntry, TimelineSourceEvent } from './types.ts';
 
-// `parentId` é `ContractId | AmendmentId` sem discriminação por `parentType` no tipo —
-// o cast é seguro sob a guarda `parentType === 'Amendment'`.
 const amendmentOfDoc = (
   e: Readonly<{ parentType: 'Contract' | 'Amendment'; parentId: ContractId | AmendmentId }>,
 ): AmendmentId | null => (e.parentType === 'Amendment' ? (e.parentId as AmendmentId) : null);
 
-/**
- * Mapeamento PURO evento de domínio → TimelineEntry (ADR-0022). `contractId` é
- * resolvido pelo projetor (alguns eventos não o carregam) e passado aqui.
- * Switch exaustivo sobre os 9 tipos de evento — sem `default`.
- */
+/** Mapeamento PURO evento de domínio → TimelineEntry. */
 export const toTimelineEntry = (
   event: TimelineSourceEvent,
   eventId: string,

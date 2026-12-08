@@ -1,15 +1,3 @@
-/**
- * CORE-DB-POOL-CONFIG-INVARIANT — W0 (RED) — CA-7: os 7 drivers delegam ao builder compartilhado.
- *
- * Cada `build*PoolOptions` deve passar a retornar `Result<PoolOptions, PoolConfigError>` (delegando
- * a `src/shared/persistence/mysql-pool-config.ts`) em vez de `PoolOptions` cru — assim a invariante
- * `maxIdle < connectionLimit` mora em UM lugar e não pode ser reintroduzida por cópia (o vetor que
- * propagou o bug do Incident-0001 para 7 módulos).
- *
- * DEVE FALHAR: hoje os build*PoolOptions retornam `PoolOptions` direto (sem `.ok`), então tanto a
- * propagação de erro quanto a garantia de `maxIdle` inexistem.
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 

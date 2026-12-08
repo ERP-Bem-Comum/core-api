@@ -9,13 +9,8 @@ import type {
   ReconciliationPeriodReopened,
 } from '../../domain/reconciliation/period.ts';
 
-// Outbox mínimo da Fatia 1: apenas append (publicação) dos eventos de domínio. O consumo/worker
-// (delivery, DLQ, SKIP LOCKED) entra na fatia de integração cross-módulo (TituloConciliado).
 export type OutboxAppendError = 'outbox-append-failed';
 
-// Eventos publicáveis: documento fiscal (Fatia 1) + extrato (US1) + conciliação (US2/3/4) +
-// período fechado (US6) + período reaberto (#203) + contrapartida esperada (#269) + desfecho da
-// remessa da VAN (ADR-0060/0061).
 export type FinancialAppendableEvent =
   | DocumentEvent
   | BankStatementEvent

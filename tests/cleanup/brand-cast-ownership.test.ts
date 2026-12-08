@@ -210,14 +210,7 @@ const brandsDenoted = (
 
 /**
  * Casts (`expr as T`, `<T>expr`, inclusive `as unknown as T`) cujo alvo é tipo brandado e cujo
- * arquivo não está entre os donos desse tipo. O alvo é resolvido por nome, por alias de import,
- * por `Namespace.Nome`, por type alias local, por união e interseção, por array (`T[]`,
- * `readonly T[]`), por tupla e pelos argumentos de tipo de qualquer referência (`Readonly<T>`,
- * `Promise<T>`, `Result<T, E>`); `Brand<…>` ou interseção com membro-marcador escritos direto no
- * cast não têm dono e são sempre achados. Não acha o tipo brandado que só aparece como membro de
- * um type literal (`{ total: Money }`) nem o cast feito dentro de helper genérico (`x as T`
- * chamado como `cast<Money>(…)`).
- *
+ * arquivo não está entre os donos desse tipo.
  * @param file - Caminho relativo do arquivo.
  * @param sf - A `SourceFile` do arquivo.
  * @param owners - Mapa de {@link collectBrandOwners}.
@@ -483,8 +476,7 @@ const scanFixtures = (): Scan => {
 
 /**
  * Casts para tipo brandado fora do arquivo dono que já existiam em `src/` quando o gate nasceu,
- * como `arquivo (Tipo)` e quantidade. A varredura tem de devolver exatamente este conjunto: um cast
- * novo reprova, e um cast removido reprova até a entrada sair daqui.
+ * como `arquivo (Tipo)` e quantidade.
  */
 const KNOWN_FOREIGN_CASTS: ReadonlyMap<string, number> = new Map([
   [

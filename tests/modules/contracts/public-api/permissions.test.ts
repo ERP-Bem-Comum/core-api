@@ -3,10 +3,6 @@ import { strict as assert } from 'node:assert';
 
 import { CONTRACT_PERMISSION } from '#src/modules/contracts/public-api/permissions.ts';
 
-// CTR-PERMISSION-CATALOG: catálogo type-safe das permissions do módulo contracts.
-// SSoT única (const object) que substitui as magic strings inline do plugin HTTP e
-// que a ETL importa tipado (migração da flag legada `massApprovalPermission`).
-
 describe('CONTRACT_PERMISSION — catálogo de permissions de contracts', () => {
   it('expõe read/write/massApprove com os valores canônicos', () => {
     assert.equal(CONTRACT_PERMISSION.read, 'contract:read');

@@ -1,11 +1,3 @@
-/**
- * Adapter ES256 de TokenIssuer (modulo auth) - via jose (DD-TOKEN-01).
- *
- * core-api assina com a chave PRIVADA; o BFF valida com a PUBLICA. `alg: 'ES256'` fixo na assinatura
- * E na verificacao (algorithms: ['ES256']) — evita algorithm-confusion. `iss` validado. Chaves injetadas.
- * `try/catch -> Result` na borda. ASCII puro.
- */
-
 import type { webcrypto } from 'node:crypto';
 import { SignJWT, jwtVerify } from 'jose';
 import { ok, err } from '../../../../shared/primitives/result.ts';
@@ -22,8 +14,6 @@ export type Es256Config = Readonly<{
 const isExpired = (e: unknown): boolean =>
   e instanceof Error && (e as { code?: string }).code === 'ERR_JWT_EXPIRED';
 
-// `CryptoKey` (Web Crypto) e tipo externo da plataforma — nao e deeply-readonly por declaracao.
-// eslint-disable-next-line @typescript-eslint/prefer-readonly-parameter-types
 export const makeEs256TokenIssuer = (config: Es256Config): TokenIssuer => ({
   issueAccessToken: async ({ userId }) => {
     try {

@@ -1,9 +1,3 @@
-/**
- * Lógica pura do backfill do read-model de contagem de contratos (#110). Recompõe `activeCount`
- * ABSOLUTO por contraparte a partir dos contratos vivos existentes, via `setCount` (não `applyDelta`):
- * re-execução é idempotente (CA2) e reconcilia drift (#129) — a recomputação é a fonte da verdade.
- * Testável sem DB (store in-memory).
- */
 import { type Result, ok } from '#src/shared/primitives/result.ts';
 import type { ContractCountStore } from '#src/modules/partners/application/ports/contract-count-store.ts';
 

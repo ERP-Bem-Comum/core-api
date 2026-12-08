@@ -1,10 +1,3 @@
-// Teste de integração e2e: fin_outbox → consumer → fin_payable_view (financial, 1 pool).
-//
-// Valida a topologia do #307 ponta a ponta contra MySQL real: INSERT no fin_outbox → runOnce do
-// worker genérico com o delivery do composition root → read-model fin_payable_view populado. Também
-// exercita as migrations 0027 (fin_payable_view + CHECKs) e 0028 (fin_outbox_dead_letter) no banco
-// real, e o `ON DUPLICATE KEY UPDATE` do store Drizzle. GATE: só com MYSQL_INTEGRATION=1.
-
 import { describe, before, after, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 import process from 'node:process';
@@ -43,10 +36,6 @@ if (!process.env['MYSQL_INTEGRATION']) {
     let financial: FinancialMysqlHandle;
 
     before(async () => {
-      // ⚠️ Mesma dependência do `supplier-view-projection`: o claim por consumidor consulta
-      // `eventos_processados` (ADR-0064), criada apenas pelo journal do `contracts` — tabela
-      // cross-módulo sem dono entre os journals (#830). Sem isto, o SELECT do claim estoura com
-      // tabela ausente e a falha aparece como se fosse defeito da projeção.
       const c = await openMysql({ connectionString, applyMigrations: true });
       if (!c.ok) throw new Error(`[e2e] contracts (eventos_processados): ${c.error}`);
       contracts = c.value;
@@ -121,7 +110,6 @@ if (!process.env['MYSQL_INTEGRATION']) {
       }
     });
 
-    // W2 (drizzle): caminho DLQ do reader — markFailed + moveToDeadLetter + not-found.
     it('markFailed + moveToDeadLetter movem a row p/ fin_outbox_dead_letter; not-found → err', async () => {
       const eventId = newUuid();
       const documentId = newUuid();
@@ -140,8 +128,6 @@ if (!process.env['MYSQL_INTEGRATION']) {
       });
 
       const outbox = createDrizzleFinancialOutboxReader(financial);
-      // Mesmo `consumerId` do worker real (`payable-view-projection/delivery.ts:22`) — as
-      // tentativas gravadas na DLQ são as DESTE consumidor (#800/#824).
       const CONSUMER_ID = 'financial-payable-view';
 
       const failed = await outbox.markFailed(CONSUMER_ID, eventId, {
@@ -159,10 +145,6 @@ if (!process.env['MYSQL_INTEGRATION']) {
       );
       assert.equal(moved.ok, true);
 
-      // A row de origem PERMANECE em `fin_outbox` (#800/#824, ADR-0022:27-29: "o outbox retém as
-      // entradas após a entrega… não deleta") — outros consumidores ainda precisam vê-la. Antes
-      // do fanout, `moveToDeadLetter` fazia DELETE e este teste afirmava 0 rows; era o próprio
-      // defeito que a mudança corrige. A DLQ recebeu a cópia completa em paralelo.
       const stillPending = await financial.db
         .select()
         .from(finOutbox)
@@ -176,7 +158,6 @@ if (!process.env['MYSQL_INTEGRATION']) {
       assert.equal(dl[0]?.lastError, 'max-retries: bad payload');
       assert.equal(dl[0]?.attempts, 3);
 
-      // moveToDeadLetter de eventId inexistente → err (OutboxEventNotFound).
       const notFound = await outbox.moveToDeadLetter(CONSUMER_ID, newUuid(), new Date(), 'x');
       assert.equal(notFound.ok, false);
     });

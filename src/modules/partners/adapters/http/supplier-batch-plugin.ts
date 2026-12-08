@@ -1,12 +1,3 @@
-/**
- * Plugin HTTP do endpoint de resolução em lote de Fornecedores (#356; ADR-0049 §3 /
- * card #350). `POST /partners/suppliers:batch` — greenfield, montado sob `/api/v2`
- * (default do `buildApp`). Resolve N refs em 1 chamada (anti-N+1 do lado do BFF) e
- * devolve identidade MÍNIMA (nome/CNPJ/categoria) — NUNCA bancário/PIX (minimização,
- * CA5). Rota estática `:batch` — sem `/:id` neste plugin, então não há ambiguidade
- * de ordenação com o Fastify router. Espelha `supplier-plugin.ts`.
- */
-
 import type { FastifyPluginAsync, preHandlerAsyncHookHandler } from 'fastify';
 import type {
   FastifyPluginAsyncZodOpenApi,

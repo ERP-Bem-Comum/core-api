@@ -1,8 +1,3 @@
-/**
- * #61 — borda HTTP do desfazer baixa (POST /documents/:id/payables/:payableId/undo-manual-payment)
- * e da trava do "Voltar para edição" (POST /documents/:id/undo-approval). Driver memory; auth FAKE.
- */
-
 import { describe, it, before, after } from 'node:test';
 import { strict as assert } from 'node:assert';
 import type { preHandlerAsyncHookHandler } from 'fastify';

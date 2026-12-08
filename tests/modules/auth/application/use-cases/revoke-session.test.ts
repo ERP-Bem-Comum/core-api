@@ -1,11 +1,3 @@
-/**
- * W0 (RED) - use cases revokeSession + revokeAllSessions (A7). Ticket: AUTH-USECASE-REVOKE-SESSION.
- *
- * Logout: revoga o refresh apresentado (single) ou toda a cadeia revogavel do usuario (global).
- * Idempotente: refresh inexistente -> ok (DD-SESSION-06). Popula via registerUser+authenticateUser.
- * DEVE FALHAR em W0 (use cases inexistentes). ASCII puro. Fake minter: tokenHash === `${token}-hash`.
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 
@@ -29,7 +21,7 @@ const AT = new Date('2026-05-27T12:00:00.000Z');
 const EMAIL = 'user@example.com';
 const OTHER_EMAIL = 'other@example.com';
 const PASSWORD = 'super-secret-123';
-const REFRESH_TTL = 2_592_000; // 30 dias
+const REFRESH_TTL = 2_592_000;
 
 const makeCtx = () => {
   const store = makeInMemoryUserStore();
@@ -76,7 +68,6 @@ const registerOnce = async (ctx: Ctx, email: string): Promise<void> => {
   assert.equal(r.ok, true);
 };
 
-// Cada login gera um refresh distinto (fake minter incrementa) -> simula varios dispositivos.
 const login = async (ctx: Ctx, email: string): Promise<string> => {
   const a = await ctx.authenticate({ email, password: PASSWORD });
   assert.equal(a.ok, true);

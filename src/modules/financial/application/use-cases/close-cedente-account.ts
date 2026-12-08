@@ -4,8 +4,8 @@ import { close } from '../../domain/cedente/cedente-account.ts';
 import type { CedenteAccount } from '../../domain/cedente/types.ts';
 import type { CedenteAccountIdError } from '../../domain/cedente/cedente-account-id.ts';
 import type {
+  CedenteAccountSaveError,
   CedenteAccountStore,
-  CedenteAccountStoreError,
 } from '../ports/cedente-account-store.ts';
 
 export type CloseCedenteAccountInput = Readonly<{ id: string }>;
@@ -14,7 +14,7 @@ export type CloseCedenteAccountError =
   | 'cedente-account-not-found'
   | 'cedente-account-already-closed'
   | CedenteAccountIdError
-  | CedenteAccountStoreError;
+  | CedenteAccountSaveError;
 
 type Deps = Readonly<{ cedenteStore: CedenteAccountStore }>;
 

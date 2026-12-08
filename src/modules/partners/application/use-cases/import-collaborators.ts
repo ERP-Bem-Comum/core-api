@@ -1,15 +1,3 @@
-/**
- * Use case `importCollaborators` — importação em massa insert-only, **não-transacional**
- * (import parcial: linhas válidas entram, inválidas viram `failed`). Reusa `registerCollaborator`
- * linha a linha (DRY) — cada linha valida domínio + unicidade CPF/email (banco e intra-arquivo) + save.
- *
- * Loop **sequencial** (await por linha) é intencional: a unicidade intra-arquivo exige que a linha N
- * seja salva antes de a linha N+1 ser verificada ("primeira ocorrência ganha"). Paralelizar tornaria
- * a detecção de duplicado intra-arquivo não-determinística.
- *
- * Sempre `ok(report)` — não há erro global; falhas individuais vão em `failed` (`Result<_, never>`).
- */
-
 import { type Result, ok } from '#src/shared/index.ts';
 import type { Clock } from '#src/shared/ports/clock.ts';
 import type { CollaboratorRepository } from '#src/modules/partners/domain/collaborator/repository.ts';
@@ -44,7 +32,6 @@ export const importCollaborators =
     let importedCount = 0;
 
     for (const [index, row] of cmd.rows.entries()) {
-      // sequencial intencional — ver cabeçalho (unicidade intra-arquivo determinística)
       const result = await register(row);
       if (result.ok) importedCount += 1;
       else failed.push({ index, error: result.error });

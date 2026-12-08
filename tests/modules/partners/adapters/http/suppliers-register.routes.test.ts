@@ -1,11 +1,3 @@
-/**
- * SUPPLIERS-HTTP-REGISTER (S2) — W0 (RED) — POST /api/v1/suppliers.
- *
- * DEVE FALHAR: a rota POST /suppliers e o `registerSupplier` no composition (writer) ainda nao
- * existem. GREEN quando o W1 entregar: writer repo, POST (201 + Location), body schema com payment
- * target, mapeamento erro->HTTP (409 cnpj-duplicate, 422 invariante/payment-target, 400 Zod).
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 

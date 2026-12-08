@@ -1,9 +1,3 @@
-/**
- * #126 — Export CSV do histórico no formato LEGADO de 9 colunas (lista + detalhe).
- * Cabeçalho `nome;email;cpf;programa;inicio_contrato;tipo_alteracao;historico_antes;historico_depois;data_alteracao`.
- * Identidade do colaborador por linha; separador `;`; datas dd/MM/aaaa (UTC).
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 
@@ -61,7 +55,7 @@ describe('collaboratorHistoryToCsv (#126 — 9 colunas legadas + alterado_por #1
         ],
       }),
     ]);
-    const lines = csv.trim().split(/\r?\n/); // toCsv termina linhas em CRLF (RFC 4180)
+    const lines = csv.trim().split(/\r?\n/);
     assert.ok(lines[1]?.endsWith(';10/01/2026;Ana Revisora'), `autor ausente:\n${csv}`);
     assert.ok(lines[2]?.endsWith(';10/01/2026;'), `linha sem autor deve terminar vazia:\n${csv}`);
   });
@@ -91,7 +85,7 @@ describe('collaboratorHistoryToCsv (#126 — 9 colunas legadas + alterado_por #1
       }),
     ]);
     const lines = csv.trim().split('\n');
-    assert.equal(lines.length, 3); // header + 2 linhas
+    assert.equal(lines.length, 3);
     assert.ok(
       csv.includes(
         'kauan;kauanoliveira@abemcomum.org;08444178314;PARC;06/06/2026;Admissão;;06/06/2026;',

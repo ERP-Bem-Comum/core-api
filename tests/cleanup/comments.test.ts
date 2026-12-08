@@ -16,29 +16,7 @@ import type { CommentRule, LocatedCommentFinding } from '../support/comment-scan
 import { gitFixtureEnv } from '../support/git-fixture.ts';
 import { PROJECT_ROOT } from '../support/source-scan.ts';
 
-const SANITIZED_ROOTS: readonly string[] = [
-  'tests/support/comment-scan.ts',
-  'tests/cleanup/comments.test.ts',
-  'scripts/ci/check-comments.ts',
-  'src/shared/primitives/',
-  'src/shared/kernel/',
-  'tests/shared/result.test.ts',
-  'tests/shared/brand.test.ts',
-  'tests/shared/exhaustive.test.ts',
-  'tests/shared/immutable.test.ts',
-  'tests/shared/kernel/cnpj.test.ts',
-  'tests/shared/kernel/cpf.test.ts',
-  'tests/shared/kernel/money.test.ts',
-  'tests/shared/kernel/non-zero-money.test.ts',
-  'tests/shared/kernel/period.test.ts',
-  'tests/shared/kernel/plain-date.test.ts',
-  'tests/shared/kernel/user-ref.test.ts',
-  'tests/shared/kernel/index.test.ts',
-  'src/jobs/contracts/sweeper/clock-sao-paulo.ts',
-  'tests/jobs/contracts/sweeper/clock-sao-paulo.test.ts',
-  'tests/cleanup/brand-cast-ownership.test.ts',
-  'tests/modules/budget-plans/adapters/persistence/repos/budget-result-repository.drizzle.test.ts',
-];
+const SANITIZED_ROOTS: readonly string[] = ['src/', 'scripts/', 'tests/'];
 
 type Fixture = Readonly<{
   file: string;
@@ -276,6 +254,79 @@ const FIXTURES: readonly Fixture[] = [
     code: `// @ts-expect-error\nexport const a: number = 'x';\n`,
     expected: [],
   },
+  {
+    file: 'src/tsdoc-forbidden-content.ts',
+    code: [
+      '/**',
+      ' * Lê o lote do ADR-0065.',
+      ' * @param a - Valor da #812.',
+      ' * @returns O dobro, como em https://example.com.',
+      ' */',
+      'export const f = (a: number): number => a * 2;',
+      '/** Aceita `ADR-0001` e `#12` em código, UTF-8, PT-BR, SHA-256 e `YYYY-MM-DD`. */',
+      'export const g = 1;',
+      '/** ⚠️ Não reutilize. */',
+      'export const h = 1;',
+      '/** Fixado em 2026-01-31. */',
+      'export const i = 1;',
+      '/** Segue a RN-06. */',
+      'export const j = 1;',
+      '/** Descrito em handbook/specs. */',
+      'export const k = 1;',
+      '/**',
+      ' * Um exemplo.',
+      ' * @example',
+      ' * ```ts',
+      ' * l; // ADR-0001, #12, 2026-01-01, https://x, CA-3',
+      ' * ```',
+      ' * @see tests/x.test.ts',
+      ' */',
+      'export const l = 1;',
+      '',
+    ].join('\n'),
+    expected: [
+      ['tsdoc-forbidden-content', 2],
+      ['tsdoc-forbidden-content', 3],
+      ['tsdoc-forbidden-content', 4],
+      ['tsdoc-forbidden-content', 9],
+      ['tsdoc-forbidden-content', 11],
+      ['tsdoc-forbidden-content', 13],
+      ['tsdoc-forbidden-content', 15],
+    ],
+  },
+  {
+    file: 'src/tsdoc-multi-sentence.ts',
+    code: [
+      '/** Primeira. Segunda. */',
+      'export const a = 1;',
+      '/**',
+      ' * Soma.',
+      ' * @param x - Parcela. Detalhe.',
+      ' * @returns O total.',
+      ' */',
+      'export const f = (x: number): number => x;',
+      '/**',
+      ' * Um parágrafo',
+      ' *',
+      ' * e outro.',
+      ' */',
+      'export const b = 1;',
+      '/**',
+      ' * Lista:',
+      ' * - um',
+      ' */',
+      'export const c = 1;',
+      '/** Ex.: `a.b. C` vale 1.5, e.g. assim, etc. */',
+      'export const d = 1;',
+      '',
+    ].join('\n'),
+    expected: [
+      ['tsdoc-multi-sentence', 1],
+      ['tsdoc-multi-sentence', 5],
+      ['tsdoc-multi-sentence', 9],
+      ['tsdoc-multi-sentence', 15],
+    ],
+  },
 ];
 
 const tracked = (): readonly string[] =>
@@ -324,7 +375,7 @@ const runCli = (code: string): Readonly<{ status: number | null; stdout: string 
   }
 };
 
-describe('COMMENTS — só TSDoc colado em declaração, nos arquivos já saneados', () => {
+describe('COMMENTS — só TSDoc colado em declaração, em todo .ts de src/, scripts/ e tests/', () => {
   const files = tracked().filter((f) => SANITIZED_ROOTS.some((root) => isUnderRoot(f, root)));
   const { findings, unparsed } = scanPaths(PROJECT_ROOT, files);
 
@@ -379,6 +430,8 @@ describe('scanComments devolve, na ordem do arquivo, a regra e a linha de cada v
       'type-param-missing',
       'directive-not-allowed',
       'see-target-not-allowed',
+      'tsdoc-forbidden-content',
+      'tsdoc-multi-sentence',
     ];
     const covered = new Set(FIXTURES.flatMap((f) => f.expected.map(([rule]) => rule)));
     assert.deepEqual(

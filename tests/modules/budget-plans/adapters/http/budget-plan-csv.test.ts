@@ -1,9 +1,3 @@
-// BDG-CONSOLIDATED-CSV (US5) — W0 RED — projeção CSV pura (paridade com o legado).
-// O legado (ERP-BACKEND getOneForCsv + generate-csv.ts) emite 20 colunas, separador ';',
-// UTF-8 com BOM, linhas = produto budgets × subcategorias, SEM linha de total/subtotal.
-// Decisão Gabriel 2026-07-09: como o core-api não modela mês (BudgetResult = 1 valor por
-// orçamento×subcategoria; parcelamento temporal fora de escopo #233), mantemos o header de
-// 20 colunas do legado e pomos o valor em JAN, R$ 0,00 em FEV..DEZ.
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 
@@ -76,7 +70,6 @@ describe('formatCentsBRL — paridade pt-BR (toLocaleString)', () => {
 describe('buildSectionRows — produto budgets × subcategorias, valor em JAN', () => {
   it('gera 1 linha por (orçamento × subcategoria), sem linha de total', () => {
     const rows = buildSectionRows(sectionOne);
-    // 1 orçamento × 2 subcategorias = 2 linhas; nenhuma linha extra de total/subtotal.
     assert.equal(rows.length, 2);
   });
 
@@ -84,7 +77,6 @@ describe('buildSectionRows — produto budgets × subcategorias, valor em JAN', 
     const rows = buildSectionRows(sectionOne);
     const [first] = rows;
     assert.ok(first !== undefined);
-    // 8 dimensões + 12 meses.
     assert.equal(first.length, 20);
     assert.deepEqual(first.slice(0, 8), [
       'plan-1',
@@ -96,8 +88,7 @@ describe('buildSectionRows — produto budgets × subcategorias, valor em JAN', 
       'Salários',
       'DESPESAS_PESSOAIS',
     ]);
-    assert.equal(first[8], formatCentsBRL(123456)); // JAN
-    // FEV..DEZ (índices 9..19) = R$ 0,00
+    assert.equal(first[8], formatCentsBRL(123456));
     assert.deepEqual(
       first.slice(9),
       Array.from({ length: 11 }, () => formatCentsBRL(0)),
@@ -108,8 +99,8 @@ describe('buildSectionRows — produto budgets × subcategorias, valor em JAN', 
     const rows = buildSectionRows(sectionOne);
     const second = rows[1];
     assert.ok(second !== undefined);
-    assert.equal(second[6], 'Frete'); // nome_sub_categoria
-    assert.equal(second[8], formatCentsBRL(0)); // sub-2 ausente em values → 0
+    assert.equal(second[6], 'Frete');
+    assert.equal(second[8], formatCentsBRL(0));
   });
 });
 
@@ -130,7 +121,6 @@ describe('sectionsToCsv — serialização final (BOM, ;, header, concat)', () =
     };
     const csv = sectionsToCsv([sectionOne, sectionTwo]);
     const body = csv.slice(BOM.length).split('\r\n').filter(Boolean);
-    // 1 header + (2 planos × 2 linhas) = 5 linhas; nenhuma linha de total.
     assert.equal(body.length, 5);
     assert.ok(body[1]?.startsWith('plan-1;'));
     assert.ok(body[3]?.startsWith('plan-2;'));

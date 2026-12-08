@@ -1,7 +1,3 @@
-// Adapter Drizzle do PayableListView (#221) — read path payable-centric. `SELECT … FROM fin_payables
-// INNER JOIN fin_documents` (cada título é uma linha; filhos de retenção viram linhas próprias).
-// Boundary: try/catch → Result (.claude/rules/adapters.md).
-
 import { and, desc, eq, sql, type SQL } from 'drizzle-orm';
 import process from 'node:process';
 
@@ -26,12 +22,9 @@ const logStore = (op: string, cause: unknown): void => {
   process.stderr.write(`[fin-payable-list-view] ${op} failed: ${String(cause)}\n`);
 };
 
-export const createDrizzlePayableListView = (
-  handle: FinancialMysqlHandle, // eslint-disable-line @typescript-eslint/prefer-readonly-parameter-types
-): PayableListView => {
+export const createDrizzlePayableListView = (handle: FinancialMysqlHandle): PayableListView => {
   const { db } = handle;
 
-  // Predicados do filtro (status do título em fin_payables; documentType/fornecedor em fin_documents).
   const wheres = (filter: PayableListFilter): SQL | undefined => {
     const conds: SQL[] = [];
     if (filter.status !== undefined) conds.push(eq(finPayables.status, filter.status));
@@ -85,7 +78,6 @@ export const createDrizzlePayableListView = (
           .from(finPayables)
           .innerJoin(finDocuments, eq(finPayables.documentId, finDocuments.id))
           .where(where)
-          // #263: lançamento mais recente no topo (default). Desempate por id desc (estável).
           .orderBy(desc(finPayables.createdAt), desc(finPayables.id))
           .limit(pageSize)
           .offset((page - 1) * pageSize);

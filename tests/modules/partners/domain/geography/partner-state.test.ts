@@ -1,8 +1,3 @@
-/**
- * PARTNERS-TERRITORY — W0 (RED) — Entity PartnerState (soft-delete; ADR-0001 da feature).
- * DEVE FALHAR: o módulo de domínio ainda não existe.
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 

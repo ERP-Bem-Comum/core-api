@@ -17,8 +17,6 @@ describe('exercício da VAN — fail-closed na leitura do token', () => {
   });
 
   it('token curto recusa em vez de proteger mal', () => {
-    // Não é preciosismo: um token adivinhável passa a impressão de haver controle onde não há —
-    // pior que a ausência, porque ninguém procura o que parece resolvido.
     assert.equal(readVanSandboxAuth({ VAN_SANDBOX_TOKEN: 'curto' }), undefined);
     assert.equal(readVanSandboxAuth({ VAN_SANDBOX_TOKEN: 'a'.repeat(31) }), undefined);
   });
@@ -49,10 +47,6 @@ describe('exercício da VAN — comparação do token', () => {
     assert.equal(tokenMatches('b'.repeat(32), STRONG), false);
   });
 
-  // A razão de comparar DIGESTS e não os bytes crus. `timingSafeEqual` lança `RangeError` quando os
-  // comprimentos diferem, então a versão ingênua precisa de um `if (a.length !== b.length)` antes —
-  // e esse `if` é um oráculo: responde mais rápido para tamanho errado, e quem tenta descobre o
-  // comprimento do segredo. Digest tem sempre 32 bytes: não lança, e o tamanho não vaza.
   it('não lança quando os comprimentos diferem', () => {
     assert.doesNotThrow(() => tokenMatches('a', STRONG));
     assert.doesNotThrow(() => tokenMatches('a'.repeat(500), STRONG));

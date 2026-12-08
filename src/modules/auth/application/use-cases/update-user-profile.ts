@@ -1,17 +1,3 @@
-/**
- * updateUserProfile - use case do modulo auth (spec 005, US4; FR-007/008/009).
- * Imperative Shell (async, Result).
- *
- * Sequencia: validate id -> fetch (404) -> validar campos presentes (VOs) -> checar unicidade
- * de email se mudou -> domain (User.updateProfile) -> persist. Edicao ATOMICA (FR-009): nenhuma
- * validacao parcial persiste; o `save` so ocorre apos todas as validacoes passarem.
- *
- * Patch parcial: campo ausente preserva o valor atual. CPF/telefone normalizados pelos VOs (FR-008).
- * Unicidade de email (FR-007): SELECT-then-UPDATE (ADR-0020). Conflito so com OUTRO usuario; mesmo
- * email do proprio = no-op. Aceita usuario active ou disabled (admin corrige cadastro de inativo).
- * ASCII puro.
- */
-
 import { type Result, ok, err } from '#src/shared/primitives/result.ts';
 import type { Clock } from '#src/shared/ports/clock.ts';
 import * as Email from '#src/modules/auth/domain/identity/email.ts';
@@ -46,16 +32,9 @@ export type UpdateUserProfileCommand = Readonly<{
   cpf?: string;
   telephone?: string;
   collaboratorId?: string | null;
-  /**
-   * Executor (admin autenticado). Obrigatorio APENAS quando `massApprovalPermission` e definido
-   * (autorizacao fail-closed). Ausente nos demais patches (compat com o fluxo de perfil atual).
-   */
+  /** Executor (admin autenticado). */
   actorId?: UserIdType;
-  /**
-   * Concessao/revogacao da capacidade "Aprovador em Massa" (AUTH-MASS-APPROVE-SETTABLE).
-   * Ausente -> nao mexe na permissao (patch parcial, FR-009). true -> concede; false -> revoga.
-   * Setar (true OU false) exige `user:assign-role` no ator (fail-closed). Idempotente.
-   */
+  /** Concessao/revogacao da capacidade "Aprovador em Massa". */
   massApprovalPermission?: boolean;
 }>;
 
@@ -80,12 +59,10 @@ type Deps = Readonly<{
   userRepo: UserRepository;
   roleRepo: RoleRepository;
   clock: Clock;
-  /** ADR-0052 — em bypass, conceder a alçada de aprovação não exige `user:assign-role`. */
+  /** Em bypass, conceder a alçada de aprovação não exige `user:assign-role`. */
   rbacMode: RbacMode;
 }>;
 
-// AUTH-MASS-APPROVE-SETTABLE: fail-closed. Carrega o ator, exige active + `user:assign-role`.
-// Em bypass (ADR-0052), a permissão é dispensada.
 const authorizeMassApproval = async (
   deps: Pick<Deps, 'userReader' | 'rbacMode'>,
   actorId: UserIdType | undefined,
@@ -101,9 +78,6 @@ const authorizeMassApproval = async (
   return ok(true);
 };
 
-// AUTH-MASS-APPROVE-SETTABLE: concede (true) ou revoga (false) a role etl:mass-approver no target.
-// Idempotente (herdado de User.assignRole/revokeRole). true resolve-ou-cria a role; false so
-// revoga se o target ja tiver a role pelo name (sem criar a role a toa).
 const applyMassApproval = async (
   deps: Pick<Deps, 'roleRepo'>,
   target: ActiveUser,
@@ -115,7 +89,6 @@ const applyMassApproval = async (
     if (!roleR.ok) return roleR;
     return ok(User.assignRole(target, roleR.value, at).user);
   }
-  // Revogar: localiza a role atribuida pelo name; ausente -> no-op.
   const current = target.roles.find((r) => r.name === MASS_APPROVER_ROLE_NAME);
   if (current === undefined) return ok(target);
   return ok(User.revokeRole(target, current.id, at).user);
@@ -134,7 +107,6 @@ export const updateUserProfile =
     if (found.value === null) return err('user-not-found');
     const current = found.value;
 
-    // Validacao de todos os campos presentes ANTES de qualquer escrita (atomicidade, FR-009).
     const patch: { -readonly [K in keyof UpdateProfileInput]: UpdateProfileInput[K] } = {};
 
     if (cmd.name !== undefined) {
@@ -146,7 +118,6 @@ export const updateUserProfile =
     if (cmd.email !== undefined) {
       const email = Email.parse(cmd.email);
       if (!email.ok) return email;
-      // Unicidade so quando o email muda de fato; mesmo email do proprio usuario = no-op.
       if (String(email.value) !== String(current.email)) {
         const existing = await deps.userReader.findByEmail(email.value);
         if (!existing.ok) return existing;
@@ -173,8 +144,6 @@ export const updateUserProfile =
       patch.collaboratorId = cmd.collaboratorId;
     }
 
-    // AUTH-MASS-APPROVE-SETTABLE: setar a flag (true OU false) exige `user:assign-role` no ator.
-    // Fail-closed: autorizacao ANTES de qualquer escrita. Flag ausente -> nao carrega ator nem roleRepo.
     if (cmd.massApprovalPermission !== undefined) {
       const authorized = await authorizeMassApproval(deps, cmd.actorId);
       if (!authorized.ok) return err(authorized.error);
@@ -183,8 +152,6 @@ export const updateUserProfile =
     const now = deps.clock.now();
     const { user, event } = User.updateProfile(current, patch, now);
 
-    // AUTH-MASS-APPROVE-SETTABLE: aplica a concessao/revogacao da role etl:mass-approver (idempotente).
-    // Exige target ativo (assignRole/revokeRole operam sobre ActiveUser). Flag ausente -> sem efeito.
     let toSave: UserType = user;
     if (cmd.massApprovalPermission !== undefined) {
       const activeTarget = User.parseActive(user);

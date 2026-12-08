@@ -7,9 +7,6 @@ import type { StatementTransactionId } from '../statement/statement-transaction-
 import type { ManualEntryRecorded, ReconciliationEvent } from './events.ts';
 import type { ManualEntry, ManualEntryType, Reconciliation } from './types.ts';
 
-// Lançamento manual (US5): concilia uma transação SEM título (ex.: tarifa), criando uma `Reconciliation`
-// tipo `ManualEntry` (items vazio) e o registro contábil `ManualEntry` no boundary. Nunca automático (R1).
-
 export type ManualEntryError =
   | 'manual-entry-value-not-positive'
   | 'manual-entry-classification-required'
@@ -17,7 +14,6 @@ export type ManualEntryError =
   | 'investment-requires-product'
   | 'realloc-forbids-supplier';
 
-// #143: tipos de realocação patrimonial (não despesa/receita) — derivado do tipo, sem flag extra.
 export const isCapitalReallocation = (type: ManualEntryType): boolean =>
   type === 'Transfer' || type === 'Investment' || type === 'Redemption';
 
@@ -27,7 +23,6 @@ export type ConfirmManualEntryInput = Readonly<{
   type: ManualEntryType;
   valueCents: number;
   supplierRef?: string;
-  // #502/S2: plano orçamentário + subcategoria (folha) no título manual.
   budgetPlanRef?: string;
   subcategoryRef?: string;
   categoryRef?: string;
@@ -36,7 +31,6 @@ export type ConfirmManualEntryInput = Readonly<{
   description?: string;
   destinationAccountRef?: string;
   productLabel?: string;
-  // #370: campos de documento. `documentValueCents` omitido → default = `valueCents` (valor da transação).
   documentNumber?: string;
   documentType?: string;
   issueDate?: Date;
@@ -56,7 +50,6 @@ export const confirmManualEntry = (
 ): Result<ConfirmManualEntryOutput, ManualEntryError> => {
   if (input.valueCents <= 0) return err('manual-entry-value-not-positive');
 
-  // #143: guards de realocação patrimonial (Transfer/Investment/Redemption).
   if (isCapitalReallocation(input.type) && input.supplierRef !== undefined) {
     return err('realloc-forbids-supplier');
   }
@@ -70,11 +63,6 @@ export const confirmManualEntry = (
     return err('investment-requires-product');
   }
 
-  // Classificação obrigatória ao conciliar (regra da P.O.): tipos que NÃO são realocação patrimonial
-  // (Payment/Receipt/FeePenaltyInterest) exigem categoria + centro de custo — em título normal e manual.
-  // Transfer/Investment/Redemption circulam entre contas da própria empresa → isentos. A obrigatoriedade é
-  // no ATO de conciliar, não no export: transação não conciliada (sem ManualEntry) nunca passa por aqui, e
-  // segue exportável vazia (#649 — o arquivo pode ser gerado antes de a conciliação estar concluída).
   if (
     !isCapitalReallocation(input.type) &&
     (input.categoryRef === undefined || input.costCenterRef === undefined)
@@ -98,7 +86,6 @@ export const confirmManualEntry = (
     documentNumber: input.documentNumber ?? null,
     documentType: input.documentType ?? null,
     issueDate: input.issueDate ?? null,
-    // #370: default = valor da transação conciliada quando o front não envia (regra da P.O.).
     documentValueCents: input.documentValueCents ?? input.valueCents,
   });
 

@@ -1,20 +1,3 @@
-/**
- * CONTRACTS-HTTP-END (C2) — W0 (RED) — encerramento de contrato com RBAC.
- *
- * DEVE FALHAR: a rota `POST /contracts/:id/end` ainda não existe; `buildContractsHttpDeps`
- * ainda não wira o use case `endContract`. GREEN quando o W1 entregar `endContractBodySchema`,
- * o wiring no composition e a rota no plugin.
- *
- * Driver memory (sem Docker). Token COM `contract:write` vem do seed RBAC; token SEM permissão
- * vem do register normal (roles:[]). O clock da composição HTTP é `ClockReal` (hoje > 2026):
- *  - `Expire` feliz exige contrato Active com data fim no PASSADO (período 2020) → now > end.
- *  - `Expire` prematuro usa contrato Active com data fim no FUTURO (período 2030).
- *  - `Terminate` (distrato) não depende de data — qualquer Active serve.
- *
- * Mapeamento erro→HTTP (SPEC §3): 400 Zod · 404 not-found · 409 ContractNotActive ·
- * 422 ContractCannotExpireYet · 200 encerramento.
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 
@@ -41,18 +24,16 @@ import {
 import { buildContract, buildPendingContract } from '../persistence/fixtures.ts';
 
 const STRONG = 'Str0ng-Passphrase-2026!';
-const WRITER_EMAIL = 'writer@example.com'; // seed RBAC: tem 'contract:write'
-const PLAIN_EMAIL = 'plain@example.com'; // register normal: roles:[] (sem permissão)
+const WRITER_EMAIL = 'writer@example.com';
+const PLAIN_EMAIL = 'plain@example.com';
 
-// IDs do seed (UUIDs v4 válidos)
-const ACTIVE_PAST_ID = '11111111-1111-4111-8111-111111111111'; // data fim no passado → Expire OK
-const ACTIVE_FUTURE_ID = '12121212-1212-4121-8121-121212121212'; // data fim no futuro → Expire prematuro
-const ACTIVE_TERMINATE_ID = '13131313-1313-4131-8131-131313131313'; // distrato
-const PENDING_ID = '99999999-9999-4999-8999-999999999999'; // não-Active → 409
+const ACTIVE_PAST_ID = '11111111-1111-4111-8111-111111111111';
+const ACTIVE_FUTURE_ID = '12121212-1212-4121-8121-121212121212';
+const ACTIVE_TERMINATE_ID = '13131313-1313-4131-8131-131313131313';
+const PENDING_ID = '99999999-9999-4999-8999-999999999999';
 const MISSING_CONTRACT_ID = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 const HOMOLOGATED_BY = '44444444-4444-4444-8444-444444444444';
 
-// CTR-HTTP-DISTRATO-DOCUMENTO: Terminate exige `terminatedAt` (passado) + `reason`.
 const terminateBody = (overrides: Record<string, unknown> = {}) => ({
   kind: 'Terminate',
   terminatedAt: '2026-06-01',
@@ -65,7 +46,6 @@ const fromOk = <T>(r: { ok: true; value: T } | { ok: false; error: unknown }, la
   return r.value;
 };
 
-// Documento `signed_termination` Active vinculado — pré-requisito do distrato.
 const signedTerminationDoc = (contractId: string) =>
   fromOk(
     Document.create({
@@ -193,7 +173,6 @@ describe('CONTRACTS-HTTP-END (C2) — POST /contracts/:id/end', () => {
     assert.equal(res.statusCode, 200);
     const body = res.json() as { status: string; terminationReason?: string | null };
     assert.equal(body.status, 'Terminated');
-    // CA3: o motivo é consultável no detalhe retornado pelo distrato.
     assert.equal(body.terminationReason, 'Distrato por acordo entre as partes — teste');
     await teardown();
   });

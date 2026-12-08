@@ -30,14 +30,11 @@ describe('escapeCsvCell — anti-fórmula (CSV injection)', () => {
   });
 
   it('prefixa célula iniciando em TAB ou CR (gatilhos de fórmula)', () => {
-    // \t não dispara RFC4180_SPECIAL → só o prefixo de fórmula.
     assert.equal(escapeCsvCell('\tfoo'), "'\tfoo");
-    // \r dispara fórmula E RFC4180 → prefixo + quoting.
     assert.equal(escapeCsvCell('\rfoo'), '"\'\rfoo"');
   });
 
   it('prefixa célula iniciando em LF (gatilho de fórmula + RFC4180)', () => {
-    // \n dispara fórmula E RFC4180 → prefixo + quoting.
     assert.equal(escapeCsvCell('\n=1+1'), '"\'\n=1+1"');
   });
 

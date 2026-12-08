@@ -1,13 +1,3 @@
-/**
- * CORE-WORKER-RUNNER-POOL-REGISTRY — W0 (RED) — registry de pools com dedup por connection-string.
- *
- * Origem: issue #407 + Incident-0001 (causa #2: proliferação de pools). Como todas as
- * *_DATABASE_URL apontam para o MESMO RDS/db `core`/user `core_app` (ADR-0014, isolamento por
- * prefixo de tabela), o registry deduplica: N workers com a mesma URL → 1 pool compartilhado.
- *
- * DEVE FALHAR: `src/shared/persistence/pool-registry.ts` (createPoolRegistry) ainda não existe.
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 
@@ -60,9 +50,7 @@ describe('PoolRegistry — dedup por connection-string (CORE-WORKER-RUNNER-POOL-
     registry.getOrCreate(URL_A);
     registry.getOrCreate(URL_B);
     await registry.closeAll();
-    // idempotente — segunda chamada não lança.
     await registry.closeAll();
-    // após closeAll, o registry recomeça vazio: nova criação para a mesma URL é um pool novo.
     const again = createPoolRegistry();
     const r = again.getOrCreate(URL_A);
     assert.equal(r.ok, true);
@@ -70,9 +58,6 @@ describe('PoolRegistry — dedup por connection-string (CORE-WORKER-RUNNER-POOL-
   });
 });
 
-// CA-9 — dedup REAL de conexões contra o RDS: N "workers" na MESMA connection-string compartilham
-// UM pool (não N pools). É o núcleo do ganho da issue #407 contra o Incident-0001. Opt-in
-// MYSQL_INTEGRATION=1, validar no x99 (memory validate-mysql-always-x99-never-mac-docker).
 const integrationEnabled = (): boolean => process.env['MYSQL_INTEGRATION'] === '1';
 const EFFECT_CONN = mysqlTestUrl();
 
@@ -84,16 +69,13 @@ describe('PoolRegistry — dedup real de conexões (CA-9)', { skip: !integration
     const p3 = registry.getOrCreate(EFFECT_CONN);
     assert.ok(p1.ok && p2.ok && p3.ok);
     if (!p1.ok || !p2.ok || !p3.ok) return;
-    // Dedup: as 3 "montagens de worker" recebem a MESMA referência de pool.
     assert.equal(p1.value, p2.value);
     assert.equal(p2.value, p3.value);
     try {
-      // Adquire 4 conexões concorrentes via o pool único — todas resolvem (1 pool serve os 3 workers).
       const conns = await Promise.all([0, 1, 2, 3].map(() => p1.value.getConnection()));
       const [rows] = await conns[0]!.query('SELECT 1 AS ok');
       assert.ok(Array.isArray(rows), 'o pool deve conectar ao RDS de verdade');
       for (const c of conns) c.release();
-      // 1 pool → conexões vivas ≤ connectionLimit (4), não 3×4.
       const core = (
         p1.value as unknown as { pool: { _allConnections: { toArray: () => readonly unknown[] } } }
       ).pool;

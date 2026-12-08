@@ -1,14 +1,3 @@
-// Entrypoint standalone do consumer de projeção de payables (#235/#307) — COMPOSITION ROOT.
-//
-// Lê o `fin_outbox` e aplica os eventos (DocumentSaved enriquecido + transições) no read-model
-// `fin_payable_view`, via o worker genérico (`shared/outbox`). UM único pool (financial: outbox e
-// read-model no mesmo módulo, ADR-0014) — diferente do supplier-view (dois pools). Nenhum módulo
-// importa o outro; a ligação (public-api) é aqui.
-//
-// Config por env: FINANCIAL_DATABASE_URL. Migrations NÃO são aplicadas aqui (responsabilidade do
-// release). Encerrado por SIGTERM/SIGINT (graceful — Node 24). Rodar single-instance (FIFO por
-// agregado; ver runbook para a ressalva multi-instância).
-
 import process from 'node:process';
 
 import { ClockReal } from '#src/shared/adapters/clock-real.ts';
@@ -22,7 +11,7 @@ import { createDrizzleFinancialOutboxReader } from '#src/modules/financial/adapt
 import { createDrizzlePayableViewStore } from '#src/modules/financial/adapters/persistence/repos/payable-view-store.drizzle.ts';
 import { createPayableProjectionDelivery, rowToMessage } from './delivery.ts';
 
-const EX_CONFIG = 78; // sysexits.h — erro de configuração.
+const EX_CONFIG = 78;
 const TAG = '[payable-projection-worker] ';
 
 const main = async (): Promise<number> => {
@@ -53,9 +42,6 @@ const main = async (): Promise<number> => {
   };
   process.once('SIGTERM', shutdown);
   process.once('SIGINT', shutdown);
-  // Drena de verdade: aborta o loop E fecha o(s) pool(s). Em `uncaughtException` o
-  // `finally` nunca roda, e sem isto o pool fica pendurado ate o `wait_timeout`
-  // (Incident-0001).
   const drain = async (): Promise<void> => {
     controller.abort();
     await handle.close();

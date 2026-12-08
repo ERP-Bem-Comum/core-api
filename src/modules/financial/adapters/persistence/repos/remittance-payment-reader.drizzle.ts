@@ -1,22 +1,3 @@
-// Adapter Drizzle do RemittancePaymentReader (#720): os títulos selecionados, prontos para emitir.
-//
-// É o irmão do reader de pré-voo — MESMA leitura, projeção diferente. Lá o dado sai cru, para o
-// operador ver o que falta; aqui sai convertido, porque o próximo passo é escrever no arquivo.
-//
-// Duas diferenças de contrato, e ambas são deliberadas:
-//
-//   1. É TUDO-OU-NADA. Um título que não converte derruba a chamada inteira com
-//      `remittance-payment-incomplete`. Montar a remessa com menos títulos do que o operador
-//      selecionou pagaria parte e calaria sobre o resto — e o lugar de saber o que não sai é o
-//      pré-voo, ANTES de alocar NSA.
-//   2. Cada rota carrega o dado que ELA usa. Boleto e guia pagam por código de barras e não olham
-//      conta bancária (#708, CA5); transferência precisa da conta decomposta; PIX ainda não tem
-//      emissor e viaja apenas com valor e data, para ser recusado com nome próprio pelo montador.
-//
-// A conversão do bloco bancário é `decomposePayeeAccount`, do domínio — a mesma régua que o pré-voo
-// usa para dizer o que falta. Uma segunda conversão aqui divergiria, e a divergência apareceria
-// como título que o pré-voo aprova e o arquivo recusa.
-
 import { eq, inArray } from 'drizzle-orm';
 import process from 'node:process';
 
@@ -36,10 +17,6 @@ import { isApprovedForRemittance } from '#src/modules/financial/domain/document/
 import { decomposePayeeAccount } from '#src/modules/financial/domain/payout/payee-account.ts';
 import { resolveBarcode } from '#src/modules/financial/domain/payout/digitable-line.ts';
 import { checkPayoutReadiness } from '#src/modules/financial/domain/payout/payout-readiness.ts';
-// ⚠️ DO DOMÍNIO, NÃO CÓPIAS LOCAIS (#856). As duas eram privadas deste arquivo enquanto só o
-// favorecido as usava; o CEDENTE passou a precisar da mesma derivação, e duas cópias idênticas é a
-// configuração que a #863 documenta como causa — duas decisões sobre o mesmo dado, nenhuma citando a
-// outra, concordando por acidente até o dia em que uma mudasse.
 import {
   normalizeInscription,
   inscriptionType,
@@ -71,28 +48,17 @@ const toPaymentData = (
   row: PayableRow,
   contractor: PayeeContractor | null,
 ): Result<RemittancePaymentData, RemittancePaymentReaderError> => {
-  // Aprovação ANTES de tudo (#736): título não-`Approved` não é candidato a pagamento, tenha ou não
-  // dados de cadastro. É a barreira que impede pagar o que ninguém aprovou — e é a regra do domínio,
-  // não um `if` de status solto aqui. Vem primeiro para o erro dizer "falta aprovar", não "falta
-  // dado", que mandaria o operador ao lugar errado.
   if (row.status === null || !isApprovedForRemittance(row.status as DocumentStatus)) {
     return err('document-not-approved');
   }
 
-  // Sem forma de pagamento ou sem vencimento o título não é pagável — e o vencimento é a data que
-  // o arquivo grava, porque a remessa é gerada POR vencimento (decisão da P.O. na #711).
   if (row.paymentMethod === null || row.dueDate === null || row.valueCents === null) {
     return err('remittance-payment-incomplete');
   }
 
-  // Vencimento e valor DO TÍTULO. Era aqui que a data do arquivo divergia do que o operador via na
-  // tela: o grid mostra o vencimento do título e a emissão lia o da nota, que a #270 permite alterar
-  // isoladamente. Lendo o título, as duas pontas passam a citar a mesma linha.
   const paymentDate = row.dueDate;
   const valueCents = row.valueCents;
 
-  // A régua de aptidão é a MESMA do pré-voo. Chamá-la aqui não é redundância: entre o pré-voo e a
-  // geração o cadastro pode ter mudado, e a última palavra tem de ser dada no momento de emitir.
   const readiness = checkPayoutReadiness({
     paymentMethod: row.paymentMethod as PaymentMethod,
     paymentDetail: row.paymentDetail,
@@ -105,22 +71,9 @@ const toPaymentData = (
             accountNumber: contractor.bankAccount?.accountNumber ?? null,
             checkDigit: contractor.bankAccount?.checkDigit ?? null,
             pixKey: contractor.pixKey,
-            // A inscrição que o Segmento J-52 exige do boleto (#891). Passa à régua PELO MESMO
-            // caminho que o pré-voo usa — é o que faz as duas verem o mesmo cadastro e chegarem ao
-            // mesmo veredito. Omiti-la aqui devolveria a divergência pela porta dos fundos: o
-            // pré-voo cobraria a inscrição e a geração não.
             document: contractor.document,
           },
   });
-  // ⚠️ `no-issuer` ATRAVESSA de propósito, e é o que faz a CA2 da #837 valer: a rota tem todos os
-  // dados, o que falta é emissor. Quem nomeia essa recusa é `batchProfileFor`, com
-  // `remittance-launch-form-unsupported` — e a mensagem dela ("forma ainda não emitida no arquivo,
-  // retire-o da seleção") é a MESMA que o pré-voo mostrou. Traduzi-la aqui em
-  // `remittance-payment-incomplete` mandaria o operador procurar cadastro que não falta, com uma
-  // mensagem diferente da que ele acabou de ler na tela — a divergência que a issue fechou.
-  //
-  // A negação é a forma segura da condição: status novo que ninguém previu cai na recusa, não na
-  // passagem. Quem passa está enumerado; quem não está, não passa.
   if (readiness.status !== 'ready' && readiness.status !== 'no-issuer') {
     return err('remittance-payment-incomplete');
   }
@@ -133,13 +86,8 @@ const toPaymentData = (
         accountNumber: contractor?.bankAccount?.accountNumber ?? null,
         checkDigit: contractor?.bankAccount?.checkDigit ?? null,
         pixKey: null,
-        // `null` porque a decomposição da CONTA não olha a inscrição — este é o mesmo desenho do
-        // `pixKey` acima, que também é irrelevante aqui e por isso não é transportado.
         document: null,
       });
-      // Inalcançável: `ready` na rota de transferência JÁ significa que a decomposição passou. Fica
-      // explícito porque as duas chamadas são independentes — se um dia divergirem, o erro aqui é
-      // preferível ao campo vazio no arquivo.
       if (!parts.ok || contractor === null) return err('remittance-payment-incomplete');
 
       const document = normalizeInscription(contractor.document);
@@ -163,29 +111,9 @@ const toPaymentData = (
     }
 
     case 'billet': {
-      // O G063 grava CÓDIGO DE BARRAS, e desde a #788 o cadastro aceita também a linha digitável —
-      // `ready` já não significa "o `payment_detail` são os 44 dígitos". Converter aqui é o que
-      // torna a CA4 verdadeira: os bytes que saem de uma linha digitável têm de ser IDÊNTICOS aos
-      // que sairiam do código de barras equivalente.
       const barcode = resolveBarcode((row.paymentDetail ?? '').replace(/\D/g, ''));
-      // Inalcançável pela mesma razão da transferência: a régua chamou `resolveBarcode` e só
-      // aprovou porque a conversão passou. Fica explícito porque as duas chamadas são
-      // independentes — se um dia divergirem, o erro aqui é preferível a gravar 47 dígitos num
-      // campo de 44, que desloca todo o resto do registro.
       if (!barcode.ok) return err('remittance-payment-incomplete');
 
-      // O CEDENTE do título deixou de ser informativo (#891).
-      //
-      // Enquanto o boleto emitia só o Segmento J, o nome era adorno — `contractor?.name ?? ''` — e
-      // o comentário que estava aqui dizia a verdade: o dinheiro segue o código de barras, não o
-      // nome. O Segmento J-52 muda o fato, não a opinião: o manual o declara obrigatório para
-      // título de cobrança (p. 33) e ele identifica sacado e cedente por INSCRIÇÃO. Sem o
-      // favorecido resolvido não há registro a emitir — só um bloco de 56 posições em branco, que é
-      // arquivo bem-formado divergindo do modelo do banco em silêncio.
-      //
-      // Recusar aqui, e não no montador, é o que preserva o contrato tudo-ou-nada do cabeçalho: o
-      // título sai da seleção ANTES de o NSA ser alocado, em vez de derrubar a remessa inteira
-      // depois de queimar um número de sequência que não volta.
       if (contractor === null) return err('remittance-payment-incomplete');
       const beneficiaryDocument = normalizeInscription(contractor.document);
       if (beneficiaryDocument === '') return err('remittance-payment-incomplete');
@@ -195,7 +123,6 @@ const toPaymentData = (
         documentId: row.documentId,
         route: 'billet',
         barcode: barcode.value,
-        // Nome e inscrição do CEDENTE do título: quem emitiu e recebe.
         beneficiaryName: contractor.name,
         beneficiaryDocumentType: inscriptionType(beneficiaryDocument),
         beneficiaryDocument,
@@ -206,16 +133,6 @@ const toPaymentData = (
     }
 
     case 'pix': {
-      // O Pix precisa da CHAVE, e só dela (#945). A leitura do bloco bancário que existia aqui saiu
-      // junto com a exigência do pré-voo: quem endereça o pagamento no SPI é a chave, e as posições
-      // bancárias do Segmento A saem zeradas por laudo do banco (05/09/2026), sem consultar cadastro.
-      //
-      // Passar a conta adiante quando o arquivo não a escreve não seria inócuo — seria a porta pela
-      // qual a exigência volta, porque o dado disponível no tipo é o que o próximo emissor vai
-      // querer usar. O `RemittancePixPayment` deixou de carregá-lo pela mesma razão.
-      //
-      // Recusar aqui, e não no montador, é o que tira o título da seleção ANTES de o NSA ser alocado
-      // — mesma razão pela qual o boleto recusa neste ponto.
       if (contractor === null) return err('remittance-payment-incomplete');
 
       const pixKey = contractor.pixKey?.key ?? '';
@@ -229,26 +146,18 @@ const toPaymentData = (
         payableId: row.payableId,
         documentId: row.documentId,
         route: 'pix',
-        // Só a identidade: `RemittancePixPayment.payee` é `RemittancePayeeIdentity`, e o bloco
-        // bancário não tem para onde ir nesta rota.
         payee: {
           name: contractor.name,
           documentType: inscriptionType(document),
           document,
         },
         pixKey,
-        // Viaja CRU, no vocabulário de `partners`. Quem traduz para o domínio `G100` é o adapter de
-        // CNAB — traduzir aqui poria conhecimento de layout num reader de persistência.
         pixKeyType,
         valueCents,
         paymentDate,
       });
     }
 
-    // A rota contratada que não tem emissor. Viaja com valor e data para o montador recusá-la com
-    // nome próprio (`remittance-launch-form-unsupported`) — o que o operador precisa ler não é
-    // "dado faltando", é "o arquivo não emite esta forma". E, para a guia, não emite por decisão de
-    // escopo da P.O. (23/08), não por atraso.
     case 'tax-guide':
       return ok({
         payableId: row.payableId,
@@ -261,7 +170,7 @@ const toPaymentData = (
 };
 
 export const createDrizzleRemittancePaymentReader = (
-  handle: FinancialMysqlHandle, // eslint-disable-line @typescript-eslint/prefer-readonly-parameter-types
+  handle: FinancialMysqlHandle,
   lookupPayeeContractor: PayeeContractorLookup,
 ): RemittancePaymentReader => {
   const { db } = handle;
@@ -277,14 +186,11 @@ export const createDrizzleRemittancePaymentReader = (
           .select({
             payableId: finPayables.id,
             documentId: finPayables.documentId,
-            // Status, forma, complemento, valor e vencimento são DO TÍTULO — o mesmo grão que o
-            // pré-voo lê e que o grid de Contas a Pagar exibe.
             status: finPayables.status,
             paymentMethod: finPayables.paymentMethod,
             paymentDetail: finPayables.paymentDetail,
             valueCents: finPayables.value,
             dueDate: finPayables.dueDate,
-            // O favorecido é da NOTA: o título não tem fornecedor próprio.
             payeeKind: finDocuments.payeeKind,
             payeeId: finDocuments.supplierRef,
           })
@@ -292,8 +198,6 @@ export const createDrizzleRemittancePaymentReader = (
           .innerJoin(finDocuments, eq(finPayables.documentId, finDocuments.id))
           .where(inArray(finPayables.id, [...payableIds]));
 
-        // Uma leitura por favorecido, não por título — mesma razão do reader de pré-voo: o mesmo
-        // fornecedor aparece em vários títulos e o pool é recurso escasso (#407).
         const cache = new Map<string, PayeeContractor | null>();
         const items: RemittancePaymentData[] = [];
 
@@ -304,9 +208,6 @@ export const createDrizzleRemittancePaymentReader = (
               kind: (row.payeeKind as PayeeKind | null) ?? null,
               id: row.payeeId ?? null,
             });
-            // Indisponibilidade do `partners` NÃO vira "título incompleto": o cadastro pode estar
-            // perfeito. Erro de leitura sobe como indisponibilidade, e o operador tenta de novo em
-            // vez de sair caçando cadastro que não tem defeito.
             if (!contractor.ok) {
               logStore('loadPayments:payee', contractor.error);
               return err('remittance-payment-reader-unavailable');

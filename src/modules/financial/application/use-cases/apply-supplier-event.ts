@@ -1,11 +1,3 @@
-/**
- * Use case `applySupplierEvent` (US2 #47) — aplica um evento de fornecedor do `partners` no
- * read-model local `fin_supplier_view`. Consumido pelo worker de projeção (composition root).
- *
- * Sequência: filtra `SupplierRegistered`/`SupplierEdited` (demais → skip/ok) → parseia o payload
- * de integração (contrato ADR-0043) → `store.upsert` (o guard de recência por `occurredAt` vive no
- * store). Payload malformado → erro (o worker faz retry/DLQ — at-least-once).
- */
 import { type Result, ok, err } from '#src/shared/primitives/result.ts';
 import type {
   SupplierViewStore,
@@ -19,7 +11,6 @@ export type ApplySupplierEventError = 'supplier-event-payload-invalid' | Supplie
 
 type Deps = Readonly<{ store: SupplierViewStore }>;
 
-// Eventos do contrato `partners → financial` que mantêm o read-model (ADR-0043).
 const PUBLISHABLE: ReadonlySet<string> = new Set(['SupplierRegistered', 'SupplierEdited']);
 
 const safeJsonParse = (raw: string): Result<unknown, 'supplier-event-payload-invalid'> => {

@@ -3,17 +3,6 @@ import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-// Fase 1 do plano `handbook/specs/041-handbook-reference-integrity/plan.md`.
-//
-// O `INDEX.md` das inquiries declarava "Gerado a partir do disco. Não editar à mão" e o
-// `inquiry-hygiene.test.ts` mandava "regere com o script do README" — esse script NUNCA existiu. O
-// índice era mantido à mão fingindo ser derivado, e o teste era a muleta que segurava a ficção.
-// Este arquivo é o script que faltava.
-//
-// SEM DATA DE GERAÇÃO — decisão deliberada. O `INDEX.md` trazia "Última geração: 2026-08-06", e
-// carimbar a data de hoje num arquivo derivado faz o `--check` ficar vermelho amanhã sem ninguém
-// ter tocado em nada. Gate que acende sozinho é gate que se aprende a ignorar. O que data o índice
-// é o `git log` do arquivo, que não mente nem precisa ser mantido.
 
 export interface Inquiry {
   /** Prefixo de 4 dígitos — a identidade estável. */
@@ -30,7 +19,7 @@ interface StateView {
   readonly unblockedBy: string;
 }
 
-/** Ordem de apresentação = ordem de urgência. `superseded` fecha a lista. */
+/** Ordem de apresentação = ordem de urgência. */
 const STATE_ORDER = ['open', 'blocked', 'decided', 'deferred', 'superseded'] as const;
 
 const STATES: Readonly<Record<string, StateView>> = {
@@ -41,7 +30,7 @@ const STATES: Readonly<Record<string, StateView>> = {
   superseded: { heading: '♻️ Revisadas', unblockedBy: '—' },
 };
 
-/** Lê o primeiro bloco de frontmatter. Valor entre aspas é desembrulhado; comentário inline cai. */
+/** Lê o primeiro bloco de frontmatter. */
 export function parseFrontmatter(raw: string): Readonly<Record<string, string>> {
   const m = /^---\n([\s\S]*?)\n---/.exec(raw);
   if (m === null) return {};
@@ -53,8 +42,6 @@ export function parseFrontmatter(raw: string): Readonly<Record<string, string>> 
     out[key] = (kv?.[2] ?? '')
       .replace(/\s+#.*$/, '')
       .trim()
-      // Aspas simples E duplas: as duas são YAML válido, e o `\1` exige que a que fecha seja a
-      // mesma que abriu — senão um título que termina em apóstrofo perderia o último caractere.
       .replace(/^(["'])(.*)\1$/, '$2');
   }
   return out;
@@ -126,15 +113,9 @@ ${sections}
 const BEGIN = '<!-- BEGIN:generated -->';
 const END = '<!-- END:generated -->';
 
-/**
- * A região derivada do checklist executivo: contagens e cobertura. As colunas "Aguardando" e
- * "Bloqueia" da visão geral são PROSA e ficam fora daqui — o plano previu esta falsificação
- * ("se a prosa não se separar limpo do gerado, só o INDEX.md é gerado"), e é o que se observou.
- */
+/** A região derivada do checklist executivo: contagens e cobertura. */
 export function renderCounts(inquiries: readonly Inquiry[], openQuestions: number): string {
   const awaiting = inquiries.filter((i) => i.state === 'open' || i.state === 'blocked');
-  // Link para o ARQUIVO, não para a âncora interna: âncora depende do heading em prosa (que muda),
-  // o nome do arquivo vem do disco. Derivado só pode citar o que ele mesmo consegue verificar.
   const ids = awaiting.map((i) => `[${i.id}](./${i.file})`).join(' · ');
   const others = inquiries.length - awaiting.length;
   const count = (s: string): number => inquiries.filter((i) => i.state === s).length;
@@ -149,7 +130,7 @@ espera resposta de alguém. Ver [\`INDEX.md\`](./INDEX.md).
 ${END}`;
 }
 
-/** Substitui a região marcada, preservando tudo fora dela. Sem marcadores, devolve o original. */
+/** Substitui a região marcada, preservando tudo fora dela. */
 export function applyGeneratedRegion(current: string, generated: string): string {
   const start = current.indexOf(BEGIN);
   const end = current.indexOf(END);
@@ -163,7 +144,7 @@ export function countOpenQuestions(checklist: string): number {
 }
 
 function main(): void {
-  const root = resolve(fileURLToPath(new URL('.', import.meta.url)), '..', '..');
+  const root = resolve(import.meta.dirname, '..', '..');
   const dir = join(root, 'handbook/inquiries');
   const check = process.argv.includes('--check');
 

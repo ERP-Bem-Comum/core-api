@@ -1,7 +1,6 @@
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 
-// W0 RED (#292): catálogo de metadados por tipo ainda não existe.
 import {
   metadataFor,
   allMetadata,

@@ -1,12 +1,3 @@
-/**
- * Operações do agregado `Supplier` (Fornecedor). Consumir via
- * `import * as Supplier from './supplier.ts'`. IDs/instantes injetados.
- *
- *   - `register` — smart constructor: nasce Active. Invariantes "identidade PF × PJ"
- *     (`identityFrom`) e "destino de pagamento" (bankAccount OU pixKey).
- *   - `deactivate`/`reactivate` — ciclo de vida (soft-delete).
- */
-
 import { type Result, ok, err } from '#src/shared/primitives/result.ts';
 import { immutable } from '#src/shared/primitives/immutable.ts';
 import * as SupplierDocument from './supplier-document.ts';
@@ -27,34 +18,23 @@ import type {
 import type { SupplierEvent } from './events.ts';
 import type { SupplierError } from './errors.ts';
 
-// Formato pragmático (não RFC 5322 completo): algo@algo.tld. VO Email no kernel
-// (ADR-0031 §D4) substitui esta checagem quando existir.
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 const isBlank = (s: string): boolean => s.trim().length === 0;
 
-// Avaliação opcional. `null` → não avaliado. String → parseia via VO (Standard Type).
 const parseRating = (raw: string | null): Result<ServiceRatingValue | null, SupplierError> => {
   if (raw === null) return ok(null);
   const r = ServiceRating.parse(raw);
   return r.ok ? ok(r.value) : err('invalid-service-rating');
 };
 
-// Texto opcional da entrada: trim; ausente (`null`) ou só espaços → `null` ("não informado",
-// sem ruído no banco). Vale para o comentário da avaliação e para razão social/nome fantasia.
 const presentText = (raw: string | null): string | null => {
   if (raw === null) return null;
   const trimmed = raw.trim();
   return trimmed.length === 0 ? null : trimmed;
 };
 
-/**
- * Identidade PF × PJ (#1022) — o documento decide quais campos existem:
- *   - CPF: razão social e nome fantasia NÃO existem. Preenchidos → recusa explícita
- *     (`*-not-allowed-for-pf`), nunca descarte silencioso de dado que o usuário digitou.
- *   - CNPJ: os dois são obrigatórios, como sempre foram.
- * Branco conta como ausente nos dois lados — a tela desativa os campos e pode mandar `""`.
- */
+/** Identidade PF × PJ — o documento decide quais campos existem. */
 const identityFrom = (
   document: SupplierDocument.SupplierDocument,
   corporateNameRaw: string | null,
@@ -86,9 +66,7 @@ const parseIdentity = (
 
 /**
  * Identidade de dado JÁ PERSISTIDO — a regra do CHECK do banco, e só ela: PF ⟺ os dois nomes
- * `null`. NÃO aplica a exigência de "não-branco" da entrada (`identityFrom`): uma PJ gravada com
- * razão social `''` por fora do domínio sempre reidratou, e passar a recusá-la derrubaria o
- * `list()` inteiro por uma linha só. Validar entrada é papel de `register`/`edit`.
+ * `null`.
  */
 const persistedIdentity = (
   document: SupplierDocument.SupplierDocument,
@@ -111,10 +89,7 @@ const persistedIdentity = (
 export const documentOf = (supplier: Supplier): string =>
   SupplierDocument.toRaw(supplier.identity.document);
 
-/**
- * Razão social e nome fantasia — só a PJ os tem; `null` na PF. Ponto único para os adapters
- * (DTO, CSV, mapper, busca) traduzirem a ausência no que cada um usa (`null`, `''`, nada).
- */
+/** Razão social e nome fantasia — só a PJ os tem; `null` na PF. */
 export const companyNamesOf = (
   identity: SupplierIdentity,
 ): Readonly<{ corporateName: string; fantasyName: string }> | null => {
@@ -185,8 +160,7 @@ export const register = (
 /**
  * Edição cadastral (PUT total): revalida campos/email/documento/categoria + invariantes de
  * identidade PF × PJ e de payment target, reconstrói o agregado preservando `id` e o estado
- * (Active/Inactive + deactivatedAt). Trocar PF ↔ PJ é trocar o documento: RBAC do campo vital
- * é decidido fora (use case/borda). Emite `SupplierEdited`.
+ * (Active/Inactive + deactivatedAt).
  */
 export const edit = (
   supplier: Supplier,
@@ -274,8 +248,6 @@ export const reactivate = (
   });
 };
 
-// Reconstrói o agregado a partir de dados persistidos (sem emitir evento). Reaplica
-// as invariantes: identidade PF × PJ; ao menos um destino de pagamento; Inactive exige deactivatedAt.
 export const rehydrate = (input: RehydrateSupplierInput): Result<Supplier, SupplierError> => {
   const identity = persistedIdentity(input.document, input.corporateName, input.fantasyName);
   if (!identity.ok) return identity;

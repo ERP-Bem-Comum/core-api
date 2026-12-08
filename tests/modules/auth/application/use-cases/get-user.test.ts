@@ -1,16 +1,3 @@
-/**
- * W0 (RED) - Tests para o use case getUser (modulo auth, US2 da spec 005).
- *
- * Ticket: AUTH-GET-USER. Cobre CA1..CA5 (use case):
- *   CA1: id existente -> ok(UserDetail) com campos de perfil
- *   CA2: id sem formato valido -> err('user-id-invalid')
- *   CA3: id valido inexistente -> err('user-not-found')
- *   CA4: role com contract:mass-approve -> massApprovalPermission=true; sem -> false
- *   CA5: usuario disabled -> active=false
- *
- * DEVE FALHAR em W0 - get-user.ts ainda nao existe. ASCII puro.
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 

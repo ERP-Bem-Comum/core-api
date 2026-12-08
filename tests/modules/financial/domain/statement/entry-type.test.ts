@@ -1,9 +1,6 @@
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 
-// W0 RED (#159 caminho A): o VO EntryType ainda não existe. Conjunto canônico = spec 017
-// data-model.md:37 (10 valores). `normalize` mapeia bruto→canônico (fallback 'Other');
-// `rehydrate` rejeita valor fora do union vindo do banco.
 import * as EntryType from '#src/modules/financial/domain/statement/entry-type.ts';
 
 const CANONICAL: readonly EntryType.EntryType[] = [
@@ -31,14 +28,12 @@ describe('financial/domain/statement/entry-type', () => {
   });
 
   it('CA2: mapeia siglas/sinônimos do banco para o canônico (caixa exata)', () => {
-    // siglas BR — preservam a caixa canônica (data-model.md:96)
     assert.equal(EntryType.normalize('PIX'), 'PIX');
     assert.equal(EntryType.normalize('pix'), 'PIX');
     assert.equal(EntryType.normalize('TED'), 'TED');
     assert.equal(EntryType.normalize('DOC'), 'DOC');
     assert.equal(EntryType.normalize('DARF'), 'DARF');
     assert.equal(EntryType.normalize('BOLETO'), 'Boleto');
-    // sinônimos OFX/CSV → canônico Capitalizado
     assert.equal(EntryType.normalize('FEE'), 'Fee');
     assert.equal(EntryType.normalize('SRVCHG'), 'Fee');
     assert.equal(EntryType.normalize('TARIFA'), 'Fee');

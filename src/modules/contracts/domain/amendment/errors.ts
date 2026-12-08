@@ -1,15 +1,4 @@
-// CTR-DOMAIN-TAGGED-ERRORS — Bloco D do refactor funcional do domínio.
-//
-// Análogo a `contract/errors.ts` (ver doc completa lá).
-//
-// Decisão de payload (D23): apenas `AmendmentNotPending` carrega payload de
-// evidência (`currentStatus`) — é o único invariante runtime que confronta
-// estado atual vs tentativa. Os demais são validações simples (input vazio,
-// data inválida, valor zero, etc).
-
 import type { AmendmentStatus } from './types.ts';
-
-// ─── Variants (tagged records, PascalCase adjetival/factual — DO D§24) ─────
 
 export type AmendmentNumberRequired = Readonly<{ tag: 'AmendmentNumberRequired' }>;
 
@@ -34,8 +23,6 @@ export type AmendmentDocumentAlreadyAttached = Readonly<{
 
 export type AmendmentWithoutSignedDocument = Readonly<{ tag: 'AmendmentWithoutSignedDocument' }>;
 
-// ─── Union ─────────────────────────────────────────────────────────────────
-
 export type AmendmentError =
   | AmendmentNumberRequired
   | AmendmentDescriptionRequired
@@ -46,8 +33,6 @@ export type AmendmentError =
   | AmendmentNotPending
   | AmendmentDocumentAlreadyAttached
   | AmendmentWithoutSignedDocument;
-
-// ─── Case constructors (Padrão D — free functions, DO D§22) ────────────────
 
 export const amendmentNumberRequired = (): AmendmentNumberRequired => ({
   tag: 'AmendmentNumberRequired',

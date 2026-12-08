@@ -16,9 +16,6 @@ import type {
 import type { ProgramCatalogPort, ProgramCatalogError } from '../ports/program-catalog.ts';
 import type { PartnerNetworkPort, PartnerNetworkError } from '../ports/partner-network.ts';
 
-// Seção serializável de export de um plano (US5). A application CARREGA os dados; o adapter HTTP
-// FORMATA o CSV (`adapters/http/budget-plan-csv.ts`) — a application não conhece CSV nem produz
-// string PT-BR. Uma linha de CSV nasce do produto `budgets × subcategories`.
 export type PlanExportBudget = Readonly<{ id: string; partnerName: string }>;
 export type PlanExportSubcategory = Readonly<{
   id: string;
@@ -54,9 +51,6 @@ export type PlanExportDeps = Readonly<{
   partnerNetwork: PartnerNetworkPort;
 }>;
 
-// Loader compartilhado (CA2 + CA3): achata um plano em PlanExportSection. Rótulo = ano + nome do
-// programa + versão (major); parceiro (Rede) resolvido por ref; subcategorias vindas da árvore de
-// custos; valores por (orçamento × subcategoria) a partir dos budget_results.
 export const loadPlanExportSection = async (
   deps: PlanExportDeps,
   plan: BudgetPlanEntity,
@@ -113,7 +107,6 @@ export type GetPlanExportError =
   | BudgetPlanRepositoryError
   | PlanExportLoadError;
 
-// CA3 — export CSV de um plano. Exige plano APROVADO (FR-005: plan-not-approved-for-consolidation).
 export const getPlanExport =
   (deps: PlanExportDeps) =>
   async (cmd: GetPlanExportCommand): Promise<Result<PlanExportSection, GetPlanExportError>> => {

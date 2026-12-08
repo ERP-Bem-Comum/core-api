@@ -1,8 +1,6 @@
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 
-// W0 RED (020-fin-categorization-ref · US2): o domínio CostCenter ainda não existe.
-// Smart constructor (data-model.md:25) valida `code` e `name` não-vazios. Sem `group` (≠ Category).
 import * as CostCenter from '#src/modules/financial/domain/cost-center/cost-center.ts';
 import * as CostCenterId from '#src/modules/financial/domain/cost-center/cost-center-id.ts';
 

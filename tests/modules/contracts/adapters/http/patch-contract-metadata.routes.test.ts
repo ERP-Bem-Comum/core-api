@@ -1,15 +1,3 @@
-/**
- * CONTRACTS-PATCH-METADATA-HTTP — W0 (RED) — PATCH metadados + DELETE recusado.
- *
- * PATCH /api/v2/contracts/:id: body `.strict()` só metadados (title/objective/observations/
- * email/telephone); campo imutável/chave extra → 400; corpo vazio → 400 (`.refine`);
- * title vazio → 400; inexistente → 404 (RBAC puro). DELETE /api/v2/contracts/:id (ADR-0039):
- * contrato Active (efetivado) → 409 não-cancelável; sem sessão → 401 (não vaza rota).
- *
- * RED: rotas PATCH/DELETE de contrato não existem; `buildContractsHttpDeps` não expõe
- * `updateContractMetadata`.
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 
@@ -172,9 +160,6 @@ describe('CONTRACTS-PATCH-METADATA-HTTP — PATCH /contracts/:id', () => {
 });
 
 describe('CONTRACTS-PATCH-METADATA-HTTP — DELETE /contracts/:id (efetivado não-cancelável)', () => {
-  // ADR-0039: DELETE cancela contrato Pendente. CONTRACT_ID é Active (efetivado) →
-  // não-cancelável → 409 (imutabilidade dos efetivados preservada). O caminho 200
-  // (Pendente → Cancelled) é coberto em `contracts-cancel.routes.test.ts`.
   it('CA8: DELETE de contrato Active (efetivado) -> 409 não-cancelável', async () => {
     const { app, teardown } = await makeApp();
     try {

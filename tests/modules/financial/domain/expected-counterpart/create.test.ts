@@ -1,16 +1,3 @@
-/**
- * W0 RED — FIN-COUNTERPART-INVESTMENT-REDEMPTION (#428). Domínio: `ExpectedCounterpart.create` passa a
- * RECEBER e PROPAGAR o `type` (Transfer | Investment | Redemption) — hoje ignora o input e hardcoda
- * `type:'Transfer'` (`expected-counterpart.ts:50`). O movimento continua agnóstico ao tipo
- * (`opposite(originMovement)`); muda só a propagação do rótulo do tipo ao agregado.
- *
- * RED por: `create` não aceita `type` no input e crava 'Transfer' → as asserções de Investment/Redemption
- * (`c.type === 'Investment' | 'Redemption'`) falham. Transfer + validações continuam verdes (não-regressão).
- *
- * CA(#269): valor>0, destino≠origem, status Pending, movement OPOSTO ao da origem, evento TransferCounterpartCreated.
- * CA(#428): `type` do input propaga para o agregado (Transfer/Investment/Redemption).
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 
@@ -30,7 +17,6 @@ const baseInput = (
   originAccountRef: CedenteAccountId.generate(),
   originReconciliationRef: ReconciliationId.generate(),
   originTransactionRef: 'tx-A-1',
-  // #428: `create` passa a receber o tipo do lançamento; default Transfer p/ os casos legados.
   type: 'Transfer',
   originMovement: 'Debit',
   valueCents: 150000n,

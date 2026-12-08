@@ -4,9 +4,6 @@ import type { Brand } from '../primitives/brand.ts';
 /**
  * CNPJ validado: 14 caracteres em maiúsculas, sem máscara, com as 12 primeiras posições em
  * `[0-9A-Z]` e os 2 últimos dígitos verificadores numéricos.
- *
- * Uma `string` crua não é atribuível a `Cnpj`; o `Cnpj` devolvido por {@link parse} é
- * atribuível a `string`.
  */
 export type Cnpj = Brand<string, 'Cnpj'>;
 
@@ -100,18 +97,10 @@ const hasMatchingCheckDigits = (value: string): boolean =>
 
 /**
  * Indica se `raw` é um CNPJ válido, numérico ou alfanumérico.
- *
- * Antes de validar, remove ponto, barra, hífen-menos ASCII (`-`) e todo caractere casado pela
- * classe `\s` do JavaScript, em qualquer posição, e converte para maiúsculas; o comprimento é medido depois dessa normalização. Os dígitos
- * verificadores são os do módulo 11 com o valor de cada caractere igual a `ASCII(c) − 48`
- * (`'A'` vale 17, `'Z'` vale 42), o que coincide com o módulo 11 numérico para um CNPJ só de
- * dígitos. Mesma entrada, mesmo resultado.
- *
  * @param raw - O CNPJ com máscara ou sem ela, em maiúsculas ou minúsculas.
- * @returns `true` se o valor normalizado tem 14 caracteres, as 12 primeiras posições em
- * `[0-9A-Z]`, os 2 dígitos verificadores numéricos e corretos, e não é um único dígito repetido
- * 14 vezes; `false` caso contrário, inclusive para vazio e para texto só de separadores.
- *
+ * @returns `true` se o valor normalizado tem 14 caracteres, as 12 primeiras posições em `[0-9A-Z]`,
+ *   os 2 dígitos verificadores numéricos e corretos, e não é um único dígito repetido 14 vezes;
+ *   `false` caso contrário, inclusive para vazio e para texto só de separadores.
  * @example
  * ```ts
  * isValidCnpj('12.abc.345/01de-35'); // true
@@ -129,13 +118,9 @@ export const isValidCnpj = (raw: string): boolean => {
 
 /**
  * Valida e normaliza um CNPJ, com máscara ou sem ela e em qualquer caixa.
- *
- * Devolve sucesso exatamente quando {@link isValidCnpj} devolve `true` para a mesma entrada.
- *
  * @param raw - O CNPJ como recebido.
  * @returns `ok` com o {@link Cnpj} de 14 caracteres em maiúsculas, sem ponto, barra, hífen nem
- * espaço em branco; ou `err('invalid-cnpj')` quando a entrada não é um CNPJ válido.
- *
+ *   espaço em branco; ou `err('invalid-cnpj')` quando a entrada não é um CNPJ válido.
  * @example
  * ```ts
  * parse('11.222.333/0001-81'); // { ok: true, value: '11222333000181' }

@@ -1,9 +1,6 @@
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 
-// W0 RED (020-fin-categorization-ref · US1): o domínio Category ainda não existe.
-// Smart constructor (data-model.md:13) valida `name` (1..120) e `group` ∈ {despesa,receita,ajuste}
-// (D3 / research.md:18-21 — union EN-fechada, espelha o VO `entry-type` do statement #159).
 import * as Category from '#src/modules/financial/domain/category/category.ts';
 import * as CategoryId from '#src/modules/financial/domain/category/category-id.ts';
 import * as CostCenterId from '#src/modules/financial/domain/cost-center/cost-center-id.ts';
@@ -59,7 +56,6 @@ describe('financial/domain/category — smart constructor', () => {
   });
 });
 
-// #341: nível Centro de Custo → Categoria (3 níveis com o parentId do #147).
 describe('financial/domain/category — costCenterId (hierarquia 3 níveis · #341)', () => {
   it('CA1: create com costCenterId → categoria vinculada ao centro de custo', () => {
     const cc = CostCenterId.generate();

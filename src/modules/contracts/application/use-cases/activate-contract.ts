@@ -15,10 +15,6 @@ import type {
   DocumentRepositoryError,
 } from '../../domain/document/repository.ts';
 
-// CTR-USECASE-ACTIVATE-CONTRACT (ADR-0023, RN-CV-02): ativa um contrato `Pending`
-// somente quando há documento `signed_contract` `Active` vinculado. O evento
-// `ContractActivated` é persistido junto do estado via `contractRepo.save`.
-
 export type ActivateContractCommand = Readonly<{
   contractId: string;
   signedAt: string;
@@ -59,11 +55,9 @@ export const activateContract =
     if (!loaded.ok) return loaded;
     if (loaded.value === null) return err('contract-not-found');
 
-    // Narrowing inline na union discriminada — só `Pending` ativa (RN-CV-01/CV-02).
     const contract = loaded.value;
     if (contract.status !== 'Pending') return err('contract-not-pending');
 
-    // RN-CV-02: exige documento assinado do contrato (`signed_contract` Active).
     const docs = await deps.documentRepo.findByParent('Contract', contractIdR.value);
     if (!docs.ok) return docs;
     const hasSignedContract = docs.value.some(

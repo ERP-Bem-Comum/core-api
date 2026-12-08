@@ -1,16 +1,3 @@
-/**
- * W0 RED — REP / #590 "Fluxo de Caixa" (Slice B). Borda GET /api/v2/reports/cashflow/chart — SÉRIE
- * TEMPORAL: as mesmas Saídas (Payables) do Slice A, agora com uma DIMENSÃO DE MÊS
- * (`Installments_dueDate`). Resposta = ARRAY plano de linhas datadas (sem envelope). RED por
- * inexistência da rota/dep `listCashflowChart` no módulo `reports`.
- *
- * CA1: 200 com array de linhas datadas; shape LEGADO das 7 chaves (as 6 do Slice A + o mês).
- * CA2: RBAC — sem `fiscal-document:read` → 403.
- * CA3: contrato de saída LEGADO fechado (7 colunas por linha); `Installments_dueDate` é date.
- * CA4: os 10 filtros (AND, id-suffixed) viram o mesmo CashflowFilter repassado ao reader.
- * CA5..CA7: validação de borda (uuid/data/enum → 400).
- */
-
 import { describe, it, before, after } from 'node:test';
 import { strict as assert } from 'node:assert';
 import type { preHandlerAsyncHookHandler, LightMyRequestResponse } from 'fastify';
@@ -62,7 +49,6 @@ interface AppHandle {
   teardown: () => Promise<void>;
 }
 let handle: AppHandle;
-// Captura o filtro que a borda repassa ao reader — prova o parse+map da querystring.
 let lastFilter: CashflowFilter | undefined;
 
 before(async () => {
@@ -107,7 +93,6 @@ const get = (perm: string, query = ''): Promise<LightMyRequestResponse> =>
     headers: { authorization: `Bearer ${perm}` },
   });
 
-// UUIDs válidos para os filtros de ref.
 const U = {
   program: 'a0000000-0000-4000-8000-00000000a001',
   budgetPlan: 'b0000000-0000-4000-8000-00000000b001',
@@ -133,7 +118,6 @@ describe('reports/http — GET /reports/cashflow/chart (REP · #590 · Slice B)'
     assert.equal(first['REALIZED'], 150000);
     assert.equal(first['EXPECTED'], 300000);
     assert.equal(first['Installments_dueDate'], '2026-01-01');
-    // grupo sem categoria/subcategoria → refs/nomes null (degradação graciosa), mês presente.
     assert.equal(body[2]!['Category_id'], null);
     assert.equal(body[2]!['SubCategory_name'], null);
     assert.equal(body[2]!['Installments_dueDate'], '2026-02-01');

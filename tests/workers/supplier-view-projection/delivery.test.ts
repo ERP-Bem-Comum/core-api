@@ -1,10 +1,3 @@
-/**
- * WORKER-SUPPLIER-PROJECTION · W0 — o EventDelivery do composition root (consumer
- * 'financial-supplier-view') cola o evento do `par_outbox` ao `applySupplierEvent` do financial.
- *
- * DEVE FALHAR em W0 (`src/workers/supplier-view-projection/delivery.ts` inexistente).
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 

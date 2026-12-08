@@ -1,16 +1,3 @@
-/**
- * FIN-RECON-EXECUTOR-NAME (#207) — CA5 (parte unit): degradação graciosa do `resolveUserName`.
- *
- * `resolveUserName` é o helper de composição síncrona (ADR-0032) que a borda usa para resolver o
- * nome de um usuário a partir do `AuthUserReadPort`. Deve devolver `null` (NUNCA throw / 5xx) quando:
- *   - o port é nulo (não injetado);
- *   - o id é nulo;
- *   - o usuário não existe (port → ok(null));
- *   - o usuário existe mas o nome é nulo;
- *   - o port falha (err);
- * e o NOME quando o usuário existe com nome.
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 

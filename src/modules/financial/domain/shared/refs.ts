@@ -2,16 +2,9 @@ import { type Result, ok, err } from '../../../../shared/primitives/result.ts';
 import { isUuidV4 } from '../../../../shared/utils/id.ts';
 import type { Brand } from '../../../../shared/primitives/brand.ts';
 
-// Refs cross-BC leves (ADR-0001/0031): o Financeiro guarda contrato/plano/categoria/programa
-// por ID branded, sem importar o domínio dono. Rehydrate-only — o ID nasce no módulo dono.
-// `SupplierRef` é reusado de `partners/public-api/refs.ts` (não recriado aqui).
-// Validação só de formato (UUID v4) — clarify Q2.
-
 export type ContractRef = Brand<string, 'ContractRef'>;
 export type BudgetPlanRef = Brand<string, 'BudgetPlanRef'>;
 export type CategoryRef = Brand<string, 'CategoryRef'>;
-// Subcategoria = folha da árvore do plano (#502). Ref opaco por formato (UUID v4), sem acoplamento
-// ao módulo dono (budget-plans) — o pertencimento ao plano é resolvido na leitura (S5), não aqui.
 export type SubcategoryRef = Brand<string, 'SubcategoryRef'>;
 export type CostCenterRef = Brand<string, 'CostCenterRef'>;
 export type ProgramRef = Brand<string, 'ProgramRef'>;

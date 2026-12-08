@@ -1,9 +1,3 @@
-/**
- * W0 RED (020-fin-categorization-ref · US2) — borda HTTP: GET /api/v2/financial/cost-centers.
- * Smoke: rota existe + RBAC. Com `reference:read` → 200 com [{id,code,name}] ordenado por code;
- * sem a permissão → 403. (contracts/categorization-read.md · FR-002, slug reference:read.)
- */
-
 import { describe, it, before, after } from 'node:test';
 import { strict as assert } from 'node:assert';
 import type { preHandlerAsyncHookHandler } from 'fastify';

@@ -1,12 +1,3 @@
-/**
- * Agregado User (modulo auth) - transicoes puras.
- *
- * Module-as-namespace (Padrao D). Decisoes: handbook/domain/auth/design-decisions.md (DD-USER-01..05).
- * Transicoes sensiveis aceitam `ActiveUser` (fail-closed por tipo); retornam `{ user, event }`.
- * `at: Date` injetado (Clock no use case, nunca `new Date()` aqui). Senha nunca em claro no dominio.
- * ASCII puro.
- */
-
 import { type Result, ok, err } from '../../../../../shared/primitives/result.ts';
 import { immutable } from '../../../../../shared/primitives/immutable.ts';
 import type { UserId } from '../user-id.ts';
@@ -30,7 +21,6 @@ import type {
   UserProfileUpdated,
 } from './events.ts';
 
-// Reexporta os tipos do agregado para consumo via namespace (`import * as User`).
 export type { ActiveUser, DisabledUser, User, UserProfile } from './types.ts';
 export type { UserError } from './errors.ts';
 export type {
@@ -50,10 +40,6 @@ export type RegisterInput = Readonly<{
   email: Email;
   passwordHash: PasswordHash;
   roles: readonly Role[];
-  // Perfil legado opcional (AUTH-ETL-USER-FIELDS #277): factory de reconstituicao (Evans, DDD,
-  // p.82). Ausente/null no self-register/OIDC -> tudo null (retrocompat, CA4). VOs ja validados;
-  // a parse + DEGRADACAO de cpf/telephone invalido acontece no use case provisionLegacyUser, nao
-  // aqui. `collaboratorRef` (string sem FK, ADR-0006) alimenta `collaboratorId` do agregado.
   name?: string | null;
   cpf?: Cpf | null;
   telephone?: Telephone | null;
@@ -61,9 +47,6 @@ export type RegisterInput = Readonly<{
   collaboratorRef?: string | null;
 }>;
 
-// Criacao administrativa (spec 005, US3): perfil completo + hash placeholder (sem senha real).
-// O `unusablePasswordHash` (gerado no composition root, argon2 de bytes aleatorios descartados)
-// NUNCA autentica. roles=[] (concessao e operacao separada). status='active' (FR-005).
 export type CreateByAdminInput = Readonly<{
   id: UserId;
   email: Email;
@@ -88,8 +71,6 @@ export const register = (
     email: input.email,
     passwordHash: input.passwordHash,
     roles: dedupeRoles(input.roles),
-    // Perfil do legado quando presente (ETL #277); default null preserva self-register/OIDC (CA4).
-    // create-user-by-admin continua usando `create` (perfil obrigatorio), nao este caminho.
     name: input.name ?? null,
     cpf: input.cpf ?? null,
     telephone: input.telephone ?? null,
@@ -106,8 +87,6 @@ export const register = (
   return { user, event };
 };
 
-// Criacao administrativa (spec 005, US3): ActiveUser com perfil completo e hash PLACEHOLDER.
-// O `unusablePasswordHash` nunca autentica (ver create-user-by-admin / security design).
 export const create = (
   input: CreateByAdminInput,
   at: Date,
@@ -182,9 +161,6 @@ export const assignRole = (
   return { user: next, event };
 };
 
-// Revoga um papel (spec 006 US4, par do assignRole). Idempotente: se o usuario NAO
-// possui o roleId, devolve { user, event: null } (sem copia). Se possui, devolve novo
-// user com o role filtrado + RoleRevoked.
 export const revokeRole = (
   user: ActiveUser,
   roleId: RoleId,
@@ -202,11 +178,6 @@ export const revokeRole = (
   return { user: next, event };
 };
 
-// ─── Perfil administrativo (spec 005) ──────────────────────────────────────────
-
-// Patch parcial de perfil: campo `undefined` mantem o valor atual; presente (inclusive
-// null em collaboratorId) sobrescreve. name/email/cpf/telephone ja chegam como VO/string
-// validados (a unicidade de email e checada no use case, nao aqui).
 export type UpdateProfileInput = Readonly<{
   name?: string;
   email?: Email;
@@ -218,9 +189,6 @@ export type UpdateProfileInput = Readonly<{
 const profileEvent = (userId: UserId, at: Date): UserProfileUpdated =>
   immutable({ type: 'UserProfileUpdated' as const, userId, occurredAt: at });
 
-// Aceita User (active ou disabled): admin pode editar o perfil de um usuario inativo.
-// Patch parcial: so as chaves presentes (!== undefined) sobrescrevem; null em collaboratorId
-// limpa o vinculo. Preserva o estado (status/disabledAt) via narrowing por discriminante.
 export const updateProfile = (
   user: User,
   patch: UpdateProfileInput,
@@ -250,7 +218,6 @@ export const setPhoto = (
   return { user: next, event: profileEvent(user.id, at) };
 };
 
-// Reativacao: DisabledUser -> ActiveUser (par do `disable`). Idempotente no use case.
 export const enable = (
   user: DisabledUser,
   at: Date,
