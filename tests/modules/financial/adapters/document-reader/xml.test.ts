@@ -14,6 +14,9 @@ import {
   MALFORMED_XML,
   UNKNOWN_XML,
   BILLION_LAUGHS,
+  NFSE_DECLARATION_ENCODING_FIRST,
+  NFSE_TEXT_AFTER_ROOT,
+  NFSE_CONTROL_CHARACTER,
 } from './_fixtures/xml-fixtures.ts';
 
 const ALLOWED_KEYS = new Set<string>([
@@ -84,6 +87,28 @@ describe('financial/adapters/document-reader/xml', () => {
   it('CA3: XML válido sem schema fiscal reconhecível → err(malformed-document) (cascata cai p/ nativo)', async () => {
     const reader = createXmlDocumentReader();
     const r = await reader.read({ bytes: UNKNOWN_XML.bytes() });
+    assert.equal(r.ok, false);
+    if (!r.ok) assert.equal(r.error, 'malformed-document');
+  });
+
+  it('declaração com encoding antes de version continua sendo lida', async () => {
+    const reader = createXmlDocumentReader();
+    const r = await reader.read({ bytes: NFSE_DECLARATION_ENCODING_FIRST.bytes() });
+    assert.equal(r.ok, true);
+    if (!r.ok) return;
+    assert.equal(r.value.documentNumber, NFSE_DECLARATION_ENCODING_FIRST.expectedDocumentNumber);
+  });
+
+  it('texto depois do elemento raiz → err(malformed-document)', async () => {
+    const reader = createXmlDocumentReader();
+    const r = await reader.read({ bytes: NFSE_TEXT_AFTER_ROOT.bytes() });
+    assert.equal(r.ok, false);
+    if (!r.ok) assert.equal(r.error, 'malformed-document');
+  });
+
+  it('caractere de controle no conteúdo → err(malformed-document)', async () => {
+    const reader = createXmlDocumentReader();
+    const r = await reader.read({ bytes: NFSE_CONTROL_CHARACTER.bytes() });
     assert.equal(r.ok, false);
     if (!r.ok) assert.equal(r.error, 'malformed-document');
   });

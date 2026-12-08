@@ -1,4 +1,5 @@
-import { XMLParser, XMLValidator } from 'fast-xml-parser';
+import { XMLParser } from 'fast-xml-parser';
+import { SyntaxValidator } from 'fast-xml-validator';
 import { ok, err } from '../../../../shared/primitives/result.ts';
 import type { Result } from '../../../../shared/primitives/result.ts';
 import * as Money from '../../../../shared/kernel/money.ts';
@@ -19,6 +20,16 @@ const parser = new XMLParser({
 });
 
 export const MAX_BYTES = 8 * 1024 * 1024;
+
+const syntaxValidator = new SyntaxValidator({ xmlDeclaration: { argPosition: false } });
+
+const isWellFormed = (xml: string): boolean => {
+  try {
+    return syntaxValidator.validate(xml);
+  } catch {
+    return false;
+  }
+};
 
 type Node = Readonly<Record<string, unknown>>;
 const asNode = (v: unknown): Node | undefined =>
@@ -158,7 +169,7 @@ export const createXmlDocumentReader = (): DocumentReaderPort => ({
 
     const xml = decodeBytes(input.bytes);
     if (/<!DOCTYPE/i.test(xml)) return err('malformed-document');
-    if (XMLValidator.validate(xml) !== true) return err('malformed-document');
+    if (!isWellFormed(xml)) return err('malformed-document');
 
     const root = parseRoot(xml);
     if (root === undefined) return err('malformed-document');

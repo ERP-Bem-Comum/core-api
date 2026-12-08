@@ -173,3 +173,22 @@ const BILLION_LAUGHS_XML = `<?xml version="1.0"?>
 export const BILLION_LAUGHS = {
   bytes: (): Uint8Array => toUtf8(BILLION_LAUGHS_XML),
 } as const;
+
+export const NFSE_DECLARATION_ENCODING_FIRST = {
+  bytes: (): Uint8Array =>
+    toUtf8(
+      NFSE_XML.replace(
+        '<?xml version="1.0" encoding="UTF-8"?>',
+        '<?xml encoding="UTF-8" version="1.0"?>',
+      ),
+    ),
+  expectedDocumentNumber: NFSE_NACIONAL.expected.documentNumber,
+} as const;
+
+export const NFSE_TEXT_AFTER_ROOT = {
+  bytes: (): Uint8Array => toUtf8(`${NFSE_XML}resto`),
+} as const;
+
+export const NFSE_CONTROL_CHARACTER = {
+  bytes: (): Uint8Array => toUtf8(NFSE_XML.replace('<emit>', '<emit>\u0001')),
+} as const;
