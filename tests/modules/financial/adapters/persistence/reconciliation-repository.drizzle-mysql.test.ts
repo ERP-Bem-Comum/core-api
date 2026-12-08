@@ -203,6 +203,74 @@ if (!process.env['MYSQL_INTEGRATION']) {
       assert.equal(stored2.ok && stored2.value?.status === 'Undone', true);
     });
 
+    it('findActiveItemsByTransactions devolve os itens só das conciliações ativas das transações pedidas', async () => {
+      const cedenteId = await seedActiveAccount();
+      const firstPayableId = await seedPaidPayable(700);
+      const secondPayableId = await seedPaidPayable(300);
+      const undonePayableId = await seedPaidPayable(500);
+      const activeTxId = await seedTransaction(cedenteId, 1000);
+      const undoneTxId = await seedTransaction(cedenteId, 500);
+      const pendingTxId = await seedTransaction(cedenteId, 900);
+      const otherTxId = await seedTransaction(cedenteId, 400);
+      const otherPayableId = await seedPaidPayable(400);
+
+      const d = deps();
+      const reconciledBy = '99999999-9999-4999-8999-999999999999';
+      const active = await confirmReconciliation(d)({
+        transactionId: activeTxId,
+        payableIds: [firstPayableId, secondPayableId],
+        reconciledBy,
+      });
+      assert.equal(active.ok, true, JSON.stringify(active));
+      if (!active.ok) return;
+      const undone = await confirmReconciliation(d)({
+        transactionId: undoneTxId,
+        payableIds: [undonePayableId],
+        reconciledBy,
+      });
+      assert.equal(undone.ok, true, JSON.stringify(undone));
+      if (!undone.ok) return;
+      const reverted = await undoReconciliation(d)({
+        reconciliationId: String(undone.value.reconciliationId),
+        undoneBy: reconciledBy,
+      });
+      assert.equal(reverted.ok, true, JSON.stringify(reverted));
+      const other = await confirmReconciliation(d)({
+        transactionId: otherTxId,
+        payableIds: [otherPayableId],
+        reconciledBy,
+      });
+      assert.equal(other.ok, true, JSON.stringify(other));
+
+      const found = await d.reconciliationRepo.findActiveItemsByTransactions([
+        activeTxId,
+        undoneTxId,
+        pendingTxId,
+      ]);
+      assert.equal(found.ok, true, JSON.stringify(found));
+      if (!found.ok) return;
+      const byPayable = found.value.toSorted((a, b) => a.payableId.localeCompare(b.payableId));
+      const expected = [
+        { payableId: firstPayableId, reconciledValueCents: 700 },
+        { payableId: secondPayableId, reconciledValueCents: 300 },
+      ]
+        .map((item) => ({
+          transactionId: activeTxId,
+          reconciliationId: String(active.value.reconciliationId),
+          ...item,
+        }))
+        .toSorted((a, b) => a.payableId.localeCompare(b.payableId));
+      assert.deepEqual(
+        byPayable.map((item) => ({ ...item })),
+        expected,
+      );
+    });
+
+    it('findActiveItemsByTransactions sem ids devolve lista vazia', async () => {
+      const found = await deps().reconciliationRepo.findActiveItemsByTransactions([]);
+      assert.deepEqual(found, { ok: true, value: [] });
+    });
+
     it('CA11: guard FR-015 — conta encerrada → account-closed, sem efeito colateral', async () => {
       const cedenteId = await seedActiveAccount();
       const payableId = await seedPaidPayable(2000);

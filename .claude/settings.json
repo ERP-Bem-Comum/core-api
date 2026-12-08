@@ -9,8 +9,7 @@
   },
   "permissions": {
     "allow": [
-      "Skill(estado-do-repo)",
-      "Bash(node --enable-source-maps */scripts/claude/repo-state.ts)"
+      "Skill(estado-do-repo)"
     ],
     "deny": [
       "Read(./.env)",

@@ -61,6 +61,7 @@ const SUITES: Readonly<Record<string, Suite>> = {
     'tests/modules/auth/adapters/persistence/user-query.drizzle.test.ts',
     'tests/modules/auth/adapters/persistence/role-repository.drizzle.test.ts',
     'tests/modules/auth/adapters/persistence/approver-authority.drizzle.test.ts',
+    'tests/modules/auth/adapters/persistence/remove-etl-mass-approver-permission.drizzle.test.ts',
     'tests/modules/auth/adapters/persistence/schema-hardening.test.ts',
     'tests/modules/auth/adapters/persistence/login-lockout-store.drizzle.test.ts',
     'tests/modules/auth/adapters/persistence/password-reset-token-repository.drizzle.test.ts',

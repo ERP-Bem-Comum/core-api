@@ -843,6 +843,69 @@ const applyEdits = (text: string, edits: readonly TextEdit[]): string =>
     .sort((a, b) => b.start - a.start)
     .reduce((acc, e) => acc.slice(0, e.start) + e.text + acc.slice(e.end), text);
 
+const OPENS_BLOCK = /[{([]$/;
+
+const CLOSES_BLOCK = /^[})\]]/;
+
+const isBlankLine = (text: string, start: number, end: number): boolean =>
+  text.slice(start, end).trim() === '';
+
+const previousLineStart = (text: string, lineStart: number): number =>
+  lineStart <= 1 ? 0 : lineStartOf(text, lineStart - 1);
+
+const blankRunAround = (text: string, seam: number): Readonly<{ start: number; end: number }> => {
+  let start = seam;
+  while (start > 0 && isBlankLine(text, previousLineStart(text, start), start - 1)) {
+    start = previousLineStart(text, start);
+  }
+  let end = seam;
+  while (end < text.length) {
+    const lineEnd = lineEndOf(text, end);
+    if (lineEnd >= text.length || !isBlankLine(text, end, lineEnd)) break;
+    end = lineEnd + 1;
+  }
+  return { start, end };
+};
+
+const collapsedAt = (text: string, seam: number): Readonly<{ text: string; start: number }> => {
+  const { start, end } = blankRunAround(text, seam);
+  const blanks = text.slice(start, end).split('\n').length - 1;
+  if (blanks === 0) return { text, start };
+  const before = start === 0 ? null : text.slice(previousLineStart(text, start), start - 1);
+  const after = end >= text.length ? null : text.slice(end, lineEndOf(text, end));
+  const flush =
+    before === null ||
+    OPENS_BLOCK.test(before.trimEnd()) ||
+    after === null ||
+    CLOSES_BLOCK.test(after.trimStart());
+  const kept = flush ? 0 : 1;
+  return blanks <= kept
+    ? { text, start }
+    : { text: text.slice(0, start) + '\n'.repeat(kept) + text.slice(end), start };
+};
+
+const removalSeams = (text: string, edits: readonly TextEdit[]): readonly number[] => {
+  let shift = 0;
+  const seams = new Set<number>();
+  for (const e of [...edits].sort((a, b) => a.start - b.start)) {
+    const atLineStart = e.start === 0 || text[e.start - 1] === '\n';
+    if (e.text === '' && atLineStart) seams.add(e.start + shift);
+    shift += e.text.length - (e.end - e.start);
+  }
+  return [...seams].sort((a, b) => b - a);
+};
+
+const applyEditsCollapsingBlanks = (text: string, edits: readonly TextEdit[]): string => {
+  const applied = applyEdits(text, edits);
+  let handledFrom = Number.POSITIVE_INFINITY;
+  return removalSeams(text, edits).reduce((acc, seam) => {
+    if (seam >= handledFrom) return acc;
+    const next = collapsedAt(acc, seam);
+    handledFrom = next.start;
+    return next.text;
+  }, applied);
+};
+
 const strippedText = (sf: SourceFile, scope: CommentScope): string => {
   const lexemes = lexemesOf(sf);
   const context = { scope, nodes: outermostNodeByTokenStart(sf) };
@@ -851,7 +914,7 @@ const strippedText = (sf: SourceFile, scope: CommentScope): string => {
     const edit = findings.length === 0 ? null : editFor(sf, lexeme, findings, scope);
     return edit === null ? [] : [edit];
   });
-  return applyEdits(sf.text, edits);
+  return applyEditsCollapsingBlanks(sf.text, edits);
 };
 
 /**
