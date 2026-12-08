@@ -1,4 +1,3 @@
-import { XMLParser, XMLValidator } from 'fast-xml-parser';
 import { ok, err } from '../../../../shared/primitives/result.ts';
 import type { Result } from '../../../../shared/primitives/result.ts';
 import * as Money from '../../../../shared/kernel/money.ts';
@@ -11,20 +10,13 @@ import type {
   DocumentReaderPort,
   DocumentReaderInput,
 } from '../../application/ports/document-reader.ts';
-
-const parser = new XMLParser({
-  ignoreAttributes: true,
-  parseTagValue: false,
-  processEntities: true,
-});
+import type { XmlDocumentOpener, XmlElement } from './xml-document.ts';
 
 export const MAX_BYTES = 8 * 1024 * 1024;
 
-type Node = Readonly<Record<string, unknown>>;
-const asNode = (v: unknown): Node | undefined =>
-  typeof v === 'object' && v !== null && !Array.isArray(v) ? (v as Node) : undefined;
-const asStr = (v: unknown): string | undefined =>
-  typeof v === 'string' ? v : typeof v === 'number' ? String(v) : undefined;
+export type XmlDocumentReaderDeps = Readonly<{
+  xmlDocuments: XmlDocumentOpener;
+}>;
 
 const decimalToCents = (raw: string | undefined): number | undefined => {
   if (raw === undefined) return undefined;
@@ -47,10 +39,10 @@ const toMoney = (
   return m.ok ? ok(m.value) : err('malformed-document');
 };
 
-const buildSupplier = (emit: Node | undefined): SupplierIdentity | undefined => {
+const buildSupplier = (emit: XmlElement | undefined): SupplierIdentity | undefined => {
   if (emit === undefined) return undefined;
-  const legalName = asStr(emit['xNome']);
-  const taxId = asStr(emit['CNPJ']) ?? asStr(emit['CPF']);
+  const legalName = emit.text('xNome');
+  const taxId = emit.text('CNPJ') ?? emit.text('CPF');
   if (legalName === undefined || taxId === undefined) return undefined;
   return { legalName, taxId };
 };
@@ -75,30 +67,22 @@ const decodeBytes = (bytes: Uint8Array): string => {
   }
 };
 
-const parseRoot = (xml: string): Node | undefined => {
-  try {
-    return asNode(parser.parse(xml));
-  } catch {
-    return undefined;
-  }
-};
-
-const mapNfse = (infNFSe: Node): Result<DocumentReaderResult, DocumentReaderError> => {
-  const infDPS = asNode(asNode(infNFSe['DPS'])?.['infDPS']);
-  const emit = asNode(infNFSe['emit']) ?? asNode(infDPS?.['prest']);
-  const dpsValores = asNode(infDPS?.['valores']);
-  const vServ = asStr(asNode(dpsValores?.['vServPrest'])?.['vServ']);
+const mapNfse = (infNFSe: XmlElement): Result<DocumentReaderResult, DocumentReaderError> => {
+  const infDPS = infNFSe.child('DPS')?.child('infDPS');
+  const emit = infNFSe.child('emit') ?? infDPS?.child('prest');
+  const dpsValores = infDPS?.child('valores');
+  const vServ = dpsValores?.child('vServPrest')?.text('vServ');
 
   const gross = toMoney(decimalToCents(vServ));
   if (!gross.ok) return gross;
 
   const retentions: Retention.Retention[] = [];
-  const tribMun = asNode(asNode(dpsValores?.['trib'])?.['tribMun']);
-  const tpRet = asStr(tribMun?.['tpRetISSQN']);
+  const tribMun = dpsValores?.child('trib')?.child('tribMun');
+  const tpRet = tribMun?.text('tpRetISSQN');
   if (tribMun !== undefined && (tpRet === '2' || tpRet === '3')) {
     const baseCents = decimalToCents(vServ);
-    const rateBps = decimalToCents(asStr(tribMun['pAliq']));
-    const valueCents = decimalToCents(asStr(tribMun['vISSQN']));
+    const rateBps = decimalToCents(tribMun.text('pAliq'));
+    const valueCents = decimalToCents(tribMun.text('vISSQN'));
     if (baseCents !== undefined && rateBps !== undefined && valueCents !== undefined) {
       const r = Retention.create({ type: 'ISS', baseCents, rateBps, valueCents });
       if (!r.ok) return err('malformed-document');
@@ -106,10 +90,10 @@ const mapNfse = (infNFSe: Node): Result<DocumentReaderResult, DocumentReaderErro
     }
   }
 
-  const documentNumber = asStr(infNFSe['nNFSe']);
+  const documentNumber = infNFSe.text('nNFSe');
   const supplier = buildSupplier(emit);
-  const competence = buildCompetence(asStr(infDPS?.['dCompet']));
-  const issueDate = toDate(asStr(infDPS?.['dhEmi']));
+  const competence = buildCompetence(infDPS?.text('dCompet'));
+  const issueDate = toDate(infDPS?.text('dhEmi'));
 
   if (documentNumber === undefined && supplier === undefined && gross.value === undefined) {
     return err('malformed-document');
@@ -126,17 +110,17 @@ const mapNfse = (infNFSe: Node): Result<DocumentReaderResult, DocumentReaderErro
   });
 };
 
-const mapNfe = (infNFe: Node): Result<DocumentReaderResult, DocumentReaderError> => {
-  const ide = asNode(infNFe['ide']);
-  const emit = asNode(infNFe['emit']);
-  const vNF = asStr(asNode(asNode(infNFe['total'])?.['ICMSTot'])?.['vNF']);
+const mapNfe = (infNFe: XmlElement): Result<DocumentReaderResult, DocumentReaderError> => {
+  const ide = infNFe.child('ide');
+  const emit = infNFe.child('emit');
+  const vNF = infNFe.child('total')?.child('ICMSTot')?.text('vNF');
 
   const gross = toMoney(decimalToCents(vNF));
   if (!gross.ok) return gross;
 
-  const documentNumber = asStr(ide?.['nNF']);
+  const documentNumber = ide?.text('nNF');
   const supplier = buildSupplier(emit);
-  const issueDate = toDate(asStr(ide?.['dhEmi']));
+  const issueDate = toDate(ide?.text('dhEmi'));
 
   if (documentNumber === undefined && supplier === undefined && gross.value === undefined) {
     return err('malformed-document');
@@ -151,23 +135,23 @@ const mapNfe = (infNFe: Node): Result<DocumentReaderResult, DocumentReaderError>
   });
 };
 
-export const createXmlDocumentReader = (): DocumentReaderPort => ({
+export const createXmlDocumentReader = (deps: XmlDocumentReaderDeps): DocumentReaderPort => ({
   read: async (input: DocumentReaderInput) => {
     if (input.bytes.length === 0) return err('empty-input');
     if (input.bytes.length > MAX_BYTES) return err('source-too-large');
 
     const xml = decodeBytes(input.bytes);
     if (/<!DOCTYPE/i.test(xml)) return err('malformed-document');
-    if (XMLValidator.validate(xml) !== true) return err('malformed-document');
 
-    const root = parseRoot(xml);
-    if (root === undefined) return err('malformed-document');
+    const opened = deps.xmlDocuments.open(xml);
+    if (!opened.ok) return err('malformed-document');
+    const document = opened.value;
 
-    const infNFSe = asNode(asNode(root['NFSe'])?.['infNFSe']);
+    const infNFSe = document.child('NFSe')?.child('infNFSe');
     if (infNFSe !== undefined) return mapNfse(infNFSe);
 
-    const nfe = asNode(asNode(root['nfeProc'])?.['NFe']) ?? asNode(root['NFe']);
-    const infNFe = asNode(nfe?.['infNFe']);
+    const nfe = document.child('nfeProc')?.child('NFe') ?? document.child('NFe');
+    const infNFe = nfe?.child('infNFe');
     if (infNFe !== undefined) return mapNfe(infNFe);
 
     return err('malformed-document');

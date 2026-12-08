@@ -36,7 +36,6 @@ const pixKeySchema = z.object({
 /** Detalhe — espelha o schema `Financier` legado + payment target (US1). */
 export const financierDetailSchema = z.object({
   id: uuidV4(),
-  legacyId: z.number().int().nullable(),
   name: z.string(),
   corporateName: z.string(),
   legalRepresentative: z.string(),

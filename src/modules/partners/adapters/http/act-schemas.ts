@@ -25,7 +25,6 @@ const pixKeySchema = z.object({
 /** Detalhe do Acordo. */
 export const actDetailSchema = z.object({
   id: uuidV4(),
-  legacyId: z.number().int().nullable(),
   actNumber: z.string(),
   name: z.string(),
   email: z.string(),

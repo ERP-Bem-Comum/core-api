@@ -33,9 +33,24 @@ my $node = '';
 for my $dir (split /:/, ($ENV{PATH} // '')) {
   if (length $dir && -f "$dir/node" && -x _) { $node = "$dir/node"; last }
 }
+sub by_version {
+  my @a = @{ $a->[0] };
+  my @b = @{ $b->[0] };
+  while (@a || @b) {
+    my $cmp = (shift(@a) // 0) <=> (shift(@b) // 0);
+    return $cmp if $cmp;
+  }
+  return $a->[2] <=> $b->[2];
+}
+
 unless ($node) {
-  my @fnm = sort glob("$ENV{HOME}/.local/share/fnm/node-versions/*/installation/bin");
-  $node = "$fnm[-1]/node" if @fnm;
+  my @all = glob("$ENV{HOME}/.local/share/fnm/node-versions/*/installation/bin");
+  my @fnm = map { $_->[1] }
+    sort by_version
+    map { m{/node-versions/v?(\d+(?:\.\d+)*)([-+][^/]*)?/installation/bin\z} ? [[split /\./, $1], $_, ($2 // '') eq '' ? 1 : 0] : () }
+    @all;
+  my @pick = @fnm ? @fnm : @all;
+  $node = "$pick[-1]/node" if @pick;
 }
 exit 0 unless length $node && -x $node;
 

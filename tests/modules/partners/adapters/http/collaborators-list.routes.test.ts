@@ -133,7 +133,7 @@ describe('COLLABORATORS-HTTP-LIST (P1b) — GET /api/v1/collaborators', () => {
     assert.equal(body.meta.totalPages, 1);
     assert.equal(body.meta.itemCount, 3);
     const first = body.items[0]!;
-    assert.ok('legacyId' in first);
+    assert.equal('legacyId' in first, false);
     assert.ok('active' in first);
     assert.ok('createdAt' in first);
     await teardown();
