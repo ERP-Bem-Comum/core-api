@@ -43,7 +43,15 @@ const MALFORMED: Readonly<Record<string, string>> = {
   '& solto no texto': '<nota><nome>A & B</nome></nota>',
   'atributo sem aspas': '<nota Id=N1/>',
   'atributo duplicado': '<nota Id="1" Id="2"/>',
+  'DOCTYPE com entidade declarada': '<!DOCTYPE nota [<!ENTITY a "b">]><nota><v>&a;</v></nota>',
+  'DOCTYPE sem entidade': `${DECLARATION}<!DOCTYPE nota><nota/>`,
 };
+
+const DETAILS = `${DECLARATION}
+<ns2:nota xmlns:ns2="urn:exemplo">
+  <ns2:valor moeda="BRL">10.50</ns2:valor>
+  <ns2:descricao><![CDATA[a < b & c]]></ns2:descricao>
+</ns2:nota>`;
 
 export const runXmlDocumentOpenerContract = (
   label: string,
@@ -97,6 +105,35 @@ export const runXmlDocumentOpenerContract = (
         const root = openInvoice().child('nota');
         assert.equal(root?.child('inexistente'), undefined);
         assert.equal(root?.text('inexistente'), undefined);
+      });
+
+      it('elemento com prefixo de namespace é achado pelo nome com o prefixo', () => {
+        const opened = makeOpener().open(DETAILS);
+        assert.equal(opened.ok && opened.value.child('ns2:nota') !== undefined, true);
+      });
+
+      it('text de folha com atributo devolve só o texto', () => {
+        const opened = makeOpener().open(DETAILS);
+        assert.equal(opened.ok && opened.value.child('ns2:nota')?.text('ns2:valor'), '10.50');
+      });
+
+      it('text de seção CDATA devolve o conteúdo literal', () => {
+        const opened = makeOpener().open(DETAILS);
+        assert.equal(
+          opened.ok && opened.value.child('ns2:nota')?.text('ns2:descricao'),
+          'a < b & c',
+        );
+      });
+
+      it('a mesma instância abre vários documentos, e um mal formado não a estraga', () => {
+        const opener = makeOpener();
+        assert.equal(opener.open(INVOICE).ok, true);
+        assert.equal(opener.open('<nota>').ok, false);
+        const again = opener.open(INVOICE);
+        assert.equal(
+          again.ok && again.value.child('nota')?.child('cabecalho')?.text('numero'),
+          '0000000000042',
+        );
       });
 
       it('atributo não aparece como filho nem como texto', () => {

@@ -62,7 +62,7 @@ const importersOf = (library: string): readonly string[] =>
     .filter((file) => importSpecifiers(file).some((spec) => importsLibrary(spec, library)))
     .toSorted();
 
-describe('RUNTIME-LIBRARY-IMPORTERS — biblioteca de runtime fica atrás de uma abstração nossa', () => {
+describe('RUNTIME-LIBRARY-IMPORTERS — biblioteca de runtime só entra pelos importadores registrados', () => {
   it('toda dependência de runtime é framework da camada ou tem os importadores registrados', () => {
     const unclassified = runtimeDependencies().filter(
       (dep) => !LAYER_FRAMEWORKS.has(dep) && !(dep in LIBRARY_IMPORTERS),
@@ -70,8 +70,8 @@ describe('RUNTIME-LIBRARY-IMPORTERS — biblioteca de runtime fica atrás de uma
     assert.deepEqual(
       unclassified,
       [],
-      'Dependência de runtime nova: registre em LIBRARY_IMPORTERS o único arquivo que a importa ' +
-        '(o serviço atrás da abstração). O resto do código chama a abstração, não a biblioteca.',
+      'Dependência de runtime nova: registre em LIBRARY_IMPORTERS o arquivo que a importa, que ' +
+        'deve ser o serviço atrás de uma abstração nossa. O resto do código chama a abstração.',
     );
   });
 

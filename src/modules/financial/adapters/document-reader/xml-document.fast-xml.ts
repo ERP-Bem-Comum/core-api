@@ -5,6 +5,8 @@ import type { XmlDocumentOpener, XmlElement } from './xml-document.ts';
 
 type ParsedNode = Readonly<Record<string, unknown>>;
 
+const DOCTYPE_DECLARATION = /<!DOCTYPE/i;
+
 const isParsedNode = (value: unknown): value is ParsedNode =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 
@@ -32,6 +34,7 @@ export const createFastXmlDocumentOpener = (): XmlDocumentOpener => {
 
   return {
     open: (xml) => {
+      if (DOCTYPE_DECLARATION.test(xml)) return err('malformed-xml');
       try {
         validator.validate(xml);
         const parsed: unknown = parser.parse(xml);
