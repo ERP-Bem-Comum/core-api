@@ -16,6 +16,7 @@ import {
   BILLION_LAUGHS,
   NFSE_DECLARATION_ENCODING_FIRST,
   NFSE_TEXT_AFTER_ROOT,
+  NFSE_SECOND_ROOT_ELEMENT,
   NFSE_CONTROL_CHARACTER,
 } from './_fixtures/xml-fixtures.ts';
 
@@ -102,6 +103,13 @@ describe('financial/adapters/document-reader/xml', () => {
   it('texto depois do elemento raiz → err(malformed-document)', async () => {
     const reader = createXmlDocumentReader();
     const r = await reader.read({ bytes: NFSE_TEXT_AFTER_ROOT.bytes() });
+    assert.equal(r.ok, false);
+    if (!r.ok) assert.equal(r.error, 'malformed-document');
+  });
+
+  it('segundo elemento raiz → err(malformed-document)', async () => {
+    const reader = createXmlDocumentReader();
+    const r = await reader.read({ bytes: NFSE_SECOND_ROOT_ELEMENT.bytes() });
     assert.equal(r.ok, false);
     if (!r.ok) assert.equal(r.error, 'malformed-document');
   });

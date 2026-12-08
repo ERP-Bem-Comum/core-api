@@ -189,6 +189,10 @@ export const NFSE_TEXT_AFTER_ROOT = {
   bytes: (): Uint8Array => toUtf8(`${NFSE_XML}resto`),
 } as const;
 
+export const NFSE_SECOND_ROOT_ELEMENT = {
+  bytes: (): Uint8Array => toUtf8(`${NFSE_XML}<anexo/>`),
+} as const;
+
 export const NFSE_CONTROL_CHARACTER = {
   bytes: (): Uint8Array => toUtf8(NFSE_XML.replace('<emit>', '<emit>\u0001')),
 } as const;

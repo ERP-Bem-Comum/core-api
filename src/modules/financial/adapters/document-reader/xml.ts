@@ -21,7 +21,10 @@ const parser = new XMLParser({
 
 export const MAX_BYTES = 8 * 1024 * 1024;
 
-const syntaxValidator = new SyntaxValidator({ xmlDeclaration: { argPosition: false } });
+const syntaxValidator = new SyntaxValidator({
+  xmlDeclaration: { argPosition: false },
+  multipleRoots: false,
+});
 
 const isWellFormed = (xml: string): boolean => {
   try {
