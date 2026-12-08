@@ -141,7 +141,39 @@ describe('runOnce genérico', () => {
     );
     assert.deepEqual(
       events.map((event) => [event['level'], event['event'], event['eventId'], event['cause']]),
-      [[50, 'outbox-delivery-threw', 'e1', 'Error: rede caiu']],
+      [
+        [50, 'outbox-delivery-threw', 'e1', 'Error: rede caiu'],
+        [40, 'outbox-delivery-failed', 'e1', undefined],
+      ],
+    );
+  });
+
+  it('entrega que falha registra outbox-delivery-failed como aviso, com o motivo e a tentativa', async () => {
+    const { events } = await captureEvents(() =>
+      runOnce(
+        {
+          outbox: env.outbox,
+          delivery: delivery(
+            () => Promise.resolve(err(deliveryUnavailable('smtp recusou'))),
+            env.calls,
+          ),
+          rowToProcessed: okMap,
+          clock,
+          tag: '[t] ',
+        },
+        CONFIG,
+      ),
+    );
+    assert.deepEqual(
+      events.map((event) => [
+        event['level'],
+        event['event'],
+        event['eventId'],
+        event['reason'],
+        event['attempt'],
+        event['maxAttempts'],
+      ]),
+      [[40, 'outbox-delivery-failed', 'e1', 'DeliveryUnavailable', 1, CONFIG.maxAttempts]],
     );
   });
 

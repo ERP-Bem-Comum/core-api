@@ -2,6 +2,7 @@ src/jobs/auth/sync-permissions/run.ts
 src/jobs/contracts/renumber-by-vigencia/renumber.ts
 src/jobs/contracts/renumber-by-vigencia/run.ts
 src/jobs/contracts/sweeper/run.ts
+src/jobs/contracts/sweeper/sweeper.ts
 src/jobs/financial/payable-view-backfill/reader.ts
 src/jobs/financial/payable-view-backfill/run.ts
 src/jobs/financial/supplier-view-backfill/run.ts

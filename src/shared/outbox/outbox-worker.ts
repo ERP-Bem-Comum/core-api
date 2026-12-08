@@ -75,6 +75,18 @@ export const runOnce = async <P>(
           delivered += 1;
         } else {
           const newAttempt = row.attempts + 1;
+          recordEvent({
+            level: 'warn',
+            scope,
+            event: 'outbox-delivery-failed',
+            message: 'a entrega do evento falhou',
+            fields: {
+              eventId: row.eventId,
+              reason: deliveryResult.error.tag,
+              attempt: newAttempt,
+              maxAttempts: config.maxAttempts,
+            },
+          });
           if (newAttempt >= config.maxAttempts) {
             const dlqResult = await ops.moveToDeadLetter(
               row.eventId,

@@ -6,7 +6,7 @@ import { PROJECT_ROOT, isCommentLine, readSource, walkFiles } from '../support/s
 
 const SINGLE_WRITER = 'src/shared/observability/event-log.ts';
 const REGISTRY = 'tests/cleanup/event-log-direct-writers.txt';
-const DIRECT_STDERR_WRITE = /\bprocess\.stderr\.write\(/;
+const DIRECT_STDERR_WRITE = /\bstderr\b|\bconsole\.(?:error|warn|log|info|debug)\(/;
 
 const writesToStderr = (source: string): boolean =>
   source.split('\n').some((line) => !isCommentLine(line) && DIRECT_STDERR_WRITE.test(line));
@@ -42,5 +42,9 @@ describe('EVENT-LOG-SINGLE-WRITER — o log sai por um escritor só', () => {
     assert.equal(writesToStderr('  process.stderr.write(`${tag}falhou\\n`);'), true);
     assert.equal(writesToStderr(' * antes escrevia com process.stderr.write(linha)'), false);
     assert.equal(writesToStderr('recordEvent({ level: "info" });'), false);
+    assert.equal(writesToStderr("import { stderr } from 'node:process';"), true);
+    assert.equal(writesToStderr('const { stderr } = process;'), true);
+    assert.equal(writesToStderr('console.error("falhou");'), true);
+    assert.equal(writesToStderr('process.stdout.write(csv);'), false);
   });
 });

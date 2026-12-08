@@ -6,6 +6,7 @@ import {
   recordEvent,
   recordFailure,
   withEventLogSink,
+  type EventFields,
 } from '#src/shared/observability/event-log.ts';
 import { captureEvents, FIXED_EVENT_TIME } from '#tests/support/event-log-capture.ts';
 
@@ -66,14 +67,28 @@ describe('shared/observability/event-log — recordEvent', () => {
     });
   });
 
-  it('campo com nome de chave fixa não sobrescreve a chave fixa', async () => {
+  it('campo com nome de chave fixa é recusado pelo tipo', () => {
+    const accepted: EventFields = { attempt: 1 };
+    // @ts-expect-error
+    const rejected: EventFields = { correlationId: 'corr-1' };
+    assert.notEqual(accepted, rejected);
+  });
+
+  it('campo com nome de chave fixa que fure o tipo não sobrescreve a chave fixa', async () => {
+    const forged = {
+      level: 10,
+      time: 1,
+      scope: 'forjado',
+      event: 'forjado',
+      msg: 'forjada',
+    } as unknown as EventFields;
     const { events } = await captureEvents(() => {
       recordEvent({
         level: 'error',
         scope: 'exemplo',
         event: 'real',
         message: 'mensagem real',
-        fields: { level: 10, time: 1, scope: 'forjado', event: 'forjado', msg: 'forjada' },
+        fields: forged,
       });
     });
     assert.deepEqual(events[0], {
@@ -170,6 +185,45 @@ describe('shared/observability/event-log — recordFailure', () => {
         msg: 'save falhou',
       },
     ]);
+  });
+
+  it('leva code e errno do erro como campos, quando existem', async () => {
+    const refused = Object.assign(new Error('connect ECONNREFUSED'), {
+      code: 'ECONNREFUSED',
+      errno: -111,
+    });
+    const { events } = await captureEvents(() => {
+      recordFailure('fin-exemplo-repo', 'smoke', refused);
+    });
+    assert.deepEqual([events[0]?.['code'], events[0]?.['errno']], ['ECONNREFUSED', -111]);
+  });
+
+  it('lê code e errno do erro embrulhado em cause, e o do próprio erro vence', async () => {
+    const driverError = Object.assign(new Error('Deadlock found'), {
+      code: 'ER_LOCK_DEADLOCK',
+      errno: 1213,
+    });
+    const wrapped = Object.assign(new Error('Failed query'), { cause: driverError });
+    const own = Object.assign(new Error('Failed query'), { cause: driverError, code: 'OWN_CODE' });
+    const { events } = await captureEvents(() => {
+      recordFailure('fin-exemplo-repo', 'save', wrapped);
+      recordFailure('fin-exemplo-repo', 'save', own);
+    });
+    assert.deepEqual(
+      events.map((event) => [event['code'], event['errno']]),
+      [
+        ['ER_LOCK_DEADLOCK', 1213],
+        ['OWN_CODE', 1213],
+      ],
+    );
+  });
+
+  it('erro sem code nem errno não ganha essas chaves', async () => {
+    const { events } = await captureEvents(() => {
+      recordFailure('fin-exemplo-repo', 'save', new Error('falha simples'));
+    });
+    assert.equal('code' in (events[0] ?? {}), false);
+    assert.equal('errno' in (events[0] ?? {}), false);
   });
 
   it('aceita causa que não é Error', async () => {
