@@ -1,14 +1,49 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 
 import {
   parseEntry,
   sectionFor,
   renderChangelog,
   mergeChangelog,
+  readChangelogIfPresent,
   repoUrlFrom,
   type ReleaseEntry,
 } from '#scripts/ci/release-notes.ts';
+
+describe('readChangelogIfPresent — lê sem conferir antes se o arquivo existe', () => {
+  it('devolve o conteúdo quando o arquivo existe', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'release-notes-'));
+    try {
+      const path = join(dir, 'CHANGELOG.md');
+      writeFileSync(path, '## [1.0.0] — 2026-01-01\n', 'utf8');
+      assert.equal(readChangelogIfPresent(path), '## [1.0.0] — 2026-01-01\n');
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('devolve string vazia quando o arquivo não existe', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'release-notes-'));
+    try {
+      assert.equal(readChangelogIfPresent(join(dir, 'CHANGELOG.md')), '');
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('propaga o erro que não é de arquivo ausente', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'release-notes-'));
+    try {
+      assert.throws(() => readChangelogIfPresent(dir), { code: 'EISDIR' });
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
 
 function entry(over: Partial<ReleaseEntry> = {}): ReleaseEntry {
   return {

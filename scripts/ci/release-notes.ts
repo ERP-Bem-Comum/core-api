@@ -1,6 +1,6 @@
 import process from 'node:process';
 import { execFileSync } from 'node:child_process';
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
 /** Seções do CHANGELOG, em PT-BR (o documento é para humano — ver tabela de idioma do CLAUDE.md). */
@@ -277,6 +277,15 @@ export function readEntries(range: string): ReadResult {
   return { entries, skipped };
 }
 
+export function readChangelogIfPresent(path: string): string {
+  try {
+    return readFileSync(path, 'utf8');
+  } catch (error) {
+    if (error instanceof Error && 'code' in error && error.code === 'ENOENT') return '';
+    throw error;
+  }
+}
+
 function main(): void {
   const range = process.argv[2] ?? 'origin/main..HEAD';
   const root = fileURLToPath(new URL('../..', import.meta.url));
@@ -299,7 +308,7 @@ function main(): void {
 
   const { entries, skipped } = readEntries(range);
   const changelogPath = `${root}/CHANGELOG.md`;
-  const existing = existsSync(changelogPath) ? readFileSync(changelogPath, 'utf8') : '';
+  const existing = readChangelogIfPresent(changelogPath);
   writeFileSync(
     changelogPath,
     mergeChangelog(existing, renderChangelog(version, date, entries, { skipped, repoUrl })),
