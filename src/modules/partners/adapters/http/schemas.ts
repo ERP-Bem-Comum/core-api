@@ -152,7 +152,6 @@ const pwdInputSchema = z.object({
 
 export const collaboratorDetailSchema = z.object({
   id: uuidV4(),
-  legacyId: z.number().int().nullable(),
   name: z.string(),
   email: z.string(),
   cpf: z.string(),

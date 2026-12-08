@@ -14,7 +14,6 @@ const CATALOG_RAW = [
   'contract:mass-approve',
   'contract:read',
   'contract:write',
-  'etl:mass-approver',
   'fiscal-document:cancel',
   'fiscal-document:read',
   'fiscal-document:write',

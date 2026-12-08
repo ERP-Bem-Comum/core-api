@@ -1,3 +1,4 @@
+import { CEDENTE_COMPANY_NAME } from '../../domain/cedente/company-name.ts';
 import { type Result, ok, err } from '../../../../shared/primitives/result.ts';
 import type { CedenteAccountId } from '../../domain/cedente/cedente-account-id.ts';
 import type { RemittanceId } from '../../domain/remittance/remittance-id.ts';
@@ -37,8 +38,6 @@ export type GenerateRemittanceInput = Readonly<{
   payableIds: readonly string[];
   generatedBy: UserRef;
 }>;
-
-const CEDENTE_COMPANY_NAME = 'ASSOCIACAO BEM COMUM';
 
 export type GeneratedRemittanceFile = Readonly<{
   remittanceId: RemittanceId;

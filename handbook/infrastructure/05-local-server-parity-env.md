@@ -129,7 +129,7 @@ AUTH_RESET_BASE_URL=http://localhost:5173
 # Cria um admin já com permissões (resolve o "primeiro admin"). Guarda dupla:
 # só aplica com CORE_API_E2E=1 + AUTH_SEED_JSON. Catálogo completo no runbook §9.
 CORE_API_E2E=1
-AUTH_SEED_JSON={"users":[{"email":"admin@bemcomum.dev","password":"Str0ng-Passphrase-2026!","permissions":["user:list","user:read","user:create","user:register","user:update","user:activate","user:deactivate","user:assign-role","program:read","program:write","program:deactivate","contract:read","contract:write","contract:delete","contract:mass-approve","collaborator:read","collaborator:write","supplier:read","supplier:write","financier:read","financier:write","act:read","act:write","geography:read","geography:write","role:read","role:create","role:update","role:assign","role:revoke","etl:mass-approver"]}]}
+AUTH_SEED_JSON={"users":[{"email":"admin@bemcomum.dev","password":"Str0ng-Passphrase-2026!","permissions":["user:list","user:read","user:create","user:register","user:update","user:activate","user:deactivate","user:assign-role","program:read","program:write","program:deactivate","contract:read","contract:write","contract:delete","contract:mass-approve","collaborator:read","collaborator:write","supplier:read","supplier:write","financier:read","financier:write","act:read","act:write","geography:read","geography:write","role:read","role:create","role:update","role:assign","role:revoke"]}]}
 
 # ── Worker de outbox (eventos cross-módulo, ADR-0015) — processo separado ──────
 # Reusa CONTRACTS_DATABASE_URL. Defaults seguros; ajuste se quiser:
