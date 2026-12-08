@@ -10,11 +10,11 @@
 | Estado | Quantas | Quem destrava |
 | :--- | ---: | :--- |
 | `open` | 5 | quem trabalha nela |
-| `decided` | 25 | ninguém — fechada |
+| `decided` | 26 | ninguém — fechada |
 | `deferred` | 6 | o gatilho declarado |
 | `superseded` | 3 | — |
 
-Total: **39**.
+Total: **40**.
 
 ---
 
@@ -59,6 +59,7 @@ Total: **39**.
 | [0033](./0033-cnab-multipag-bisseccao-validador.md) | O que o Bradesco realmente exige — bisseção de 18 remessas contra o Validador Universal | 2026-08-25 |  |
 | [0034](./0034-in-memory-fora-de-local-custo-na-piramide.md) | Eliminar o in-memory fora de LOCAL — o custo na pirâmide de testes, e por que a estimativa de 179 arquivos estava errada | 2026-08-31 |  |
 | [0037](./0037-laudo-multipag-pix-e-validador-cego.md) | O laudo do Multipag Pix — os 6 pontos confirmados, e a descoberta de que o Validador Universal é cego para a modalidade | 2026-09-02 |  |
+| [0040](./0040-save-que-trava-o-vao-antes-de-inserir.md) | O `save` que trava o vão antes de inserir — deadlock 1213 na criação concorrente, e o idioma que o repete | 2026-12-04 | 2026-12-07 |
 
 ---
 

@@ -73,7 +73,7 @@ const setupWorld = async (opts: {
   if (!contractCreate.ok)
     throw new Error(`fixture broken: ${JSON.stringify(contractCreate.error)}`);
   const contract = contractCreate.value.contract;
-  await contractRepo.repo.save(contract, []);
+  await contractRepo.repo.create(contract, []);
 
   const amendmentCreate = Amendment.create({
     id: AmendmentId.generate(),
@@ -93,7 +93,7 @@ const setupWorld = async (opts: {
   );
   if (!attached.ok) throw new Error(`fixture broken: ${JSON.stringify(attached.error)}`);
   const amendment = attached.value.amendment;
-  await amendmentRepo.repo.save(amendment, []);
+  await amendmentRepo.repo.create(amendment, []);
 
   outbox.clear();
 

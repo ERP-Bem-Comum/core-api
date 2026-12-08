@@ -71,7 +71,7 @@ describe('CTR-DB-REPO-LIST-N1 — CA-13: list() sem N+1', () => {
 describe('CTR-DB-REPO-LIST-N1 — CA-14: persistContract junction em batch', () => {
   it('CA-14: junction insert NÃO está dentro de for-loop linha-a-linha', () => {
     const src = readSource();
-    const persistBlock = extractBlock(src, /const\s+persistContract(?:InTx)?\s*=\s*async/);
+    const persistBlock = extractBlock(src, /const\s+insertHomologatedLinksInTx\s*=\s*async/);
     const offending =
       /for\s*\([\s\S]*?\)\s*\{[\s\S]*?\.insert\(\s*schema\.contractHomologatedAmendments\s*\)[\s\S]*?\.values\(\s*\{/.exec(
         persistBlock,
@@ -79,7 +79,7 @@ describe('CTR-DB-REPO-LIST-N1 — CA-14: persistContract junction em batch', () 
     assert.equal(
       offending,
       null,
-      'persistContract ainda popula junction linha-a-linha (audit §M4). ' +
+      'insertHomologatedLinksInTx ainda popula junction linha-a-linha (audit §M4). ' +
         'Use `tx.insert(schema.contractHomologatedAmendments).values(rows)` com array.',
     );
   });

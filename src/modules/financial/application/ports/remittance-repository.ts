@@ -24,15 +24,33 @@ export type HeldPayable = Readonly<{
 export type RemittanceSaveError =
   | RemittanceRepositoryError
   | 'remittance-payables-already-held'
-  | 'remittance-payable-not-approved';
+  | 'remittance-payable-not-approved'
+  | 'remittance-not-found';
 
 export type RemittanceRepository = Readonly<{
+  /**
+   * Atualiza uma remessa já gravada, devolvendo os títulos a `Approved` quando ela está `Discarded`.
+   *
+   * @param remittance - a remessa no estado a gravar.
+   * @param events - os eventos publicados na mesma transação.
+   * @returns `remittance-not-found` quando o id nunca foi gravado, sem gravar nada.
+   * @see tests/modules/financial/adapters/persistence/remittance-repository.in-memory.test.ts
+   */
   save: (
     remittance: Remittance,
     events?: readonly RemittanceSaveEvent[],
   ) => Promise<Result<void, RemittanceSaveError>>;
 
-  saveAll: (
+  /**
+   * Grava remessas novas, retendo os títulos delas, numa transação só.
+   *
+   * @param remittances - as remessas a criar, todas com id ainda não gravado.
+   * @param events - os eventos publicados na mesma transação.
+   * @param timeline - as entradas de trilha gravadas na mesma transação.
+   * @returns `remittance-payables-already-held` ou `remittance-payable-not-approved` quando os títulos não estão livres.
+   * @see tests/modules/financial/adapters/persistence/remittance-repository.in-memory.test.ts
+   */
+  createAll: (
     remittances: readonly Remittance[],
     events?: readonly RemittanceSaveEvent[],
     timeline?: readonly FinancialTimelineEntry[],

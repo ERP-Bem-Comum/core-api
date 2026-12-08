@@ -58,8 +58,9 @@ const makeRbacCtx = () => {
   const userStore = makeInMemoryUserStore();
   const roleStore = makeInMemoryRoleStore();
   const resetTokenRepo: PasswordResetTokenRepository = {
+    create: () => Promise.resolve(ok(undefined)),
+    createWithEvents: () => Promise.resolve(ok(undefined)),
     save: () => Promise.resolve(ok(undefined)),
-    saveWithEvents: () => Promise.resolve(ok(undefined)),
     findByTokenHash: () => Promise.resolve(ok(null)),
     findUnusedByUserId: () => Promise.resolve(ok([])),
   };
@@ -97,18 +98,20 @@ const makeDeps = (opts?: { existingEmail?: string; saveFails?: boolean }) => {
       Promise.resolve(ok(opts?.existingEmail === String(email) ? ({} as User) : null)),
   };
   const userRepo: UserRepository = {
-    save: (user) => {
+    create: (user) => {
       if (opts?.saveFails) return Promise.resolve(err('user-repo-unavailable' as const));
       captured.savedUser = user;
       return Promise.resolve(ok(undefined));
     },
+    save: () => Promise.reject(new Error('save fora do escopo do teste')),
   };
   const resetTokenRepo: PasswordResetTokenRepository = {
-    save: (token) => {
+    create: (token) => {
       captured.savedToken = token;
       return Promise.resolve(ok(undefined));
     },
-    saveWithEvents: (token, events) => {
+    save: () => Promise.reject(new Error('save fora do escopo do teste')),
+    createWithEvents: (token, events) => {
       captured.savedToken = token;
       captured.events.push(...events);
       return Promise.resolve(ok(undefined));
@@ -241,9 +244,9 @@ describe('createUserByAdmin - massApprovalPermission (AUTH-MASS-APPROVE-SETTABLE
       AT,
     ).user;
     const role = makeRole('admin', ['user:create', 'user:assign-role']);
-    await ctx.roleStore.repository.save(role);
+    await ctx.roleStore.repository.create(role);
     const { user: withRole } = UserAgg.assignRole(base, role, AT);
-    await ctx.userStore.repository.save(withRole);
+    await ctx.userStore.repository.create(withRole);
     return withRole.id;
   };
 
@@ -260,9 +263,9 @@ describe('createUserByAdmin - massApprovalPermission (AUTH-MASS-APPROVE-SETTABLE
       AT,
     ).user;
     const role = makeRole('weak-admin', ['user:create']);
-    await ctx.roleStore.repository.save(role);
+    await ctx.roleStore.repository.create(role);
     const { user: withRole } = UserAgg.assignRole(base, role, AT);
-    await ctx.userStore.repository.save(withRole);
+    await ctx.userStore.repository.create(withRole);
     return withRole.id;
   };
 

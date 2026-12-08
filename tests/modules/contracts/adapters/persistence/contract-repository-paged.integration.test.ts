@@ -40,7 +40,7 @@ if (integrationEnabled()) {
       if (handle === null) throw new Error('fixture: handle MySQL não inicializado');
       await truncate(handle);
       const repo = createDrizzleContractRepository(handle);
-      await repo.save(
+      await repo.create(
         buildContract({
           id: 'a1111111-1111-4111-8111-111111111111',
           sequentialNumber: '001/2026',
@@ -49,7 +49,7 @@ if (integrationEnabled()) {
         }),
         [],
       );
-      await repo.save(
+      await repo.create(
         buildContract({
           id: 'b2222222-2222-4222-8222-222222222222',
           sequentialNumber: '002/2026',
@@ -58,7 +58,7 @@ if (integrationEnabled()) {
         }),
         [],
       );
-      await repo.save(
+      await repo.create(
         buildContract({
           id: 'c3333333-3333-4333-8333-333333333333',
           sequentialNumber: '003/2026',
@@ -67,7 +67,7 @@ if (integrationEnabled()) {
         }),
         [],
       );
-      await repo.save(
+      await repo.create(
         buildExpiredContract({
           id: 'd4444444-4444-4444-8444-444444444444',
           sequentialNumber: '004/2026',

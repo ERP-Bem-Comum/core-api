@@ -67,7 +67,7 @@ if (integrationEnabled()) {
         periodEndISO: '2026-05-31',
       });
 
-      const saved = await repo.save(contract, []);
+      const saved = await repo.create(contract, []);
       assert.ok(saved.ok, `save falhou: ${JSON.stringify(saved)}`);
 
       const found = await repo.findExpirable(CUTOFF, 10);
@@ -92,7 +92,7 @@ if (integrationEnabled()) {
         periodEndISO: '2026-12-31',
       });
 
-      const saved = await repo.save(contract, []);
+      const saved = await repo.create(contract, []);
       assert.ok(saved.ok, `save falhou: ${JSON.stringify(saved)}`);
 
       const found = await repo.findExpirable(CUTOFF, 10);
@@ -114,7 +114,7 @@ if (integrationEnabled()) {
         periodStartISO: '2026-01-01',
       });
 
-      const saved = await repo.save(contract, []);
+      const saved = await repo.create(contract, []);
       assert.ok(saved.ok, `save falhou: ${JSON.stringify(saved)}`);
 
       const found = await repo.findExpirable(CUTOFF, 10);
@@ -138,7 +138,7 @@ if (integrationEnabled()) {
         endedAtISO: '2026-06-01T00:00:00.000Z',
       });
 
-      const saved = await repo.save(expired, []);
+      const saved = await repo.create(expired, []);
       assert.ok(saved.ok, `save falhou: ${JSON.stringify(saved)}`);
 
       const found = await repo.findExpirable(CUTOFF, 10);
@@ -176,7 +176,7 @@ if (integrationEnabled()) {
       });
 
       for (const c of [c1, c2, c3]) {
-        const r = await repo.save(c, []);
+        const r = await repo.create(c, []);
         assert.ok(r.ok, `save falhou para ${c.id}: ${JSON.stringify(r)}`);
       }
 
@@ -225,7 +225,7 @@ if (integrationEnabled()) {
       });
 
       for (const c of [elegivel, vigente, indefinite, expired]) {
-        const r = await repo.save(c, []);
+        const r = await repo.create(c, []);
         assert.ok(r.ok, `save falhou para ${c.id}: ${JSON.stringify(r)}`);
       }
 

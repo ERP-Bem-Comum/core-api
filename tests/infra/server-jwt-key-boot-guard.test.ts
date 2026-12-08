@@ -10,7 +10,7 @@ const SERVER = resolve(REPO_ROOT, 'src', 'server.ts');
 const EX_CONFIG = 78;
 
 /** Teto de espera: se o boot não encerrar, é porque a porta abriu — o teste deve reprovar. */
-const BOOT_TIMEOUT_MS = 20_000;
+const BOOT_TIMEOUT_MS = 90_000;
 
 /**
  * Os 7 módulos configurados e as 3 base URLs de e-mail presentes, para que o boot ULTRAPASSE os

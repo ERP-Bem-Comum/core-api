@@ -83,7 +83,7 @@ const seedApprovedPlan = async (deps: ReturnType<typeof buildDeps>) => {
   plan = withBudget.value.plan;
   const approved = BudgetPlan.approve(plan, NOW, ACTOR);
   assert.ok(isOk(approved));
-  assert.ok(isOk(await deps.planStore.repo.save(approved.value.plan, [])));
+  assert.ok(isOk(await deps.planStore.repo.create(approved.value.plan, [])));
 
   const ccId = CostCenterId.generate();
   const catId = CategoryId.generate();
@@ -180,7 +180,7 @@ describe('startCalibration (use case) — US4 orquestração da clonagem', () =>
       actor: ACTOR,
     });
     assert.ok(isOk(created));
-    assert.ok(isOk(await deps.planStore.repo.save(created.value.plan, [])));
+    assert.ok(isOk(await deps.planStore.repo.create(created.value.plan, [])));
 
     const r = await startCalibration({
       planRepo: deps.planStore.repo,

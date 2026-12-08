@@ -115,7 +115,7 @@ if (integrationEnabled()) {
       status: 'APROVADO',
       cents: 100_000,
     });
-    assert.ok(isOk(await repo.save(etiRoot, [])));
+    assert.ok(isOk(await repo.create(etiRoot, [])));
     const etiChild = makePlan({
       program: PROGRAM_ETI,
       year: 2026,
@@ -124,7 +124,7 @@ if (integrationEnabled()) {
       version: { major: 2, minor: 0 },
       parentId: etiRoot.id,
     });
-    assert.ok(isOk(await repo.save(etiChild, [])));
+    assert.ok(isOk(await repo.create(etiChild, [])));
 
     const parc = makePlan({
       program: PROGRAM_PARC,
@@ -132,11 +132,11 @@ if (integrationEnabled()) {
       status: 'APROVADO',
       cents: 250_000,
     });
-    assert.ok(isOk(await repo.save(parc, [])));
+    assert.ok(isOk(await repo.create(parc, [])));
 
     assert.ok(
       isOk(
-        await repo.save(
+        await repo.create(
           makePlan({ program: PROGRAM_OTHER, year: 2026, status: 'RASCUNHO', cents: 9 }),
           [],
         ),
@@ -144,7 +144,7 @@ if (integrationEnabled()) {
     );
     assert.ok(
       isOk(
-        await repo.save(
+        await repo.create(
           makePlan({ program: PROGRAM_PARC, year: 2027, status: 'APROVADO', cents: 9 }),
           [],
         ),
@@ -168,7 +168,7 @@ if (integrationEnabled()) {
     const repo = createDrizzleBudgetPlanRepository(handle);
     assert.ok(
       isOk(
-        await repo.save(
+        await repo.create(
           makePlan({ program: PROGRAM_ETI, year: 2026, status: 'APROVADO', cents: 100_000 }),
           [],
         ),
@@ -176,7 +176,7 @@ if (integrationEnabled()) {
     );
     assert.ok(
       isOk(
-        await repo.save(
+        await repo.create(
           makePlan({ program: PROGRAM_PARC, year: 2026, status: 'APROVADO', cents: 250_000 }),
           [],
         ),

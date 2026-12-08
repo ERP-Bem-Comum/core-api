@@ -109,9 +109,9 @@ const seedPlans = async (
       updatedAt: PLAN_SEED_AT,
       updatedByRef: null,
     };
-    const saved = await planRepo.save(plan, []);
+    const saved = await planRepo.create(plan, []);
     if (!saved.ok) {
-      throw new Error(`budget-plans-composition: seed plan save falhou (${saved.error})`);
+      throw new Error(`budget-plans-composition: seed plan create falhou (${saved.error})`);
     }
   }
 };

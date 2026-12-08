@@ -79,7 +79,7 @@ const setup = async (
     ...over.account,
   });
   assert.ok(isOk(acc));
-  await accounts.save(acc.value);
+  await accounts.create(acc.value);
 
   return {
     accounts,
@@ -421,7 +421,7 @@ describe('generateRemittance — a ordem importa mais que o resultado', () => {
       ...s.deps,
       remittances: {
         ...s.remittances,
-        saveAll: async () => Promise.resolve(err('remittance-repository-unavailable' as const)),
+        createAll: async () => Promise.resolve(err('remittance-repository-unavailable' as const)),
       },
     };
 

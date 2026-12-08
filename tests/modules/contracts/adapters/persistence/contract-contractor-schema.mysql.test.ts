@@ -64,7 +64,7 @@ if (integrationEnabled()) {
       if (!created.ok) return;
 
       const withMeta = updateContract(created.value.contract, { observations: 'persisted' });
-      const saved = await repo.save(withMeta, []);
+      const saved = await repo.create(withMeta, []);
       assert.equal(saved.ok, true);
 
       const loaded = await repo.findById(withMeta.id);

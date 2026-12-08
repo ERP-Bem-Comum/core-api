@@ -58,7 +58,7 @@ describe('InMemoryContractRepository — round-trip de contractor + metadados', 
       telephone: '+55 11 1234-5678',
     });
 
-    const saved = await repo.save(withMeta, []);
+    const saved = await repo.create(withMeta, []);
     assert.equal(saved.ok, true);
 
     const loaded = await repo.findById(withMeta.id);

@@ -1,0 +1,71 @@
+versao_e_isolamento: 8.4.9	REPEATABLE-READ	1
+
+== E1: 2 criações simultâneas, tabela vazia, REPEATABLE READ (10 rodadas) ==
+rodada 1: ok=1 vitimas=1 metric=+1
+rodada 2: ok=1 vitimas=1 metric=+1
+rodada 3: ok=1 vitimas=1 metric=+1
+rodada 4: ok=1 vitimas=1 metric=+1
+rodada 5: ok=1 vitimas=1 metric=+1
+rodada 6: ok=1 vitimas=1 metric=+1
+rodada 7: ok=1 vitimas=1 metric=+1
+rodada 8: ok=1 vitimas=1 metric=+1
+rodada 9: ok=1 vitimas=1 metric=+1
+rodada 10: ok=1 vitimas=1 metric=+1
+--- data_locks durante a espera (rodada 1): trx, índice, tipo, modo, status, dado
+1815	PRIMARY	RECORD	X	GRANTED	supremum pseudo-record
+1815	NULL	TABLE	IX	GRANTED	NULL
+1816	PRIMARY	RECORD	X	GRANTED	supremum pseudo-record
+1816	NULL	TABLE	IX	GRANTED	NULL
+
+== E2: 8 criações simultâneas, tabela vazia, REPEATABLE READ (10 rodadas) ==
+rodada 1: ok=1 vitimas=7 metric=+7
+rodada 2: ok=1 vitimas=7 metric=+7
+rodada 3: ok=1 vitimas=7 metric=+7
+rodada 4: ok=1 vitimas=7 metric=+7
+rodada 5: ok=1 vitimas=7 metric=+7
+rodada 6: ok=1 vitimas=7 metric=+7
+rodada 7: ok=1 vitimas=7 metric=+7
+rodada 8: ok=1 vitimas=7 metric=+7
+rodada 9: ok=1 vitimas=7 metric=+7
+rodada 10: ok=1 vitimas=7 metric=+7
+
+== E3: 8 criações simultâneas, tabela vazia, READ COMMITTED (10 rodadas) ==
+rodada 1: ok=8 vitimas=0 metric=+0
+rodada 2: ok=8 vitimas=0 metric=+0
+rodada 3: ok=8 vitimas=0 metric=+0
+rodada 4: ok=8 vitimas=0 metric=+0
+rodada 5: ok=8 vitimas=0 metric=+0
+rodada 6: ok=8 vitimas=0 metric=+0
+rodada 7: ok=8 vitimas=0 metric=+0
+rodada 8: ok=8 vitimas=0 metric=+0
+rodada 9: ok=8 vitimas=0 metric=+0
+rodada 10: ok=8 vitimas=0 metric=+0
+--- data_locks durante a espera (rodada 1)
+1969	NULL	TABLE	IX	GRANTED	NULL
+1970	NULL	TABLE	IX	GRANTED	NULL
+1971	NULL	TABLE	IX	GRANTED	NULL
+1972	NULL	TABLE	IX	GRANTED	NULL
+1973	NULL	TABLE	IX	GRANTED	NULL
+1974	NULL	TABLE	IX	GRANTED	NULL
+1975	NULL	TABLE	IX	GRANTED	NULL
+1976	NULL	TABLE	IX	GRANTED	NULL
+
+== E4: 8 criações simultâneas com N linhas pré-existentes de id aleatório, REPEATABLE READ (15 rodadas por N) ==
+N=10: rodadas com deadlock=15/15, vítimas no total=47 de 120 criações
+N=100: rodadas com deadlock=6/15, vítimas no total=6 de 120 criações
+N=1000: rodadas com deadlock=0/15, vítimas no total=0 de 120 criações
+N=10000: rodadas com deadlock=0/15, vítimas no total=0 de 120 criações
+
+== E5 (controle): 2 saves simultâneos da MESMA conta já existente (caminho do UPDATE), REPEATABLE READ (10 rodadas) ==
+rodada 1: ok=2 vitimas=0 metric=+0
+rodada 2: ok=2 vitimas=0 metric=+0
+rodada 3: ok=2 vitimas=0 metric=+0
+rodada 4: ok=2 vitimas=0 metric=+0
+rodada 5: ok=2 vitimas=0 metric=+0
+rodada 6: ok=2 vitimas=0 metric=+0
+rodada 7: ok=2 vitimas=0 metric=+0
+rodada 8: ok=2 vitimas=0 metric=+0
+rodada 9: ok=2 vitimas=0 metric=+0
+rodada 10: ok=2 vitimas=0 metric=+0
+
+FIM

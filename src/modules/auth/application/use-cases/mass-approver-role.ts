@@ -33,8 +33,12 @@ export const resolveMassApproverRole = async (
   });
   if (!roleR.ok) return err('mass-approver-role-invalid');
 
-  const saved = await deps.roleRepo.save(roleR.value);
-  if (!saved.ok) return err(saved.error);
+  const created = await deps.roleRepo.create(roleR.value);
+  if (created.ok) return ok(roleR.value);
+  if (created.error !== 'role-already-exists') return err(created.error);
 
-  return ok(roleR.value);
+  const relisted = await deps.roleRepo.list();
+  if (!relisted.ok) return err(relisted.error);
+  const raced = relisted.value.find((r) => r.name === MASS_APPROVER_ROLE_NAME);
+  return raced === undefined ? err(created.error) : ok(raced);
 };

@@ -51,7 +51,7 @@ if (process.env['MYSQL_INTEGRATION'] === '1') {
         now: NOW,
       });
       assert.ok(isOk(created));
-      const saved = await repo.save(created.value.program, [created.value.event]);
+      const saved = await repo.create(created.value.program, [created.value.event]);
       assert.ok(isOk(saved));
     };
 

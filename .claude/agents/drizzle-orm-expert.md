@@ -83,6 +83,10 @@ cruzar para a application. "Não achou" é `ok(null)`; falha de infra é erro.
 builder ao SQL bruto. Use ler-e-decidir dentro de `db.transaction` quando a escrita precisa decidir
 por invariante do agregado, não por proibição.
 
+**Criar não é salvar** — o port de agregado tem `create` (`INSERT` direto) e `save` (só `UPDATE`,
+com "não encontrado" quando nenhuma linha casa). Nunca leia com `FOR UPDATE` para decidir entre os
+dois: a regra e o porquê estão em [`adapters.md`](../rules/adapters.md).
+
 **Transação e isolamento** — outbox vai na mesma transação da escrita (ADR-0015). O default é o
 isolamento do InnoDB; isolamento explícito existe onde a semântica exige, como `CLAIM_ISOLATION` em
 `src/shared/outbox/claim.ts`. Um novo se justifica com teste e citação do refman, e a análise de

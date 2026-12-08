@@ -244,7 +244,7 @@ export const generateRemittance =
       );
     });
 
-    const persisted = await deps.remittances.saveAll(
+    const persisted = await deps.remittances.createAll(
       prepared.map((p) => p.remittance),
       transmittedEvents,
       transmittedTimeline,
@@ -256,6 +256,7 @@ export const generateRemittance =
         case 'remittance-payable-not-approved':
           return err('document-not-approved');
         case 'remittance-repository-unavailable':
+        case 'remittance-not-found':
           return err('remittance-persist-failed');
       }
     }

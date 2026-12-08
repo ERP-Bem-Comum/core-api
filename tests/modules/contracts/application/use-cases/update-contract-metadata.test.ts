@@ -11,7 +11,7 @@ const CONTRACT_ID = '11111111-1111-4111-8111-111111111111';
 
 const setup = async () => {
   const { repo } = InMemoryContractRepository();
-  await repo.save(buildContract({ id: CONTRACT_ID }), []);
+  await repo.create(buildContract({ id: CONTRACT_ID }), []);
   return updateContractMetadata({ contractRepo: repo });
 };
 
@@ -32,7 +32,7 @@ describe('updateContractMetadata', () => {
 
   it('persiste a alteração (findById reflete)', async () => {
     const { repo } = InMemoryContractRepository();
-    await repo.save(buildContract({ id: CONTRACT_ID }), []);
+    await repo.create(buildContract({ id: CONTRACT_ID }), []);
     const uc = updateContractMetadata({ contractRepo: repo });
     await uc({ contractId: CONTRACT_ID, patch: { telephone: '+55 11 99999-0000' } });
 

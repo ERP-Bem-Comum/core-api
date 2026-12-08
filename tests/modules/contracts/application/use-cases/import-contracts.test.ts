@@ -289,6 +289,7 @@ describe('importContracts — falha de infra aborta', () => {
       nextSequentialNumber: fail,
       list: fail,
       listPaged: fail,
+      create: fail,
       save: fail,
       findExpirable: fail,
     };

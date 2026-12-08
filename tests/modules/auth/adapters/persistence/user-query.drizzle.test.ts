@@ -39,7 +39,7 @@ const seed = async (repo: UserRepository): Promise<void> => {
     mkUser('carlos@x.com', 'Carlos Dias', true),
   ];
   for (const u of users) {
-    const saved = await repo.save(u);
+    const saved = await repo.create(u);
     if (!saved.ok) throw new Error(`seed falhou: ${saved.error}`);
   }
 };

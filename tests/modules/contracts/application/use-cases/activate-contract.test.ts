@@ -82,7 +82,7 @@ describe('activateContract — Pending → Active (RN-CV-02)', () => {
   it('CA1: Pending + documento signed_contract Active → ativa e persiste', async () => {
     const { contractRepo, documentRepo } = setup();
     const pending = seedPending();
-    await contractRepo.repo.save(pending, []);
+    await contractRepo.repo.create(pending, []);
     await documentRepo.repo.save(signedContractDoc(pending.id as unknown as string), []);
 
     const r = await activateContract({
@@ -124,7 +124,7 @@ describe('activateContract — Pending → Active (RN-CV-02)', () => {
       }),
       'create',
     ).contract;
-    await contractRepo.repo.save(active, []);
+    await contractRepo.repo.create(active, []);
 
     const r = await activateContract({
       contractRepo: contractRepo.repo,
@@ -137,7 +137,7 @@ describe('activateContract — Pending → Active (RN-CV-02)', () => {
   it('CA3: sem documento signed_contract Active → activate-contract-no-signed-document', async () => {
     const { contractRepo, documentRepo } = setup();
     const pending = seedPending();
-    await contractRepo.repo.save(pending, []);
+    await contractRepo.repo.create(pending, []);
 
     const r = await activateContract({
       contractRepo: contractRepo.repo,

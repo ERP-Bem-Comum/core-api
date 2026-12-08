@@ -122,9 +122,9 @@ if (integrationEnabled()) {
         id: 'bbbbbbbb-2222-4222-8222-bbbbbbbbbbbb',
         sequentialNumber: '999/2026',
       });
-      const r1 = await repo.save(c1, []);
+      const r1 = await repo.create(c1, []);
       assert.ok(r1.ok, `1º save falhou: ${!r1.ok ? JSON.stringify(r1.error) : ''}`);
-      const r2 = await repo.save(c2, []);
+      const r2 = await repo.create(c2, []);
       assert.equal(r2.ok, false, '2º save com mesmo sequentialNumber deveria falhar');
     });
 
@@ -150,7 +150,7 @@ if (integrationEnabled()) {
         sequentialNumber: '950/2026',
         endedAtISO: '2026-03-20T12:00:00.000Z',
       });
-      const saved = await repo.save(cancelled, []);
+      const saved = await repo.create(cancelled, []);
       assert.ok(saved.ok, `save Cancelled falhou: ${!saved.ok ? JSON.stringify(saved.error) : ''}`);
 
       const loaded = await repo.findById(cancelled.id);
@@ -189,7 +189,7 @@ if (integrationEnabled()) {
         sequentialNumber: '888/2026',
         title: 'original',
       });
-      const r1 = await repo.save(c1, []);
+      const r1 = await repo.create(c1, []);
       assert.ok(r1.ok, `1º save falhou: ${!r1.ok ? JSON.stringify(r1.error) : ''}`);
 
       const c2 = buildContract({

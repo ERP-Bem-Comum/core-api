@@ -69,7 +69,7 @@ export const requestPasswordReset =
       resetUrl,
       occurredAt: now,
     });
-    const saved = await deps.resetTokenRepo.saveWithEvents(issued.value, [event]);
+    const saved = await deps.resetTokenRepo.createWithEvents(issued.value, [event]);
     if (!saved.ok) return saved;
 
     return ok(undefined);

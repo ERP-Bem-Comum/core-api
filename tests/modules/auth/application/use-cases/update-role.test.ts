@@ -31,8 +31,8 @@ const seedStore = async (): Promise<{
   const store = makeInMemoryRoleStore();
   const gerente = makeRole('gerente', ['role:read', 'user:list']);
   const auditor = makeRole('auditor', ['role:read']);
-  await store.repository.save(gerente);
-  await store.repository.save(auditor);
+  await store.repository.create(gerente);
+  await store.repository.create(auditor);
   return { store, gerenteId: String(gerente.id), auditorId: String(auditor.id) };
 };
 
@@ -179,6 +179,7 @@ describe('AUTH-UPDATE-ROLE — updateRole', () => {
 
   it('propaga o erro do repositorio (findById)', async () => {
     const failing: RoleRepository = {
+      create: () => Promise.reject(new Error('create fora do escopo do teste')),
       save: () => Promise.resolve(ok(undefined)),
       findById: () => Promise.resolve(err('role-repo-unavailable')),
       list: () => Promise.resolve(ok([])),

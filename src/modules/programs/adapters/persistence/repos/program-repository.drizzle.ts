@@ -1,10 +1,12 @@
 import { and, asc, desc, eq, like, or, sql, type SQL } from 'drizzle-orm';
 import { type Result, ok, err } from '#src/shared/primitives/result.ts';
 import process from 'node:process';
+import { isDuplicateEntry } from '#src/shared/persistence/driver-error.ts';
 import type { Program } from '#src/modules/programs/domain/program/types.ts';
 import type {
   ProgramRepository,
   ProgramRepositoryError,
+  ProgramSaveError,
   ListProgramsQuery,
   ProgramPage,
 } from '#src/modules/programs/domain/program/repository.ts';
@@ -24,6 +26,16 @@ const safe = async <T>(
     return err('program-repo-unavailable');
   }
 };
+
+/**
+ * Linhas que o `WHERE` de um `UPDATE` casou, alteradas ou não.
+ *
+ * @param result - o que o driver devolveu para o `UPDATE`.
+ * @returns o `affectedRows` do cabeçalho do resultado.
+ * @see tests/modules/programs/adapters/persistence/drizzle-mysql.test.ts
+ */
+const matchedRowsOf = (result: unknown): number =>
+  (result as [{ affectedRows: number }])[0].affectedRows;
 
 const listWhere = (query: ListProgramsQuery): SQL | undefined => {
   const clauses: SQL[] = [];
@@ -117,24 +129,34 @@ export const createDrizzleProgramRepository = (handle: ProgramsMysqlHandle): Pro
         return max + 1;
       }),
 
-    save: async (program, events) =>
-      safe('save', async () => {
+    create: async (program, events) => {
+      try {
         await db.transaction(async (tx) => {
-          const row = programToInsert(program);
-          const existing = await tx
-            .select({ id: schema.programs.id })
-            .from(schema.programs)
-            .where(eq(schema.programs.id, row.id))
-            .for('update');
-
-          if (existing.length > 0) {
-            await tx.update(schema.programs).set(row).where(eq(schema.programs.id, row.id));
-          } else {
-            await tx.insert(schema.programs).values(row);
-          }
-
+          await tx.insert(schema.programs).values(programToInsert(program));
           await appendOutboxInTx(tx, schema, events);
         });
-      }),
+        return ok(undefined);
+      } catch (cause) {
+        process.stderr.write(`[program-repo:create] ${String(cause)}\n`);
+        return err(isDuplicateEntry(cause) ? 'program-repo-conflict' : 'program-repo-unavailable');
+      }
+    },
+
+    save: async (program, events): Promise<Result<void, ProgramSaveError>> => {
+      const updated = await safe('save', async () =>
+        db.transaction(async (tx) => {
+          const row = programToInsert(program);
+          const result = await tx
+            .update(schema.programs)
+            .set(row)
+            .where(eq(schema.programs.id, row.id));
+          if (matchedRowsOf(result) === 0) return false;
+          await appendOutboxInTx(tx, schema, events);
+          return true;
+        }),
+      );
+      if (!updated.ok) return updated;
+      return updated.value ? ok(undefined) : err('program-not-found');
+    },
   };
 };

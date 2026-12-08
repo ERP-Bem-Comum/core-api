@@ -61,12 +61,14 @@ export const runRefreshTokenRepositoryContract = (
       if (teardown) await teardown();
     };
 
-    const seedAndSave = async (token: RefreshToken): ReturnType<RefreshTokenRepository['save']> => {
+    const seedAndSave = async (
+      token: RefreshToken,
+    ): ReturnType<RefreshTokenRepository['create']> => {
       await seedUser(token.userId);
-      return repository.save(token);
+      return repository.create(token);
     };
 
-    it('CA1: save -> findById retorna o token', async () => {
+    it('CA1: create -> findById retorna o token', async () => {
       const token = buildToken('hash-aaa');
       const saved = await seedAndSave(token);
       assert.equal(saved.ok, true);
@@ -83,7 +85,7 @@ export const runRefreshTokenRepositoryContract = (
       await cleanup();
     });
 
-    it('CA3: save -> findByTokenHash retorna o token', async () => {
+    it('CA3: create -> findByTokenHash retorna o token', async () => {
       const token = buildToken('hash-bbb');
       await seedAndSave(token);
       const found = await repository.findByTokenHash('hash-bbb');
@@ -99,14 +101,44 @@ export const runRefreshTokenRepositoryContract = (
       await cleanup();
     });
 
-    it('CA5: save de mesmo id faz upsert (revogacao refletida)', async () => {
+    it('CA5: save de token gravado atualiza a revogacao', async () => {
       const token = buildToken('hash-ccc');
       await seedAndSave(token);
       const revoked = RefreshTokenAgg.revoke(token, ISSUED);
-      await seedAndSave(revoked);
+      const saved = await repository.save(revoked);
+      assert.equal(saved.ok, true);
       const found = await repository.findById(token.id);
       assert.equal(found.ok, true);
       if (found.ok) assert.notEqual(found.value?.revokedAt, null);
+      await cleanup();
+    });
+
+    it('CA5b: create de id ja gravado e recusado sem alterar o existente', async () => {
+      const token = buildToken('hash-ddd');
+      await seedAndSave(token);
+      const clash = RefreshTokenAgg.revoke(token, ISSUED);
+
+      const again = await repository.create(clash);
+
+      assert.equal(again.ok, false);
+      if (!again.ok) assert.equal(again.error, 'refresh-token-already-exists');
+      const found = await repository.findById(token.id);
+      assert.equal(found.ok, true);
+      if (found.ok) assert.equal(found.value?.revokedAt, null);
+      await cleanup();
+    });
+
+    it('CA5c: save de id nunca criado devolve refresh-token-not-found e nao grava', async () => {
+      const token = buildToken('hash-eee');
+      await seedUser(token.userId);
+
+      const saved = await repository.save(token);
+
+      assert.equal(saved.ok, false);
+      if (!saved.ok) assert.equal(saved.error, 'refresh-token-not-found');
+      const found = await repository.findById(token.id);
+      assert.equal(found.ok, true);
+      if (found.ok) assert.equal(found.value, null);
       await cleanup();
     });
 

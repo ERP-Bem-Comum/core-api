@@ -7,10 +7,14 @@ import {
   describeDriverError,
   readDriverError,
 } from '#src/shared/persistence/driver-error.ts';
-import { withDeadlockRetry } from '#src/shared/persistence/retry-on-deadlock.ts';
+import {
+  DEFAULT_DEADLOCK_RETRY,
+  withDeadlockRetry,
+} from '#src/shared/persistence/retry-on-deadlock.ts';
 import type { CedenteAccount } from '#src/modules/financial/domain/cedente/types.ts';
 import type { CedenteAccountId } from '#src/modules/financial/domain/cedente/cedente-account-id.ts';
 import type {
+  CedenteAccountCreateError,
   CedenteAccountNaturalKey,
   CedenteAccountSaveError,
   CedenteAccountStore,
@@ -55,6 +59,26 @@ const isNaturalKeyCollision = (cause: unknown): boolean => {
     info?.errno === MYSQL_ERRNO_DUP_ENTRY && (info.sqlMessage?.includes(NATURAL_KEY_INDEX) ?? false)
   );
 };
+
+/**
+ * Verdadeiro quando a falha é `ER_DUP_ENTRY`, em qualquer índice único da tabela.
+ *
+ * @param cause - o erro capturado na borda.
+ * @returns se a inserção colidiu com uma linha já gravada.
+ * @see tests/modules/financial/adapters/persistence/nsa-allocation.drizzle-mysql.test.ts
+ */
+const isDuplicateEntry = (cause: unknown): boolean =>
+  readDriverError(cause)?.errno === MYSQL_ERRNO_DUP_ENTRY;
+
+/**
+ * Linhas que o `WHERE` de um `UPDATE` casou, alteradas ou não.
+ *
+ * @param result - o que o driver devolveu para o `UPDATE`.
+ * @returns o `affectedRows` do cabeçalho do resultado.
+ * @see tests/modules/financial/adapters/persistence/nsa-allocation.drizzle-mysql.test.ts
+ */
+const matchedRowsOf = (result: unknown): number =>
+  (result as [{ affectedRows: number }])[0].affectedRows;
 
 const logStore = (op: string, cause: unknown): void => {
   process.stderr.write(`[fin-cedente-account-store] ${op} failed: ${describeDriverError(cause)}\n`);
@@ -137,27 +161,38 @@ export const createDrizzleCedenteAccountStore = (
       }
     },
 
+    create: async (account: CedenteAccount): Promise<Result<void, CedenteAccountCreateError>> => {
+      try {
+        const row = toRow(account);
+        await withDeadlockRetry(
+          async () => db.insert(finCedenteAccounts).values(row),
+          DEFAULT_DEADLOCK_RETRY,
+          { label: 'fin-cedente-account-store.create' },
+        );
+        return ok(undefined);
+      } catch (cause) {
+        logStore('create', cause);
+        return err(
+          isDuplicateEntry(cause)
+            ? 'cedente-account-duplicate'
+            : 'cedente-account-store-unavailable',
+        );
+      }
+    },
+
     save: async (account: CedenteAccount): Promise<Result<void, CedenteAccountSaveError>> => {
       try {
         const row = toRow(account);
-        await withDeadlockRetry(async () =>
-          db.transaction(async (tx) => {
-            const existing = await tx
-              .select({ id: finCedenteAccounts.id })
-              .from(finCedenteAccounts)
-              .where(eq(finCedenteAccounts.id, row.id))
-              .for('update')
-              .limit(1);
-            if (existing[0] === undefined) {
-              await tx.insert(finCedenteAccounts).values(row);
-              return;
-            }
-            await tx
+        const result = await withDeadlockRetry(
+          async () =>
+            db
               .update(finCedenteAccounts)
               .set(updatableColumnsOf(row))
-              .where(eq(finCedenteAccounts.id, row.id));
-          }),
+              .where(eq(finCedenteAccounts.id, row.id)),
+          DEFAULT_DEADLOCK_RETRY,
+          { label: 'fin-cedente-account-store.save' },
         );
+        if (matchedRowsOf(result) === 0) return err('cedente-account-not-found');
         return ok(undefined);
       } catch (cause) {
         logStore('save', cause);

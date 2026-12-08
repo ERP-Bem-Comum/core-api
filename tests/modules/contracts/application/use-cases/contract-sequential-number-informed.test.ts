@@ -215,7 +215,7 @@ describe('#1071 (CA3) — número GERADO que colide é gerado de novo', () => {
         calls += 1;
         return deps.contractRepo.nextSequentialNumber(year);
       },
-      save: () => Promise.resolve(err('contract-repo-unavailable')),
+      create: () => Promise.resolve(err('contract-repo-unavailable')),
     };
     const r = await createPendingContract({ ...deps, contractRepo })(pending);
     assert.deepEqual(r, err('contract-repo-unavailable'));
@@ -232,7 +232,7 @@ describe('#1071 (CA3) — número GERADO que colide é gerado de novo', () => {
         calls += 1;
         return deps.contractRepo.nextSequentialNumber(year);
       },
-      save: () => Promise.resolve(err('contract-repo-conflict')),
+      create: () => Promise.resolve(err('contract-repo-conflict')),
     };
     const r = await createContract({ ...deps, contractRepo })({
       ...active,

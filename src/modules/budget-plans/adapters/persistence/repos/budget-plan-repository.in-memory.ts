@@ -4,6 +4,7 @@ import type { BudgetPlanId } from '../../../domain/shared/budget-plan-id.ts';
 import type {
   BudgetPlanRepository,
   BudgetPlanRepositoryError,
+  BudgetPlanSaveError,
   ListBudgetPlansQuery,
   BudgetPlanPage,
 } from '../../../domain/budget-plan/repository.ts';
@@ -35,7 +36,7 @@ export const InMemoryBudgetPlanRepository = (
 ): InMemoryBudgetPlanRepositoryHandle => {
   const map = new Map<BudgetPlanId, BudgetPlan>();
 
-  const save = async (
+  const put = async (
     plan: BudgetPlan,
     events: readonly BudgetPlansModuleEvent[],
   ): Promise<Result<void, BudgetPlanRepositoryError>> => {
@@ -46,6 +47,12 @@ export const InMemoryBudgetPlanRepository = (
     }
     return ok(undefined);
   };
+
+  const save = async (
+    plan: BudgetPlan,
+    events: readonly BudgetPlansModuleEvent[],
+  ): Promise<Result<void, BudgetPlanSaveError>> =>
+    map.has(plan.id) ? put(plan, events) : err('budget-plan-not-found');
 
   const repo: BudgetPlanRepository = {
     findById: async (id) => ok(map.get(id) ?? null),
@@ -107,7 +114,7 @@ export const InMemoryBudgetPlanRepository = (
               p.version.minor === plan.version.minor),
         );
       if (clash) return err('budget-plan-already-exists');
-      return save(plan, events);
+      return put(plan, events);
     },
 
     removeBudget: async (plan, budgetId, events) => {

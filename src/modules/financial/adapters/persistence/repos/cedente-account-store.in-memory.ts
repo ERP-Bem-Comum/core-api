@@ -2,6 +2,7 @@ import { type Result, ok, err } from '../../../../../shared/primitives/result.ts
 import type { CedenteAccount } from '../../../domain/cedente/types.ts';
 import type { CedenteAccountId } from '../../../domain/cedente/cedente-account-id.ts';
 import type {
+  CedenteAccountCreateError,
   CedenteAccountNaturalKey,
   CedenteAccountSaveError,
   CedenteAccountStore,
@@ -24,6 +25,21 @@ export const createInMemoryCedenteAccountStore = (
     ]),
   );
 
+  const naturalKeyTakenByOther = (account: CedenteAccount): boolean => {
+    if (account.status === 'Deleted') return false;
+    const wanted = canonicalNaturalKey(account);
+    for (const other of accounts.values()) {
+      if (
+        other.id !== account.id &&
+        other.status !== 'Deleted' &&
+        canonicalNaturalKey(other) === wanted
+      ) {
+        return true;
+      }
+    }
+    return false;
+  };
+
   return {
     findById: async (
       id: CedenteAccountId,
@@ -45,23 +61,21 @@ export const createInMemoryCedenteAccountStore = (
     list: async (): Promise<Result<readonly CedenteAccount[], CedenteAccountStoreError>> =>
       Promise.resolve(ok([...accounts.values()].filter((a) => a.status !== 'Deleted'))),
 
-    save: async (account: CedenteAccount): Promise<Result<void, CedenteAccountSaveError>> => {
-      if (account.status !== 'Deleted') {
-        const wanted = canonicalNaturalKey(account);
-        for (const other of accounts.values()) {
-          if (
-            other.id !== account.id &&
-            other.status !== 'Deleted' &&
-            canonicalNaturalKey(other) === wanted
-          ) {
-            return Promise.resolve(err('cedente-account-duplicate'));
-          }
-        }
+    create: async (account: CedenteAccount): Promise<Result<void, CedenteAccountCreateError>> => {
+      if (accounts.has(account.id) || naturalKeyTakenByOther(account)) {
+        return Promise.resolve(err('cedente-account-duplicate'));
       }
+      accounts.set(account.id, account);
+      return Promise.resolve(ok(undefined));
+    },
+
+    save: async (account: CedenteAccount): Promise<Result<void, CedenteAccountSaveError>> => {
       const existing = accounts.get(account.id);
-      const toPersist =
-        existing === undefined ? account : { ...account, nextNsa: existing.nextNsa };
-      accounts.set(account.id, toPersist);
+      if (existing === undefined) return Promise.resolve(err('cedente-account-not-found'));
+      if (naturalKeyTakenByOther(account)) {
+        return Promise.resolve(err('cedente-account-duplicate'));
+      }
+      accounts.set(account.id, { ...account, nextNsa: existing.nextNsa });
       return Promise.resolve(ok(undefined));
     },
 

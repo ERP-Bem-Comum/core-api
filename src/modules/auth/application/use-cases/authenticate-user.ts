@@ -84,14 +84,15 @@ export const authenticateUser =
     const verified = await deps.passwordHasher.verify(password.value, found.value.passwordHash);
     if (!verified.ok) return verified;
     if (!verified.value) {
-      const failed = AccountLockout.registerFailure(lockout, now, deps.lockoutPolicy);
-      const savedLockout = await deps.lockoutStore.save(failed);
-      if (!savedLockout.ok) return savedLockout;
+      const failed = await deps.lockoutStore.update(found.value.id, (current) =>
+        AccountLockout.registerFailure(current, now, deps.lockoutPolicy),
+      );
+      if (!failed.ok) return failed;
       return err('invalid-credentials');
     }
 
     if (lockout.failedAttempts > 0) {
-      const resetSaved = await deps.lockoutStore.save(AccountLockout.reset(lockout));
+      const resetSaved = await deps.lockoutStore.update(found.value.id, AccountLockout.reset);
       if (!resetSaved.ok) return resetSaved;
     }
 
@@ -111,7 +112,7 @@ export const authenticateUser =
     });
     if (!refreshToken.ok) return err('session-issue-failed');
 
-    const saved = await deps.refreshTokenRepo.save(refreshToken.value);
+    const saved = await deps.refreshTokenRepo.create(refreshToken.value);
     if (!saved.ok) return saved;
 
     return ok({

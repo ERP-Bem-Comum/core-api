@@ -35,6 +35,7 @@ import type { DocumentId } from '#src/modules/financial/domain/shared/document-i
 import type { PayableId } from '#src/modules/financial/domain/shared/payable-id.ts';
 import { projectTransmission } from '#src/modules/financial/domain/timeline/projection.ts';
 import { mysqlTestConnectionString } from '#tests/support/mysql-conn.ts';
+import { countDeadlocksDuring } from '#tests/support/innodb-deadlocks.ts';
 
 const account = CedenteAccountId.generate();
 let nsaSeq = 0;
@@ -73,7 +74,7 @@ if (!process.env['MYSQL_INTEGRATION']) {
     let handle: FinancialMysqlHandle;
 
     before(async () => {
-      const r = await openMysqlFinancial({ connectionString, applyMigrations: true, poolLimit: 4 });
+      const r = await openMysqlFinancial({ connectionString, applyMigrations: true, poolLimit: 8 });
       if (!r.ok) throw new Error(`[financial:remittance-repo] Falha ao conectar: ${r.error}`);
       handle = r.value;
     });
@@ -141,7 +142,7 @@ if (!process.env['MYSQL_INTEGRATION']) {
       const p2 = await seedPayable();
       const rem = build([p1, p2]);
 
-      assert.equal((await repo.save(rem)).ok, true);
+      assert.equal((await repo.createAll([rem])).ok, true);
 
       const back = await repo.findById(rem.id);
       assert.ok(isOk(back) && back.value !== null);
@@ -152,7 +153,7 @@ if (!process.env['MYSQL_INTEGRATION']) {
     it('recupera por nome de arquivo — a chave de idempotência do agente', async () => {
       const repo = createDrizzleRemittanceRepository(handle);
       const rem = build([await seedPayable()]);
-      await repo.save(rem);
+      await repo.createAll([rem]);
 
       const back = await repo.findByFileName(rem.fileName);
       assert.ok(isOk(back) && back.value !== null);
@@ -163,7 +164,7 @@ if (!process.env['MYSQL_INTEGRATION']) {
       const repo = createDrizzleRemittanceRepository(handle);
       const preso = await seedPayable();
       const livre = await seedPayable();
-      await repo.save(build([preso]));
+      await repo.createAll([build([preso])]);
 
       const held = await repo.findHeldPayables([preso.payableId, livre.payableId]);
       assert.ok(isOk(held));
@@ -182,7 +183,7 @@ if (!process.env['MYSQL_INTEGRATION']) {
       const repo = createDrizzleRemittanceRepository(handle);
       const d = await seedPayable();
       const rem = build([d]);
-      await repo.save(rem);
+      await repo.createAll([rem]);
 
       const failed = markFailed(rem, '2026-08-11 14:05:00.000', 'sem confirmacao');
       assert.ok(isOk(failed));
@@ -209,7 +210,7 @@ if (!process.env['MYSQL_INTEGRATION']) {
       const repo = createDrizzleRemittanceRepository(handle);
       const d = await seedPayable();
       const rem = build([d]);
-      await repo.save(rem);
+      await repo.createAll([rem]);
 
       const t = confirmTransmitted(rem, '2026-08-11 14:05:00.000', 'ok');
       assert.ok(isOk(t));
@@ -225,24 +226,24 @@ if (!process.env['MYSQL_INTEGRATION']) {
     it('recusa NSA repetido na mesma conta-cedente', async () => {
       const repo = createDrizzleRemittanceRepository(handle);
       const primeira = build([await seedPayable()]);
-      await repo.save(primeira);
+      await repo.createAll([primeira]);
 
       const colidente = {
         ...build([await seedPayable()]),
         nsa: primeira.nsa,
         cedenteAccountId: primeira.cedenteAccountId,
       };
-      const r = await repo.save(colidente);
+      const r = await repo.createAll([colidente]);
       assert.equal(r.ok, false, 'UNIQUE (cedente_account_id, nsa) deveria barrar');
     });
 
     it('recusa nome de arquivo repetido', async () => {
       const repo = createDrizzleRemittanceRepository(handle);
       const primeira = build([await seedPayable()]);
-      await repo.save(primeira);
+      await repo.createAll([primeira]);
 
       const colidente = { ...build([await seedPayable()]), fileName: primeira.fileName };
-      const r = await repo.save(colidente);
+      const r = await repo.createAll([colidente]);
       assert.equal(r.ok, false, 'UNIQUE (file_name) deveria barrar');
     });
 
@@ -250,7 +251,7 @@ if (!process.env['MYSQL_INTEGRATION']) {
       it('grava RemittanceTransmitted no fin_outbox junto do desfecho', async () => {
         const repo = createDrizzleRemittanceRepository(handle);
         const rem = build([await seedPayable()]);
-        await repo.save(rem);
+        await repo.createAll([rem]);
 
         const t = confirmTransmitted(rem, '2026-08-11 14:05:00.000', 'consta em BACKUP');
         assert.ok(isOk(t));
@@ -266,7 +267,7 @@ if (!process.env['MYSQL_INTEGRATION']) {
       it('reprocessar o mesmo status não duplica o evento', async () => {
         const repo = createDrizzleRemittanceRepository(handle);
         const rem = build([await seedPayable()]);
-        await repo.save(rem);
+        await repo.createAll([rem]);
 
         const t = confirmTransmitted(rem, '2026-08-11 14:05:00.000', 'ok');
         assert.ok(isOk(t));
@@ -282,12 +283,12 @@ if (!process.env['MYSQL_INTEGRATION']) {
       it('save que falha não deixa evento órfão', async () => {
         const repo = createDrizzleRemittanceRepository(handle);
         const primeira = build([await seedPayable()]);
-        await repo.save(primeira);
+        await repo.createAll([primeira]);
 
         const colidente = { ...build([await seedPayable()]), fileName: primeira.fileName };
         const t = confirmTransmitted(colidente, '2026-08-11 14:05:00.000', 'ok');
         assert.ok(isOk(t));
-        const r = await repo.save(t.value.remittance, t.value.events);
+        const r = await repo.createAll([t.value.remittance], t.value.events);
         assert.equal(r.ok, false, 'a colisão deveria falhar o save');
 
         assert.deepEqual(
@@ -308,7 +309,7 @@ if (!process.env['MYSQL_INTEGRATION']) {
         const a = build([disputado, soDaPrimeira]);
         const b = build([disputado, soDaSegunda]);
 
-        const [ra, rb] = await Promise.all([repo.save(a), repo.save(b)]);
+        const [ra, rb] = await Promise.all([repo.createAll([a]), repo.createAll([b])]);
 
         const vencedoras = [ra, rb].filter((r) => r.ok);
         const perdedoras = [ra, rb].filter((r) => !r.ok);
@@ -344,7 +345,7 @@ if (!process.env['MYSQL_INTEGRATION']) {
 
         const a = build([disputado]);
         const b = build([disputado]);
-        const [ra, rb] = await Promise.all([repo.save(a), repo.save(b)]);
+        const [ra, rb] = await Promise.all([repo.createAll([a]), repo.createAll([b])]);
 
         const perdedora = ra.ok ? b : a;
         assert.equal(ra.ok !== rb.ok, true, 'uma vence e a outra perde');
@@ -365,6 +366,95 @@ if (!process.env['MYSQL_INTEGRATION']) {
           'Transmitted',
           'a vencedora transicionou o título, e só ela',
         );
+      });
+    });
+
+    describe('criar e atualizar são operações distintas', () => {
+      it('createAll com id já gravado é recusado e não altera a remessa existente', async () => {
+        const repo = createDrizzleRemittanceRepository(handle);
+        const original = build([await seedPayable()]);
+        assert.equal((await repo.createAll([original])).ok, true);
+
+        const outroTitulo = await seedPayable();
+        const impostora = { ...build([outroTitulo]), id: original.id };
+        const r = await repo.createAll([impostora]);
+
+        assert.equal(isErr(r) ? r.error : null, 'remittance-repository-unavailable');
+        const back = await repo.findById(original.id);
+        assert.ok(isOk(back) && back.value !== null);
+        assert.equal(back.value.fileName, original.fileName);
+        assert.deepEqual(payableIdsOf(back.value), payableIdsOf(original));
+        assert.equal(await statusDoTitulo(outroTitulo.payableId), 'Approved');
+      });
+
+      it('save de id nunca criado devolve remittance-not-found e não grava nada', async () => {
+        const repo = createDrizzleRemittanceRepository(handle);
+        const titulo = await seedPayable();
+        const nunca = build([titulo]);
+        const t = confirmTransmitted(nunca, '2026-08-11 14:05:00.000', 'ok');
+        assert.ok(isOk(t));
+
+        const r = await repo.save(t.value.remittance, t.value.events);
+
+        assert.equal(isErr(r) ? r.error : null, 'remittance-not-found');
+        const back = await repo.findById(nunca.id);
+        assert.ok(isOk(back));
+        assert.equal(back.value, null);
+        assert.deepEqual(await outboxRowsOf(nunca.id), []);
+        assert.equal(await statusDoTitulo(titulo.payableId), 'Approved');
+      });
+
+      it('save de remessa descartada nunca criada não devolve título preso por outra remessa', async () => {
+        const repo = createDrizzleRemittanceRepository(handle);
+        const titulo = await seedPayable();
+        assert.equal((await repo.createAll([build([titulo])])).ok, true);
+
+        const nunca = build([titulo]);
+        const failed = markFailed(nunca, '2026-08-11 15:00:00.000', 'sem confirmacao');
+        assert.ok(isOk(failed));
+        const discarded = discard({
+          remittance: failed.value.remittance,
+          at: '2026-08-11 16:00:00.000',
+          reason: 'operador conferiu no banco: nao saiu',
+          fileInBucket: true,
+        });
+        assert.ok(isOk(discarded));
+
+        const r = await repo.save(discarded.value.remittance, discarded.value.events);
+
+        assert.equal(isErr(r) ? r.error : null, 'remittance-not-found');
+        assert.equal(await statusDoTitulo(titulo.payableId), 'Transmitted');
+      });
+    });
+
+    describe('emissão concorrente de remessas distintas — sem deadlock', () => {
+      const CONCURRENT_EMISSIONS = 6;
+      const ROUNDS = 3;
+
+      it('seis emissões simultâneas com títulos distintos gravam todas e o InnoDB não registra deadlock', async () => {
+        const repo = createDrizzleRemittanceRepository(handle);
+
+        for (let round = 0; round < ROUNDS; round += 1) {
+          const remittances: ReturnType<typeof build>[] = [];
+          for (let i = 0; i < CONCURRENT_EMISSIONS; i += 1) {
+            remittances.push(build([await seedPayable(), await seedPayable()]));
+          }
+
+          let results: Awaited<ReturnType<typeof repo.createAll>>[] = [];
+          const deadlocks = await countDeadlocksDuring(handle.db, async () => {
+            results = await Promise.all(remittances.map(async (r) => repo.createAll([r])));
+          });
+
+          assert.deepEqual(
+            results.map((r) => (r.ok ? 'ok' : r.error)),
+            remittances.map(() => 'ok'),
+            `rodada ${String(round)}`,
+          );
+          assert.equal(deadlocks, 0, `rodada ${String(round)}: o InnoDB registrou deadlock`);
+        }
+
+        const gravadas = await handle.db.select({ id: finRemittances.id }).from(finRemittances);
+        assert.equal(gravadas.length, CONCURRENT_EMISSIONS * ROUNDS);
       });
     });
 
@@ -393,7 +483,7 @@ if (!process.env['MYSQL_INTEGRATION']) {
         const b = build([disputado]);
         const repo = createDrizzleRemittanceRepository(handle);
 
-        const [ra, rb] = await Promise.all([repo.save(a), repo.save(b)]);
+        const [ra, rb] = await Promise.all([repo.createAll([a]), repo.createAll([b])]);
         assert.notEqual(ra.ok, rb.ok, 'exatamente uma das emissões deve gravar');
         assert.equal(await titulosEmDuasRemessasVivas(), 0);
       });
@@ -425,7 +515,7 @@ if (!process.env['MYSQL_INTEGRATION']) {
         const um = await seedPayable();
         const outro = await seedPayable();
 
-        assert.equal((await repo.save(build([um, outro]))).ok, true);
+        assert.equal((await repo.createAll([build([um, outro])])).ok, true);
 
         assert.deepEqual(await divergenciasEntreStatusEHold(), []);
         assert.equal(await statusDoTitulo(um.payableId), 'Transmitted');
@@ -447,7 +537,7 @@ if (!process.env['MYSQL_INTEGRATION']) {
       it('a invariante ACUSA título seguro por remessa viva que ficou Aprovado', async () => {
         const repo = createDrizzleRemittanceRepository(handle);
         const preso = await seedPayable();
-        assert.equal((await repo.save(build([preso]))).ok, true);
+        assert.equal((await repo.createAll([build([preso])])).ok, true);
 
         await handle.db
           .update(finPayables)
@@ -465,7 +555,7 @@ if (!process.env['MYSQL_INTEGRATION']) {
         const aprovado = await seedPayable();
         const naoAprovado = await seedPayable('Open');
 
-        const r = await repo.save(build([aprovado, naoAprovado]));
+        const r = await repo.createAll([build([aprovado, naoAprovado])]);
 
         assert.equal(
           isErr(r) ? r.error : null,
@@ -537,7 +627,7 @@ if (!process.env['MYSQL_INTEGRATION']) {
         const repo = createDrizzleRemittanceRepository(handle);
         const titulo = await seedPayable();
         const rem = build([titulo]);
-        assert.equal((await repo.save(rem)).ok, true);
+        assert.equal((await repo.createAll([rem])).ok, true);
         assert.equal(await statusDoTitulo(titulo.payableId), 'Transmitted');
 
         await failAndDiscard(repo, rem);
@@ -553,10 +643,10 @@ if (!process.env['MYSQL_INTEGRATION']) {
         const titulo = await seedPayable();
 
         const primeira = build([titulo]);
-        assert.equal((await repo.save(primeira)).ok, true);
+        assert.equal((await repo.createAll([primeira])).ok, true);
         await failAndDiscard(repo, primeira);
 
-        const segunda = await repo.save(build([titulo]));
+        const segunda = await repo.createAll([build([titulo])]);
         assert.equal(
           segunda.ok,
           true,
@@ -570,7 +660,7 @@ if (!process.env['MYSQL_INTEGRATION']) {
         const pago = await seedPayable();
         const pendente = await seedPayable();
         const rem = build([pago, pendente]);
-        assert.equal((await repo.save(rem)).ok, true);
+        assert.equal((await repo.createAll([rem])).ok, true);
 
         await handle.db
           .update(finPayables)
@@ -594,8 +684,8 @@ if (!process.env['MYSQL_INTEGRATION']) {
 
         const minha = build([meu]);
         const outra = build([alheio]);
-        assert.equal((await repo.save(minha)).ok, true);
-        assert.equal((await repo.save(outra)).ok, true);
+        assert.equal((await repo.createAll([minha])).ok, true);
+        assert.equal((await repo.createAll([outra])).ok, true);
 
         await failAndDiscard(repo, minha);
 
@@ -614,7 +704,7 @@ if (!process.env['MYSQL_INTEGRATION']) {
         const repo = createDrizzleRemittanceRepository(handle);
         const titulo = await seedPayable();
         const rem = build([titulo]);
-        assert.equal((await repo.save(rem)).ok, true);
+        assert.equal((await repo.createAll([rem])).ok, true);
 
         await failAndDiscard(repo, rem);
 
@@ -630,7 +720,7 @@ if (!process.env['MYSQL_INTEGRATION']) {
         const repo = createDrizzleRemittanceRepository(handle);
         const titulo = await seedPayable();
         const rem = build([titulo]);
-        assert.equal((await repo.save(rem)).ok, true);
+        assert.equal((await repo.createAll([rem])).ok, true);
 
         const descartada = await failAndDiscard(repo, rem);
         const depoisDoPrimeiro = (await outboxRowsOf(rem.id)).filter(
@@ -695,7 +785,7 @@ if (!process.env['MYSQL_INTEGRATION']) {
         const titulo = await seedPayable();
         const rem = build([titulo]);
 
-        const saved = await repo.saveAll([rem], [], trailOf(rem));
+        const saved = await repo.createAll([rem], [], trailOf(rem));
         assert.equal(saved.ok, true, `esperava aceitar, veio ${isErr(saved) ? saved.error : '?'}`);
 
         const { entries, changes } = await trailRowsOf(titulo.documentId);
@@ -720,7 +810,7 @@ if (!process.env['MYSQL_INTEGRATION']) {
         const titulo = await seedPayable('Open');
         const rem = build([titulo]);
 
-        const saved = await repo.saveAll([rem], [], trailOf(rem));
+        const saved = await repo.createAll([rem], [], trailOf(rem));
         assert.equal(isErr(saved) ? saved.error : null, 'remittance-payable-not-approved');
         assert.equal((await trailRowsOf(titulo.documentId)).entries.length, 0);
       });
@@ -730,7 +820,7 @@ if (!process.env['MYSQL_INTEGRATION']) {
         const titulo = await seedPayable();
 
         const primeira = build([titulo]);
-        assert.equal((await repo.saveAll([primeira], [], trailOf(primeira))).ok, true);
+        assert.equal((await repo.createAll([primeira], [], trailOf(primeira))).ok, true);
         const failed = markFailed(primeira, '2026-08-11 15:00:00.000', 'sem confirmacao');
         assert.ok(isOk(failed));
         assert.equal((await repo.save(failed.value.remittance, failed.value.events)).ok, true);
@@ -747,7 +837,7 @@ if (!process.env['MYSQL_INTEGRATION']) {
         );
 
         const segunda = build([titulo]);
-        assert.equal((await repo.saveAll([segunda], [], trailOf(segunda))).ok, true);
+        assert.equal((await repo.createAll([segunda], [], trailOf(segunda))).ok, true);
 
         const { entries, changes } = await trailRowsOf(titulo.documentId);
         assert.equal(entries.length, 2);

@@ -13,7 +13,7 @@ import * as SubcategoryId from '#src/modules/budget-plans/domain/cost-structure/
 import { ProgramRef, PartnerStateRef } from '#src/modules/budget-plans/domain/shared/refs.ts';
 import { BudgetPlan } from '#src/modules/budget-plans/domain/budget-plan/budget-plan.ts';
 import type { BudgetPlan as BudgetPlanEntity } from '#src/modules/budget-plans/domain/budget-plan/types.ts';
-import type { BudgetPlanRepositoryError } from '#src/modules/budget-plans/domain/budget-plan/repository.ts';
+import type { BudgetPlanSaveError } from '#src/modules/budget-plans/domain/budget-plan/repository.ts';
 import type { BudgetPlansModuleEvent } from '#src/modules/budget-plans/public-api/events.ts';
 import * as BudgetResult from '#src/modules/budget-plans/domain/budget-result/budget-result.ts';
 import * as BudgetResultId from '#src/modules/budget-plans/domain/budget-result/budget-result-id.ts';
@@ -89,7 +89,7 @@ const makeAtomicFakeRepo = (opts: Readonly<{ failRemove: boolean }>) => {
       plan: BudgetPlanEntity,
       budgetId: BudgetId.BudgetId,
       events: readonly BudgetPlansModuleEvent[],
-    ): Promise<Result<void, BudgetPlanRepositoryError>> => {
+    ): Promise<Result<void, BudgetPlanSaveError>> => {
       removeCalls += 1;
       if (opts.failRemove) return err('budget-plan-repo-unavailable');
       const saved = await planStore.repo.save(plan, events);
@@ -110,7 +110,7 @@ const makeAtomicFakeRepo = (opts: Readonly<{ failRemove: boolean }>) => {
 
 const seed = async (fake: ReturnType<typeof makeAtomicFakeRepo>) => {
   const { planWithBudget, planId, budgetId, result } = build();
-  assert.ok(isOk(await fake.planStore.repo.save(planWithBudget, [])));
+  assert.ok(isOk(await fake.planStore.repo.create(planWithBudget, [])));
   assert.ok(isOk(await fake.resultStore.repo.save(result)));
   return { planId, budgetId };
 };
@@ -164,7 +164,7 @@ describe('deleteBudget (use case) — BGP-DELETE-BUDGET-ATOMIC #377', () => {
     const planStore = InMemoryBudgetPlanRepository();
     const resultStore = InMemoryBudgetResultRepository();
     const { planWithBudget, budgetId, result } = build();
-    assert.ok(isOk(await planStore.repo.save(planWithBudget, [])));
+    assert.ok(isOk(await planStore.repo.create(planWithBudget, [])));
     assert.ok(isOk(await resultStore.repo.save(result)));
 
     const money = Money.fromCents(777);
@@ -192,7 +192,7 @@ describe('deleteBudget (use case) — BGP-DELETE-BUDGET-ATOMIC #377', () => {
     const clock = ClockFixed(NOW);
     const planStore = InMemoryBudgetPlanRepository();
     const { planWithBudget } = build();
-    assert.ok(isOk(await planStore.repo.save(planWithBudget, [])));
+    assert.ok(isOk(await planStore.repo.create(planWithBudget, [])));
 
     const r = await deleteBudget({ planRepo: planStore.repo, clock })({
       budgetPlanId: String(planWithBudget.id),

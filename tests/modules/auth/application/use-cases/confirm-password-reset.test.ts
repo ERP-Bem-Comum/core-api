@@ -69,7 +69,9 @@ describe('confirmPasswordReset (BE-REC-003)', () => {
     if (!reg.ok) return;
     const userId = reg.value.user.id;
 
-    await resetStore.repository.save(issueResetToken(userId, AT, new Date(AT.getTime() + 900_000)));
+    await resetStore.repository.create(
+      issueResetToken(userId, AT, new Date(AT.getTime() + 900_000)),
+    );
     const rt = RefreshToken.issue({
       id: RefreshTokenId.generate(),
       userId,
@@ -78,7 +80,7 @@ describe('confirmPasswordReset (BE-REC-003)', () => {
       expiresAt: new Date(AT.getTime() + 1_000_000),
     });
     if (!rt.ok) return;
-    await refreshStore.repository.save(rt.value);
+    await refreshStore.repository.create(rt.value);
 
     const r = await confirm({ token: TOKEN, newPassword: NEW_PASSWORD });
     assert.equal(r.ok, true);
@@ -112,7 +114,7 @@ describe('confirmPasswordReset (BE-REC-003)', () => {
     const { resetStore, register, confirm } = makeCtx();
     const reg = await register({ email: EMAIL, password: PASSWORD });
     if (!reg.ok) return;
-    await resetStore.repository.save(
+    await resetStore.repository.create(
       issueResetToken(
         reg.value.user.id,
         new Date(AT.getTime() - 3_600_000),
@@ -128,7 +130,7 @@ describe('confirmPasswordReset (BE-REC-003)', () => {
     const { resetStore, register, confirm } = makeCtx();
     const reg = await register({ email: EMAIL, password: PASSWORD });
     if (!reg.ok) return;
-    await resetStore.repository.save(
+    await resetStore.repository.create(
       issueResetToken(reg.value.user.id, AT, new Date(AT.getTime() + 900_000)),
     );
     const r = await confirm({ token: TOKEN, newPassword: 'administrator' });

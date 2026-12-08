@@ -62,16 +62,16 @@ export const cedenteAccountStoreContract = (
       const built = buildAccount(over);
       const account = status === 'Closed' ? close(built) : { ok: true as const, value: built };
       assert.ok(isOk(account));
-      assert.ok(isOk(await store.save(account.value)));
+      assert.ok(isOk(await store.create(account.value)));
 
       const found = await store.findById(account.value.id);
       assert.ok(isOk(found) && found.value !== null);
       return found.value;
     };
 
-    it('save insere a conta nova e findById devolve o snapshot, inclusive o NSA inicial', async () => {
+    it('create insere a conta nova e findById devolve o snapshot, inclusive o NSA inicial', async () => {
       const account = buildAccount({ nextNsa: 4 });
-      assert.ok(isOk(await store.save(account)));
+      assert.ok(isOk(await store.create(account)));
 
       const found = await store.findById(account.id);
       assert.ok(isOk(found) && found.value !== null);
@@ -81,9 +81,55 @@ export const cedenteAccountStoreContract = (
       assert.equal(found.value.nextNsa, 4);
     });
 
+    it('create recusa conta nova com a chave natural de outra conta viva, sem alterar a existente', async () => {
+      const existing = await seed();
+
+      const twin = create({ ...existing, id: CedenteAccountId.generate(), nickname: 'gêmea' });
+      assert.ok(isOk(twin));
+      assert.deepEqual(await store.create(twin.value), {
+        ok: false,
+        error: 'cedente-account-duplicate',
+      });
+
+      const foundTwin = await store.findById(twin.value.id);
+      assert.ok(isOk(foundTwin));
+      assert.equal(foundTwin.value, null);
+      const foundExisting = await store.findById(existing.id);
+      assert.ok(isOk(foundExisting));
+      assert.deepEqual(foundExisting.value, existing);
+    });
+
+    it('create recusa id já gravado e não altera a conta existente', async () => {
+      const existing = await seed();
+
+      const sameId = await store.create({
+        ...existing,
+        accountNumber: '779999',
+        nickname: 'mesmo id',
+      });
+      assert.deepEqual(sameId, { ok: false, error: 'cedente-account-duplicate' });
+
+      const found = await store.findById(existing.id);
+      assert.ok(isOk(found));
+      assert.deepEqual(found.value, existing);
+    });
+
+    it('save em id que nunca foi criado devolve not-found e não grava a conta', async () => {
+      const account = buildAccount();
+
+      assert.deepEqual(await store.save(account), {
+        ok: false,
+        error: 'cedente-account-not-found',
+      });
+
+      const found = await store.findById(account.id);
+      assert.ok(isOk(found));
+      assert.equal(found.value, null);
+    });
+
     it('#995: findByNaturalKey acha a conta escrita de outro jeito — comparação CANÔNICA', async () => {
       const account = buildAccount({ convenio: `${CONTRACT_CONVENIO_PREFIX}7001` });
-      assert.ok(isOk(await store.save(account)));
+      assert.ok(isOk(await store.create(account)));
 
       const found = await store.findByNaturalKey({
         bankCode: String(Number(account.bankCode)),
@@ -99,7 +145,7 @@ export const cedenteAccountStoreContract = (
 
     it('#995: findByNaturalKey NÃO acha conta de outra agência', async () => {
       const account = buildAccount({ convenio: `${CONTRACT_CONVENIO_PREFIX}7002` });
-      assert.ok(isOk(await store.save(account)));
+      assert.ok(isOk(await store.create(account)));
 
       const found = await store.findByNaturalKey({
         bankCode: account.bankCode,
@@ -173,7 +219,7 @@ export const cedenteAccountStoreContract = (
 
       const recreated = create({ ...closedAccount, id: CedenteAccountId.generate() });
       assert.ok(isOk(recreated));
-      assert.ok(isOk(await store.save(recreated.value)));
+      assert.ok(isOk(await store.create(recreated.value)));
     });
 
     it('save com snapshot obsoleto não alcança a sequência (o lost update ficou impossível)', async () => {

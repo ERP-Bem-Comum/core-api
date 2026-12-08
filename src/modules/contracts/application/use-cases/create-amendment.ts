@@ -143,7 +143,7 @@ export const createAmendment =
     const created = Amendment.create(domainInput.value);
     if (!created.ok) return created;
 
-    const saveResult = await deps.amendmentRepo.save(created.value.amendment, [
+    const saveResult = await deps.amendmentRepo.create(created.value.amendment, [
       created.value.event,
     ]);
     if (!saveResult.ok) return saveResult;

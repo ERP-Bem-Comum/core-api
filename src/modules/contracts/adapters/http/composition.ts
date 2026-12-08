@@ -155,14 +155,14 @@ type Pools = Readonly<{
 
 const applyMemorySeed = async (seed: ContractsSeed, pools: Pools): Promise<void> => {
   for (const c of seed.contracts ?? []) {
-    const r = await pools.contractWriterRepo.save(c, []);
+    const r = await pools.contractWriterRepo.create(c, []);
     if (!r.ok) {
       const code = typeof r.error === 'string' ? r.error : r.error.tag;
       throw new Error(`contracts-composition: seed de contrato falhou (${code})`);
     }
   }
   for (const a of seed.amendments ?? []) {
-    const r = await pools.amendmentRepo.save(a, []);
+    const r = await pools.amendmentRepo.create(a, []);
     if (!r.ok) {
       const code = typeof r.error === 'string' ? r.error : r.error.tag;
       throw new Error(`contracts-composition: seed de aditivo falhou (${code})`);

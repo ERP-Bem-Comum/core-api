@@ -46,7 +46,7 @@ export const createProgram =
     if (!existing.ok) return existing;
     if (existing.value !== null) return err('program-sigla-duplicated');
 
-    const saved = await deps.programRepo.save(created.value.program, [created.value.event]);
+    const saved = await deps.programRepo.create(created.value.program, [created.value.event]);
     if (!saved.ok) return saved;
 
     return ok(created.value);

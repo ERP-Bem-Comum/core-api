@@ -97,7 +97,7 @@ if (integrationEnabled()) {
       ACTOR,
     );
     assert.ok(isOk(withBudget));
-    assert.ok(isOk(await planRepo.save(withBudget.value.plan, [])));
+    assert.ok(isOk(await planRepo.create(withBudget.value.plan, [])));
 
     const resultR = BudgetResult.create({
       id: BudgetResultId.generate(),
@@ -175,7 +175,7 @@ if (integrationEnabled()) {
         },
       );
       assert.ok(isOk(child));
-      assert.ok(isOk(await planRepo.save(child.value.plan, [])));
+      assert.ok(isOk(await planRepo.create(child.value.plan, [])));
 
       assert.equal(await countResults(handle, String(budgetId)), 1, 'pré-condição: result existe');
 

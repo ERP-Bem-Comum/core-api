@@ -20,7 +20,7 @@ const ID = {
 } as const;
 
 const seedFive = async (repo: ContractRepository): Promise<void> => {
-  await repo.save(
+  await repo.create(
     buildContract({
       id: ID.alpha,
       sequentialNumber: '001/2026',
@@ -29,7 +29,7 @@ const seedFive = async (repo: ContractRepository): Promise<void> => {
     }),
     [],
   );
-  await repo.save(
+  await repo.create(
     buildContract({
       id: ID.beta,
       sequentialNumber: '002/2026',
@@ -38,7 +38,7 @@ const seedFive = async (repo: ContractRepository): Promise<void> => {
     }),
     [],
   );
-  await repo.save(
+  await repo.create(
     buildContract({
       id: ID.gamma,
       sequentialNumber: '003/2026',
@@ -47,11 +47,11 @@ const seedFive = async (repo: ContractRepository): Promise<void> => {
     }),
     [],
   );
-  await repo.save(
+  await repo.create(
     buildExpiredContract({ id: ID.delta, sequentialNumber: '004/2026', title: 'Obra antiga' }),
     [],
   );
-  await repo.save(
+  await repo.create(
     buildTerminatedContract({
       id: ID.epsilon,
       sequentialNumber: '005/2026',
@@ -161,15 +161,15 @@ describe('ContractRepository.listPaged (InMemory) — CTR-HTTP-CONTRACT-LIST-FIL
     const SUP_A = '6a000000-0000-4000-8000-000000000001';
     const SUP_B = '6a000000-0000-4000-8000-000000000002';
     const fresh = InMemoryContractRepository().repo;
-    await fresh.save(
+    await fresh.create(
       buildContract({ id: ID.alpha, sequentialNumber: '010/2026', contractorId: SUP_A }),
       [],
     );
-    await fresh.save(
+    await fresh.create(
       buildContract({ id: ID.beta, sequentialNumber: '011/2026', contractorId: SUP_A }),
       [],
     );
-    await fresh.save(
+    await fresh.create(
       buildContract({ id: ID.gamma, sequentialNumber: '012/2026', contractorId: SUP_B }),
       [],
     );

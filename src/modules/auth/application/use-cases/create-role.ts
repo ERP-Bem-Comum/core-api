@@ -54,8 +54,10 @@ export const createRole =
     const duplicate = existing.value.some((role) => role.name === checked.value.name);
     if (duplicate) return err('role-name-duplicate');
 
-    const saved = await deps.roleRepository.save(checked.value);
-    if (!saved.ok) return saved;
+    const saved = await deps.roleRepository.create(checked.value);
+    if (!saved.ok) {
+      return err(saved.error === 'role-already-exists' ? 'role-name-duplicate' : saved.error);
+    }
 
     return ok({ id: String(checked.value.id) });
   };

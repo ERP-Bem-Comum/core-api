@@ -1,5 +1,6 @@
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
+import process from 'node:process';
 
 import {
   withDeadlockRetry,
@@ -100,6 +101,85 @@ describe('withDeadlockRetry — o que repete e o que não repete', () => {
     );
 
     assert.equal(seen.length, 2);
+  });
+});
+
+describe('withDeadlockRetry — o rastro que cada deadlock deixa', () => {
+  const recorder = () => {
+    const lines: string[] = [];
+    return { lines, log: (line: string): void => void lines.push(line) };
+  };
+
+  it('registra uma linha por deadlock absorvido, com o rótulo, a execução e a espera', async () => {
+    const op = flakyOp(2, deadlock);
+    const seen = recorder();
+
+    await withDeadlockRetry(
+      op.run,
+      { maxAttempts: 3, delayMsFor: (attempt) => attempt },
+      { label: 'fin-exemplo.save', log: seen.log },
+    );
+
+    assert.deepEqual(seen.lines, [
+      '[deadlock-retry] fin-exemplo.save: deadlock na execução 1 de 3, repetindo em 1 ms',
+      '[deadlock-retry] fin-exemplo.save: deadlock na execução 2 de 3, repetindo em 2 ms',
+    ]);
+  });
+
+  it('registra o esgotamento das execuções antes de propagar o erro', async () => {
+    const op = flakyOp(99, deadlock);
+    const seen = recorder();
+
+    await assert.rejects(() =>
+      withDeadlockRetry(op.run, instant(2), { label: 'fin-exemplo.save', log: seen.log }),
+    );
+
+    assert.deepEqual(seen.lines, [
+      '[deadlock-retry] fin-exemplo.save: deadlock na execução 1 de 2, repetindo em 0 ms',
+      '[deadlock-retry] fin-exemplo.save: deadlock na execução 2 de 2, tentativas esgotadas',
+    ]);
+  });
+
+  it('não registra nada quando a operação passa de primeira', async () => {
+    const seen = recorder();
+
+    await withDeadlockRetry(flakyOp(0, deadlock).run, instant(3), { log: seen.log });
+
+    assert.deepEqual(seen.lines, []);
+  });
+
+  it('não registra nada quando a falha não é deadlock', async () => {
+    const seen = recorder();
+
+    await assert.rejects(() =>
+      withDeadlockRetry(flakyOp(1, dupEntry).run, instant(3), { log: seen.log }),
+    );
+
+    assert.deepEqual(seen.lines, []);
+  });
+
+  it('sem rótulo, a linha diz que a operação não foi rotulada', async () => {
+    const seen = recorder();
+
+    await withDeadlockRetry(flakyOp(1, deadlock).run, instant(2), { log: seen.log });
+
+    assert.deepEqual(seen.lines, [
+      '[deadlock-retry] operação sem rótulo: deadlock na execução 1 de 2, repetindo em 0 ms',
+    ]);
+  });
+
+  it('sem destino informado, a linha vai para o stderr do processo', async (t) => {
+    const written: string[] = [];
+    t.mock.method(process.stderr, 'write', (chunk: string): boolean => {
+      written.push(chunk);
+      return true;
+    });
+
+    await withDeadlockRetry(flakyOp(1, deadlock).run, instant(2), { label: 'fin-exemplo.save' });
+
+    assert.deepEqual(written, [
+      '[deadlock-retry] fin-exemplo.save: deadlock na execução 1 de 2, repetindo em 0 ms\n',
+    ]);
   });
 });
 

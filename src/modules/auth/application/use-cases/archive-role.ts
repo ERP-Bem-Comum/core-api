@@ -28,7 +28,9 @@ export const archiveRole =
     if (!archived.ok) return err('role-in-use');
 
     const saved = await deps.roleRepository.save(archived.value);
-    if (!saved.ok) return saved;
+    if (!saved.ok) {
+      return err(saved.error === 'role-not-found' ? 'role-not-found' : 'role-repo-unavailable');
+    }
 
     return ok(archived.value);
   };

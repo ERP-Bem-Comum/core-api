@@ -131,7 +131,7 @@ export const importContracts =
 
       seen.add(finalNumber);
 
-      const saved = await deps.contractRepo.save(built.value.contract, [built.value.event]);
+      const saved = await deps.contractRepo.create(built.value.contract, [built.value.event]);
       if (!saved.ok) return saved;
 
       succeeded += 1;

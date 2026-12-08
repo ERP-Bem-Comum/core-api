@@ -71,8 +71,8 @@ if (integrationEnabled()) {
 
       const roleA = buildRole('A', [shared]);
       const roleB = buildRole('B', [shared]);
-      assert.equal((await store.repository.save(roleA)).ok, true);
-      assert.equal((await store.repository.save(roleB)).ok, true);
+      assert.equal((await store.repository.create(roleA)).ok, true);
+      assert.equal((await store.repository.create(roleB)).ok, true);
 
       const perms = await handle.db.select().from(handle.schema.authPermission);
       assert.equal(
