@@ -161,7 +161,7 @@ describe('financial — guard period-closed (CA4)', () => {
     });
     if (!account.ok) throw new Error('setup: cedente');
     const cedenteStore = createInMemoryCedenteAccountStore();
-    await cedenteStore.save(account.value);
+    await cedenteStore.create(account.value);
 
     const txId = [...store.values()][0]?.transactions[0]?.id;
     if (txId === undefined) throw new Error('setup: txId');
@@ -206,7 +206,7 @@ describe('financial — guard period-closed (CA4)', () => {
     });
     if (!account.ok) throw new Error('setup: cedente');
     const store = createInMemoryCedenteAccountStore();
-    await store.save(account.value);
+    await store.create(account.value);
     return store;
   };
 
@@ -229,7 +229,7 @@ describe('financial — guard period-closed (CA4)', () => {
     });
     if (!acc.ok) throw new Error('setup: cedente');
     const cedenteStore = createInMemoryCedenteAccountStore();
-    await cedenteStore.save(acc.value);
+    await cedenteStore.create(acc.value);
     const r = await importBankStatement({
       parser: bankStatementParser,
       repo: createInMemoryBankStatementRepository(),

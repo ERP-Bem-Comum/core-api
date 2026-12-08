@@ -118,7 +118,7 @@ export const refreshAccessToken =
     });
     if (!newRefresh.ok) return err('session-issue-failed');
 
-    const savedNew = await deps.refreshTokenRepo.save(newRefresh.value);
+    const savedNew = await deps.refreshTokenRepo.create(newRefresh.value);
     if (!savedNew.ok) return savedNew;
 
     return ok({

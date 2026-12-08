@@ -51,7 +51,7 @@ const seedAccount = async (
     status,
   });
   assert.equal(acc.ok, true);
-  if (acc.ok) await store.save(acc.value);
+  if (acc.ok) await store.create(acc.value);
 };
 
 describe('financial/application — saveDocument · conta-débito ativa (#293)', () => {

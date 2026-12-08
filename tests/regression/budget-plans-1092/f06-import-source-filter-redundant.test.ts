@@ -29,7 +29,7 @@ describe('F6 — a consulta de origem já devolve só candidatos válidos', () =
             id: BudgetPlanId.generate(),
             year: 2023 + Math.floor(Math.random() * 4),
             programRef: must(ProgramRef.rehydrate(pick(PROGRAMS)), 'program'),
-            version: { major: 1 + Math.floor(Math.random() * 3), minor: 0 },
+            version: { major: 1 + Math.floor(Math.random() * 3), minor: i },
             status: pick(STATUSES),
             budgets: [],
             parentId: null,
@@ -38,7 +38,7 @@ describe('F6 — a consulta de origem já devolve só candidatos válidos', () =
             updatedAt: at,
             updatedByRef: actor,
           };
-          must(await repos.planRepo.save(plan, []), 'save');
+          must(await repos.planRepo.create(plan, []), 'create');
         }
         const year = 2023 + Math.floor(Math.random() * 4);
         const program = pick(PROGRAMS);

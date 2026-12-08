@@ -11,19 +11,15 @@ import { openMysqlFinancial } from '#src/modules/financial/adapters/persistence/
 import { createDrizzleDocumentRepository } from '#src/modules/financial/adapters/persistence/repos/document-repository.drizzle.ts';
 import * as schema from '#src/modules/financial/adapters/persistence/schemas/mysql.ts';
 import type { FinancialMysqlHandle } from '#src/modules/financial/adapters/persistence/drivers/mysql-driver.ts';
+import { countDeadlocksDuring } from '#tests/support/innodb-deadlocks.ts';
+import { mysqlTestConnectionString } from '#tests/support/mysql-conn.ts';
 
 if (!process.env['MYSQL_INTEGRATION']) {
   process.stdout.write(
     '[financial:concurrency] MYSQL_INTEGRATION não definido — pulando testes de integração.\n',
   );
 } else {
-  const connectionString = process.env['FINANCIAL_DATABASE_URL'];
-  if (connectionString === undefined || connectionString.trim() === '') {
-    throw new Error(
-      '[financial:concurrency] FINANCIAL_DATABASE_URL ausente. Este arquivo escreve schema e ' +
-        'não pode cair em default: aponte-a explicitamente para o banco de teste.',
-    );
-  }
+  const connectionString = process.env['FINANCIAL_DATABASE_URL'] ?? mysqlTestConnectionString();
 
   const CONCURRENCY = 6;
   const POOL_LIMIT = CONCURRENCY + 2;
@@ -117,6 +113,30 @@ if (!process.env['MYSQL_INTEGRATION']) {
           `(erros: ${failures.map((f) => (f.ok ? '' : f.error)).join(', ')}). ` +
           'O errno do driver está no stderr desta execução.',
       );
+    });
+
+    it('N criações concorrentes de documentos DISTINTOS gravam todas e não registram deadlock', async () => {
+      const repo = createDrizzleDocumentRepository(handle);
+      const ROUNDS = 5;
+      const outcomes: string[] = [];
+
+      const deadlocks = await countDeadlocksDuring(handle.db, async () => {
+        for (let round = 0; round < ROUNDS; round += 1) {
+          const docs = Array.from({ length: CONCURRENCY }, (_unused, i) =>
+            makeDocumentWithRetentions(1000 + round * CONCURRENCY + i),
+          );
+          const results = await Promise.all(
+            docs.map((d) => repo.save({ document: d.document, payables: d.payables }, [])),
+          );
+          outcomes.push(...results.map((r) => (r.ok ? 'ok' : r.error)));
+        }
+      });
+
+      assert.deepEqual(
+        outcomes,
+        Array.from({ length: ROUNDS * CONCURRENCY }, () => 'ok'),
+      );
+      assert.equal(deadlocks, 0, `o InnoDB registrou ${String(deadlocks)} deadlock(s) na criação`);
     });
 
     it('repetido: o padrão da P.O. (várias rodadas concorrentes) não produz falha intermitente', async () => {

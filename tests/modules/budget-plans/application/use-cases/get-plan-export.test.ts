@@ -69,7 +69,7 @@ type ExportDeps = ReturnType<typeof makeExportDeps>;
 
 const seedPlanWithTree = async (
   deps: ExportDeps,
-  spec: Readonly<{ approve: boolean; programRef?: string }>,
+  spec: Readonly<{ approve: boolean; programRef?: string; minor?: number }>,
 ): Promise<
   Readonly<{ plan: BudgetPlanEntity; subcategoryIds: readonly string[]; budgetId: string }>
 > => {
@@ -95,13 +95,13 @@ const seedPlanWithTree = async (
     ACTOR,
   );
   assert.ok(isOk(withBudget));
-  let plan = withBudget.value.plan;
+  let plan = { ...withBudget.value.plan, version: { major: 1, minor: spec.minor ?? 0 } };
   if (spec.approve) {
     const approved = BudgetPlan.approve(plan, NOW, ACTOR);
     assert.ok(isOk(approved));
     plan = approved.value.plan;
   }
-  assert.ok(isOk(await deps.planRepo.save(plan, [])));
+  assert.ok(isOk(await deps.planRepo.create(plan, [])));
 
   const sub1 = SubcategoryId.generate();
   const sub2 = SubcategoryId.generate();
@@ -187,7 +187,7 @@ describe('getConsolidatedExport — seções da vigente de cada família aprovad
     const deps = makeExportDeps();
     await seedPlanWithTree(deps, { approve: true, programRef: PROGRAM_ETI_REF });
     await seedPlanWithTree(deps, { approve: true, programRef: PROGRAM_PARC_REF });
-    await seedPlanWithTree(deps, { approve: false, programRef: PROGRAM_ETI_REF });
+    await seedPlanWithTree(deps, { approve: false, programRef: PROGRAM_ETI_REF, minor: 1 });
 
     const r = await getConsolidatedExport(deps)({ year: 2026 });
     assert.ok(isOk(r));

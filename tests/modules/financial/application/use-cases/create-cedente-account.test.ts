@@ -1,7 +1,7 @@
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 
-import { type Result, ok } from '#src/shared/index.ts';
+import { type Result, err, ok } from '#src/shared/index.ts';
 import { createCedenteAccount } from '#src/modules/financial/application/use-cases/create-cedente-account.ts';
 
 const baseInput = (over: Record<string, unknown> = {}) => ({
@@ -16,11 +16,17 @@ const baseInput = (over: Record<string, unknown> = {}) => ({
   ...over,
 });
 
-const fakeStore = (opts: { duplicate?: boolean } = {}) => {
+const fakeStore = (opts: { duplicate?: boolean; lostRace?: boolean } = {}) => {
+  const created: unknown[] = [];
   const saved: unknown[] = [];
   const store = {
     findByNaturalKey: (): Promise<Result<unknown, never>> =>
       Promise.resolve(ok(opts.duplicate === true ? { id: 'existing' } : null)),
+    create: (a: unknown): Promise<Result<void, 'cedente-account-duplicate'>> => {
+      if (opts.lostRace === true) return Promise.resolve(err('cedente-account-duplicate'));
+      created.push(a);
+      return Promise.resolve(ok(undefined));
+    },
     save: (a: unknown): Promise<Result<void, never>> => {
       saved.push(a);
       return Promise.resolve(ok(undefined));
@@ -28,24 +34,37 @@ const fakeStore = (opts: { duplicate?: boolean } = {}) => {
     findById: (): Promise<Result<unknown, never>> => Promise.resolve(ok(null)),
     list: (): Promise<Result<readonly unknown[], never>> => Promise.resolve(ok([])),
   };
-  return { store, saved };
+  return { store, created, saved };
 };
 
 describe('financial/application/create-cedente-account (019) — W0 RED', () => {
   it('CA-US1: cria conta válida → ok com id; persiste', async () => {
-    const { store, saved } = fakeStore();
+    const { store, created } = fakeStore();
     const r = await createCedenteAccount({ cedenteStore: store } as never)(baseInput());
     assert.equal(r.ok, true);
     if (r.ok) assert.equal(typeof (r.value as { id: string }).id, 'string');
-    assert.equal(saved.length, 1);
+    assert.equal(created.length, 1);
+  });
+
+  it('a conta nova é gravada por create, nunca por save', async () => {
+    const { store, created, saved } = fakeStore();
+    await createCedenteAccount({ cedenteStore: store } as never)(baseInput());
+    assert.equal(created.length, 1);
+    assert.equal(saved.length, 0);
   });
 
   it('CA-US1/FR-016: conta duplicada (mesma chave natural) → cedente-account-duplicate', async () => {
-    const { store, saved } = fakeStore({ duplicate: true });
+    const { store, created } = fakeStore({ duplicate: true });
     const r = await createCedenteAccount({ cedenteStore: store } as never)(baseInput());
     assert.equal(r.ok, false);
     if (!r.ok) assert.equal(r.error, 'cedente-account-duplicate');
-    assert.equal(saved.length, 0);
+    assert.equal(created.length, 0);
+  });
+
+  it('a criação que perde a corrida pela chave natural devolve cedente-account-duplicate', async () => {
+    const { store } = fakeStore({ lostRace: true });
+    const r = await createCedenteAccount({ cedenteStore: store } as never)(baseInput());
+    assert.deepEqual(r, { ok: false, error: 'cedente-account-duplicate' });
   });
 
   it('CA-US1: type inválido → invalid-account-type', async () => {

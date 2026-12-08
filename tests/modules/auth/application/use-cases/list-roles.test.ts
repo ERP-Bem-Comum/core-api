@@ -27,8 +27,8 @@ describe('AUTH-LIST-ROLES — listRoles', () => {
     const store = makeInMemoryRoleStore();
     const admin = makeRole('admin', ['role:read', 'user:list']);
     const viewer = makeRole('viewer', ['role:read']);
-    await store.repository.save(admin);
-    await store.repository.save(viewer);
+    await store.repository.create(admin);
+    await store.repository.create(viewer);
 
     const result = await listRoles({ roleRepository: store.repository })();
     assert.equal(result.ok, true);
@@ -52,7 +52,8 @@ describe('AUTH-LIST-ROLES — listRoles', () => {
 
   it('propaga o erro do repositorio', async () => {
     const failing: RoleRepository = {
-      save: () => Promise.resolve(err('role-repo-unavailable')),
+      create: () => Promise.reject(new Error('create fora do escopo do teste')),
+      save: () => Promise.reject(new Error('save fora do escopo do teste')),
       findById: () => Promise.resolve(err('role-repo-unavailable')),
       list: () => Promise.resolve(err('role-repo-unavailable')),
       isInUse: () => Promise.resolve(err('role-repo-unavailable')),

@@ -61,7 +61,7 @@ if (!process.env['MYSQL_INTEGRATION']) {
         document: '12345678000190',
       });
       if (!account.ok) throw new Error('setup: cedente');
-      const savedAcc = await createDrizzleCedenteAccountStore(handle).save(account.value);
+      const savedAcc = await createDrizzleCedenteAccountStore(handle).create(account.value);
       assert.equal(savedAcc.ok, true);
 
       const imported = importStatement(

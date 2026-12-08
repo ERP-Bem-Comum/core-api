@@ -17,6 +17,7 @@ import {
   softDelete,
 } from '#src/modules/financial/domain/cedente/cedente-account.ts';
 import { mysqlTestConnectionString } from '#tests/support/mysql-conn.ts';
+import { countDeadlocksDuring } from '#tests/support/innodb-deadlocks.ts';
 import {
   CONTRACT_AGENCY,
   CONTRACT_CONVENIO_PREFIX,
@@ -91,7 +92,7 @@ if (!process.env['MYSQL_INTEGRATION']) {
     it('DEZ alocações concorrentes produzem dez números DISTINTOS', async () => {
       const store = createDrizzleCedenteAccountStore(handle);
       const account = buildAccount();
-      assert.equal((await store.save(account)).ok, true);
+      assert.equal((await store.create(account)).ok, true);
 
       const results = await Promise.all(
         Array.from({ length: 10 }, async () => store.allocateNsa(account.id)),
@@ -118,13 +119,15 @@ if (!process.env['MYSQL_INTEGRATION']) {
       const store = createDrizzleCedenteAccountStore(handle);
       const convenio = `${OWN_CONVENIO_PREFIX}7788`;
 
-      const accounts = await Promise.all(
-        Array.from({ length: 6 }, async () => {
-          const account = buildAccount({ convenio });
-          assert.equal((await store.save(account)).ok, true);
-          return account;
-        }),
-      );
+      const accounts = Array.from({ length: 6 }, () => buildAccount({ convenio }));
+      const creationDeadlocks = await countDeadlocksDuring(handle.db, async () => {
+        const created = await Promise.all(accounts.map(async (account) => store.create(account)));
+        assert.deepEqual(
+          created.map((r) => (r.ok ? 'ok' : r.error)),
+          accounts.map(() => 'ok'),
+        );
+      });
+      assert.equal(creationDeadlocks, 0, 'a preparação das seis contas registrou deadlock');
 
       const results = await Promise.all(
         accounts.map(async (account) => store.allocateNsa(account.id)),
@@ -153,7 +156,7 @@ if (!process.env['MYSQL_INTEGRATION']) {
       const accounts = await Promise.all(
         Array.from({ length: 4 }, async (_unused, i) => {
           const account = buildAccount({ convenio: `${OWN_CONVENIO_PREFIX}66${String(i)}0` });
-          assert.equal((await store.save(account)).ok, true);
+          assert.equal((await store.create(account)).ok, true);
           return account;
         }),
       );
@@ -168,7 +171,7 @@ if (!process.env['MYSQL_INTEGRATION']) {
       }
     });
 
-    it('save de conta NOVA com chave natural já existente é recusado e não toca a linha nem o contador existentes', async () => {
+    it('create de conta NOVA com chave natural já existente é recusado e não toca a linha nem o contador existentes', async () => {
       const store = createDrizzleCedenteAccountStore(handle);
       const naturalKey = {
         bankCode: '237',
@@ -181,7 +184,7 @@ if (!process.env['MYSQL_INTEGRATION']) {
 
       const first = create({ id: CedenteAccountId.generate(), ...naturalKey });
       assert.ok(first.ok);
-      assert.equal((await store.save(first.value)).ok, true);
+      assert.equal((await store.create(first.value)).ok, true);
 
       for (let i = 0; i < 3; i += 1) {
         assert.equal((await store.allocateNsa(first.value.id)).ok, true);
@@ -189,8 +192,8 @@ if (!process.env['MYSQL_INTEGRATION']) {
 
       const second = create({ id: CedenteAccountId.generate(), ...naturalKey, nickname: 'B' });
       assert.ok(second.ok);
-      const savedSecond = await store.save(second.value);
-      assert.deepEqual(savedSecond, { ok: false, error: 'cedente-account-duplicate' });
+      const createdSecond = await store.create(second.value);
+      assert.deepEqual(createdSecond, { ok: false, error: 'cedente-account-duplicate' });
 
       const foundB = await store.findById(second.value.id);
       assert.ok(foundB.ok);
@@ -221,13 +224,17 @@ if (!process.env['MYSQL_INTEGRATION']) {
         return r.value;
       });
 
-      const results = await Promise.all(twins.map(async (account) => store.save(account)));
+      let results: Awaited<ReturnType<typeof store.create>>[] = [];
+      const deadlocks = await countDeadlocksDuring(handle.db, async () => {
+        results = await Promise.all(twins.map(async (account) => store.create(account)));
+      });
 
       assert.equal(results.filter((r) => r.ok).length, 1, JSON.stringify(results));
       assert.deepEqual(
         results.filter((r) => !r.ok).map((r) => (r.ok ? null : r.error)),
         ['cedente-account-duplicate'],
       );
+      assert.equal(deadlocks, 0, 'a recusa da gêmea passou por deadlock');
       const rows = await handle.db
         .select({ id: finCedenteAccounts.id })
         .from(finCedenteAccounts)
@@ -239,18 +246,22 @@ if (!process.env['MYSQL_INTEGRATION']) {
       const store = createDrizzleCedenteAccountStore(handle);
       const accounts = Array.from({ length: 8 }, () => buildAccount());
 
-      const results = await Promise.all(accounts.map(async (account) => store.save(account)));
+      let results: Awaited<ReturnType<typeof store.create>>[] = [];
+      const deadlocks = await countDeadlocksDuring(handle.db, async () => {
+        results = await Promise.all(accounts.map(async (account) => store.create(account)));
+      });
 
       assert.deepEqual(
         results.map((r) => (r.ok ? 'ok' : r.error)),
         accounts.map(() => 'ok'),
       );
+      assert.equal(deadlocks, 0, `o InnoDB registrou ${String(deadlocks)} deadlock(s) na criação`);
     });
 
     it('save grava type_label e o discriminador de chave natural no UPDATE — soft delete libera a chave', async () => {
       const store = createDrizzleCedenteAccountStore(handle);
       const account = buildAccount();
-      assert.ok((await store.save(account)).ok);
+      assert.ok((await store.create(account)).ok);
 
       assert.ok((await store.save({ ...account, typeLabel: 'Rótulo editado' })).ok);
       const labeled = await store.findById(account.id);
@@ -273,7 +284,7 @@ if (!process.env['MYSQL_INTEGRATION']) {
 
       const recreated = create({ ...account, id: CedenteAccountId.generate() });
       assert.ok(recreated.ok);
-      assert.ok((await store.save(recreated.value)).ok);
+      assert.ok((await store.create(recreated.value)).ok);
     });
   });
 }

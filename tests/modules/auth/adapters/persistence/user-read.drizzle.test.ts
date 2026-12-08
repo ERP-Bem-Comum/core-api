@@ -36,9 +36,9 @@ const mkUser = (id: User.User['id'], email: string, name: string | null) => {
 };
 
 const seed = async (repo: UserRepository): Promise<void> => {
-  const named = await repo.save(mkUser(NAMED_ID, 'named@x.com', 'João Conciliador'));
+  const named = await repo.create(mkUser(NAMED_ID, 'named@x.com', 'João Conciliador'));
   if (!named.ok) throw new Error(`seed named: ${named.error}`);
-  const unnamed = await repo.save(mkUser(UNNAMED_ID, 'unnamed@x.com', null));
+  const unnamed = await repo.create(mkUser(UNNAMED_ID, 'unnamed@x.com', null));
   if (!unnamed.ok) throw new Error(`seed unnamed: ${unnamed.error}`);
 };
 

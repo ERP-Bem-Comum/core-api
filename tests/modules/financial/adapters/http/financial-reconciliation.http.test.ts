@@ -144,7 +144,7 @@ before(async () => {
   ]);
 
   const cedenteStore = createInMemoryCedenteAccountStore();
-  await cedenteStore.save(account.value);
+  await cedenteStore.create(account.value);
   const statementRepo = createInMemoryBankStatementRepository(statementStore);
   const payableView = createInMemoryPayableReconciliationView(payableStore);
   const reconRepo = createInMemoryReconciliationRepository({

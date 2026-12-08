@@ -55,12 +55,12 @@ if (!process.env['MYSQL_INTEGRATION']) {
       await handle?.close();
     });
 
-    it('CA5: save + findById round-trip; findById inexistente → null', async () => {
+    it('CA5: create + findById round-trip; findById inexistente → null', async () => {
       const store = createDrizzleCedenteAccountStore(handle);
       const account = buildAccount();
 
-      const saved = await store.save(account);
-      assert.equal(saved.ok, true);
+      const created = await store.create(account);
+      assert.equal(created.ok, true);
 
       const found = await store.findById(account.id);
       assert.equal(found.ok, true);
@@ -70,7 +70,7 @@ if (!process.env['MYSQL_INTEGRATION']) {
         assert.equal(found.value.status, 'Active');
         assert.equal(found.value.nextNsa, account.nextNsa);
       } else {
-        assert.fail('conta não encontrada após save');
+        assert.fail('conta não encontrada após create');
       }
 
       const miss = await store.findById(CedenteAccountId.generate());
@@ -78,20 +78,20 @@ if (!process.env['MYSQL_INTEGRATION']) {
       if (miss.ok) assert.equal(miss.value, null);
     });
 
-    it('CA5: save em id existente atualiza (upsert)', async () => {
+    it('CA5: save em id existente atualiza', async () => {
       const store = createDrizzleCedenteAccountStore(handle);
       const account = buildAccount();
-      await store.save(account);
+      assert.equal((await store.create(account)).ok, true);
 
       const closed = close(account);
       assert.equal(closed.ok, true);
       if (closed.ok) {
-        await store.save(closed.value);
+        assert.equal((await store.save(closed.value)).ok, true);
         const found = await store.findById(account.id);
         if (found.ok && found.value !== null) {
           assert.equal(found.value.status, 'Closed');
         } else {
-          assert.fail('conta não encontrada após upsert');
+          assert.fail('conta não encontrada após o save');
         }
       }
     });
@@ -115,8 +115,8 @@ if (!process.env['MYSQL_INTEGRATION']) {
       assert.equal(r.ok, true);
       if (!r.ok) return;
 
-      const saved = await store.save(r.value);
-      assert.equal(saved.ok, true);
+      const created = await store.create(r.value);
+      assert.equal(created.ok, true);
 
       const found = await store.findById(r.value.id);
       assert.equal(found.ok, true);
@@ -145,12 +145,12 @@ if (!process.env['MYSQL_INTEGRATION']) {
       const a = create({ id: CedenteAccountId.generate(), ...naturalKey });
       assert.equal(a.ok, true);
       if (!a.ok) return;
-      await store.save(a.value);
+      assert.equal((await store.create(a.value)).ok, true);
 
       const b = create({ id: CedenteAccountId.generate(), ...naturalKey });
       assert.equal(b.ok, true);
       if (!b.ok) return;
-      assert.deepEqual(await store.save(b.value), {
+      assert.deepEqual(await store.create(b.value), {
         ok: false,
         error: 'cedente-account-duplicate',
       });
@@ -182,7 +182,7 @@ if (!process.env['MYSQL_INTEGRATION']) {
       } as never);
       assert.equal(card.ok, true);
       if (!card.ok) return;
-      assert.equal((await store.save(card.value)).ok, true);
+      assert.equal((await store.create(card.value)).ok, true);
       const foundCard = await store.findById(card.value.id);
       if (foundCard.ok && foundCard.value !== null) {
         const v = foundCard.value as Record<string, unknown>;
@@ -205,7 +205,7 @@ if (!process.env['MYSQL_INTEGRATION']) {
       } as never);
       assert.equal(other.ok, true);
       if (!other.ok) return;
-      assert.equal((await store.save(other.value)).ok, true);
+      assert.equal((await store.create(other.value)).ok, true);
       const foundOther = await store.findById(other.value.id);
       if (foundOther.ok && foundOther.value !== null) {
         const v = foundOther.value as Record<string, unknown>;

@@ -108,10 +108,11 @@ before(async () => {
     ),
   });
 
-  await repo.save(build(REM_OLDEST, 1, '2026-08-11T14:00:00.000Z', [DOC_A]));
-  await repo.save(build(REM_MIDDLE, 2, '2026-08-12T14:00:00.000Z', [DOC_B, DOC_C]));
+  await repo.createAll([build(REM_OLDEST, 1, '2026-08-11T14:00:00.000Z', [DOC_A])]);
+  await repo.createAll([build(REM_MIDDLE, 2, '2026-08-12T14:00:00.000Z', [DOC_B, DOC_C])]);
 
   const newest = build(REM_NEWEST, 3, '2026-08-13T14:00:00.000Z', [DOC_D]);
+  await repo.createAll([newest]);
   const transmitted = confirmTransmitted(newest, '2026-08-13T15:00:00.000Z', 'consta em BACKUP');
   assert.ok(isOk(transmitted));
   await repo.save(transmitted.value.remittance, transmitted.value.events);

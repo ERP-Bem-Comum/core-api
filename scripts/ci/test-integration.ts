@@ -42,6 +42,7 @@ const SUITES: Readonly<Record<string, Suite>> = {
     'tests/modules/contracts/adapters/persistence/migrations/*.test.ts',
     'tests/modules/contracts/adapters/persistence/mysql-driver.test.ts',
     'tests/modules/contracts/adapters/persistence/drizzle-mysql.test.ts',
+    'tests/modules/contracts/adapters/persistence/concurrent-create.drizzle-mysql.test.ts',
     'tests/modules/contracts/adapters/persistence/contract-contractor-schema.mysql.test.ts',
     'tests/modules/contracts/adapters/persistence/contract-taxonomy-refs.drizzle-mysql.test.ts',
     'tests/modules/contracts/adapters/persistence/renumber-by-vigencia.drizzle-mysql.test.ts',
@@ -62,6 +63,9 @@ const SUITES: Readonly<Record<string, Suite>> = {
     'tests/modules/auth/adapters/persistence/approver-authority.drizzle.test.ts',
     'tests/modules/auth/adapters/persistence/remove-etl-mass-approver-permission.drizzle.test.ts',
     'tests/modules/auth/adapters/persistence/schema-hardening.test.ts',
+    'tests/modules/auth/adapters/persistence/login-lockout-store.drizzle.test.ts',
+    'tests/modules/auth/adapters/persistence/password-reset-token-repository.drizzle.test.ts',
+    'tests/modules/auth/adapters/persistence/concurrent-create.drizzle.test.ts',
   ]),
   partners: mysqlSuite({ MYSQL_INTEGRATION: '1' }, [
     'tests/modules/partners/adapters/persistence/repos/financier-repository.drizzle.test.ts',
@@ -98,8 +102,10 @@ const SUITES: Readonly<Record<string, Suite>> = {
   ]),
   financial: mysqlSuite({ MYSQL_INTEGRATION: '1' }, [
     'tests/modules/financial/adapters/persistence/document-repository.drizzle-mysql.test.ts',
+    'tests/modules/financial/adapters/persistence/document-repository-concurrency.drizzle-mysql.test.ts',
     'tests/modules/financial/adapters/persistence/document-identity-reader.drizzle-mysql.test.ts',
     'tests/modules/financial/adapters/persistence/document-identity-reservation.drizzle-mysql.test.ts',
+    'tests/modules/financial/adapters/persistence/document-identity-backfill.drizzle-mysql.test.ts',
     'tests/modules/financial/adapters/persistence/subcategory-ref-stamp.drizzle-mysql.test.ts',
     'tests/modules/financial/adapters/persistence/supplier-view-store.drizzle-mysql.test.ts',
     'tests/modules/financial/adapters/persistence/document-supplier-view-join.drizzle-mysql.test.ts',

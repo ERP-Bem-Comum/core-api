@@ -99,4 +99,30 @@ describe('#1071 — save do repositório Drizzle diante de ER_DUP_ENTRY', () => 
       error: 'contract-repo-conflict',
     });
   });
+
+  it('create: PK do contrato → contract-repo-duplicate', async () => {
+    const repo = repoThrowing(wrapped(dup('ctr_contracts.PRIMARY')));
+    assert.deepEqual(await repo.create(buildContract(), []), {
+      ok: false,
+      error: 'contract-repo-duplicate',
+    });
+  });
+
+  it('create: PK da outbox na mesma transação → contract-repo-unavailable', async () => {
+    const repo = repoThrowing(wrapped(dup('ctr_outbox.PRIMARY')));
+    assert.deepEqual(await repo.create(buildContract(), []), {
+      ok: false,
+      error: 'contract-repo-unavailable',
+    });
+  });
+
+  it('create: índice de sequential_number → contract-repo-conflict', async () => {
+    const repo = repoThrowing(
+      wrapped(dup('ctr_contracts.ctr_contracts_sequential_number_unique', '001/2026')),
+    );
+    assert.deepEqual(await repo.create(buildContract(), []), {
+      ok: false,
+      error: 'contract-repo-conflict',
+    });
+  });
 });

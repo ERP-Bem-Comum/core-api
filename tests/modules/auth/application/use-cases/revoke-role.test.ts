@@ -70,7 +70,7 @@ const registerActive = async (ctx: Ctx, email: string): Promise<ActiveUser> => {
 };
 
 const saveRole = async (ctx: Ctx, role: RoleType): Promise<void> => {
-  await ctx.roleStore.repository.save(role);
+  await ctx.roleStore.repository.create(role);
 };
 
 const makeAuthorizedActor = async (

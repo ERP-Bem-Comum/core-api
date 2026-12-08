@@ -110,7 +110,7 @@ before(async () => {
   const statementStore: BankStatementStore = new Map([[statement.id, statement]]);
   const statementRepo = createInMemoryBankStatementRepository(statementStore);
   const cedenteStore = createInMemoryCedenteAccountStore();
-  await cedenteStore.save(accountB.value);
+  await cedenteStore.create(accountB.value);
 
   const cpMap = new Map<string, ExpectedCounterpartT>();
   const counterpartStore = createInMemoryExpectedCounterpartStore(cpMap);

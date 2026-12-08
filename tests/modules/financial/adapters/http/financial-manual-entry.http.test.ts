@@ -104,7 +104,7 @@ before(async () => {
   const statementStore: BankStatementStore = new Map([[statement.id, statement]]);
   const statementRepo = createInMemoryBankStatementRepository(statementStore);
   const cedenteStore = createInMemoryCedenteAccountStore();
-  await cedenteStore.save(account.value);
+  await cedenteStore.create(account.value);
   const reconRepo = createInMemoryReconciliationRepository({
     payables: new Map(),
     statements: statementStore,

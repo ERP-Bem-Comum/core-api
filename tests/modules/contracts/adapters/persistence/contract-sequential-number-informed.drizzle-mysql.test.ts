@@ -77,8 +77,8 @@ if (process.env['MYSQL_INTEGRATION'] !== '1') {
       const repo = createDrizzleContractRepository(handle);
       const a = buildContract({ id: ID_MANUAL_A, sequentialNumber: `0002/${String(YEAR)}` });
       const b = buildContract({ id: ID_MANUAL_B, sequentialNumber: `003/${String(YEAR)}` });
-      assert.deepEqual(await repo.save(a, []), { ok: true, value: undefined });
-      assert.deepEqual(await repo.save(b, []), { ok: true, value: undefined });
+      assert.deepEqual(await repo.create(a, []), { ok: true, value: undefined });
+      assert.deepEqual(await repo.create(b, []), { ok: true, value: undefined });
 
       const first = await repo.nextSequentialNumber(YEAR);
       assert.deepEqual(first, { ok: true, value: `0001/${String(YEAR)}` });
@@ -96,7 +96,7 @@ if (process.env['MYSQL_INTEGRATION'] !== '1') {
     it('um número alto informado não move o início do ano (sem GREATEST)', async () => {
       const repo = createDrizzleContractRepository(handle);
       const high = buildContract({ id: ID_MANUAL_A, sequentialNumber: `0300/${String(YEAR)}` });
-      assert.deepEqual(await repo.save(high, []), { ok: true, value: undefined });
+      assert.deepEqual(await repo.create(high, []), { ok: true, value: undefined });
       assert.deepEqual(await repo.nextSequentialNumber(YEAR), {
         ok: true,
         value: `0001/${String(YEAR)}`,
@@ -108,8 +108,11 @@ if (process.env['MYSQL_INTEGRATION'] !== '1') {
       const number = `0777/${String(YEAR)}`;
       const winner = buildContract({ id: ID_RACE_1, sequentialNumber: number });
       const loser = buildContract({ id: ID_RACE_2, sequentialNumber: number });
-      assert.deepEqual(await repo.save(winner, []), { ok: true, value: undefined });
-      assert.deepEqual(await repo.save(loser, []), { ok: false, error: 'contract-repo-conflict' });
+      assert.deepEqual(await repo.create(winner, []), { ok: true, value: undefined });
+      assert.deepEqual(await repo.create(loser, []), {
+        ok: false,
+        error: 'contract-repo-conflict',
+      });
     });
 
     it('#1071 CA3: o gerado é tomado por um digitado concorrente → grava com o próximo', async () => {
@@ -122,7 +125,7 @@ if (process.env['MYSQL_INTEGRATION'] !== '1') {
           if (r.ok && !stolen) {
             stolen = true;
             const thief = buildContract({ id: ID_RACE_1, sequentialNumber: r.value });
-            assert.deepEqual(await repo.save(thief, []), { ok: true, value: undefined });
+            assert.deepEqual(await repo.create(thief, []), { ok: true, value: undefined });
           }
           return r;
         },

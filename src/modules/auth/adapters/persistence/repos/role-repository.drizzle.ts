@@ -1,10 +1,13 @@
-import { eq, inArray } from 'drizzle-orm';
+import { and, eq, inArray } from 'drizzle-orm';
 import process from 'node:process';
 
 import { type Result, ok, err } from '../../../../../shared/primitives/result.ts';
+import { describeDriverError } from '../../../../../shared/persistence/driver-error.ts';
 import type {
+  RoleCreateError,
+  RoleReadError,
   RoleRepository,
-  RoleRepositoryError,
+  RoleSaveError,
 } from '../../../domain/authorization/role-repository.ts';
 import type { Role } from '../../../domain/authorization/role.ts';
 import type { RoleId } from '../../../domain/authorization/role-id.ts';
@@ -12,34 +15,16 @@ import { newUuid } from '../../../../../shared/utils/id.ts';
 import type { Clock } from '../../../../../shared/ports/clock.ts';
 import type { AuthMysqlHandle } from '../drivers/mysql-driver.ts';
 import { roleFromRows, roleToInsert, type PermJoinRow } from '../mappers/role.mapper.ts';
+import { isCollisionOn, matchedRowsOf } from './write-outcome.ts';
 
-const getDupEntryInfo = (e: unknown): { errno: number; sqlMessage: string } | null => {
-  const candidates: unknown[] = [e];
-  if (e instanceof Error && e.cause !== undefined) candidates.push(e.cause);
-  for (const c of candidates) {
-    if (typeof c === 'object' && c !== null) {
-      const obj = c as Record<string, unknown>;
-      if (typeof obj['errno'] === 'number' && obj['errno'] === 1062) {
-        return {
-          errno: 1062,
-          sqlMessage: typeof obj['sqlMessage'] === 'string' ? obj['sqlMessage'] : '',
-        };
-      }
-    }
-  }
-  return null;
-};
+const ROLE_PRIMARY_KEY = 'auth_role.PRIMARY';
 
-const isPermissionNameDupEntry = (e: unknown): boolean => {
-  const info = getDupEntryInfo(e);
-  if (info === null) return false;
-  return info.sqlMessage.includes('auth_permission_name_idx');
-};
+const ROLE_NAME_INDEX = 'auth_role_name_idx';
 
-const safe = async <T>(
-  ctx: string,
-  op: () => Promise<T>,
-): Promise<Result<T, RoleRepositoryError>> => {
+const isPermissionNameDupEntry = (e: unknown): boolean =>
+  isCollisionOn(e, 'auth_permission_name_idx');
+
+const safe = async <T>(ctx: string, op: () => Promise<T>): Promise<Result<T, RoleReadError>> => {
   try {
     return ok(await op());
   } catch (cause) {
@@ -51,7 +36,7 @@ const safe = async <T>(
 const buildRole = (
   roleRow: Parameters<typeof roleFromRows>[0],
   permRows: Parameters<typeof roleFromRows>[1],
-): Result<Role, RoleRepositoryError> => {
+): Result<Role, RoleReadError> => {
   const r = roleFromRows(roleRow, permRows);
   if (!r.ok) {
     process.stderr.write(`[role-repo:mapper] ${r.error.tag}\n`);
@@ -66,43 +51,30 @@ export const createDrizzleRoleStore = (
 ): Readonly<{ repository: RoleRepository }> => {
   const { db, schema } = handle;
 
-  const resolvePermissionId = async (
-    tx: Parameters<Parameters<typeof db.transaction>[0]>[0],
-    name: string,
-    now: Date,
-  ): Promise<string> => {
-    const existing = await tx
+  const findPermissionId = async (name: string): Promise<string | undefined> => {
+    const rows = await db
       .select({ id: schema.authPermission.id })
       .from(schema.authPermission)
       .where(eq(schema.authPermission.name, name));
-
-    if (existing[0] !== undefined) {
-      return existing[0].id;
-    }
-
-    const newId = newUuid();
-    try {
-      await tx.insert(schema.authPermission).values({
-        id: newId,
-        name,
-        createdAt: now,
-      });
-      return newId;
-    } catch (insertErr) {
-      if (isPermissionNameDupEntry(insertErr)) {
-        const raced = await tx
-          .select({ id: schema.authPermission.id })
-          .from(schema.authPermission)
-          .where(eq(schema.authPermission.name, name));
-
-        const racedRow = raced[0];
-        if (racedRow !== undefined) return racedRow.id;
-      }
-      throw insertErr;
-    }
+    return rows[0]?.id;
   };
 
-  const findById = async (id: RoleId): Promise<Result<Role | null, RoleRepositoryError>> =>
+  const materializePermission = async (name: string, now: Date): Promise<string> => {
+    const existing = await findPermissionId(name);
+    if (existing !== undefined) return existing;
+
+    try {
+      await db.insert(schema.authPermission).values({ id: newUuid(), name, createdAt: now });
+    } catch (cause) {
+      if (!isPermissionNameDupEntry(cause)) throw cause;
+    }
+
+    const stored = await findPermissionId(name);
+    if (stored === undefined) throw new Error(`permissão ${name} ausente após a materialização`);
+    return stored;
+  };
+
+  const findById = async (id: RoleId): Promise<Result<Role | null, RoleReadError>> =>
     safe('findById', async () => {
       const roleRows = await db
         .select()
@@ -131,7 +103,7 @@ export const createDrizzleRoleStore = (
       return r.value;
     });
 
-  const list = async (): Promise<Result<readonly Role[], RoleRepositoryError>> =>
+  const list = async (): Promise<Result<readonly Role[], RoleReadError>> =>
     safe('list', async () => {
       const roleRows = await db.select().from(schema.authRole);
 
@@ -165,61 +137,97 @@ export const createDrizzleRoleStore = (
       return roles;
     });
 
-  const save = async (role: Role): Promise<Result<void, RoleRepositoryError>> => {
+  const permissionIdsOf = async (role: Role, now: Date): Promise<readonly string[]> => {
+    const permissionIds: string[] = [];
+    for (const perm of role.permissions) {
+      permissionIds.push(await materializePermission(perm as unknown as string, now));
+    }
+    return permissionIds;
+  };
+
+  const insertRolePermissions = async (
+    tx: Parameters<Parameters<typeof db.transaction>[0]>[0],
+    roleId: string,
+    permissionIds: readonly string[],
+  ): Promise<void> => {
+    if (permissionIds.length === 0) return;
+    await tx
+      .insert(schema.authRolePermission)
+      .values(permissionIds.map((permissionId) => ({ roleId, permissionId })));
+  };
+
+  const create = async (role: Role): Promise<Result<void, RoleCreateError>> => {
     const now = clock.now();
     const row = roleToInsert(role, now);
 
     try {
+      const permissionIds = await permissionIdsOf(role, now);
       await db.transaction(async (tx) => {
-        const existing = await tx
-          .select({ id: schema.authRole.id })
-          .from(schema.authRole)
-          .where(eq(schema.authRole.id, row.id))
-          .for('update');
-
-        if (existing.length > 0) {
-          await tx
-            .update(schema.authRole)
-            .set({
-              name: row.name,
-              description: row.description,
-              status: row.status,
-              approvalLimitCents: row.approvalLimitCents,
-              updatedAt: row.updatedAt,
-            })
-            .where(eq(schema.authRole.id, row.id));
-        } else {
-          await tx.insert(schema.authRole).values(row);
-        }
-
-        const permissionIds: string[] = [];
-        for (const perm of role.permissions) {
-          const permId = await resolvePermissionId(tx, perm as unknown as string, now);
-          permissionIds.push(permId);
-        }
-
-        await tx
-          .delete(schema.authRolePermission)
-          .where(eq(schema.authRolePermission.roleId, row.id));
-
-        if (permissionIds.length > 0) {
-          await tx.insert(schema.authRolePermission).values(
-            permissionIds.map((permissionId) => ({
-              roleId: row.id,
-              permissionId,
-            })),
-          );
-        }
+        await tx.insert(schema.authRole).values(row);
+        await insertRolePermissions(tx, row.id, permissionIds);
       });
-
       return ok(undefined);
     } catch (cause) {
-      process.stderr.write(`[role-repo:save] ${String(cause)}\n`);
+      if (isCollisionOn(cause, ROLE_PRIMARY_KEY) || isCollisionOn(cause, ROLE_NAME_INDEX)) {
+        return err('role-already-exists');
+      }
+      process.stderr.write(`[role-repo:create] ${describeDriverError(cause)}\n`);
       return err('role-repo-unavailable');
     }
   };
 
-  const isInUse = async (id: RoleId): Promise<Result<boolean, RoleRepositoryError>> =>
+  const save = async (role: Role): Promise<Result<void, RoleSaveError>> => {
+    const now = clock.now();
+    const row = roleToInsert(role, now);
+
+    try {
+      const wantedIds = new Set(await permissionIdsOf(role, now));
+      return await db.transaction(async (tx) => {
+        const updated = await tx
+          .update(schema.authRole)
+          .set({
+            name: row.name,
+            description: row.description,
+            status: row.status,
+            approvalLimitCents: row.approvalLimitCents,
+            updatedAt: row.updatedAt,
+          })
+          .where(eq(schema.authRole.id, row.id));
+        if (matchedRowsOf(updated) === 0) return err('role-not-found');
+
+        const current = await tx
+          .select({ permissionId: schema.authRolePermission.permissionId })
+          .from(schema.authRolePermission)
+          .where(eq(schema.authRolePermission.roleId, row.id));
+        const currentIds = new Set(current.map((r) => r.permissionId));
+
+        const revoked = [...currentIds].filter((id) => !wantedIds.has(id));
+        if (revoked.length > 0) {
+          await tx
+            .delete(schema.authRolePermission)
+            .where(
+              and(
+                eq(schema.authRolePermission.roleId, row.id),
+                inArray(schema.authRolePermission.permissionId, revoked),
+              ),
+            );
+        }
+
+        await insertRolePermissions(
+          tx,
+          row.id,
+          [...wantedIds].filter((id) => !currentIds.has(id)),
+        );
+        return ok(undefined);
+      });
+    } catch (cause) {
+      if (isCollisionOn(cause, ROLE_NAME_INDEX)) return err('role-already-exists');
+      process.stderr.write(`[role-repo:save] ${describeDriverError(cause)}\n`);
+      return err('role-repo-unavailable');
+    }
+  };
+
+  const isInUse = async (id: RoleId): Promise<Result<boolean, RoleReadError>> =>
     safe('isInUse', async () => {
       const rows = await db
         .select({ roleId: schema.authUserRole.roleId })
@@ -229,7 +237,7 @@ export const createDrizzleRoleStore = (
       return rows.length > 0;
     });
 
-  const repository: RoleRepository = { save, findById, list, isInUse };
+  const repository: RoleRepository = { create, save, findById, list, isInUse };
 
   return { repository };
 };

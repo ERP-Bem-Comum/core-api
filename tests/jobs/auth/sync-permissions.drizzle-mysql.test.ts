@@ -10,6 +10,8 @@ import * as PermissionCatalog from '#src/modules/auth/domain/authorization/permi
 
 const ADMIN_ROLE_NAME = 'admin-sistema';
 
+const SURVIVING_USER_ID = '11111111-1111-4111-8111-111111111111';
+
 const VALID_CONN = process.env['AUTH_SYNC_TEST_DATABASE_URL'] ?? '';
 
 const integrationEnabled = (): boolean =>
@@ -59,6 +61,7 @@ if (integrationEnabled()) {
     handle = r.value;
     await handle.db.delete(schema.authRolePermission);
     await handle.db.delete(schema.authUserRole);
+    await handle.db.delete(schema.authUser).where(eq(schema.authUser.id, SURVIVING_USER_ID));
     await handle.db.delete(schema.authPermission);
     await handle.db.delete(schema.authRole);
   });
@@ -71,6 +74,26 @@ if (integrationEnabled()) {
   });
 
   describe('syncPermissionCatalog — Drizzle/MySQL real (#462)', () => {
+    it('duas execuções simultâneas num banco sem role terminam bem, com um papel só', async () => {
+      if (handle === null) throw new Error('fixture: handle não inicializado');
+
+      const results = await Promise.all([
+        syncPermissionCatalog(VALID_CONN),
+        syncPermissionCatalog(VALID_CONN),
+      ]);
+
+      assert.deepEqual(
+        results.map((r) => (r.ok ? 'ok' : r.error)),
+        ['ok', 'ok'],
+      );
+      const roles = await handle.db
+        .select({ id: schema.authRole.id })
+        .from(schema.authRole)
+        .where(eq(schema.authRole.name, ADMIN_ROLE_NAME));
+      assert.equal(roles.length, 1);
+      assert.equal(await rolePermissionCount(), PermissionCatalog.all.length);
+    });
+
     it('CA7/CA1: banco sem role → cria admin-sistema com o catálogo inteiro', async () => {
       const r = await syncPermissionCatalog(VALID_CONN);
       assert.ok(r.ok, `esperado ok — ${JSON.stringify(r)}`);
@@ -130,7 +153,7 @@ if (integrationEnabled()) {
       const roleBefore = await adminRoleId();
       assert.ok(roleBefore !== null, 'pré-condição: a role existe (criada nos casos anteriores)');
 
-      const userId = '11111111-1111-4111-8111-111111111111';
+      const userId = SURVIVING_USER_ID;
       const now = new Date();
       await handle.db.insert(schema.authUser).values({
         id: userId,

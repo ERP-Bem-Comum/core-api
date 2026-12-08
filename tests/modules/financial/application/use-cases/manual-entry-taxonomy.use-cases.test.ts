@@ -119,7 +119,7 @@ const persistedRefs = async (
 describe('financial/use-cases/record-manual-entry — taxonomia planejável (#502 · S2)', () => {
   it('CA2/CA3: Payment com os 2 refs novos → persistem convivendo com os 3 irmãos', async () => {
     const w = buildWorld([txOf('f0', 2500)]);
-    await w.cedenteStore.save(w.account);
+    await w.cedenteStore.create(w.account);
     const txId = w.transactionIds[0];
     if (txId === undefined) throw new Error('setup');
 
@@ -146,7 +146,7 @@ describe('financial/use-cases/record-manual-entry — taxonomia planejável (#50
 
   it('CA6: Receipt (recebimento) com os 2 refs novos → persistem (agnóstico de direção)', async () => {
     const w = buildWorld([txOf('f0', 2500)]);
-    await w.cedenteStore.save(w.account);
+    await w.cedenteStore.create(w.account);
     const txId = w.transactionIds[0];
     if (txId === undefined) throw new Error('setup');
 
@@ -169,7 +169,7 @@ describe('financial/use-cases/record-manual-entry — taxonomia planejável (#50
 
   it('CA4: sem os refs de PLANO (budgetPlan/subcategory) → nascem null; categoria/centro seguem obrigatórios', async () => {
     const w = buildWorld([txOf('f0', 2500)]);
-    await w.cedenteStore.save(w.account);
+    await w.cedenteStore.create(w.account);
     const txId = w.transactionIds[0];
     if (txId === undefined) throw new Error('setup');
 
@@ -190,7 +190,7 @@ describe('financial/use-cases/record-manual-entry — taxonomia planejável (#50
 
   it('CA5: budgetPlanRef malformado → o use-case rehidrata e devolve financial-ref-invalid', async () => {
     const w = buildWorld([txOf('f0', 2500)]);
-    await w.cedenteStore.save(w.account);
+    await w.cedenteStore.create(w.account);
     const txId = w.transactionIds[0];
     if (txId === undefined) throw new Error('setup');
 
@@ -206,7 +206,7 @@ describe('financial/use-cases/record-manual-entry — taxonomia planejável (#50
 
   it('CA5: subcategoryRef malformado → o use-case rehidrata e devolve financial-ref-invalid', async () => {
     const w = buildWorld([txOf('f0', 2500)]);
-    await w.cedenteStore.save(w.account);
+    await w.cedenteStore.create(w.account);
     const txId = w.transactionIds[0];
     if (txId === undefined) throw new Error('setup');
 

@@ -20,12 +20,12 @@ const buildAccount = () => {
 };
 
 describe('financial/adapters/persistence/repos/cedente-account-store.in-memory', () => {
-  it('CA6: save + findById retorna a conta; id inexistente → null', async () => {
+  it('CA6: create + findById retorna a conta; id inexistente → null', async () => {
     const store = createInMemoryCedenteAccountStore();
     const account = buildAccount();
 
-    const saved = await store.save(account);
-    assert.equal(saved.ok, true);
+    const created = await store.create(account);
+    assert.equal(created.ok, true);
 
     const found = await store.findById(account.id);
     assert.equal(found.ok, true);

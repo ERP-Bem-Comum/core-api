@@ -42,7 +42,7 @@ describe('RemittanceRepository (fake) — round-trip', () => {
     const repo = repoWith('doc-1');
     const rem = build(['doc-1']);
 
-    assert.equal((await repo.save(rem)).ok, true);
+    assert.equal((await repo.createAll([rem])).ok, true);
 
     const byId = await repo.findById(rem.id);
     assert.ok(isOk(byId) && byId.value !== null);
@@ -57,7 +57,7 @@ describe('RemittanceRepository (fake) — round-trip', () => {
 describe('RemittanceRepository (fake) — quem está preso', () => {
   it('remessa enfileirada prende seus documentos', async () => {
     const repo = repoWith('doc-1', 'doc-2');
-    await repo.save(build(['doc-1', 'doc-2']));
+    await repo.createAll([build(['doc-1', 'doc-2'])]);
 
     const held = await repo.findHeldPayables(['doc-1', 'doc-2', 'doc-3']);
     assert.ok(isOk(held));
@@ -75,6 +75,7 @@ describe('RemittanceRepository (fake) — quem está preso', () => {
   it('remessa transmitida continua prendendo', async () => {
     const repo = repoWith('doc-1');
     const rem = build(['doc-1']);
+    await repo.createAll([rem]);
     const t = confirmTransmitted(rem, '2026-08-11T14:05:00.000Z', 'ok');
     assert.ok(isOk(t));
     await repo.save(t.value.remittance, t.value.events);
@@ -85,7 +86,9 @@ describe('RemittanceRepository (fake) — quem está preso', () => {
 
   it('remessa em FALHA continua prendendo', async () => {
     const repo = repoWith('doc-1');
-    const f = markFailed(build(['doc-1']), '2026-08-11T14:05:00.000Z', 'sem confirmacao');
+    const rem = build(['doc-1']);
+    await repo.createAll([rem]);
+    const f = markFailed(rem, '2026-08-11T14:05:00.000Z', 'sem confirmacao');
     assert.ok(isOk(f));
     await repo.save(f.value.remittance, f.value.events);
 
@@ -95,7 +98,9 @@ describe('RemittanceRepository (fake) — quem está preso', () => {
 
   it('só o descarte devolve o documento para a fila', async () => {
     const repo = repoWith('doc-1');
-    const f = markFailed(build(['doc-1']), '2026-08-11T14:05:00.000Z', 'sem confirmacao');
+    const rem = build(['doc-1']);
+    await repo.createAll([rem]);
+    const f = markFailed(rem, '2026-08-11T14:05:00.000Z', 'sem confirmacao');
     assert.ok(isOk(f));
     const d = discard({
       remittance: f.value.remittance,
@@ -122,9 +127,9 @@ describe('RemittanceRepository (fake) — quem está preso', () => {
 describe('RemittanceRepository (fake) — o save reconfere o hold (#789)', () => {
   it('recusa criar remessa com título já preso por outra remessa viva', async () => {
     const repo = repoWith('doc-1', 'doc-2', 'doc-3');
-    await repo.save(build(['doc-1', 'doc-2']));
+    await repo.createAll([build(['doc-1', 'doc-2'])]);
 
-    const segunda = await repo.save(build(['doc-2', 'doc-3']));
+    const segunda = await repo.createAll([build(['doc-2', 'doc-3'])]);
     assert.equal(segunda.ok, false, 'esperava recusa: doc-2 já está preso');
     assert.equal(isErr(segunda) ? segunda.error : null, 'remittance-payables-already-held');
   });
@@ -132,7 +137,7 @@ describe('RemittanceRepository (fake) — o save reconfere o hold (#789)', () =>
   it('permite atualizar uma remessa existente, cujos títulos ela mesma prende', async () => {
     const repo = repoWith('doc-1');
     const rem = build(['doc-1']);
-    await repo.save(rem);
+    await repo.createAll([rem]);
 
     const t = confirmTransmitted(rem, '2026-08-11T14:05:00.000Z', 'ok');
     assert.ok(isOk(t));
@@ -143,7 +148,7 @@ describe('RemittanceRepository (fake) — o save reconfere o hold (#789)', () =>
   it('o descarte devolve o título — vínculo solto E status de volta a Approved (§4)', async () => {
     const repo = repoWith('doc-1');
     const primeira = build(['doc-1']);
-    await repo.save(primeira);
+    await repo.createAll([primeira]);
     assert.equal(repo.payableStatus('doc-1'), 'Transmitted', 'a emissão transicionou o título');
 
     const f = markFailed(primeira, '2026-08-11T14:05:00.000Z', 'sem confirmacao');
@@ -162,7 +167,7 @@ describe('RemittanceRepository (fake) — o save reconfere o hold (#789)', () =>
     assert.deepEqual(held.value, [], 'remessa descartada não prende');
 
     assert.equal(repo.payableStatus('doc-1'), 'Approved');
-    const segunda = await repo.save(build(['doc-1']));
+    const segunda = await repo.createAll([build(['doc-1'])]);
     assert.equal(segunda.ok, true, 'o descarte devolve o título para a fila, de verdade');
     assert.equal(repo.payableStatus('doc-1'), 'Transmitted', 'e a remessa nova o transiciona');
   });
@@ -171,8 +176,8 @@ describe('RemittanceRepository (fake) — o save reconfere o hold (#789)', () =>
     const repo = repoWith('doc-1', 'doc-2');
     const primeira = build(['doc-1']);
     const outra = build(['doc-2']);
-    await repo.save(primeira);
-    await repo.save(outra);
+    await repo.createAll([primeira]);
+    await repo.createAll([outra]);
 
     const f = markFailed(primeira, '2026-08-11T14:05:00.000Z', 'sem confirmacao');
     assert.ok(isOk(f));
@@ -196,7 +201,7 @@ describe('RemittanceRepository (fake) — o save reconfere o hold (#789)', () =>
   it('título que já virou Pago não é devolvido pelo descarte', async () => {
     const repo = repoWith('doc-1');
     const rem = build(['doc-1']);
-    await repo.save(rem);
+    await repo.createAll([rem]);
     repo.setPayableStatus('doc-1', 'Paid');
 
     const f = markFailed(rem, '2026-08-11T14:05:00.000Z', 'sem confirmacao');
@@ -217,7 +222,7 @@ describe('RemittanceRepository (fake) — o save reconfere o hold (#789)', () =>
 describe('RemittanceRepository (fake) — a transição do título na reserva (#792)', () => {
   it('a criação move para Transmitted todos os títulos da remessa', async () => {
     const repo = repoWith('doc-1', 'doc-2');
-    assert.equal((await repo.save(build(['doc-1', 'doc-2']))).ok, true);
+    assert.equal((await repo.createAll([build(['doc-1', 'doc-2'])])).ok, true);
 
     assert.equal(repo.payableStatus('doc-1'), 'Transmitted');
     assert.equal(repo.payableStatus('doc-2'), 'Transmitted');
@@ -225,7 +230,7 @@ describe('RemittanceRepository (fake) — a transição do título na reserva (#
 
   it('recusa a remessa inteira quando UM título não está aprovado, e não transiciona nenhum', async () => {
     const repo = repoWith('doc-1');
-    const r = await repo.save(build(['doc-1', 'doc-2']));
+    const r = await repo.createAll([build(['doc-1', 'doc-2'])]);
 
     assert.equal(isErr(r) ? r.error : null, 'remittance-payable-not-approved');
     assert.equal(
@@ -238,7 +243,7 @@ describe('RemittanceRepository (fake) — a transição do título na reserva (#
   it('a recusa não deixa rastro: nem remessa, nem evento', async () => {
     const repo = repoWith('doc-1');
     const rem = build(['doc-1', 'doc-2']);
-    const r = await repo.save(rem);
+    const r = await repo.createAll([rem]);
     assert.equal(r.ok, false);
 
     const found = await repo.findById(rem.id);
@@ -249,10 +254,63 @@ describe('RemittanceRepository (fake) — a transição do título na reserva (#
 
   it('o perdedor da corrida por título preso fica com o status intocado', async () => {
     const repo = repoWith('doc-1', 'doc-2', 'doc-3');
-    await repo.save(build(['doc-1', 'doc-2']));
+    await repo.createAll([build(['doc-1', 'doc-2'])]);
 
-    const perdedora = await repo.save(build(['doc-2', 'doc-3']));
+    const perdedora = await repo.createAll([build(['doc-2', 'doc-3'])]);
     assert.equal(isErr(perdedora) ? perdedora.error : null, 'remittance-payables-already-held');
     assert.equal(repo.payableStatus('doc-3'), 'Approved', 'título da remessa perdedora não muda');
+  });
+});
+
+describe('RemittanceRepository (fake) — criar e atualizar são operações distintas', () => {
+  it('createAll com id já gravado é recusado e não altera a remessa existente', async () => {
+    const repo = repoWith('doc-1', 'doc-2');
+    const original = build(['doc-1']);
+    assert.equal((await repo.createAll([original])).ok, true);
+
+    const impostora = { ...build(['doc-2']), id: original.id };
+    const r = await repo.createAll([impostora]);
+
+    assert.equal(isErr(r) ? r.error : null, 'remittance-repository-unavailable');
+    const back = await repo.findById(original.id);
+    assert.ok(isOk(back) && back.value !== null);
+    assert.equal(back.value.fileName, original.fileName);
+    assert.equal(repo.payableStatus('doc-2'), 'Approved');
+  });
+
+  it('save de id nunca criado devolve remittance-not-found e não grava nada', async () => {
+    const repo = repoWith('doc-1');
+    const nunca = build(['doc-1']);
+    const t = confirmTransmitted(nunca, '2026-08-11T14:05:00.000Z', 'ok');
+    assert.ok(isOk(t));
+
+    const r = await repo.save(t.value.remittance, t.value.events);
+
+    assert.equal(isErr(r) ? r.error : null, 'remittance-not-found');
+    const back = await repo.findById(nunca.id);
+    assert.ok(isOk(back));
+    assert.equal(back.value, null);
+    assert.deepEqual(repo.published(), []);
+    assert.equal(repo.payableStatus('doc-1'), 'Approved');
+  });
+
+  it('save de remessa descartada nunca criada não devolve título preso por outra remessa', async () => {
+    const repo = repoWith('doc-1');
+    assert.equal((await repo.createAll([build(['doc-1'])])).ok, true);
+
+    const f = markFailed(build(['doc-1']), '2026-08-11T14:05:00.000Z', 'sem confirmacao');
+    assert.ok(isOk(f));
+    const d = discard({
+      remittance: f.value.remittance,
+      at: '2026-08-11T15:00:00.000Z',
+      reason: 'motivo',
+      fileInBucket: true,
+    });
+    assert.ok(isOk(d));
+
+    const r = await repo.save(d.value.remittance, d.value.events);
+
+    assert.equal(isErr(r) ? r.error : null, 'remittance-not-found');
+    assert.equal(repo.payableStatus('doc-1'), 'Transmitted');
   });
 });

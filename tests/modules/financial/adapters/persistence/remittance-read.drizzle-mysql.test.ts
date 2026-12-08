@@ -109,9 +109,9 @@ if (!process.env['MYSQL_INTEGRATION']) {
       const middle = build('2026-08-12 14:00:00.000', [pMid1, pMid2]);
       const newest = build('2026-08-13 14:00:00.000', [pNew]);
 
-      assert.equal((await repo.save(middle)).ok, true);
-      assert.equal((await repo.save(newest)).ok, true);
-      assert.equal((await repo.save(oldest)).ok, true);
+      assert.equal((await repo.createAll([middle])).ok, true);
+      assert.equal((await repo.createAll([newest])).ok, true);
+      assert.equal((await repo.createAll([oldest])).ok, true);
 
       const page = await repo.listPaged({ limit: 25, offset: 0 });
       assert.ok(isOk(page));
@@ -130,9 +130,9 @@ if (!process.env['MYSQL_INTEGRATION']) {
       const a = build('2026-08-11 14:00:00.000', [await seedPayable()]);
       const b = build('2026-08-12 14:00:00.000', [await seedPayable()]);
       const c = build('2026-08-13 14:00:00.000', [await seedPayable()]);
-      await repo.save(a);
-      await repo.save(b);
-      await repo.save(c);
+      await repo.createAll([a]);
+      await repo.createAll([b]);
+      await repo.createAll([c]);
 
       const page1 = await repo.listPaged({ limit: 2, offset: 0 });
       assert.ok(isOk(page1));
@@ -155,7 +155,7 @@ if (!process.env['MYSQL_INTEGRATION']) {
       const p1 = await seedPayable();
       const p2 = await seedPayable();
       const rem = build('2026-08-11 14:00:00.000', [p1, p2]);
-      await repo.save(rem);
+      await repo.createAll([rem]);
 
       const back = await repo.findById(rem.id);
       assert.ok(isOk(back) && back.value !== null);

@@ -85,7 +85,7 @@ const setupWorld = async (
     contract = expired.value.contract;
   }
 
-  await contractRepo.repo.save(contract, []);
+  await contractRepo.repo.create(contract, []);
 
   const amendmentCreate = Amendment.create({
     id: AmendmentId.generate(),
@@ -105,7 +105,7 @@ const setupWorld = async (
   );
   if (!attached.ok) throw new Error(`fixture broken: ${JSON.stringify(attached.error)}`);
   const amendment = attached.value.amendment;
-  await amendmentRepo.repo.save(amendment, []);
+  await amendmentRepo.repo.create(amendment, []);
 
   outbox.clear();
 
@@ -280,7 +280,7 @@ describe('homologateAmendment — mismatch', () => {
       contractor: someContractor,
     });
     if (!otherContract.ok) throw new Error('fixture broken');
-    await world.contractRepo.repo.save(otherContract.value.contract, []);
+    await world.contractRepo.repo.create(otherContract.value.contract, []);
 
     const useCase = homologateAmendment(deps(world));
     const r = await useCase({
@@ -311,7 +311,7 @@ describe('homologateAmendment — domain rule propagation', () => {
       impactValue: nonZeroMoney(100000),
     });
     if (!createResult.ok) throw new Error('fixture broken');
-    await world.amendmentRepo.repo.save(createResult.value.amendment, []);
+    await world.amendmentRepo.repo.create(createResult.value.amendment, []);
 
     const useCase = homologateAmendment(deps(world));
     const r = await useCase({
@@ -358,7 +358,7 @@ describe('homologateAmendment — domain rule propagation', () => {
       new Date('2026-02-15'),
     );
     if (!attached.ok) throw new Error('fixture broken');
-    await world.amendmentRepo.repo.save(attached.value.amendment, []);
+    await world.amendmentRepo.repo.create(attached.value.amendment, []);
 
     const useCase = homologateAmendment(deps(world));
     const r = await useCase({
@@ -472,7 +472,7 @@ describe('InMemoryContractRepository', () => {
     });
     if (!created.ok) throw new Error('fixture broken');
 
-    await repo.repo.save(created.value.contract, []);
+    await repo.repo.create(created.value.contract, []);
     const found = await repo.repo.findById(created.value.contract.id);
     assert.equal(isOk(found), true);
     if (found.ok && found.value !== null) {

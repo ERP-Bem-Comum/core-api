@@ -1,6 +1,6 @@
 [← Voltar para ADRs](./README.md)
 
-# ADR-0079: O `legacyId` sai do contrato HTTP e a permissão `etl:mass-approver` sai do catálogo — supersedes ADR-0078 §4 e o item da permissão
+# ADR-0080: O `legacyId` sai do contrato HTTP e a permissão `etl:mass-approver` sai do catálogo — supersedes ADR-0078 §4 e o item da permissão
 
 - **Status:** Accepted
 - **Date:** 2026-12-04

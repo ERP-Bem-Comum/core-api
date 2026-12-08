@@ -93,7 +93,7 @@ if (!integrationEnabled()) {
     const approverNoLimit = buildRole('Aprovador Sem Alcada', [APPROVE()], null);
     const operator = buildRole('Operador', [perm('contract:delete')], null);
     for (const role of [manager, director, approverNoLimit, operator]) {
-      const saved = await roleStore.repository.save(role);
+      const saved = await roleStore.repository.create(role);
       if (!saved.ok) throw new Error(`seed role: ${saved.error}`);
     }
 
@@ -103,7 +103,7 @@ if (!integrationEnabled()) {
     const u4 = mkUser('u4@x.com', [approverNoLimit]);
     const u5 = mkUser('u5@x.com', [manager, approverNoLimit]);
     for (const u of [u1, u2, u3, u4, u5]) {
-      const saved = await userStore.repository.save(u);
+      const saved = await userStore.repository.create(u);
       if (!saved.ok) throw new Error(`seed user: ${saved.error}`);
     }
     ids.manager = String(u1.id);

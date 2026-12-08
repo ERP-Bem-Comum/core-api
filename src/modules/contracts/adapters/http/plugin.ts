@@ -77,6 +77,8 @@ const CONFLICT_CODES: ReadonlySet<string> = new Set([
   'ContractNotPending',
   'contract-repo-conflict',
   'amendment-repo-conflict',
+  'contract-repo-duplicate',
+  'amendment-repo-duplicate',
   'document-already-deleted',
   'document-already-superseded',
   'document-contract-mismatch',
@@ -84,6 +86,8 @@ const CONFLICT_CODES: ReadonlySet<string> = new Set([
 const NOT_FOUND_CODES: ReadonlySet<string> = new Set([
   'contract-not-found',
   'amendment-not-found',
+  'contract-repo-not-found',
+  'amendment-repo-not-found',
   'parent-not-found',
   'signed-document-not-found',
   'document-not-found',

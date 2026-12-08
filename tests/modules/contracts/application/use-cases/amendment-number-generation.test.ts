@@ -17,8 +17,14 @@ const setup = async () => {
   const contractRepo = InMemoryContractRepository(outbox.port);
   const amendmentRepo = InMemoryAmendmentRepository(outbox.port);
   const clock = ClockFixed(new Date('2026-03-01'));
-  await contractRepo.repo.save(buildContract({ id: CONTRACT_A, sequentialNumber: '001/2026' }), []);
-  await contractRepo.repo.save(buildContract({ id: CONTRACT_B, sequentialNumber: '002/2026' }), []);
+  await contractRepo.repo.create(
+    buildContract({ id: CONTRACT_A, sequentialNumber: '001/2026' }),
+    [],
+  );
+  await contractRepo.repo.create(
+    buildContract({ id: CONTRACT_B, sequentialNumber: '002/2026' }),
+    [],
+  );
   return { deps: { contractRepo: contractRepo.repo, amendmentRepo: amendmentRepo.repo, clock } };
 };
 

@@ -36,18 +36,15 @@ export const createInMemoryRemittanceRepository = (
       payableStatus: (payableId: string) => DocumentStatus | undefined;
       setPayableStatus: (payableId: string, status: DocumentStatus) => void;
     }> = {
-    saveAll: async (
-      toSave: readonly Remittance[],
+    createAll: async (
+      toCreate: readonly Remittance[],
       events: readonly RemittanceSaveEvent[] = [],
       timeline: readonly FinancialTimelineEntry[] = [],
     ): Promise<Result<void, RemittanceSaveError>> => {
-      const creating = toSave.filter((r) => !remittances.has(r.id));
-      const updating = toSave.filter((r) => remittances.has(r.id));
+      const payableIds = toCreate.flatMap((r) => r.payables.map((p) => p.payableId));
+      const mine = new Set(payableIds);
 
-      const creatingPayableIds = creating.flatMap((r) => r.payables.map((p) => p.payableId));
-      const mine = new Set(creatingPayableIds);
-
-      if (creating.length > 0) {
+      if (toCreate.length > 0) {
         for (const other of remittances.values()) {
           if (!holdsPayables(other)) continue;
           if (other.payables.some((p) => mine.has(p.payableId))) {
@@ -55,29 +52,25 @@ export const createInMemoryRemittanceRepository = (
           }
         }
 
-        if (mine.size !== creatingPayableIds.length) {
+        if (mine.size !== payableIds.length) {
           return Promise.resolve(err('remittance-payable-not-approved'));
         }
       }
 
-      if (creatingPayableIds.some((id) => payableStatuses.get(id) !== 'Approved')) {
+      if (payableIds.some((id) => payableStatuses.get(id) !== 'Approved')) {
         return Promise.resolve(err('remittance-payable-not-approved'));
       }
 
-      for (const payableId of creatingPayableIds) {
+      const ids = new Set(toCreate.map((r) => r.id));
+      if (ids.size !== toCreate.length || toCreate.some((r) => remittances.has(r.id))) {
+        return Promise.resolve(err('remittance-repository-unavailable'));
+      }
+
+      for (const payableId of payableIds) {
         payableStatuses.set(payableId, 'Transmitted');
       }
 
-      for (const remittance of updating) {
-        if (remittance.status !== 'Discarded') continue;
-        for (const { payableId } of remittance.payables) {
-          if (payableStatuses.get(payableId) === 'Transmitted') {
-            payableStatuses.set(payableId, 'Approved');
-          }
-        }
-      }
-
-      for (const remittance of toSave) {
+      for (const remittance of toCreate) {
         remittances.set(remittance.id, remittance);
       }
       published.push(...events);
@@ -93,7 +86,21 @@ export const createInMemoryRemittanceRepository = (
     save: async (
       remittance: Remittance,
       events: readonly RemittanceSaveEvent[] = [],
-    ): Promise<Result<void, RemittanceSaveError>> => repo.saveAll([remittance], events, []),
+    ): Promise<Result<void, RemittanceSaveError>> => {
+      if (!remittances.has(remittance.id)) return Promise.resolve(err('remittance-not-found'));
+
+      if (remittance.status === 'Discarded') {
+        for (const { payableId } of remittance.payables) {
+          if (payableStatuses.get(payableId) === 'Transmitted') {
+            payableStatuses.set(payableId, 'Approved');
+          }
+        }
+      }
+
+      remittances.set(remittance.id, remittance);
+      published.push(...events);
+      return Promise.resolve(ok(undefined));
+    },
 
     published: () => [...published],
 

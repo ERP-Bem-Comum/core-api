@@ -16,7 +16,10 @@ import type { FinancialMysqlHandle } from '../drivers/mysql-driver.ts';
 import { mapEntryToRows } from '../mappers/timeline.mapper.ts';
 import { appendFinOutboxInTx } from './fin-outbox-helpers.ts';
 import { describeDriverError } from '../../../../../shared/persistence/driver-error.ts';
-import { withDeadlockRetry } from '../../../../../shared/persistence/retry-on-deadlock.ts';
+import {
+  DEFAULT_DEADLOCK_RETRY,
+  withDeadlockRetry,
+} from '../../../../../shared/persistence/retry-on-deadlock.ts';
 
 /** Os desfechos de CAS, derivados do port: o que sobra do erro de repositório quando se tira a infra. */
 type CasConflictError = Exclude<PayableRepositoryError, 'payable-repository-failure'>;
@@ -57,26 +60,29 @@ export const createDrizzlePayableRepository = (handle: FinancialMysqlHandle): Pa
   ): Promise<Result<void, PayableRepositoryError>> => {
     const { ctx, payableId, conflictError, applyUpdate, timelineEntries, events } = args;
     try {
-      await withDeadlockRetry(async () =>
-        db.transaction(async (tx) => {
-          const affectedRows = await applyUpdate(tx);
+      await withDeadlockRetry(
+        async () =>
+          db.transaction(async (tx) => {
+            const affectedRows = await applyUpdate(tx);
 
-          if (affectedRows === 0) {
-            throw makeCasConflict(conflictError, payableId);
-          }
-
-          if (timelineEntries.length > 0) {
-            const mapped = timelineEntries.map(mapEntryToRows);
-            await tx.insert(schema.finDocumentTimeline).values(mapped.map((m) => m.entryRow));
-
-            const changeRows = mapped.flatMap((m) => [...m.changeRows]);
-            if (changeRows.length > 0) {
-              await tx.insert(schema.finTimelineFieldChanges).values(changeRows);
+            if (affectedRows === 0) {
+              throw makeCasConflict(conflictError, payableId);
             }
-          }
 
-          await appendFinOutboxInTx(tx, events);
-        }),
+            if (timelineEntries.length > 0) {
+              const mapped = timelineEntries.map(mapEntryToRows);
+              await tx.insert(schema.finDocumentTimeline).values(mapped.map((m) => m.entryRow));
+
+              const changeRows = mapped.flatMap((m) => [...m.changeRows]);
+              if (changeRows.length > 0) {
+                await tx.insert(schema.finTimelineFieldChanges).values(changeRows);
+              }
+            }
+
+            await appendFinOutboxInTx(tx, events);
+          }),
+        DEFAULT_DEADLOCK_RETRY,
+        { label: `fin-payable-repository.${ctx}` },
       );
 
       return ok(undefined);

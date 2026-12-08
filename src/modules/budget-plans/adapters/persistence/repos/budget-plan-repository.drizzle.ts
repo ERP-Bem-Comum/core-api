@@ -5,6 +5,7 @@ import type { BudgetPlan } from '#src/modules/budget-plans/domain/budget-plan/ty
 import type {
   BudgetPlanRepository,
   BudgetPlanRepositoryError,
+  BudgetPlanSaveError,
   ListBudgetPlansQuery,
   BudgetPlanPage,
 } from '#src/modules/budget-plans/domain/budget-plan/repository.ts';
@@ -12,7 +13,7 @@ import type { BudgetPlansMysqlHandle } from '../drivers/mysql-driver.ts';
 import * as schema from '../schemas/mysql.ts';
 import { budgetPlanFromRow } from '../mappers/budget-plan.mapper.ts';
 import {
-  upsertPlanInTx,
+  updatePlanInTx,
   insertNewPlanInTx,
   retryOnceOnDeadlock,
   isPlanVersionDuplicate,
@@ -192,12 +193,13 @@ export const createDrizzleBudgetPlanRepository = (
         return rows.map((r) => r.year);
       }),
 
-    save: async (plan, events) =>
-      safe('save', async () => {
-        await db.transaction(async (tx) => {
-          await upsertPlanInTx(tx, plan, events);
-        });
-      }),
+    save: async (plan, events): Promise<Result<void, BudgetPlanSaveError>> => {
+      const updated = await safe('save', async () =>
+        db.transaction(async (tx) => updatePlanInTx(tx, plan, events)),
+      );
+      if (!updated.ok) return updated;
+      return updated.value ? ok(undefined) : err('budget-plan-not-found');
+    },
 
     create: async (plan, events) =>
       safe('create', async () => {
@@ -208,15 +210,19 @@ export const createDrizzleBudgetPlanRepository = (
         );
       }),
 
-    removeBudget: async (plan, budgetId, events) =>
-      safe('removeBudget', async () => {
-        await db.transaction(async (tx) => {
-          await upsertPlanInTx(tx, plan, events);
+    removeBudget: async (plan, budgetId, events): Promise<Result<void, BudgetPlanSaveError>> => {
+      const removed = await safe('removeBudget', async () =>
+        db.transaction(async (tx) => {
+          if (!(await updatePlanInTx(tx, plan, events))) return false;
           await tx
             .delete(schema.budgetResults)
             .where(eq(schema.budgetResults.budgetId, budgetId as unknown as string));
-        });
-      }),
+          return true;
+        }),
+      );
+      if (!removed.ok) return removed;
+      return removed.value ? ok(undefined) : err('budget-plan-not-found');
+    },
 
     remove: async (planId) =>
       safeRemove(async () => {

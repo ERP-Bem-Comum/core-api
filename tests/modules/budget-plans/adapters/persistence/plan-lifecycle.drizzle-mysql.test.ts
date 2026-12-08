@@ -81,7 +81,7 @@ if (integrationEnabled()) {
       plan = a.value.plan;
     }
     const repo = createDrizzleBudgetPlanRepository(h);
-    assert.ok(isOk(await repo.save(plan, [])));
+    assert.ok(isOk(await repo.create(plan, [])));
     return planId;
   };
 

@@ -74,7 +74,7 @@ const setup = async (over: Partial<{ files: readonly string[] }> = {}) => {
       generatedAt: '2026-08-11T14:26:05Z',
     });
     assert.ok(isOk(remittance));
-    await remittances.save(remittance.value);
+    await remittances.createAll([remittance.value]);
   }
 
   return {

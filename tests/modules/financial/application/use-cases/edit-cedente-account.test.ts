@@ -343,8 +343,8 @@ describe('edit-cedente-account — a chave natural na edição', () => {
       document: '12345678000190',
     });
     assert.ok(other.ok);
-    assert.equal((await store.save(account)).ok, true);
-    assert.equal((await store.save(other.value)).ok, true);
+    assert.equal((await store.create(account)).ok, true);
+    assert.equal((await store.create(other.value)).ok, true);
     const racing = {
       ...store,
       findByNaturalKey: (): Promise<Result<null, never>> => Promise.resolve(ok(null)),

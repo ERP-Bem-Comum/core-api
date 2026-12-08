@@ -135,7 +135,7 @@ export const createUserByAdmin =
       toSave = User.assignRole(user, roleR.value, now).user;
     }
 
-    const saved = await deps.userRepo.save(toSave);
+    const saved = await deps.userRepo.create(toSave);
     if (!saved.ok) return saved;
 
     const secret = deps.minter.mint();
@@ -157,7 +157,7 @@ export const createUserByAdmin =
       recipientName: cmd.name.trim(),
       occurredAt: now,
     });
-    const savedToken = await deps.resetTokenRepo.saveWithEvents(issued.value, [invitedEvent]);
+    const savedToken = await deps.resetTokenRepo.createWithEvents(issued.value, [invitedEvent]);
     if (!savedToken.ok) return savedToken;
 
     return ok({ user: toSave, event });

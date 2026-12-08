@@ -16,8 +16,8 @@ const setup = async () => {
   const outbox = InMemoryOutbox();
   const contractRepo = InMemoryContractRepository(outbox.port);
   const clock = ClockFixed(new Date('2026-03-20T12:00:00.000Z'));
-  await contractRepo.repo.save(buildPendingContract({ id: PENDING_ID }), []);
-  await contractRepo.repo.save(buildContract({ id: ACTIVE_ID }), []);
+  await contractRepo.repo.create(buildPendingContract({ id: PENDING_ID }), []);
+  await contractRepo.repo.create(buildContract({ id: ACTIVE_ID }), []);
   return { outbox, contractRepo, deps: { contractRepo: contractRepo.repo, clock } };
 };
 

@@ -100,7 +100,7 @@ if (integrationEnabled()) {
       if (!created.ok) return;
 
       const withRefs = updateContract(created.value.contract, {});
-      const saved = await repo.save(withRefs, []);
+      const saved = await repo.create(withRefs, []);
       assert.equal(saved.ok, true);
 
       const loaded = await repo.findById(withRefs.id);

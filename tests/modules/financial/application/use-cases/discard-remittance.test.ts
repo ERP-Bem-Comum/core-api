@@ -50,7 +50,7 @@ const setup = async (
   const storage = createInMemoryVanStorage();
 
   const remittance = build(payableIds);
-  assert.equal((await remittances.save(remittance)).ok, true);
+  assert.equal((await remittances.createAll([remittance])).ok, true);
 
   if (over.fileInBucket ?? true) storage.seed(`saida/${FILE}`, 'conteudo');
 
@@ -178,8 +178,8 @@ describe('discardRemittance — o que ele não pode alcançar', () => {
 
     const minha = build(['meu']);
     const outra = build(['alheio'], 'PAG_000000.24082026180000_000002.REM');
-    await remittances.save(minha);
-    await remittances.save(outra);
+    await remittances.createAll([minha]);
+    await remittances.createAll([outra]);
 
     const f = markFailed(minha, '2026-08-24T17:30:00.000Z', 'sem confirmacao');
     assert.ok(isOk(f));
@@ -214,7 +214,7 @@ describe('discardRemittance — o que ele não pode alcançar', () => {
     const remittances = createInMemoryRemittanceRepository({ payableStatuses: approved(['p']) });
     const storage = createInMemoryVanStorage();
     const rem = build(['p']);
-    await remittances.save(rem);
+    await remittances.createAll([rem]);
 
     const { confirmTransmitted } =
       await import('#src/modules/financial/domain/remittance/remittance.ts');
