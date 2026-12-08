@@ -14,6 +14,7 @@ import type {
   RowToProcessed,
 } from '#src/shared/outbox/index.ts';
 import { deliveryUnavailable } from '#src/shared/outbox/index.ts';
+import { captureEvents } from '#tests/support/event-log-capture.ts';
 
 const NOW = new Date('2026-06-16T21:00:00.000Z');
 const clock: Clock = ClockFixed(NOW);
@@ -104,6 +105,44 @@ describe('runOnce genérico', () => {
     if (r.ok) assert.equal(r.value.delivered, 1);
     assert.deepEqual(env.calls.processed, ['e1']);
     assert.equal(env.calls.failed.length, 0);
+  });
+
+  it('entrega registra o evento outbox-delivered, com o escopo sem colchetes e o id do evento', async () => {
+    const { events } = await captureEvents(() =>
+      runOnce(
+        {
+          outbox: env.outbox,
+          delivery: delivery(() => Promise.resolve(ok(undefined)), env.calls),
+          rowToProcessed: okMap,
+          clock,
+          tag: '[contracts-outbox-worker] ',
+        },
+        CONFIG,
+      ),
+    );
+    assert.deepEqual(
+      events.map((event) => [event['level'], event['scope'], event['event'], event['eventId']]),
+      [[30, 'contracts-outbox-worker', 'outbox-delivered', 'e1']],
+    );
+  });
+
+  it('entrega que lança registra outbox-delivery-threw como erro, com a causa', async () => {
+    const { events } = await captureEvents(() =>
+      runOnce(
+        {
+          outbox: env.outbox,
+          delivery: delivery(() => Promise.reject(new Error('rede caiu')), env.calls),
+          rowToProcessed: okMap,
+          clock,
+          tag: '[t] ',
+        },
+        CONFIG,
+      ),
+    );
+    assert.deepEqual(
+      events.map((event) => [event['level'], event['event'], event['eventId'], event['cause']]),
+      [[50, 'outbox-delivery-threw', 'e1', 'Error: rede caiu']],
+    );
   });
 
   it('CA2: delivery err, attempts<max → markFailed; failed=1', async () => {

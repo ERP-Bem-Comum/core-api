@@ -1,5 +1,7 @@
 import process from 'node:process';
 
+import { recordEvent } from '../observability/event-log.ts';
+
 /**
  * Handlers de último recurso para erros FORA da cadeia de promise — throw síncrono num callback de
  * driver, `EventEmitter` sem catch, `setImmediate`.
@@ -23,7 +25,12 @@ export const processLastResortDeps = (): LastResortDeps => ({
     process.exit(code);
   },
   write: (message) => {
-    process.stderr.write(message);
+    recordEvent({
+      level: 'error',
+      scope: 'last-resort',
+      event: 'process-fatal',
+      message: message.trimEnd(),
+    });
   },
 });
 

@@ -2,9 +2,9 @@ import { createPool, type Pool, type PoolOptions } from 'mysql2/promise';
 import { drizzle, type MySql2Database } from 'drizzle-orm/mysql2';
 import { migrate } from 'drizzle-orm/mysql2/migrator';
 import { resolve } from 'node:path';
-import process from 'node:process';
 
 import { type Result, ok, err } from '#src/shared/primitives/result.ts';
+import { recordFailure } from '#src/shared/observability/event-log.ts';
 import {
   buildPoolOptions as buildSharedPoolOptions,
   type PoolConfigError,
@@ -35,6 +35,7 @@ const CONNECTION_STRING_RE = /^mysql:\/\/[^/@\s]+(?::[^/@\s]*)?@[^/\s]+\/[^/?\s]
 
 const HERE = import.meta.dirname;
 const MIGRATIONS_FOLDER = resolve(HERE, '..', 'migrations', 'mysql');
+const LOG_SCOPE = 'notifications-mysql-driver';
 
 export const buildNotificationsPoolOptions = (
   opts: NotificationsMysqlConnectOptions,
@@ -56,7 +57,7 @@ const smokeCheck = async (pool: Pool): Promise<Result<true, NotificationsMysqlDr
     await pool.query('SELECT 1');
     return ok(true);
   } catch (cause) {
-    process.stderr.write(`[notifications-mysql-driver:smoke] ${String(cause)}\n`);
+    recordFailure(LOG_SCOPE, 'smoke', cause);
     return err('notifications-mysql-driver-connect-failed');
   }
 };
@@ -71,7 +72,7 @@ const applyMigrationsTo = async (
     });
     return ok(true);
   } catch (cause) {
-    process.stderr.write(`[notifications-mysql-driver:migrate] ${String(cause)}\n`);
+    recordFailure(LOG_SCOPE, 'migrate', cause);
     return err('notifications-mysql-driver-migrate-failed');
   }
 };
@@ -81,13 +82,13 @@ const createPoolSafe = (
 ): Result<Pool, NotificationsMysqlDriverError> => {
   const cfg = buildNotificationsPoolOptions(opts);
   if (!cfg.ok) {
-    process.stderr.write(`[notifications-mysql-driver:pool-config] ${cfg.error}\n`);
+    recordFailure(LOG_SCOPE, 'pool-config', cfg.error);
     return err('notifications-mysql-driver-pool-config-invalid');
   }
   try {
     return ok(createPool(cfg.value));
   } catch (cause) {
-    process.stderr.write(`[notifications-mysql-driver:createPool] ${String(cause)}\n`);
+    recordFailure(LOG_SCOPE, 'createPool', cause);
     return err('notifications-mysql-driver-connect-failed');
   }
 };

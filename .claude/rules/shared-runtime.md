@@ -19,6 +19,7 @@ verify:
       - 'src/shared/adapters/content-hasher-node.ts'
       - 'src/shared/adapters/utc-calendar-day.ts'
       - 'src/shared/observability/correlation.ts'
+      - 'src/shared/observability/event-log.ts'
       - 'src/shared/ports/clock.ts'
       - 'src/shared/ports/content-hasher.ts'
       - 'src/shared/runtime/env-echo.ts'
@@ -37,6 +38,8 @@ verify:
 Arquivos pequenos e muito consumidos (a lista exata é o `verify` acima, cobrado por `rules-self-verify`). Mudança aqui se propaga longe: confira os consumidores com `git grep` antes. A proibição de ler o relógio no domínio é cobrada por `tests/cleanup/domain-clock-injection.test.ts`.
 
 - **A fronteira com `node:` é a camada, não o diretório `utils/`.** Domínio, aplicação, kernel e primitivas não importam `node:*` **diretamente** nem usam global de efeito do runtime (`Buffer`, `TextDecoder`, `URL`, hora implícita, `process`): é o que `tests/cleanup/business-layers-runtime-free.test.ts` cobra. O gate olha o import direto: uma função de `utils/` que por dentro usa `node:crypto` continua alcançável, e é por ela que a chamada deve passar. Nessas camadas, hash de conteúdo chega pelo port `ContentHasher`, hora pelo `Clock`, e bytes, texto e URL passam pelas funções de `utils/`. Em **adapters** o import direto de `node:*` segue permitido, sobretudo em `adapters/crypto/` de `auth` e `partners`, onde a primitiva é o próprio assunto: não trate esse import como violação.
+
+- **Log sai por um escritor só: `recordEvent` e `recordFailure`, de `observability/event-log.ts`.** Cada linha é um evento em JSON com as chaves do Pino (`level` numérico, `time`, `msg`) mais `scope`, `event` e os campos do evento; o `correlationId` entra sozinho quando há escopo de correlação. Não escreva em `process.stderr` nem crie função de log local: `tests/cleanup/event-log-single-writer.test.ts` barra arquivo novo e mantém o registro do que ainda falta migrar, que só encolhe. Em teste, o destino se troca por escopo com `captureEvents` (`tests/support/event-log-capture.ts`), sem mock de `process.stderr`. A mensagem (`msg`) é para gente e vai em PT-BR; `event` é nome estável em EN kebab-case, e é por ele que se filtra.
 
 - **`ClockFixed` é o mecanismo de determinismo, não um detalhe de teste.** Operação nova que dependa de tempo recebe o instante por parâmetro (`at`), resolvido pelo use case a partir do `Clock` — o teste fica determinístico sem congelar relógio global.
 

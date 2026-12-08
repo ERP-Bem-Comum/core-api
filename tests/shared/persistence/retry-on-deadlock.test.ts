@@ -1,12 +1,12 @@
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
-import process from 'node:process';
 
 import {
   withDeadlockRetry,
   DEFAULT_DEADLOCK_RETRY,
   type DeadlockRetryPolicy,
 } from '#src/shared/persistence/retry-on-deadlock.ts';
+import { captureEvents, FIXED_EVENT_TIME } from '#tests/support/event-log-capture.ts';
 
 const mysqlError = (errno: number, code: string): Error => {
   const e = new Error(`ER: ${code}`);
@@ -168,18 +168,40 @@ describe('withDeadlockRetry — o rastro que cada deadlock deixa', () => {
     ]);
   });
 
-  it('sem destino informado, a linha vai para o stderr do processo', async (t) => {
-    const written: string[] = [];
-    t.mock.method(process.stderr, 'write', (chunk: string): boolean => {
-      written.push(chunk);
-      return true;
+  it('sem destino informado, cada deadlock vira um evento de aviso no registro de eventos', async () => {
+    const { events } = await captureEvents(() =>
+      withDeadlockRetry(flakyOp(1, deadlock).run, instant(2), { label: 'fin-exemplo.save' }),
+    );
+
+    assert.deepEqual(events, [
+      {
+        level: 40,
+        time: FIXED_EVENT_TIME,
+        label: 'fin-exemplo.save',
+        attempt: 1,
+        maxAttempts: 2,
+        waitMs: 0,
+        scope: 'deadlock-retry',
+        event: 'deadlock-retry',
+        msg: 'fin-exemplo.save: deadlock na execução 1 de 2, repetindo em 0 ms',
+      },
+    ]);
+  });
+
+  it('sem destino informado, o esgotamento vira um evento de erro', async () => {
+    const { events } = await captureEvents(async () => {
+      await assert.rejects(() =>
+        withDeadlockRetry(flakyOp(99, deadlock).run, instant(2), { label: 'fin-exemplo.save' }),
+      );
     });
 
-    await withDeadlockRetry(flakyOp(1, deadlock).run, instant(2), { label: 'fin-exemplo.save' });
-
-    assert.deepEqual(written, [
-      '[deadlock-retry] fin-exemplo.save: deadlock na execução 1 de 2, repetindo em 0 ms\n',
-    ]);
+    assert.deepEqual(
+      events.map((event) => [event['level'], event['event'], event['waitMs']]),
+      [
+        [40, 'deadlock-retry', 0],
+        [50, 'deadlock-retry-exhausted', null],
+      ],
+    );
   });
 });
 

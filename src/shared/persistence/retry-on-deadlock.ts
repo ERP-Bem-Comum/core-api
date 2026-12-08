@@ -1,6 +1,6 @@
-import process from 'node:process';
 import { setTimeout as sleep } from 'node:timers/promises';
 
+import { recordEvent } from '../observability/event-log.ts';
 import { isDeadlock } from './driver-error.ts';
 
 export type DeadlockRetryPolicy = Readonly<{
@@ -13,7 +13,7 @@ export type DeadlockRetryPolicy = Readonly<{
 export type DeadlockRetryContext = Readonly<{
   /** Nome da operação repetida, como aparece na linha de log. */
   label?: string;
-  /** Destino de cada linha de log, `process.stderr` quando ausente. */
+  /** Destino de cada linha de log, o registro de eventos quando ausente. */
   log?: (line: string) => void;
 }>;
 
@@ -24,8 +24,34 @@ export const DEFAULT_DEADLOCK_RETRY: DeadlockRetryPolicy = {
 
 const UNLABELED = 'operação sem rótulo';
 
-const writeToStderr = (line: string): void => {
-  process.stderr.write(`${line}\n`);
+type DeadlockOccurrence = Readonly<{
+  label: string;
+  attempt: number;
+  maxAttempts: number;
+  waitMs: number | null;
+}>;
+
+const outcomeOf = (occurrence: DeadlockOccurrence): string =>
+  occurrence.waitMs === null
+    ? 'tentativas esgotadas'
+    : `repetindo em ${String(occurrence.waitMs)} ms`;
+
+const sentenceOf = (occurrence: DeadlockOccurrence): string =>
+  `${occurrence.label}: deadlock na execução ${String(occurrence.attempt)} de ${String(occurrence.maxAttempts)}, ${outcomeOf(occurrence)}`;
+
+const recordOccurrence = (occurrence: DeadlockOccurrence): void => {
+  recordEvent({
+    level: occurrence.waitMs === null ? 'error' : 'warn',
+    scope: 'deadlock-retry',
+    event: occurrence.waitMs === null ? 'deadlock-retry-exhausted' : 'deadlock-retry',
+    message: sentenceOf(occurrence),
+    fields: {
+      label: occurrence.label,
+      attempt: occurrence.attempt,
+      maxAttempts: occurrence.maxAttempts,
+      waitMs: occurrence.waitMs,
+    },
+  });
 };
 
 /**
@@ -45,7 +71,13 @@ export const withDeadlockRetry = async <T>(
   context: DeadlockRetryContext = {},
 ): Promise<T> => {
   const label = context.label ?? UNLABELED;
-  const log = context.log ?? writeToStderr;
+  const { log } = context;
+  const report =
+    log === undefined
+      ? recordOccurrence
+      : (occurrence: DeadlockOccurrence): void => {
+          log(`[deadlock-retry] ${sentenceOf(occurrence)}`);
+        };
   let attempt = 1;
 
   for (;;) {
@@ -54,14 +86,13 @@ export const withDeadlockRetry = async <T>(
     } catch (cause) {
       if (!isDeadlock(cause)) throw cause;
 
-      const execution = `execução ${String(attempt)} de ${String(policy.maxAttempts)}`;
       if (attempt >= policy.maxAttempts) {
-        log(`[deadlock-retry] ${label}: deadlock na ${execution}, tentativas esgotadas`);
+        report({ label, attempt, maxAttempts: policy.maxAttempts, waitMs: null });
         throw cause;
       }
 
       const waitMs = policy.delayMsFor(attempt);
-      log(`[deadlock-retry] ${label}: deadlock na ${execution}, repetindo em ${String(waitMs)} ms`);
+      report({ label, attempt, maxAttempts: policy.maxAttempts, waitMs });
       if (waitMs > 0) await sleep(waitMs);
       attempt += 1;
     }

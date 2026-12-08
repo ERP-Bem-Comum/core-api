@@ -1,6 +1,5 @@
-import process from 'node:process';
-
 import { ok, err } from '#src/shared/primitives/result.ts';
+import { recordEvent } from '#src/shared/observability/event-log.ts';
 import type { Result } from '#src/shared/primitives/result.ts';
 import type { EventDelivery, DeliveryError, OutboxRow } from '#src/shared/outbox/index.ts';
 import { deliveryUnavailable } from '#src/shared/outbox/index.ts';
@@ -287,9 +286,13 @@ export const createEmailEventDelivery = (
     const sent = await deps.emailSender.send(message.value);
     if (sent.ok) return ok(undefined);
     if (sent.error.tag === 'rate-limited') {
-      process.stderr.write(
-        `[email-event-delivery] rate-limited: e-mail suprimido eventId=${row.eventId} type=${row.eventType}\n`,
-      );
+      recordEvent({
+        level: 'warn',
+        scope: 'email-event-delivery',
+        event: 'email-rate-limited',
+        message: 'e-mail suprimido pelo limite de envio',
+        fields: { eventId: row.eventId, eventType: row.eventType },
+      });
       return ok(undefined);
     }
     return err(deliveryUnavailable(`email-send-failed:${sent.error.tag}:${sent.error.reason}`));
