@@ -5,7 +5,6 @@ import type {
   SuggestionViewError,
 } from '#src/modules/financial/application/ports/suggestion-view.ts';
 
-// Store dedicado (testes/composição de memória semeiam direto). O driver mysql faz JOIN em fin_payables.
 export type SuggestionCandidateStore = Map<string, SuggestionCandidate>;
 
 export const createInMemorySuggestionView = (

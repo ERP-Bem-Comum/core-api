@@ -1,7 +1,3 @@
-// #823 / #406 — projeções PURAS dos marcos de remessa e conciliação na trilha do título.
-//
-// O que se fixa aqui é o CONTRATO que o web-app lê: nomes de campo (`status`, `remittanceNsa`,
-// `remittanceYourNumber`), status em EN, alvo sempre o TÍTULO, autor e motivo onde existem.
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 

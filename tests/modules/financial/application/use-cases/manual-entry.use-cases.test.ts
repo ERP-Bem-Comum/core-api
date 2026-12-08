@@ -1,5 +1,3 @@
-// CA3/CA4 (#124) — recordManualEntry + confirmBatch com adapters in-memory reais.
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 
@@ -42,7 +40,6 @@ const txOf = (raw: string, valueCents: number): ParsedTransaction => ({
   balanceAfterCents: 0,
 });
 
-// Monta o mundo: conta Active + extrato com N transações Pending; devolve repos + ids.
 const buildWorld = (txs: readonly ParsedTransaction[]) => {
   const cedenteId = CedenteAccountId.generate();
   const account = createCedente({
@@ -90,9 +87,6 @@ const buildWorld = (txs: readonly ParsedTransaction[]) => {
     clock: ClockReal(),
     expectedCounterpartStore: createInMemoryExpectedCounterpartStore(),
   });
-  // Classificação default: tipos classificáveis (Payment/Receipt/FeePenaltyInterest) exigem categoria +
-  // centro de custo ao conciliar (regra P.O.); realocação é isenta. Casos que testam a própria
-  // classificação passam os refs e sobrescrevem.
   const recordClassified: typeof record = (input) =>
     record(
       input.type === 'Transfer' || input.type === 'Investment' || input.type === 'Redemption'
@@ -116,7 +110,7 @@ const buildWorld = (txs: readonly ParsedTransaction[]) => {
 describe('financial/application/use-cases/record-manual-entry', () => {
   it('CA3: cria ManualEntry, transação → Reconciled, evento ManualEntryRecorded', async () => {
     const w = buildWorld([txOf('f0', 2500)]);
-    await w.cedenteStore.save(w.account);
+    await w.cedenteStore.create(w.account);
     const txId = w.transactionIds[0];
     if (txId === undefined) throw new Error('setup');
 
@@ -140,7 +134,7 @@ describe('financial/application/use-cases/record-manual-entry', () => {
 
   it('CA3: transação já conciliada → transaction-already-reconciled', async () => {
     const w = buildWorld([txOf('f0', 2500)]);
-    await w.cedenteStore.save(w.account);
+    await w.cedenteStore.create(w.account);
     const txId = w.transactionIds[0];
     if (txId === undefined) throw new Error('setup');
     await w.record({ transactionId: txId, type: 'FeePenaltyInterest', reconciledBy: 'u1' });
@@ -155,7 +149,6 @@ describe('financial/application/use-cases/record-manual-entry', () => {
 
   it('CA3: conta inexistente → cedente-account-not-found', async () => {
     const w = buildWorld([txOf('f0', 2500)]);
-    // NÃO salva a conta → findById null → cedente-account-not-found.
     const txId = w.transactionIds[0];
     if (txId === undefined) throw new Error('setup');
     const r = await w.record({ transactionId: txId, type: 'Payment', reconciledBy: 'u1' });
@@ -167,7 +160,7 @@ describe('financial/application/use-cases/record-manual-entry', () => {
     const w = buildWorld([txOf('f0', 2500)]);
     const closed = closeCedente(w.account);
     if (!closed.ok) throw new Error('setup: close');
-    await w.cedenteStore.save(closed.value);
+    await w.cedenteStore.create(closed.value);
     const txId = w.transactionIds[0];
     if (txId === undefined) throw new Error('setup');
     const r = await w.record({ transactionId: txId, type: 'Payment', reconciledBy: 'u1' });
@@ -179,7 +172,7 @@ describe('financial/application/use-cases/record-manual-entry', () => {
 describe('financial/application/use-cases/confirm-batch', () => {
   it('CA4: N transações + template → N conciliações ManualEntry', async () => {
     const w = buildWorld([txOf('f0', 1000), txOf('f1', 2000)]);
-    await w.cedenteStore.save(w.account);
+    await w.cedenteStore.create(w.account);
     const batch = confirmBatch({ record: w.record });
     const r = await batch({
       transactionIds: w.transactionIds,
@@ -196,10 +189,9 @@ describe('financial/application/use-cases/confirm-batch', () => {
 
   it('CA4: best-effort — falha isolada não aborta o lote; reportada em failed', async () => {
     const w = buildWorld([txOf('f0', 1000), txOf('f1', 2000)]);
-    await w.cedenteStore.save(w.account);
+    await w.cedenteStore.create(w.account);
     const tx0 = w.transactionIds[0];
     if (tx0 === undefined) throw new Error('setup');
-    // Concilia tx0 antes → no lote ela falha (transaction-already-reconciled); tx1 ainda é criada.
     await w.record({ transactionId: tx0, type: 'Payment', reconciledBy: 'u1' });
 
     const batch = confirmBatch({ record: w.record });
@@ -248,9 +240,9 @@ describe('financial/application/use-cases/record-manual-entry — realocação (
 
   it('CA1: Transfer com conta de destino válida → ok', async () => {
     const w = buildWorld([txOf('f0', 2500)]);
-    await w.cedenteStore.save(w.account);
+    await w.cedenteStore.create(w.account);
     const dest = destAccount();
-    await w.cedenteStore.save(dest);
+    await w.cedenteStore.create(dest);
     const txId = w.transactionIds[0];
     if (txId === undefined) throw new Error('setup');
     const r = await w.record({
@@ -264,7 +256,7 @@ describe('financial/application/use-cases/record-manual-entry — realocação (
 
   it('CA1: Transfer com destino = origem → destination-same-as-source', async () => {
     const w = buildWorld([txOf('f0', 2500)]);
-    await w.cedenteStore.save(w.account);
+    await w.cedenteStore.create(w.account);
     const txId = w.transactionIds[0];
     if (txId === undefined) throw new Error('setup');
     const r = await w.record({
@@ -279,7 +271,7 @@ describe('financial/application/use-cases/record-manual-entry — realocação (
 
   it('CA1: Transfer com destino inexistente → destination-account-not-found', async () => {
     const w = buildWorld([txOf('f0', 2500)]);
-    await w.cedenteStore.save(w.account);
+    await w.cedenteStore.create(w.account);
     const txId = w.transactionIds[0];
     if (txId === undefined) throw new Error('setup');
     const ghost = CedenteAccountId.generate();
@@ -295,7 +287,7 @@ describe('financial/application/use-cases/record-manual-entry — realocação (
 
   it('CA2: Investment com productLabel → ok', async () => {
     const w = buildWorld([txOf('f0', 2500)]);
-    await w.cedenteStore.save(w.account);
+    await w.cedenteStore.create(w.account);
     const txId = w.transactionIds[0];
     if (txId === undefined) throw new Error('setup');
     const r = await w.record({

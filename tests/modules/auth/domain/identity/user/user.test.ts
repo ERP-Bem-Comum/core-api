@@ -1,14 +1,3 @@
-/**
- * W0 (RED) - Tests para o agregado User do modulo auth.
- *
- * Ticket: AUTH-AGG-USER. Decisoes: handbook/domain/auth/design-decisions.md (DD-USER-01..05).
- *
- * status como uniao refinada ActiveUser | DisabledUser. Transicoes puras retornam {user,event}.
- * changePassword recebe PasswordHash pronto. Eventos sem segredo no payload.
- *
- * Cobre CA4..CA8. DEVEM FALHAR em W0 - user.ts nao existe. ASCII puro.
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 
@@ -20,7 +9,6 @@ import * as Role from '#src/modules/auth/domain/authorization/role.ts';
 import * as RoleId from '#src/modules/auth/domain/authorization/role-id.ts';
 import * as Permission from '#src/modules/auth/domain/authorization/permission.ts';
 
-// --- helpers de setup (throw em teste e permitido) ---
 const email = (raw: string): Email.Email => {
   const r = Email.parse(raw);
   if (!r.ok) throw new Error('setup email');
@@ -113,7 +101,6 @@ describe('User.changePassword', () => {
     const { user, event } = User.changePassword(active, newHash, AT);
     assert.equal(user.passwordHash, newHash);
     assert.equal(event.type, 'PasswordChanged');
-    // payload nao deve conter o hash (o proprio tipo do evento ja garante; checagem defensiva)
     assert.equal(Object.values(event as Record<string, unknown>).includes(newHash), false);
   });
 });

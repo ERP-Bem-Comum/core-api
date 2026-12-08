@@ -1,13 +1,27 @@
 ---
 inquiry: 0026
 title: "Três trocas estruturais em aberto — assíncrono human-in-the-loop, Drizzle 1.0 e Bruno × TS"
-state: open
+state: deferred
 opened: 2026-08-05
-last_reviewed: 2026-09-01
+last_reviewed: 2026-12-02
 open_outputs: 11  # migrar para issue — ver README §Saídas
 ---
 
 # Inquiry-0026: Três trocas estruturais em aberto — assíncrono human-in-the-loop, Drizzle 1.0 e Bruno × TS
+
+> ⏸️ **Adiada na revisão de 2026-12-02, com gatilho, por decisão do dono do repo.** Nada do que resta se
+> mede hoje: (b) teve as 4 perguntas respondidas e o que sobra é execução presa ao upstream; (a) espera um
+> requisito que não existe; e (c) foi prejudicada pelo
+> [ADR-0074](../architecture/adr/0074-hurl-replaces-bruno-http-edge-suite.md). Ver a Revisão de 2026-12-02.
+>
+> **Gatilhos (qualquer um reabre):**
+>
+> - **(a)** o épico de aprovação por e-mail (solicitação → e-mail → callback externo → transição) entrar no
+>   roadmap. Ao disparar, medir os 5 itens de (a).
+> - **(b)** `drizzle-orm@1.0.0` **e** `drizzle-kit@1.x` em `latest`, cumprida a quarentena de 24h
+>   (`minimumReleaseAge`). Ao disparar, executar o major: converter o histórico de migração, medir contra
+>   MySQL real o decode de `bigint` (`rc.6`), aposentar o `customType` de
+>   `src/shared/persistence/identifier-columns.ts` e reabrir a [0015](./0015-charset-drizzle-roadmap.md).
 
 - **Opened by:** Claude Code (a pedido do dono do repo, no gate humano da Fase 1 da spec 040)
 - **Asked to:** investigação interna medida — sem consulta externa
@@ -85,6 +99,10 @@ alegação `ADR-0014-C8`.
       [ADR-0030](../architecture/adr/0030-valkey-shared-store-deferred.md) tem gatilho em multi-instância.
 
 ### O que FALTA medir — (c) Bruno CLI × testes TS contra localhost
+
+> **[2026-12-02] Prejudicada pelo [ADR-0074](../architecture/adr/0074-hurl-replaces-bruno-http-edge-suite.md)
+> (2026-10-06):** os `.bru` e o `@usebruno/cli` foram removidos, e a troca foi para Hurl, não para TS.
+> Os itens abaixo ficam como registro do que se perguntava; ver a Revisão de 2026-12-02.
 
 Levantado em 2026-08-05, na mesma sessão. O dono do repo perguntou se não seria melhor substituir o
 `bru run` por arquivos JS/TS que consomem a API em localhost, com exit code no CI.
@@ -200,9 +218,102 @@ que o justificaria.
 
 ### O que FALTA medir — (b) Drizzle 1.0
 
-- [ ] **Collation ganhou suporte de primeira classe?** Único item de (b) ainda aberto — ver o bloco
+- [x] ~~**Collation ganhou suporte de primeira classe?** Único item de (b) ainda aberto — ver o bloco
       de 2026-09-01 acima, e a [0015](./0015-charset-drizzle-roadmap.md), `deferred` desde 2026-11-04
-      com **este mesmo gatilho (b)**: quem medir (b) aqui deve reabrir a 0015 com o resultado.
+      com **este mesmo gatilho (b)**: quem medir (b) aqui deve reabrir a 0015 com o resultado.~~
+      **Medido em 2026-12-02: sim, por coluna, só na linha `1.0`** — ver a Revisão de 2026-12-02. A
+      0015 pergunta pela collation **de tabela**, que segue ausente, e o gatilho dela não disparou.
+
+### Revisão de 2026-12-02
+
+Revisão dos 90 dias, conferida contra o código desta árvore, o registry (`pnpm view`) e o código-fonte
+do fornecedor nas tags publicadas (`gh api repos/drizzle-team/drizzle-orm/...`). Nenhum dos gatilhos
+declarados disparou. Como nada do que resta se mede antes de um gatilho, o dono do repo decidiu passar a
+inquiry para `deferred`, com os gatilhos de (a) e (b) declarados no topo.
+
+#### (b) Drizzle 1.0: gatilho duplo não disparou
+
+| | 2026-09-01 | 2026-12-02 |
+| --- | --- | --- |
+| `drizzle-orm` dist-tag `latest` | `0.45.2` | **`0.45.4`** (2026-10-08); `0.45.3` saiu em 2026-09-21 |
+| `drizzle-orm` dist-tag `rc` | `1.0.0-rc.5-169397b` (build de 2026-08-12) | **`1.0.0-rc.6`** (2026-11-20); `1.0.0-rc.5` sem sufixo saiu em 2026-10-21 |
+| `drizzle-kit` dist-tag `latest` | `0.31.10` | **`0.31.11`** (2026-09-21) |
+| `drizzle-kit` dist-tag `rc` | — | **`1.0.0-rc.6`** (2026-11-20) |
+| Versão no repositório | — | `drizzle-orm` `0.45.2` (`package.json:114`), `drizzle-kit` `^0.31.10` resolvido em `0.31.10` (`package.json:99`, `pnpm-lock.yaml:1000,1004`) |
+
+O gatilho pede `drizzle-orm@1.0.0` **e** `drizzle-kit@1.x` em `latest`. Os dois seguem em `0.x` no
+`latest`; a linha `1.0` existe só sob a dist-tag `rc`, nas duas. Gatilho **não cumprido**.
+
+Uma precisão sobre o bloco de 2026-09-01: o `drizzle-kit` já publicava builds `1.0.0-rc.*` naquela data
+(`1.0.0-rc.5-ab785fc`, 2026-08-11). O que não existia, e continua não existindo, é `1.x` no `latest`.
+A conclusão daquele bloco (o major não é executável dentro da política de supply-chain) segue de pé.
+
+Os patches `0.45.3`, `0.45.4` e `drizzle-kit@0.31.11` não tocam o caminho deste repositório. As notas de
+release dizem: driver Netlify DB novo, correção no `postgres-js` e um aviso de migração pulada em
+silêncio nos checks do kit. Atualizar ou não é decisão separada; não é gatilho.
+
+**Collation de primeira classe: respondida.** No código-fonte da tag `v1.0.0-rc.6`,
+`drizzle-orm/src/mysql-core/columns/string.common.ts` define `.charSet()` e `.collate()` em
+`MySqlStringColumnBaseBuilder`, e o tipo `Collation` inclui `'utf8mb4_bin'`. O kit emite os dois no DDL
+(`drizzle-kit/src/dialects/mysql/convertor.ts`, `` ` COLLATE ${column.collation}` ``). O método já
+existia na tag `v1.0.0-rc.4`. Na tag `0.45.4` não existe: `mysql-core/columns/` não tem
+`string.common.ts`, e `varchar.ts` não menciona collation. Consequência para o repositório: o
+`customType` de `src/shared/persistence/identifier-columns.ts:32-44` (`'varchar(36) COLLATE utf8mb4_bin'`)
+vira dispensável **quando** o major acontecer, não antes. A collation **de tabela**, que é a pergunta da
+[0015](./0015-charset-drizzle-roadmap.md), segue ausente: `mysql-core/table.ts` da `rc.6` não menciona
+charset nem collation. A 0015 não é reaberta porque o gatilho dela é o mesmo (b), que não disparou.
+
+**Breaking changes novos (rc.5 e rc.6), cruzados com o código:**
+
+| Breaking change | Afeta? | Evidência |
+| --- | --- | --- |
+| Kit `rc.5`: snapshots incrementais (snapshot inicial e diffs estruturados) | **SIM** | aumenta o custo do item #4 do bloco de 01/09; hoje são **7 `_journal.json`, 136 snapshots, 136 `.sql`** (`git ls-files`) |
+| ORM `rc.6`: fim dos cast codecs; o `mysql2` passa a decodificar `bigint`/`decimal`/`date`/`datetime`/`timestamp` por `typeCast` por consulta | **a medir** | 31 colunas `bigint(..., { mode: 'number' })` em `src/` (Money em centavos); nenhum `typeCast`, `decimalNumbers` nem `supportBigNumbers` em `src/`. Só se prova contra MySQL real |
+| ORM `rc.6`: `$returningId` não combina com `onDuplicateKeyUpdate` | não | `0` `$returningId` em `src/` (os 48 usos de ODKU não pedem id de volta) |
+| ORM `rc.6`: `concat`/`substring` do MySQL mudam de forma | não | `0` usos dos helpers em `src/` |
+| ORM `rc.6`: helpers `drizzle-orm/up-migrations/*` removidos | não | os 7 drivers importam só `migrate` de `drizzle-orm/mysql2/migrator` (ex.: `src/modules/financial/adapters/persistence/drivers/mysql-driver.ts:19`) |
+| Kit `rc.6`: só ESM, `engines.node` `^20.19.0 \|\| >=22.12.0` | não | o repositório exige Node `>=26.0.0` (`package.json:13`) |
+
+O roadmap (down migrations) não foi reconferido nesta revisão. Isso fica para quando o gatilho disparar.
+
+#### (a) Assíncrono human-in-the-loop: gatilho não disparou
+
+O gatilho é "o épico de aprovação entrar no roadmap". Não há sinal dele no código nem nas issues:
+
+- `grep` por token, link ou callback de aprovação (`approv*token|link|callback`, `magic link`) em `src/`: **0**.
+- O que existe de "aprovação" é síncrono, com o operador autenticado na borda HTTP: a alçada do aprovador
+  sob RBAC (`src/modules/auth/application/use-cases/mass-approver-role.ts`) e a edição de documento
+  Aprovado no `financial` (#1057). Nada disso é "e-mail → callback externo → transição".
+- `gh issue list --search "aprovação por e-mail"` não devolve épico desse fluxo.
+
+Os 5 itens de (a) continuam não medidos, e de propósito: a §4 diz que medir antes do requisito é especular.
+
+#### (c) Bruno × TS: prejudicada por decisão aceita
+
+O [ADR-0074](../architecture/adr/0074-hurl-replaces-bruno-http-edge-suite.md) (`Accepted`, 2026-10-06,
+linhas 5-8) supersede o ADR-0038 e o ADR-0034: **Hurl** substitui o Bruno, e `api-collections/` e o
+`@usebruno/cli` saem (linha 30). Conferido no código:
+
+- `git ls-files '*.bru'`: **0** (eram 242).
+- As 2 exceções de supply-chain saíram junto: `pnpm-workspace.yaml:8-10` (`protobufjs`) e `:111-114`
+  (`semver@5.7.2 || 6.3.1`) registram a remoção em 2026-10-06, por `pnpm why`.
+- Arquivos com `inject(`: **192** (83 são `*.http.test.ts`); `*.e2e.ts`: 3.
+
+A pergunta 4 ("os `.bru` cobrem algo que os `inject` não cobrem?") perdeu o objeto, e a troca foi para
+Hurl, não para testes TS. Fica um achado para o humano, ligado à armadilha que esta inquiry registrou
+(§3, "Trocar Bruno por TS resolve isso **se e somente se as coleções morrerem junto**"): a suíte Hurl
+**não está versionada**. `api-collections-hurl/` está no `.gitignore` (`.gitignore:100-106`, "Quando o
+`.hurl` for promovido a gate de CI, a pasta `casos/` passa a ser versionada"), e `git ls-files '*.hurl'`
+devolve 0. O ADR-0074 descreve as coleções em `api-collections-hurl/casos/<módulo>/`; nesta árvore elas
+não existem. É uma divergência ADR × código a registrar, fora do escopo desta revisão.
+
+#### Estado por troca, em 2026-12-02
+
+| Troca | Estado | O que falta |
+| --- | --- | --- |
+| (a) assíncrono | não medida; gatilho não disparou | 5 itens; gatilho é o épico de aprovação entrar no roadmap |
+| (b) Drizzle 1.0 | **4 de 4 perguntas medidas**; gatilho duplo não disparou | executar o major quando ORM **e** kit `1.x` estiverem em `latest`; nessa hora, medir o decode de `bigint` (rc.6) contra MySQL real e converter o histórico de migração (agora com snapshots incrementais) |
+| (c) Bruno × TS | prejudicada pelo ADR-0074 | nada nesta inquiry |
 
 ---
 

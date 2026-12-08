@@ -1,10 +1,3 @@
-/**
- * Use case `listPartnerStates` — lista as 27 UFs com flag `isPartner`.
- *
- * Cruza o catálogo estático (`State.listStates`) com as parcerias persistidas.
- * UFs sem registro persistido retornam `isPartner: false`.
- */
-
 import { type Result, ok } from '#src/shared/primitives/result.ts';
 import * as State from '#src/modules/partners/domain/geography/state.ts';
 import type { StateAbbreviation } from '#src/modules/partners/domain/geography/state.ts';

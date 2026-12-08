@@ -1,8 +1,3 @@
-/**
- * Query `listFinanciers` — lista financiadores com filtro opcional. Filtro puro na application
- * (reusado pela borda HTTP — filtro/paginação transitórios, ADR-0032). AND entre campos.
- */
-
 import { type Result, ok } from '#src/shared/index.ts';
 import type { Financier } from '#src/modules/partners/domain/financier/types.ts';
 import type {
@@ -15,13 +10,10 @@ export type FinancierListFilter = Readonly<{
   active?: boolean;
 }>;
 
-// `search` casa name (substring case-insensitive) OU cnpj.
 const matchesSearch = (f: Financier, search: string | undefined): boolean => {
   const q = search?.trim() ?? '';
   if (q === '') return true;
   if (f.name.toLowerCase().includes(q.toLowerCase())) return true;
-  // ADR-0044: o CNPJ é alfanumérico. Remover só a MÁSCARA — tirar letras faria a busca pelo
-  // CNPJ real não encontrar o cadastro. O VO guarda uppercase sem máscara.
   const term = q.replace(/[^0-9A-Za-z]/g, '').toUpperCase();
   return term.length > 0 && String(f.cnpj).toUpperCase().includes(term);
 };

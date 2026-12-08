@@ -116,11 +116,9 @@ export const listBudgetPlans =
     const page = await deps.planRepo.listPaged(query);
     if (!page.ok) return page;
 
-    // #458 — UMA agregação de somas para a página inteira (evita N+1: sem sumByBudgetIds por plano).
     const sums = await deps.budgetResultRepo.sumByBudgetIds(budgetIdsOf(page.value.items));
     if (!sums.ok) return sums;
 
-    // Hidrata o nome do programa uma vez por ref distinta (projeção mínima do catálogo).
     const names = new Map<string, string>();
     const items: BudgetPlanListItem[] = [];
     for (const plan of page.value.items) {

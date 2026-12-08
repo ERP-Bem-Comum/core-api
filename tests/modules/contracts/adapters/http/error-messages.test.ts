@@ -14,8 +14,8 @@ describe('CONTRACTS_PUBLIC_MESSAGES — mensagem pública de cada erro do plugin
     assert.equal(typed, true);
   });
 
-  it('cobre os 105 códigos dos use cases mais os 2 que o plugin emite direto', () => {
-    assert.equal(Object.keys(CONTRACTS_PUBLIC_MESSAGES).length, 107);
+  it('cobre os 109 códigos dos use cases mais os 2 que o plugin emite direto', () => {
+    assert.equal(Object.keys(CONTRACTS_PUBLIC_MESSAGES).length, 111);
     assert.ok(Object.hasOwn(CONTRACTS_PUBLIC_MESSAGES, 'document-magic-bytes-mismatch'));
     assert.ok(Object.hasOwn(CONTRACTS_PUBLIC_MESSAGES, 'document-contract-mismatch'));
   });

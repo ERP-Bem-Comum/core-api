@@ -1,16 +1,3 @@
-// BGP-DELETE-BUDGET-ATOMIC (#377) — W0 RED — `deleteBudget` deixa de fazer `planRepo.save` +
-// `budgetResultRepo.deleteByBudgetId` em 2 awaits (resultados orfaos se o 2o falha) e passa a delegar
-// a UM metodo atomico `planRepo.removeBudget(plan, budgetId, events)`: persiste o plano-sem-o-budget E
-// apaga os bgp_budget_results daquele budgetId na MESMA operacao (mesma db.transaction no drizzle).
-//
-// DEVE FALHAR em W0: a nova assinatura de deps ({ planRepo, clock }) e o metodo `removeBudget` ainda nao
-// existem — o use-case atual ainda toca `deps.budgetResultRepo`, que aqui deixa de ser injetado.
-//
-// Estrategia (Beck, red-green-refactor): usa FAKES que registram estado (nao mocks). O fake do
-// BudgetPlanRepository envelopa o InMemory real (plano) + um store de results co-localizado, e expoe um
-// `removeBudget` atomico controlavel — quando `failRemove`, retorna erro SEM mutar nada (rollback
-// conceitual). Assim CA1 (falha parcial reverte tudo) e CA2 (caminho feliz) sao provados no use-case,
-// e a atomicidade real (tx MySQL) fica no companion `remove-budget-atomic.drizzle-mysql.test.ts` (CA4).
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 
@@ -26,7 +13,7 @@ import * as SubcategoryId from '#src/modules/budget-plans/domain/cost-structure/
 import { ProgramRef, PartnerStateRef } from '#src/modules/budget-plans/domain/shared/refs.ts';
 import { BudgetPlan } from '#src/modules/budget-plans/domain/budget-plan/budget-plan.ts';
 import type { BudgetPlan as BudgetPlanEntity } from '#src/modules/budget-plans/domain/budget-plan/types.ts';
-import type { BudgetPlanRepositoryError } from '#src/modules/budget-plans/domain/budget-plan/repository.ts';
+import type { BudgetPlanSaveError } from '#src/modules/budget-plans/domain/budget-plan/repository.ts';
 import type { BudgetPlansModuleEvent } from '#src/modules/budget-plans/public-api/events.ts';
 import * as BudgetResult from '#src/modules/budget-plans/domain/budget-result/budget-result.ts';
 import * as BudgetResultId from '#src/modules/budget-plans/domain/budget-result/budget-result-id.ts';
@@ -34,8 +21,6 @@ import { InMemoryBudgetPlanRepository } from '#src/modules/budget-plans/adapters
 import { InMemoryBudgetResultRepository } from '#src/modules/budget-plans/adapters/persistence/repos/budget-result-repository.in-memory.ts';
 import { deleteBudget } from '#src/modules/budget-plans/application/use-cases/delete-budget.ts';
 
-// #413 — mês do exercício nas fixtures. O VO tem suíte própria (exercise-month.test.ts); aqui um
-// mês inválido seria erro de teste, não de domínio.
 const FIXTURE_MONTH = (() => {
   const m = ExerciseMonth.parse(1);
   if (!m.ok) throw new Error('fixture inválida: mês');
@@ -45,7 +30,6 @@ const FIXTURE_MONTH = (() => {
 const NOW = new Date('2026-07-09T12:00:00.000Z');
 const PROGRAM = '11111111-1111-4111-8111-111111111111';
 const STATE = 'CE';
-// Ator padrao dos testes (BGP-UPDATED-BY-AUDIT/#373).
 const ACTOR_REF = '00000000-0000-4000-8000-000000000001';
 const ACTOR = (() => {
   const r = UserRef.rehydrate(ACTOR_REF);
@@ -53,7 +37,6 @@ const ACTOR = (() => {
   return r.value;
 })();
 
-// Constroi um plano com 1 orcamento + 1 resultado dependente daquele orcamento.
 const build = () => {
   const planId = BudgetPlanId.generate();
   const programRef = ProgramRef.rehydrate(PROGRAM);
@@ -90,11 +73,6 @@ const build = () => {
   return { planWithBudget: withBudget.value.plan, planId, budgetId, result: resultR.value };
 };
 
-// Fake do BudgetPlanRepository que registra estado. Envelopa o InMemory real (plano) + um store de
-// results co-localizado. `removeBudget` e atomico: no sucesso persiste o plano-sem-o-budget E apaga os
-// results daquele budget juntos; em `failRemove`, retorna erro SEM mutar nada (rollback conceitual).
-// Espia chamadas: `removeCalls` (metodo atomico novo) e `saveCalls` (save generico do port — NAO deve
-// ser usado pelo caminho de delete apos a mudanca).
 const makeAtomicFakeRepo = (opts: Readonly<{ failRemove: boolean }>) => {
   const planStore = InMemoryBudgetPlanRepository();
   const resultStore = InMemoryBudgetResultRepository();
@@ -111,12 +89,11 @@ const makeAtomicFakeRepo = (opts: Readonly<{ failRemove: boolean }>) => {
       plan: BudgetPlanEntity,
       budgetId: BudgetId.BudgetId,
       events: readonly BudgetPlansModuleEvent[],
-    ): Promise<Result<void, BudgetPlanRepositoryError>> => {
+    ): Promise<Result<void, BudgetPlanSaveError>> => {
       removeCalls += 1;
-      if (opts.failRemove) return err('budget-plan-repo-unavailable'); // rollback atomico: nada muda
+      if (opts.failRemove) return err('budget-plan-repo-unavailable');
       const saved = await planStore.repo.save(plan, events);
       if (!saved.ok) return saved;
-      // Store in-memory nunca falha; mapeia o erro do result-repo p/ o union do port (completude de tipos).
       const deleted = await resultStore.repo.deleteByBudgetId(budgetId);
       return deleted.ok ? deleted : err('budget-plan-repo-unavailable');
     },
@@ -133,8 +110,7 @@ const makeAtomicFakeRepo = (opts: Readonly<{ failRemove: boolean }>) => {
 
 const seed = async (fake: ReturnType<typeof makeAtomicFakeRepo>) => {
   const { planWithBudget, planId, budgetId, result } = build();
-  // Semeia via os stores internos (nao pelo wrapper `save`) para nao inflar `saveCalls`.
-  assert.ok(isOk(await fake.planStore.repo.save(planWithBudget, [])));
+  assert.ok(isOk(await fake.planStore.repo.create(planWithBudget, [])));
   assert.ok(isOk(await fake.resultStore.repo.save(result)));
   return { planId, budgetId };
 };
@@ -152,7 +128,6 @@ describe('deleteBudget (use case) — BGP-DELETE-BUDGET-ATOMIC #377', () => {
     });
     assert.ok(isOk(r));
 
-    // Usa o metodo atomico novo — nao o save generico + delete separado (fim dos 2 awaits).
     assert.equal(fake.removeCalls(), 1, 'usa removeBudget (metodo atomico)');
     assert.equal(fake.saveCalls(), 0, 'nao usa o save generico do port');
 
@@ -178,7 +153,6 @@ describe('deleteBudget (use case) — BGP-DELETE-BUDGET-ATOMIC #377', () => {
     assert.equal(fake.removeCalls(), 1, 'tentou o metodo atomico');
     assert.equal(fake.saveCalls(), 0, 'nao caiu no save generico');
 
-    // Rollback conceitual: NADA persistido — sem resultados orfaos, sem budget removido.
     const plan = await fake.planStore.repo.findById(planId);
     assert.ok(isOk(plan));
     assert.equal(plan.value?.budgets.length, 1, 'budget continua no plano');
@@ -190,11 +164,9 @@ describe('deleteBudget (use case) — BGP-DELETE-BUDGET-ATOMIC #377', () => {
     const planStore = InMemoryBudgetPlanRepository();
     const resultStore = InMemoryBudgetResultRepository();
     const { planWithBudget, budgetId, result } = build();
-    assert.ok(isOk(await planStore.repo.save(planWithBudget, [])));
+    assert.ok(isOk(await planStore.repo.create(planWithBudget, [])));
     assert.ok(isOk(await resultStore.repo.save(result)));
 
-    // Um save generico do plano (ex.: addBudget/createScenery/approve editando o agregado) NAO pode
-    // tocar bgp_budget_results — so `removeBudget` apaga resultados. Guard-rail: verde agora e apos W1.
     const money = Money.fromCents(777);
     assert.ok(isOk(money));
     const municipality = PartnerStateRef.rehydrate('SP');
@@ -220,7 +192,7 @@ describe('deleteBudget (use case) — BGP-DELETE-BUDGET-ATOMIC #377', () => {
     const clock = ClockFixed(NOW);
     const planStore = InMemoryBudgetPlanRepository();
     const { planWithBudget } = build();
-    assert.ok(isOk(await planStore.repo.save(planWithBudget, [])));
+    assert.ok(isOk(await planStore.repo.create(planWithBudget, [])));
 
     const r = await deleteBudget({ planRepo: planStore.repo, clock })({
       budgetPlanId: String(planWithBudget.id),

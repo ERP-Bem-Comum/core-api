@@ -1,13 +1,3 @@
-/**
- * W0 (RED) - createUserByAdmin (modulo auth, US3 da spec 005). Design: security-backend-expert.
- *
- * Foco em SEGURANCA: placeholder nao autentica, convite 1x, URL de config (anti host-injection),
- * email dup sem side-effect, fail-closed no envio, validacao, evento sem PII, token TTL.
- *
- * DEVE FALHAR em W0 - create-user-by-admin.ts / User.create / InviteMailer ainda nao existem.
- * ASCII puro.
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 
@@ -37,7 +27,7 @@ import { MASS_APPROVER_ROLE_NAME } from '#src/modules/auth/application/use-cases
 import { CONTRACT_PERMISSION } from '#src/modules/contracts/public-api/permissions.ts';
 
 const AT = new Date('2026-06-07T12:00:00.000Z');
-const TTL = 604_800; // 7 dias
+const TTL = 604_800;
 const BASE_URL = 'https://app.example.com/primeiro-acesso';
 const ADMIN_ID = UserId.generate();
 
@@ -64,14 +54,13 @@ const makeRole = (name: string, permissions: readonly string[]): RoleType => {
   return r.value;
 };
 
-// Contexto RBAC com stores InMemory reais (espelha assign-role.test.ts). O use case ganha a dep
-// roleRepo e usa o motor RBAC (resolve role + User.assignRole) quando a flag e definida.
 const makeRbacCtx = () => {
   const userStore = makeInMemoryUserStore();
   const roleStore = makeInMemoryRoleStore();
   const resetTokenRepo: PasswordResetTokenRepository = {
+    create: () => Promise.resolve(ok(undefined)),
+    createWithEvents: () => Promise.resolve(ok(undefined)),
     save: () => Promise.resolve(ok(undefined)),
-    saveWithEvents: () => Promise.resolve(ok(undefined)),
     findByTokenHash: () => Promise.resolve(ok(null)),
     findUnusedByUserId: () => Promise.resolve(ok([])),
   };
@@ -79,8 +68,6 @@ const makeRbacCtx = () => {
     mint: () => ({ token: 'plain-token-xyz', tokenHash: 'hash-xyz' }),
     hash: (raw) => `hash-of-${raw}`,
   };
-  // NOTIF-EMAIL-EVENT-CONSUMER (fatia 02): o use case nao recebe mais inviteMailer; o envio
-  // do convite e do consumidor (worker email-dispatch). O evento sai via saveWithEvents.
   const create = createUserByAdmin({
     userReader: userStore.reader,
     userRepo: userStore.repository,
@@ -111,20 +98,20 @@ const makeDeps = (opts?: { existingEmail?: string; saveFails?: boolean }) => {
       Promise.resolve(ok(opts?.existingEmail === String(email) ? ({} as User) : null)),
   };
   const userRepo: UserRepository = {
-    save: (user) => {
+    create: (user) => {
       if (opts?.saveFails) return Promise.resolve(err('user-repo-unavailable' as const));
       captured.savedUser = user;
       return Promise.resolve(ok(undefined));
     },
+    save: () => Promise.reject(new Error('save fora do escopo do teste')),
   };
   const resetTokenRepo: PasswordResetTokenRepository = {
-    save: (token) => {
+    create: (token) => {
       captured.savedToken = token;
       return Promise.resolve(ok(undefined));
     },
-    // ADR-0047 (fatia 02): o use case persiste token + evento UserInvited via saveWithEvents.
-    // O envio do convite NAO ocorre mais no use case (vem do consumidor); aqui capturamos o evento.
-    saveWithEvents: (token, events) => {
+    save: () => Promise.reject(new Error('save fora do escopo do teste')),
+    createWithEvents: (token, events) => {
       captured.savedToken = token;
       captured.events.push(...events);
       return Promise.resolve(ok(undefined));
@@ -137,7 +124,6 @@ const makeDeps = (opts?: { existingEmail?: string; saveFails?: boolean }) => {
     hash: (raw) => `hash-of-${raw}`,
   };
   const clock = ClockFixed(AT);
-  // roleRepo nunca e tocado nestes casos (flag ausente); fornecido so para satisfazer a dep.
   const roleRepo = makeInMemoryRoleStore().repository;
 
   const deps = {
@@ -192,7 +178,7 @@ describe('createUserByAdmin', () => {
     const payload = JSON.parse(invites[0]?.payload ?? '{}') as Record<string, unknown>;
     const url = (payload['activationUrl'] as string | undefined) ?? '';
     assert.ok(url.startsWith(`${BASE_URL}?token=`), `url inesperada: ${url}`);
-    assert.equal(url.includes('amanda'), false); // nao vaza email na URL
+    assert.equal(url.includes('amanda'), false);
   });
 
   it('CA4: email duplicado -> err e userRepo.save NAO chamado', async () => {
@@ -208,7 +194,6 @@ describe('createUserByAdmin', () => {
     const { deps, captured } = makeDeps();
     const r = await createUserByAdmin(deps)(validCmd());
     assert.equal(r.ok, true);
-    // O use case nao tem mais mailer; o e-mail sai SO pelo consumidor. Aqui so o evento existe.
     assert.equal(captured.events.filter((e) => e.eventType === 'UserInvited').length, 1);
   });
 
@@ -245,13 +230,7 @@ describe('createUserByAdmin', () => {
   });
 });
 
-// ---------------------------------------------------------------------------
-// AUTH-MASS-APPROVE-SETTABLE - flag massApprovalPermission setavel na criacao.
-// Usa stores InMemory reais para exercitar o motor RBAC (resolve role + assign).
-// ---------------------------------------------------------------------------
-
 describe('createUserByAdmin - massApprovalPermission (AUTH-MASS-APPROVE-SETTABLE)', () => {
-  // Ator admin com user:create + user:assign-role; persiste no userStore.
   const makeAuthorizedAdmin = async (
     ctx: ReturnType<typeof makeRbacCtx>,
   ): Promise<UserId.UserId> => {
@@ -265,13 +244,12 @@ describe('createUserByAdmin - massApprovalPermission (AUTH-MASS-APPROVE-SETTABLE
       AT,
     ).user;
     const role = makeRole('admin', ['user:create', 'user:assign-role']);
-    await ctx.roleStore.repository.save(role);
+    await ctx.roleStore.repository.create(role);
     const { user: withRole } = UserAgg.assignRole(base, role, AT);
-    await ctx.userStore.repository.save(withRole);
+    await ctx.userStore.repository.create(withRole);
     return withRole.id;
   };
 
-  // Ator sem user:assign-role (so user:create); fail-closed para a flag.
   const makeUnprivilegedAdmin = async (
     ctx: ReturnType<typeof makeRbacCtx>,
   ): Promise<UserId.UserId> => {
@@ -285,9 +263,9 @@ describe('createUserByAdmin - massApprovalPermission (AUTH-MASS-APPROVE-SETTABLE
       AT,
     ).user;
     const role = makeRole('weak-admin', ['user:create']);
-    await ctx.roleStore.repository.save(role);
+    await ctx.roleStore.repository.create(role);
     const { user: withRole } = UserAgg.assignRole(base, role, AT);
-    await ctx.userStore.repository.save(withRole);
+    await ctx.userStore.repository.create(withRole);
     return withRole.id;
   };
 
@@ -336,7 +314,6 @@ describe('createUserByAdmin - massApprovalPermission (AUTH-MASS-APPROVE-SETTABLE
     assert.equal(r.ok, false);
     if (!r.ok) assert.equal(r.error, 'forbidden');
 
-    // Fail-closed real: nada persistido para o email novo.
     const leaked = await ctx.userStore.reader.findByEmail(emailOf('amanda@x.com'));
     assert.equal(leaked.ok && leaked.value === null, true);
   });

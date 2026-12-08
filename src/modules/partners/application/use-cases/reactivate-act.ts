@@ -1,8 +1,3 @@
-/**
- * Use case `reactivateAct` — Inactive → Active.
- * rehydrate id → findById → Act.reactivate → save.
- */
-
 import { type Result, ok, err } from '#src/shared/index.ts';
 import type { Clock } from '#src/shared/ports/clock.ts';
 import * as ActId from '#src/modules/partners/domain/act/act-id.ts';

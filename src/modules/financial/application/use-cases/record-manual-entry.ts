@@ -42,7 +42,6 @@ export type RecordManualEntryDeps = Readonly<{
   cedenteStore: Pick<CedenteAccountStore, 'findById'>;
   periods: Pick<ReconciliationPeriodStore, 'isClosed'>;
   clock: Pick<Clock, 'now'>;
-  // #269/US1: cria a contrapartida esperada no destino quando `type='Transfer'` + `destinationAccountRef`.
   expectedCounterpartStore: Pick<ExpectedCounterpartStore, 'save'>;
 }>;
 
@@ -50,7 +49,6 @@ export type RecordManualEntryInput = Readonly<{
   transactionId: string;
   type: ManualEntryType;
   supplierRef?: string;
-  // #502/S2: plano orçamentário + subcategoria (folha) no título manual — rehidratados via VO na borda.
   budgetPlanRef?: string;
   subcategoryRef?: string;
   categoryRef?: string;
@@ -59,7 +57,6 @@ export type RecordManualEntryInput = Readonly<{
   description?: string;
   destinationAccountRef?: string;
   productLabel?: string;
-  // #370: campos de documento. `documentValueCents` omitido → default = valor da transação (domínio).
   documentNumber?: string;
   documentType?: string;
   issueDate?: Date;
@@ -70,7 +67,6 @@ export type RecordManualEntryInput = Readonly<{
 export type RecordManualEntryOutput = Readonly<{
   reconciliationId: ReconciliationIdT;
   manualEntryId: ManualEntryId;
-  // #370: ecoa os campos de documento como ficaram no domínio (documentValueCents já com o default aplicado).
   documentNumber: string | null;
   documentType: string | null;
   issueDate: Date | null;
@@ -94,8 +90,6 @@ export type RecordManualEntryError =
   | ExpectedCounterpartError
   | ExpectedCounterpartStoreError;
 
-// Lança um ManualEntry para uma transação `Pending` sem título (ex.: tarifa). Guard FR-015 (conta não
-// `Closed`) → domínio confirmManualEntry (valor = valor da transação) → unit-of-work → outbox. R1.
 export const recordManualEntry =
   (deps: RecordManualEntryDeps) =>
   async (
@@ -115,12 +109,10 @@ export const recordManualEntry =
     if (accR.value === null) return err('cedente-account-not-found');
     if (isClosed(accR.value)) return err('account-closed');
 
-    // Guard R18: período fechado não aceita lançamento manual na data da transação.
     const periodClosedR = await deps.periods.isClosed(debitAccountRef, transaction.date);
     if (!periodClosedR.ok) return err(periodClosedR.error);
     if (periodClosedR.value) return err('period-closed');
 
-    // #143: conta de destino da realocação (Transfer) — existe + ≠ origem.
     let destinationAccountId: CedenteAccountId.CedenteAccountId | null = null;
     if (input.destinationAccountRef !== undefined) {
       if (input.destinationAccountRef === debitAccountRef) return err('destination-same-as-source');
@@ -132,8 +124,6 @@ export const recordManualEntry =
       destinationAccountId = destId.value;
     }
 
-    // #502/S2: rehidrata os refs de taxonomia (formato UUID v4) — defense-in-depth além do Zod da
-    // borda. Refs opacos (ADR-0014): valida só o formato, sem chamar budget-plans. Domínio guarda a string.
     if (input.budgetPlanRef !== undefined) {
       const r = BudgetPlanRef.rehydrate(input.budgetPlanRef);
       if (!r.ok) return err(r.error);
@@ -177,9 +167,6 @@ export const recordManualEntry =
     );
     if (!saved.ok) return err(saved.error);
 
-    // #269/US1 + #428: transferência/aplicação/resgate A→B com destino → nasce a contrapartida esperada
-    // (Pending, sinal oposto, valor da transação) na conta de destino, vinculada à perna de origem, com o
-    // tipo e o produto do lançamento. Fora dos 3 tipos ou sem destino: nada criado (guard de não-regressão).
     if (
       (input.type === 'Transfer' || input.type === 'Investment' || input.type === 'Redemption') &&
       destinationAccountId !== null

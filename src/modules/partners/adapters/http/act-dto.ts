@@ -1,8 +1,3 @@
-/**
- * Mapper ActReadRecord → DTO HTTP do Acordo. Serialização pura (sem I/O). Detalhe e item de
- * lista compartilham o shape. `startDate`/`endDate` derivados da vigência (Period Fixed).
- */
-
 import * as PlainDate from '#src/shared/kernel/plain-date.ts';
 import type { ActReadRecord } from '#src/modules/partners/application/ports/act-reader.ts';
 import type { ActDetailDto } from './act-schemas.ts';
@@ -12,7 +7,7 @@ export const actToDetailDto = (record: ActReadRecord, contractCount: number): Ac
   const v = a.validity;
   return {
     id: String(a.id),
-    legacyId: record.legacyId,
+    legacyId: null,
     actNumber: String(a.actNumber),
     name: a.name,
     email: a.email,

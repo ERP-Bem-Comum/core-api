@@ -1,23 +1,3 @@
-/**
- * W0 (RED) - Tests para RoleName (branded type + smart constructor) do modulo auth.
- *
- * Ticket: AUTH-ROLE-NAME-VO (spec 006-gestao-acessos, Phase 2 Foundational, T004).
- *
- * RoleName da identidade/normalizacao ao nome de papel (hoje Role.name e string crua).
- *
- * Cobre CA1..CA6 do 000-request:
- *   - CA1: create(raw) retorna Result<RoleName, 'role-name-invalid'>
- *   - CA2: normaliza trim + colapsa espacos internos multiplos em um unico
- *   - CA3: vazio / so espacos retorna err('role-name-invalid')
- *   - CA4: comprimento acima de 64 (apos normalizacao) retorna err('role-name-invalid')
- *   - CA5: branded - create nunca lanca, sempre retorna Result (sem throw/class)
- *   - CA6: ASCII puro; module-as-namespace
- *
- * Estes tests DEVEM FALHAR em W0 - role-name.ts ainda nao existe.
- *
- * ASCII puro (precaucao Node 24 strip-types).
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 
@@ -90,8 +70,7 @@ describe('RoleName.create', () => {
   });
 
   it('CA4: comprimento medido apos normalizacao (espacos colapsados nao contam em excesso)', () => {
-    // 64 letras com espacos duplos entre blocos; apos colapso deve caber em 64.
-    const raw = 'aaaa'.repeat(16); // exatamente 64, sem espacos
+    const raw = 'aaaa'.repeat(16);
     const r = RoleName.create(raw);
 
     assert.equal(r.ok, true);

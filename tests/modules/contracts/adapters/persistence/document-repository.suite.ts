@@ -1,23 +1,3 @@
-/**
- * Suite contratual paramétrica de DocumentRepository.
- *
- * Function factory `(label, factory) => void` consumida em test files via
- * `runDocumentRepositoryContract('in-memory', { make: ... })`. Convenção `.contract.ts`
- * substituída por `.suite.ts` aqui para alinhamento com o padrão pré-existente
- * em `contract-repository.suite.ts`.
- *
- * Cobre cenários comuns CA-R1..R5:
- *   R1 - findById em repo vazio -> ok(null)
- *   R2 - findByParent em repo vazio -> ok([])
- *   R3 - save + findById -> round-trip (campo-a-campo)
- *   R4 - save + findByParent -> encontra documentos do mesmo parent
- *   R5 - save com events -> outbox observa
- *
- * Ticket: CTR-DOCUMENT-AGGREGATE-PERSISTENCE (W0).
- *
- * ASCII puro.
- */
-
 import { describe, it, beforeEach } from 'node:test';
 import { strict as assert } from 'node:assert';
 

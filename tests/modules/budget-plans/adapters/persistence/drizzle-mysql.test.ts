@@ -1,7 +1,3 @@
-// Integração Drizzle/MySQL do BudgetPlanRepository. Roda a MESMA suite de contrato
-// (budget-plan-repository.suite.ts) contra MySQL real. Opt-in MYSQL_INTEGRATION=1
-// (padrão do projeto) — no `pnpm test` puro só o teste estrutural roda.
-
 import { describe, it, before, after } from 'node:test';
 import { strict as assert } from 'node:assert';
 import { isNotNull } from 'drizzle-orm';
@@ -16,7 +12,6 @@ const VALID_CONN = mysqlTestConnectionString();
 
 const integrationEnabled = (): boolean => process.env.MYSQL_INTEGRATION === '1';
 
-// Estrutural — sempre roda (mesmo sem DB).
 describe('createDrizzleBudgetPlanRepository — shape', () => {
   it('é uma função', () => {
     assert.equal(typeof createDrizzleBudgetPlanRepository, 'function');
@@ -42,7 +37,6 @@ if (integrationEnabled()) {
   const truncate = async (h: BudgetPlansMysqlHandle): Promise<void> => {
     await h.db.delete(h.schema.bgpOutbox);
     await h.db.delete(h.schema.budgets);
-    // FK auto-referente `parent_id` (onDelete restrict): filhos (cenários/calibrações) antes dos pais.
     await h.db.delete(h.schema.budgetPlans).where(isNotNull(h.schema.budgetPlans.parentId));
     await h.db.delete(h.schema.budgetPlans);
   };

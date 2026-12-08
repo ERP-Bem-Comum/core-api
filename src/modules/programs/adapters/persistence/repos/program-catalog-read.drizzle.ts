@@ -1,6 +1,3 @@
-// Adapter Drizzle do `ProgramCatalogReadPort` (read-only). SELECT id,name,sigla,status
-// ordenado por programNumber. Boundary try/catch → Result.
-
 import { asc } from 'drizzle-orm';
 import process from 'node:process';
 
@@ -13,7 +10,7 @@ import type {
 } from '../../../application/ports/program-catalog-read.ts';
 
 export const createDrizzleProgramCatalogReader = (
-  handle: ProgramsMysqlHandle, // eslint-disable-line @typescript-eslint/prefer-readonly-parameter-types
+  handle: ProgramsMysqlHandle,
 ): ProgramCatalogReadPort => {
   const { db, schema } = handle;
   return {
@@ -35,7 +32,6 @@ export const createDrizzleProgramCatalogReader = (
             ref: r.id,
             name: r.name,
             sigla: r.sigla,
-            // CHECK do schema garante o domínio; narrowing defensivo (fail-closed p/ INATIVO).
             status: r.status === 'ATIVO' ? ('ATIVO' as const) : ('INATIVO' as const),
           })),
         );

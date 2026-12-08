@@ -1,12 +1,3 @@
-/**
- * PARTNERS-COLLAB-IMPORT-HTTP — W0 (RED) — POST /api/v1/collaborators/import (text/csv).
- *
- * DEVE FALHAR: a rota não existe e o composition não expõe `importCollaborators`.
- * GREEN quando o W1 entregar: content-type parser text/csv + rota + wiring, relatório
- * `{ created, failed: [{ line, error }] }`. Decisão de design: corpo `text/csv` cru (sem
- * @fastify/multipart) — o BFF traduz multipart→raw (ADR-0002 / Princ. dependências mínimas).
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 
@@ -27,7 +18,6 @@ const WRITER_EMAIL = 'rh.import@example.com';
 const NOPERM_EMAIL = 'sem.permissao.import@example.com';
 
 const HEADER = 'name,email,cpf,occupationArea,role,startOfContract,employmentRelationship';
-// CPFs com DV válido. CPF com DV inválido (11111111111) provoca falha de domínio.
 const ROW_OK1 = 'Maria Silva,maria@bemcomum.org,11144477735,PARC,Analista,2026-01-10,CLT';
 const ROW_OK2 = 'Joao Souza,joao@bemcomum.org,52998224725,DCE,Coordenador,2026-02-01,PJ';
 const ROW_BAD_CPF = 'Cpf Ruim,ruim@bemcomum.org,11111111111,PARC,Analista,2026-01-10,CLT';

@@ -1,8 +1,5 @@
 import type { ProgramEvent } from '../domain/program/events.ts';
 
-// Contrato público de eventos do módulo programs (ADR-0006). Único agregado por ora,
-// então a união do módulo é a do agregado. Decoder versionado entra com a fatia Drizzle.
-
 export const PROGRAMS_SCHEMA_VERSION = 1 as const;
 
 export type ProgramsModuleEvent = ProgramEvent;

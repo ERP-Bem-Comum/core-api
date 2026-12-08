@@ -1,7 +1,3 @@
-// Os critérios de aceite da #690 — casamento do retorno e segregação do que não é nosso.
-//
-// A função é pura, então estes testes não simulam bucket nem banco: montam registros já lidos e os
-// vínculos já consultados, e afirmam os baldes. O que exige storage é a fatia do efeito.
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 
@@ -83,8 +79,6 @@ describe('matchReturnPayments — CA2: nenhum casa, e ainda assim o lote não fa
 
 describe('matchReturnPayments — CA3: por que não casou, com ação distinta em cada caso', () => {
   it('sem `Seu Número` é `no-reference` — não se confunde com referência desconhecida', () => {
-    // Ou é operação de fora da integração (normal, nada a fazer), ou o emissor mandou o campo em
-    // branco (defeito NOSSO). Agregar ao balde genérico esconderia o segundo.
     const r = matchReturnPayments([payment({ yourNumber: '' })], []);
 
     assert.equal(r.segregated[0]?.reason, 'no-reference');
@@ -103,8 +97,6 @@ describe('matchReturnPayments — CA3: por que não casou, com ação distinta e
   });
 
   it('linha que nem virou registro é `unreadable`, e entra no MESMO relatório', () => {
-    // Deixá-la de fora faria o relatório contar menos registros do que o arquivo tem — e a
-    // diferença sumiria sem ninguém notar.
     const r = matchReturnPayments([payment({ yourNumber: 'REF-A' })], [ref('REF-A')], [7, 9]);
 
     assert.equal(r.matched.length, 1);
@@ -134,7 +126,6 @@ describe('matchReturnPayments — CA3: por que não casou, com ação distinta e
       r.segregated.map((s) => s.reason),
       ['no-reference', 'unknown-reference', 'unreadable'],
     );
-    // Nada some: todo registro lido termina em algum balde, e as linhas ilegíveis também.
     assert.equal(r.matched.length + r.segregated.length, 4);
   });
 });
@@ -179,9 +170,6 @@ describe('matchReturnPayments — idempotência da classificação (CA6, na part
     );
   });
 
-  // ⚠️ O que esta fatia NÃO prova: que o EFEITO não se repete. Não baixar duas vezes um título já
-  // baixado depende de persistir a chave de negócio, e é a fatia seguinte. Declarado aqui para o
-  // verde não ser lido como "CA6 fechado".
   it('a ordem de entrada é preservada — o relatório é comparável entre execuções', () => {
     const r = matchReturnPayments(
       [payment({ line: 5, yourNumber: 'B' }), payment({ line: 3, yourNumber: 'A' })],

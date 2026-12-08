@@ -1,21 +1,3 @@
-/**
- * REPORTS-GENERAL-REPORT (REP-6 · #442 · Slice B) — W0 RED · o STITCH cross-módulo.
- *
- * Testa `GeneralReportReadFromFinancial(listReport, contractorRead)` — o adapter que costura os
- * NOMES de Financiador/Colaborador (cross-módulo, via partners public-api) sobre as linhas planas
- * do `financial`. O financial só entrega `payeeKind` + `supplierRef` (o ref do favorecido); o nome
- * é resolvido AQUI, por kind, com:
- *   - DEDUPE: cada ref resolvido UMA vez (Map<ref,nome>) — espião conta as chamadas ao partners;
- *   - DEGRADAÇÃO GRACIOSA: getter → err ou null ⇒ nome null (a página ainda vem ok);
- *   - supplier/act NÃO chamam partners (nome do fornecedor é local; act não tem coluna de nome).
- * Só propaga erro se o próprio `listReport` falhar.
- *
- * Funções puras + fakes (zero DB) → roda no `pnpm test` puro. RED enquanto o adapter ainda recebe
- * um único dep (Slice A) e não faz stitch.
- *
- * Código EN, comentários PT-BR.
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 
@@ -39,7 +21,6 @@ import type { ContractNumberReadPort } from '#src/modules/contracts/public-api/i
 
 const NOW = new Date('2026-07-14T12:00:00.000Z');
 
-// Linha PLANA do financial (só payeeKind + supplierRef; sem nomes cross-módulo — vêm do stitch).
 const finRow = (over: Partial<FinancialRow> = {}): FinancialRow => ({
   payableId: 'f1000000-0000-4000-8000-0000000000f1',
   documentId: 'dc000000-0000-4000-8000-00000000d001',
@@ -111,8 +92,6 @@ const supplierView = (
   updatedAt: NOW,
 });
 
-// Slice D (#442): fake do read port de NÚMERO do contrato (contracts public-api). Conta as chamadas
-// (para provar a costura em LOTE — 1 por página), filtra o seed pelos ids, e sabe degradar (`err`).
 const makeContractNumberRead = (
   seed: Readonly<Record<string, string>> = {},
   mode: 'ok' | 'err' = 'ok',
@@ -135,10 +114,8 @@ const makeContractNumberRead = (
     },
   };
 };
-// Resolver neutro (Map sempre vazio) para os testes de Slice B/C que não exercitam o número.
 const noNumbers = makeContractNumberRead().resolveContractNumbers;
 
-// Fake reader do financial (Slice A): devolve página fixa; conta as chamadas.
 const fakeListReport =
   (items: readonly FinancialRow[]): GeneralReportReader['list'] =>
   (_filter, pagination) =>
@@ -151,10 +128,7 @@ const fakeListReport =
       }),
     );
 
-// Fake ContractorReadPort com espião de contagem por getter. Devolve `null`/`err` conforme o mapa.
 type StubOutcome<V> = { kind: 'ok'; value: V } | { kind: 'null' } | { kind: 'err' };
-// Slice C: o adapter agora depende também de `getSupplierView` (PIX/banco). O stub de supplier é
-// opcional para não perturbar os testes de Slice B (só nomes) que passam `{}`.
 const makeContractorRead = (
   financiers: Readonly<Record<string, StubOutcome<FinancierView>>>,
   collaborators: Readonly<Record<string, StubOutcome<CollaboratorView>>>,
@@ -224,7 +198,6 @@ describe('GeneralReportReadFromFinancial — stitch de Financiador/Colaborador (
     assert.equal(fin!.collaboratorName, null);
     assert.equal(col!.collaboratorName, 'Colaborador João');
     assert.equal(col!.financierName, null);
-    // #611: o displayStatus do financial atravessa o stitch sem alteração.
     assert.equal(fin!.status, 'Reconciled');
     assert.equal(col!.status, 'Approved');
   });
@@ -330,8 +303,6 @@ describe('GeneralReportReadFromFinancial — stitch de Financiador/Colaborador (
   });
 });
 
-// Slice C (#442): PIX + Dados Bancários costurados de `getSupplierView`, só para linhas supplier,
-// com dedupe por ref, degradação graciosa e gate `includeBankData`.
 describe('GeneralReportReadFromFinancial — stitch de PIX/Bancários (REP-6 · #442 · Slice C)', () => {
   const SUP = '11111111-1111-4111-8111-111111111111';
   const FIN = 'e1000000-0000-4000-8000-0000000000e1';
@@ -362,7 +333,6 @@ describe('GeneralReportReadFromFinancial — stitch de PIX/Bancários (REP-6 · 
     const [sup, fin, act] = r.value.items;
     assert.deepEqual(sup!.pixKey, PIX);
     assert.deepEqual(sup!.bankAccount, BANK);
-    // financier/act: PIX/banco sempre null (nem chama getSupplierView para eles).
     assert.equal(fin!.pixKey, null);
     assert.equal(fin!.bankAccount, null);
     assert.equal(act!.pixKey, null);
@@ -443,9 +413,6 @@ describe('GeneralReportReadFromFinancial — stitch de PIX/Bancários (REP-6 · 
   });
 });
 
-// Slice D (#442): NÚMERO do contrato costurado de `resolveContractNumbers` (contracts public-api),
-// a partir do `contractRef` (UUID). Batch (1 chamada por página), dedupe, degradação graciosa e
-// `contractRef: null` → `contractNumber: null` sem custo.
 describe('GeneralReportReadFromFinancial — stitch do Número do Contrato (REP-6 · #442 · Slice D)', () => {
   const SUP = '11111111-1111-4111-8111-111111111111';
   const CTR_1 = 'c1000000-0000-4000-8000-0000000000c1';
@@ -498,7 +465,6 @@ describe('GeneralReportReadFromFinancial — stitch do Número do Contrato (REP-
     assert.equal(r.ok, true, JSON.stringify(r));
     if (!r.ok) return;
     assert.equal(calls.length, 1, 'uma única chamada por página (batch)');
-    // Refs distintos não-nulos, sem duplicata (p1 e p2 compartilham CTR_1; p4 é null → fora).
     assert.deepEqual([...calls[0]!].sort(), [CTR_1, CTR_2].sort());
     const [a, b, c, d] = r.value.items;
     assert.equal(a!.contractNumber, 'CT-2026-0001');

@@ -1,8 +1,3 @@
-/**
- * Use case `reactivateCollaborator` — Inactive → Active.
- * rehydrate id → `findById` (not-found) → `Collaborator.reactivate(now)` → `save`.
- */
-
 import { type Result, ok, err } from '#src/shared/index.ts';
 import type { Clock } from '#src/shared/ports/clock.ts';
 import * as CollaboratorId from '#src/modules/partners/domain/collaborator/collaborator-id.ts';
@@ -64,7 +59,7 @@ export const reactivateCollaborator =
       before: fetched.value,
       after: transition.value.collaborator,
       occurredAt: now,
-      changedBy: null, // autor na reativação: #1040
+      changedBy: null,
     });
     if (!recorded.ok) return recorded;
 

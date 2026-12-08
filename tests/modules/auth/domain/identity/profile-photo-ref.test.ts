@@ -1,19 +1,3 @@
-/**
- * W0 (RED) - Tests para ProfilePhotoRef (branded type + smart constructor) do modulo auth.
- *
- * Ticket: AUTH-USER-VO-PROFILE-PHOTO-REF (spec 005-gestao-usuarios, Foundational).
- *
- * Cobre CA1..CA5 do 000-request:
- *   - CA1: chave valida retorna ok (com trim)
- *   - CA2: vazia / so espacos retorna err('photo-ref-empty')
- *   - CA3: comprimento > 1024 retorna err('photo-ref-too-long')
- *   - CA4: path traversal ('..') ou barra inicial retorna err('photo-ref-invalid')
- *   - CA5: parse nunca lanca, sempre retorna Result
- *
- * Estes tests DEVEM FALHAR em W0 - profile-photo-ref.ts ainda nao existe.
- * ASCII puro (precaucao Node 24 strip-types).
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 

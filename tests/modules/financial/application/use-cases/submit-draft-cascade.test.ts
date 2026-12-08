@@ -1,9 +1,3 @@
-/**
- * #297 (FIN-SUBMIT-APPROVER-CASCADE) — W0 RED.
- * A cascata de alçada (US3/#289) deve operar também no submit Draft→Open, não só no create.
- * Espelha save-document-cascade.test.ts (assertions de cascata) + submit-draft-approver-limit.test.ts (seed).
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 
@@ -18,13 +12,14 @@ import { createInMemoryDocumentRepository } from '#src/modules/financial/adapter
 import { createInMemoryOutbox } from '#src/modules/financial/adapters/outbox/outbox.in-memory.ts';
 import type { DocumentRepository } from '#src/modules/financial/domain/document/repository.ts';
 import { submitDraft } from '#src/modules/financial/application/use-cases/submit-draft.ts';
+import { noDuplicateDocuments } from '#tests/support/no-duplicate-documents.ts';
 import type { ApproverAuthority } from '#src/modules/financial/domain/document/approval-policy.ts';
 import type { ApproverAuthorityReader } from '#src/modules/financial/application/ports/approver-authority-reader.ts';
 
 const SUP = '11111111-1111-4111-8111-111111111111';
-const A = '33333333-3333-4333-8333-333333333333'; // indicado
-const B = '44444444-4444-4444-8444-444444444444'; // suficiente
-const D = '55555555-5555-4555-8555-555555555555'; // outro insuficiente
+const A = '33333333-3333-4333-8333-333333333333';
+const B = '44444444-4444-4444-8444-444444444444';
+const D = '55555555-5555-4555-8555-555555555555';
 const CLOCK = ClockFixed(new Date('2026-06-15T12:00:00Z'));
 
 const cents = (n: number): Money.Money => {
@@ -52,7 +47,6 @@ const cascadeReader = (byId: ReadonlyMap<string, ApproverAuthority>): ApproverAu
   list: () => Promise.resolve(ok([...byId.values()])),
 });
 
-// Boleto sem retenções/descontos: líquido = bruto = 100000.
 const seedDraft = async (repo: DocumentRepository, approverId: string): Promise<string> => {
   const d = Document.saveDraft({
     id: DocumentId.generate(),
@@ -84,19 +78,24 @@ describe('financial/application — submitDraft cascata de alçada (#297)', () =
     const id = await seedDraft(repo, A);
     const reader = cascadeReader(
       new Map([
-        [A, cand(A, true, 50000)], // indicado: 50000 < 100000
-        [B, cand(B, true, 200000)], // suficiente
+        [A, cand(A, true, 50000)],
+        [B, cand(B, true, 200000)],
       ]),
     );
 
-    const result = await submitDraft({ repo, clock: CLOCK, approverAuthorityReader: reader })({
+    const result = await submitDraft({
+      repo,
+      clock: CLOCK,
+      documentIdentityReader: noDuplicateDocuments,
+      approverAuthorityReader: reader,
+    })({
       documentId: id,
     });
 
     assert.equal(isOk(result), true);
     const found = await repo.findById(id as never);
     if (found.ok && found.value.document.status === 'Open') {
-      assert.equal(String(found.value.document.approverRef), B); // efetivo, não o indicado
+      assert.equal(String(found.value.document.approverRef), B);
     }
     const esc = escalatedEvent(outbox);
     assert.ok(esc, 'esperava evento ApproverEscalated no outbox');
@@ -111,11 +110,16 @@ describe('financial/application — submitDraft cascata de alçada (#297)', () =
     const reader = cascadeReader(
       new Map([
         [A, cand(A, true, 50000)],
-        [D, cand(D, true, 60000)], // ambos < 100000
+        [D, cand(D, true, 60000)],
       ]),
     );
 
-    const result = await submitDraft({ repo, clock: CLOCK, approverAuthorityReader: reader })({
+    const result = await submitDraft({
+      repo,
+      clock: CLOCK,
+      documentIdentityReader: noDuplicateDocuments,
+      approverAuthorityReader: reader,
+    })({
       documentId: id,
     });
 
@@ -132,7 +136,12 @@ describe('financial/application — submitDraft cascata de alçada (#297)', () =
     const id = await seedDraft(repo, A);
     const reader = cascadeReader(new Map([[A, cand(A, true, 200000)]]));
 
-    const result = await submitDraft({ repo, clock: CLOCK, approverAuthorityReader: reader })({
+    const result = await submitDraft({
+      repo,
+      clock: CLOCK,
+      documentIdentityReader: noDuplicateDocuments,
+      approverAuthorityReader: reader,
+    })({
       documentId: id,
     });
 

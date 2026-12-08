@@ -8,8 +8,6 @@ import { InMemoryTimelineRepository } from '#src/modules/contracts/adapters/pers
 import { TimelineProjectionDelivery } from '#src/modules/contracts/adapters/event-delivery/timeline-projection.delivery.ts';
 import { getContractTimeline } from '#src/modules/contracts/application/use-cases/get-contract-timeline.ts';
 
-// W0 RED — UC-08: getContractTimeline (CA-6).
-
 const D = (iso: string): Date => new Date(iso);
 
 describe('getContractTimeline (UC-08)', () => {

@@ -1,8 +1,5 @@
 import { type Result, ok, err } from '#src/shared/primitives/result.ts';
 
-// Escolaridade. ADR-0031 §D2: códigos legados LITERAIS (database.dbml Enum
-// education). Rótulo PT-BR no formatter da CLI, não aqui.
-
 export type Education =
   | 'EDUCACAO_INFANTIL'
   | 'ENSINO_FUNDAMENTAL'

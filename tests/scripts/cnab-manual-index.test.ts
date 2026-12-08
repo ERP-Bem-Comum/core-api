@@ -1,26 +1,3 @@
-/**
- * CNAB-MANUAL-INDEX — o indexador do layout Multipag Bradesco.
- *
- * O script existe porque as referências da skill citavam páginas de outra edição do manual: a
- * "Versão 6 – julho/2023" contra a Versão 08 – julho/2025 que está no repositório, com deslocamento
- * variável por seção. Um agente instruído a "citar a página do manual" produzia âncora apontando
- * para outro campo.
- *
- * O PDF é gitignored (restrição de redistribuição), então estes testes NÃO o abrem — exercitam as
- * funções puras contra páginas sintéticas. É de propósito: teste que depende de arquivo ausente no
- * runner é gate que fica vermelho por motivo que ninguém consegue corrigir.
- *
- * Os dois casos históricos que as asserções protegem, ambos cometidos na primeira versão do script:
- *
- *   1. varrer o PDF inteiro por `'XX' = Nome` capturou a tabela de códigos de movimento de
- *      COBRANÇA junto com a G059 — `'01'` voltou como "Entrada de Títulos" em vez de
- *      "Insuficiência de Fundos". É a mesma confusão que este repositório já registrou como "o
- *      handbook propagou segmento de cobrança em pagamento", e o diagnóstico de recusa sai errado
- *      por causa dela;
- *   2. buscar `G007` acusou três páginas, porque a coluna "Desc." de toda tabela de layout cita o
- *      código. Só a seção de descrição o DEFINE — e é a página dela que o agente precisa.
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 
@@ -70,8 +47,6 @@ describe('cnab-manual-index — localizar campo no manual', () => {
   });
 
   it('aceita o código sozinho na linha, com o nome na linha seguinte', () => {
-    // O layout de duas colunas do PDF quebra a célula do código separada da do nome em parte das
-    // páginas. Casar só o formato inline perdia 23 dos 115 campos, G007 e G009 entre eles.
     const { fields } = parseIndex(['G009\nDígito Verificador da Agência\n']);
 
     assert.equal(fields[0]?.code, 'G009');
@@ -79,7 +54,6 @@ describe('cnab-manual-index — localizar campo no manual', () => {
   });
 
   it('registra a primeira definição, não a última', () => {
-    // O campo reaparece nas seções de cada rota. A âncora útil é a da descrição normativa.
     const { fields } = parseIndex([DESCRIPTION_PAGE, DESCRIPTION_PAGE]);
 
     assert.equal(fields.filter((f) => f.code === 'G029').length, 1);
@@ -89,8 +63,6 @@ describe('cnab-manual-index — localizar campo no manual', () => {
 
 describe('cnab-manual-index — ocorrências G059', () => {
   it('NÃO captura código de fora da faixa do G059', () => {
-    // O caso histórico: `'01'` existe nas duas tabelas com significados opostos, e só o da G059
-    // responde por que uma remessa de PAGAMENTO foi recusada.
     const pages = [COLLECTION_PAGE, G059_PAGE, G060_PAGE];
     const { occurrences } = parseIndex(pages);
 
@@ -126,7 +98,6 @@ describe('cnab-manual-index — o índice renderizado', () => {
 });
 
 describe('cnab-manual-index — fonte ausente', () => {
-  // `handbook/guidelines/` é gitignored, então CI, clone novo e `git archive` não têm o PDF.
   it('em --check, a ausência não é falha', () => {
     const t = { write: process.stderr.write };
     process.stderr.write = () => true;
@@ -138,8 +109,6 @@ describe('cnab-manual-index — fonte ausente', () => {
   });
 
   it('na regeneração, a ausência é falha — o script não afirma ter feito o que não fez', () => {
-    // Exit code é lido por `&&`, `set -e` e CI. Um 0 aqui deixaria a cadeia seguir sobre um índice
-    // que continua na edição antiga.
     const t = { write: process.stderr.write };
     process.stderr.write = () => true;
     try {

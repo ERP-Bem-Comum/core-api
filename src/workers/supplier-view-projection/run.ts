@@ -1,12 +1,3 @@
-// Entrypoint standalone do consumer de projeção de fornecedor (US2 #47) — COMPOSITION ROOT.
-//
-// Lê o `par_outbox` (pool do `partners`) e aplica os eventos `SupplierRegistered`/`SupplierEdited`
-// no read-model `fin_supplier_view` (pool do `financial`), via o worker genérico (`shared/outbox`).
-// Dois pools, um processo dedicado (ADR-0041); nenhum módulo importa o outro — a ligação é aqui.
-//
-// Config por env: PARTNERS_DATABASE_URL + FINANCIAL_DATABASE_URL. Migrations NÃO são aplicadas aqui
-// (responsabilidade do release). Encerrado por SIGTERM/SIGINT (graceful — Node 24).
-
 import process from 'node:process';
 
 import { ClockReal } from '#src/shared/adapters/clock-real.ts';
@@ -21,7 +12,7 @@ import { openMysqlFinancial } from '#src/modules/financial/adapters/persistence/
 import { createDrizzleSupplierViewStore } from '#src/modules/financial/adapters/persistence/repos/supplier-view-store.drizzle.ts';
 import { createSupplierProjectionDelivery, rowToMessage } from './delivery.ts';
 
-const EX_CONFIG = 78; // sysexits.h — erro de configuração.
+const EX_CONFIG = 78;
 const TAG = '[supplier-projection-worker] ';
 
 const main = async (): Promise<number> => {
@@ -63,10 +54,6 @@ const main = async (): Promise<number> => {
   };
   process.once('SIGTERM', shutdown);
   process.once('SIGINT', shutdown);
-  // Drena de verdade: aborta o loop E fecha o(s) pool(s). Em `uncaughtException` o
-  // `finally` nunca roda, e sem isto o pool fica pendurado ate o `wait_timeout`
-  // (Incident-0001).
-  // `allSettled`, não `await` em sequência (#632) — ver a nota em contract-count-projection/run.ts.
   const drain = async (): Promise<void> => {
     controller.abort();
     await Promise.allSettled([partnersHandle.close(), financialHandle.close()]);

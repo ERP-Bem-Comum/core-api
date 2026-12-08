@@ -1,14 +1,3 @@
-/**
- * Integração - createS3ProfilePhotoStorage via MinIO (spec 005 US6). Gated STORAGE_INTEGRATION=1.
- *
- * Prova que o adapter S3 da foto (PutObject/DeleteObject) funciona contra storage S3-compat real.
- * Bucket dinâmico criado/destruído por run (isolamento). O port não tem download/exists; a verificação
- * usa o S3Client admin (HeadObjectCommand). Endpoint via S3_ENDPOINT (default localhost:9000).
- *
- * Rodar: pnpm run test:integration:photo
- * ASCII puro.
- */
-
 import { describe, it, before, after } from 'node:test';
 import { strict as assert } from 'node:assert';
 import { randomUUID } from 'node:crypto';
@@ -34,9 +23,7 @@ const JPEG = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46]);
 
 if (!integrationOn) {
   describe('profile-photo s3 (integration SKIP)', () => {
-    it.skip('SKIP - STORAGE_INTEGRATION=1 desligado', () => {
-      // intencionalmente vazio
-    });
+    it.skip('SKIP - STORAGE_INTEGRATION=1 desligado');
   });
 } else {
   const bucket = `auth-photo-test-${randomUUID().slice(0, 8)}`;
@@ -85,7 +72,6 @@ if (!integrationOn) {
       assert.equal(head.ContentType, 'image/jpeg');
     });
 
-    // USR-ME-PHOTO-DISPLAY: round-trip de leitura (servir a foto). Roda apos CA1 (objeto presente).
     it('CA1b: download devolve bytes identicos + ContentType gravado no upload', async () => {
       const r = await storage.download(KEY);
       assert.equal(r.ok, true);

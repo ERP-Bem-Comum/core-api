@@ -1,19 +1,6 @@
-/**
- * PAR-CONTRACT-COUNT-READMODEL (US6b) — W0 (RED).
- *
- * Projeção do read-model de contagem de contratos por contraparte (consome o `ctr_outbox`
- * enriquecido pela US6a, via `contracts/public-api` `decodeContractContractorRefV1`). Contagem é
- * DELTA (+1/−1), então a idempotência é por `eventId` (Vernon, IDDD, p.412).
- *
- * DEVE FALHAR: `applyContractCountEvent` (partners/public-api) e `makeInMemoryContractCountStore`
- * (adapter) ainda não existem. GREEN quando o W1 entregar o store (applyDelta idempotente +
- * getCount), o use case de projeção e o decode via contrato de integração da US6a.
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 
-// RED: símbolos ainda inexistentes (W1 cria).
 import { applyContractCountEvent } from '#src/modules/partners/public-api/index.ts';
 import { makeInMemoryContractCountStore } from '#src/modules/partners/adapters/persistence/repos/contract-count-store.in-memory.ts';
 

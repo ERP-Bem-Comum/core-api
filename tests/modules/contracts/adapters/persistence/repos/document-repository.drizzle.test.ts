@@ -1,14 +1,3 @@
-/**
- * Consumer da suite contratual DocumentRepository contra adapter Drizzle/MySQL.
- *
- * Guarded por MYSQL_INTEGRATION=1. Sem essa env, o describe entra em SKIP
- * silencioso. Para rodar: `pnpm test:integration`.
- *
- * Ticket: CTR-DOCUMENT-AGGREGATE-PERSISTENCE (W0).
- *
- * ASCII puro.
- */
-
 import { describe, it } from 'node:test';
 
 import { openMysql } from '#src/modules/contracts/adapters/persistence/drivers/mysql-driver.ts';
@@ -22,9 +11,7 @@ const integrationOn = process.env['MYSQL_INTEGRATION'] === '1';
 
 if (!integrationOn) {
   describe('DocumentRepositoryDrizzle (integration SKIP)', () => {
-    it.skip('SKIP - MYSQL_INTEGRATION=1 desligado', () => {
-      // intencionalmente vazio
-    });
+    it.skip('SKIP - MYSQL_INTEGRATION=1 desligado');
   });
 } else {
   runDocumentRepositoryContract('Drizzle/MySQL', {

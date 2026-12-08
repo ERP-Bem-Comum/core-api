@@ -5,11 +5,6 @@ import type {
 } from '#src/modules/financial/domain/payable-view/types.ts';
 import type { PayableViewRow } from '#src/modules/financial/adapters/persistence/schemas/mysql.ts';
 
-// Mapper do read-model de payables (#235): row de `fin_payable_view` → `PayableView`. Valida os
-// enums vindos do banco (`kind`, `status`) — o read-model REJEITA estado inválido em vez de
-// reclassificar silenciosamente (.claude/rules/adapters.md). Complementa o CHECK do schema
-// (defesa em profundidade: schema barra na escrita, mapper barra na leitura).
-
 export type PayableViewMapperError = 'payable-view-row-invalid';
 
 const KINDS: readonly PayableView['kind'][] = ['Parent', 'Child'];

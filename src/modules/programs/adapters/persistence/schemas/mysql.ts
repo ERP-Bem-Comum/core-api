@@ -1,15 +1,3 @@
-// Schema Drizzle (mysql-core) do módulo programs. Prefixo `prg_*` (ADR-0014).
-//
-// ⚠️ CHARSET table-level — aplicado em SQL manual na migration (drizzle-orm 0.45.x não expõe
-// charset/collate table-level): `ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`.
-//
-// A collation das COLUNAS de identificador não é mais manual (#636): vem dos tipos de
-// `shared/persistence/identifier-columns.ts`, que emitem o `COLLATE utf8mb4_bin` no DDL.
-//
-// ADR-0020: sem JSON nativo (payload do outbox é varchar), sem ENUM (status via
-// varchar + CHECK), sem AUTO_INCREMENT em PK de domínio (id é UUID v4 do domínio;
-// program_number é sequencial de exibição gerado pela aplicação).
-
 import {
   bigint,
   check,

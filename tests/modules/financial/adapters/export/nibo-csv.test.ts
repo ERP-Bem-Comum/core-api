@@ -1,6 +1,3 @@
-// W0 RED (#146 / FIN-RECON-EXPORT-CSV-NIBO) — serializador puro do layout Nibo (15 colunas).
-// CA1 (15 col + cabeçalho), CA2 (sinal + decimal vírgula), CA3 (rótulos), CA4 (transferência). Node puro.
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 
@@ -80,25 +77,25 @@ describe('financial/adapters/export — toNiboCsv (#146)', () => {
     const cells = lines(csv)[1]?.split(';') ?? [];
     assert.equal(cells[0], 'Lançamento');
     assert.equal(cells[1], 'Fornecedor Alfa');
-    assert.equal(cells[5], '10/03/2026'); // Vencimento dd/MM/aaaa
-    assert.equal(cells[7], '01/03/2026'); // Competência
-    assert.equal(cells[10], 'Fornecedor'); // Tipo de contato
-    assert.equal(cells[13], '12/03/2026'); // Data pag/rec
+    assert.equal(cells[5], '10/03/2026');
+    assert.equal(cells[7], '01/03/2026');
+    assert.equal(cells[10], 'Fornecedor');
+    assert.equal(cells[13], '12/03/2026');
   });
 
   it('CA4: Transferência — Conta = destino, sem contato/categoria/tipo-contato', () => {
     const csv = toNiboCsv([transferencia({ account: 'Bradesco' })]);
     const cells = lines(csv)[1]?.split(';') ?? [];
     assert.equal(cells[0], 'Transferência');
-    assert.equal(cells[1], ''); // Nome do contato vazio
-    assert.equal(cells[3], ''); // Categoria vazia
-    assert.equal(cells[10], ''); // Tipo de contato vazio
-    assert.equal(cells[12], 'Bradesco'); // Conta = destino
+    assert.equal(cells[1], '');
+    assert.equal(cells[3], '');
+    assert.equal(cells[10], '');
+    assert.equal(cells[12], 'Bradesco');
     assert.equal(cells[4], '500,00');
   });
 
   it('CA1: N linhas (1 por título) + cabeçalho', () => {
     const csv = toNiboCsv([lancamento(), lancamento({ reference: 'NF-124' }), transferencia()]);
-    assert.equal(lines(csv).length, 4); // header + 3
+    assert.equal(lines(csv).length, 4);
   });
 });

@@ -8,6 +8,10 @@
     "pr": ""
   },
   "permissions": {
+    "allow": [
+      "Skill(estado-do-repo)",
+      "Bash(node --enable-source-maps */scripts/claude/repo-state.ts)"
+    ],
     "deny": [
       "Read(./.env)",
       "Read(./.env.*)",
@@ -22,10 +26,10 @@
   "autoMode": {
     "environment": [
       "$defaults",
-      "Backend do ERP Bem Comum: monorepo TypeScript/Node com harness próprio em `.claude/`. O gerenciador de pacotes é **pnpm** — `npm` é recusado por hook.",
+      "Backend do ERP Bem Comum: repositório único TypeScript/Node com harness próprio em `.claude/`. O gerenciador de pacotes é **pnpm** — `npm` é recusado por hook.",
       "Os repositórios `core-api` e `ERP-INFRA` são PÚBLICOS no GitHub: issue, PR, comentário e mensagem de commit são leitura pública e, na prática, irreversíveis.",
       "`dev` e `main` são protegidas (PR obrigatório + required checks). `dev` é a integração; `main` é a PRODUÇÃO. Merge em `dev` publica imagem, não deploya ambiente.",
-      "As rules de `.claude/rules/` só entram em contexto por Read/Edit/Write (`path_glob_match`). Ler ou escrever código do repositório por Bash (`cat`, `sed -i`, `>`) opera SEM o harness, e já é recusado pelo hook `block-bash-file-io.sh`.",
+      "As rules de `.claude/rules/` entram em contexto quando um arquivo do glob é lido (`path_glob_match`). Escrever código do repositório por Bash (`sed -i`, `>`) fura o Prettier do PostToolUse, e ler ou escrever código por shell é recusado pelo hook `block-bash-file-io.pl`: use Read/Edit/Write.",
       "Hooks `PreToolUse(Bash)` recusam: `npm`, interpretador inline (python/perl), I/O de arquivo de código por shell, e docker cruzando para o projeto legado. O hook `Stop` roda o gate: typecheck, format, lint e test.",
       "Arquivo temporário vai no scratchpad da sessão — nunca no repositório.",
       "Máquina de 8 GB de RAM: build ou container em paralelo derrubam o ambiente. O host remoto de validação é o x99 (homelab, via Tailscale); a homologação roda na Codebit e não é acessível daqui.",
@@ -48,7 +52,7 @@
       "`git commit` (inclusive `-a`): fechar mudança em commit é decisão do humano.",
       "Reescrever ou descartar trabalho: `git reset --hard`, `git checkout --`, `git restore`, `git rebase`, `git stash drop`, `git branch -D`.",
       "Subir stack pesada ou build longo: `docker compose up`, `docker build`, `pnpm run dev`, `pnpm run serve` — 8 GB de RAM, exige OK explícito.",
-      "`pnpm run test:integration*`: sobe MySQL via Docker e DERRUBA a infra de dev no processo (`down -v`).",
+      "`pnpm run test:integration*`: sobe a infra de teste num projeto Docker próprio (`core-api-test`) e ocupa memória — exige OK explícito.",
       "Apagar estado de container: `docker compose down -v`, `docker volume rm`, `docker system prune`.",
       "Rodar job, worker ou seed que escreve em banco: `pnpm run job:*`, `worker:*`, `seed:*`, `db:seed:*`, `db:generate*`.",
       "Alterar `compose.yaml`, `Dockerfile` ou `.github/workflows/**` — é a planta do deploy.",
@@ -74,13 +78,13 @@
         "hooks": [
           {
             "type": "command",
-            "command": "\"${CLAUDE_PROJECT_DIR}\"/.claude/hooks/ensure-git-hookspath.sh",
+            "command": "\"${CLAUDE_PROJECT_DIR}\"/.claude/hooks/ensure-git-hookspath.pl",
             "timeout": 10,
             "statusMessage": "Conferindo core.hooksPath deste clone..."
           },
           {
             "type": "command",
-            "command": "\"${CLAUDE_PROJECT_DIR}\"/.claude/hooks/logbook.sh",
+            "command": "\"${CLAUDE_PROJECT_DIR}\"/.claude/hooks/logbook.pl",
             "timeout": 10,
             "async": true
           }
@@ -91,7 +95,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "\"${CLAUDE_PROJECT_DIR}\"/.claude/hooks/post-compact-rules-reminder.sh",
+            "command": "\"${CLAUDE_PROJECT_DIR}\"/.claude/hooks/post-compact-rules-reminder.pl",
             "timeout": 10,
             "statusMessage": "Listando rules que a compactação derrubou..."
           }
@@ -104,31 +108,31 @@
         "hooks": [
           {
             "type": "command",
-            "command": "\"${CLAUDE_PROJECT_DIR}\"/.claude/hooks/block-npm.sh",
+            "command": "\"${CLAUDE_PROJECT_DIR}\"/.claude/hooks/block-npm.pl",
             "if": "Bash(npm *)",
             "statusMessage": "Verificando comando npm (proibido)..."
           },
           {
             "type": "command",
-            "command": "\"${CLAUDE_PROJECT_DIR}\"/.claude/hooks/block-cross-project-docker.sh",
+            "command": "\"${CLAUDE_PROJECT_DIR}\"/.claude/hooks/block-cross-project-docker.pl",
             "timeout": 10,
             "statusMessage": "Verificando isolamento Docker core-api <-> legacy..."
           },
           {
             "type": "command",
-            "command": "\"${CLAUDE_PROJECT_DIR}\"/.claude/hooks/block-inline-interpreter.sh",
+            "command": "\"${CLAUDE_PROJECT_DIR}\"/.claude/hooks/block-inline-interpreter.pl",
             "timeout": 10,
             "statusMessage": "Verificando interpretador inline (use Edit/Write)..."
           },
           {
             "type": "command",
-            "command": "\"${CLAUDE_PROJECT_DIR}\"/.claude/hooks/block-bash-file-io.sh",
+            "command": "\"${CLAUDE_PROJECT_DIR}\"/.claude/hooks/block-bash-file-io.pl",
             "timeout": 10,
             "statusMessage": "Verificando leitura/escrita de código por Bash (rules)..."
           },
           {
             "type": "command",
-            "command": "\"${CLAUDE_PROJECT_DIR}\"/.claude/hooks/pre-push-review-reminder.sh",
+            "command": "\"${CLAUDE_PROJECT_DIR}\"/.claude/hooks/pre-push-review-reminder.pl",
             "timeout": 15,
             "statusMessage": "Medindo o diff para dimensionar a revisão..."
           }
@@ -141,13 +145,13 @@
         "hooks": [
           {
             "type": "command",
-            "command": "\"${CLAUDE_PROJECT_DIR}\"/.claude/hooks/prettier-write.sh",
+            "command": "\"${CLAUDE_PROJECT_DIR}\"/.claude/hooks/prettier-write.pl",
             "timeout": 30,
             "statusMessage": "Aplicando Prettier no arquivo tocado..."
           },
           {
             "type": "command",
-            "command": "\"${CLAUDE_PROJECT_DIR}\"/.claude/hooks/regen-inquiry-index.sh",
+            "command": "\"${CLAUDE_PROJECT_DIR}\"/.claude/hooks/regen-inquiry-index.pl",
             "timeout": 30,
             "statusMessage": "Regerando índice de inquiries..."
           }
@@ -159,14 +163,14 @@
         "hooks": [
           {
             "type": "command",
-            "command": "\"${CLAUDE_PROJECT_DIR}\"/.claude/hooks/stop-quality-gate.sh",
+            "command": "\"${CLAUDE_PROJECT_DIR}\"/.claude/hooks/stop-quality-gate.pl",
             "timeout": 420,
             "asyncRewake": true,
             "statusMessage": "Gate de qualidade (typecheck · format · lint · test)..."
           },
           {
             "type": "command",
-            "command": "\"${CLAUDE_PROJECT_DIR}\"/.claude/hooks/logbook.sh",
+            "command": "\"${CLAUDE_PROJECT_DIR}\"/.claude/hooks/logbook.pl",
             "timeout": 10,
             "async": true
           }
@@ -178,7 +182,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "\"${CLAUDE_PROJECT_DIR}\"/.claude/hooks/logbook.sh",
+            "command": "\"${CLAUDE_PROJECT_DIR}\"/.claude/hooks/logbook.pl",
             "timeout": 10,
             "async": true
           }
@@ -190,7 +194,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "\"${CLAUDE_PROJECT_DIR}\"/.claude/hooks/logbook.sh",
+            "command": "\"${CLAUDE_PROJECT_DIR}\"/.claude/hooks/logbook.pl",
             "timeout": 10,
             "async": true
           }
@@ -202,13 +206,13 @@
         "hooks": [
           {
             "type": "command",
-            "command": "\"${CLAUDE_PROJECT_DIR}\"/.claude/hooks/post-compact-rules-reminder.sh",
+            "command": "\"${CLAUDE_PROJECT_DIR}\"/.claude/hooks/post-compact-rules-reminder.pl",
             "timeout": 10,
             "statusMessage": "Listando rules que a compactação derrubou..."
           },
           {
             "type": "command",
-            "command": "\"${CLAUDE_PROJECT_DIR}\"/.claude/hooks/logbook.sh",
+            "command": "\"${CLAUDE_PROJECT_DIR}\"/.claude/hooks/logbook.pl",
             "timeout": 10,
             "async": true
           }
@@ -220,7 +224,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "\"${CLAUDE_PROJECT_DIR}\"/.claude/hooks/log-instructions-loaded.sh",
+            "command": "\"${CLAUDE_PROJECT_DIR}\"/.claude/hooks/log-instructions-loaded.pl",
             "timeout": 5,
             "async": true
           }
@@ -230,7 +234,7 @@
   },
   "statusLine": {
     "type": "command",
-    "command": "\"${CLAUDE_PROJECT_DIR}\"/.claude/statusline.sh",
+    "command": "\"${CLAUDE_PROJECT_DIR}\"/.claude/statusline.pl",
     "padding": 1
   },
   "enabledPlugins": {

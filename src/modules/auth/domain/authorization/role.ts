@@ -1,14 +1,3 @@
-/**
- * Role - agregado de RBAC do modulo auth (id, name, permissions[], status).
- *
- * Module-as-namespace (Padrao D): `import * as Role from '...role.ts'`.
- *
- * Agregado NAO-brandado (SKILL ts-domain-modeler 3.A.1): identidade vem do `id: RoleId`.
- * Imutavel: transicoes via spread + `immutable()`; arrays via spread/filter, nunca push/splice.
- * Nome e RoleName (VO); status governa o ciclo de vida (active/archived, FR-012).
- * ASCII puro (precaucao Node 24 strip-types).
- */
-
 import { type Result, ok, err } from '../../../../shared/primitives/result.ts';
 import { immutable } from '../../../../shared/primitives/immutable.ts';
 import type { RoleId } from './role-id.ts';
@@ -24,7 +13,6 @@ export type Role = Readonly<{
   name: RoleName.RoleName;
   permissions: readonly Permission[];
   status: RoleStatus;
-  // Alcada de aprovacao (limite monetario do papel). null = papel sem alcada (nao aprova). FIN-APPROVER-LIMIT-AUTH (#289).
   approvalLimit: Money.Money | null;
 }>;
 
@@ -56,7 +44,6 @@ const dedupe = (permissions: readonly Permission[]): readonly Permission[] => [
 const outOfCatalog = (permissions: readonly Permission[]): boolean =>
   permissions.some((p) => !PermissionCatalog.isInCatalog(p));
 
-// Resolve o limite de alcada: undefined/null => sem alcada; senao Money (>=0 inteiro).
 const resolveApprovalLimit = (
   cents: number | null | undefined,
 ): Result<Money.Money | null, RoleError> => {
@@ -66,11 +53,7 @@ const resolveApprovalLimit = (
   return ok(m.value);
 };
 
-/**
- * Cria um papel novo (nasce `active`). Valida o nome via RoleName; o conjunto de
- * permissoes NAO e validado contra o catalogo aqui (responsabilidade de setPermissions
- * e do use case create-role) para nao quebrar reidratacao/seed de baixo nivel.
- */
+/** Cria um papel novo (nasce `active`). */
 export const create = (input: CreateRoleInput): Result<Role, RoleError> => {
   const nameR = RoleName.create(input.name);
   if (!nameR.ok) return err('role-name-invalid');
@@ -87,10 +70,7 @@ export const create = (input: CreateRoleInput): Result<Role, RoleError> => {
   );
 };
 
-/**
- * Reconstroi um papel a partir do estado persistido (status + permissoes ja gravadas).
- * O banco e a fonte da verdade: NAO revalida o catalogo (permissoes legadas sobrevivem).
- */
+/** Reconstroi um papel a partir do estado persistido (status + permissoes ja gravadas). */
 export const rehydrate = (input: RehydrateRoleInput): Result<Role, RoleError> => {
   const nameR = RoleName.create(input.name);
   if (!nameR.ok) return err('role-name-invalid');
@@ -129,7 +109,7 @@ export const setPermissions = (
   return ok(immutable({ ...role, permissions: dedupe(permissions) }));
 };
 
-/** Desativa o papel; bloqueado se ainda atribuido a usuarios (FR-012). Idempotente. */
+/** Desativa o papel; bloqueado se ainda atribuido a usuarios. */
 export const archive = (role: Role, isInUse: boolean): Result<Role, RoleError> => {
   if (isInUse) return err('role-in-use');
   return ok(immutable({ ...role, status: 'archived' }));

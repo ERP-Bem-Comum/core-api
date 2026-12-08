@@ -5,7 +5,6 @@ import type * as schema from '../schemas/mysql.ts';
 
 type OutboxInsert = typeof schema.prgOutbox.$inferInsert;
 
-// Payload como string (varchar) — sem JSON nativo (ADR-0020). UUID/Date achatados.
 const serializeEvent = (event: ProgramsModuleEvent): string =>
   JSON.stringify({
     type: event.type,

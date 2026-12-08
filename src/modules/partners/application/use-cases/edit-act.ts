@@ -1,8 +1,3 @@
-/**
- * Use case `editAct` — edição cadastral do Acordo (PUT total dos campos).
- * rehydrate id → findById → Act.edit → guard `actNumber` duplicado → save.
- */
-
 import { type Result, ok, err } from '#src/shared/index.ts';
 import type { Clock } from '#src/shared/ports/clock.ts';
 import * as ActId from '#src/modules/partners/domain/act/act-id.ts';

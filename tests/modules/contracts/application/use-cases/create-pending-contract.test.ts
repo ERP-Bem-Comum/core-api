@@ -1,12 +1,3 @@
-/**
- * W0 (RED) — CTR-USECASE-CREATE-PENDING-CONTRACT
- *
- * Use case de cadastro de contrato `Pendente` (sem assinatura). Espelha
- * `create-contract`, mas chama `Contract.createPending` (com `createdAt = clock.now()`).
- *
- * DEVE FALHAR no W0 — `createPendingContract` ainda não existe.
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 
@@ -48,7 +39,6 @@ describe('createPendingContract', () => {
     assert.equal(r.value.contract.status, 'Pending');
     assert.equal('signedAt' in r.value.contract, false, 'Pending não tem signedAt');
 
-    // #1024: número informado é gravado normalizado para 4 dígitos (`001/2026` → `0001/2026`).
     assert.equal(r.value.contract.sequentialNumber, '0001/2026');
     const persisted = await contractRepo.repo.findBySequentialNumber('0001/2026');
     if (!persisted.ok || persisted.value === null) throw new Error('não persistido');

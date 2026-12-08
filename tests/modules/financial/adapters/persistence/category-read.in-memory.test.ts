@@ -1,9 +1,6 @@
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 
-// W0 RED (020 · US1): o read store in-memory ainda não existe.
-// `CategoryReadPort.list()` (data-model.md:39) retorna só `active=true`, ordenado por (group, name),
-// com `group` presente — base para o select agrupado do protótipo (FR-004/005/006/007).
 import * as Category from '#src/modules/financial/domain/category/category.ts';
 import * as CategoryId from '#src/modules/financial/domain/category/category-id.ts';
 import { createInMemoryCategoryReadStore } from '#src/modules/financial/adapters/persistence/repos/category-read.in-memory.ts';

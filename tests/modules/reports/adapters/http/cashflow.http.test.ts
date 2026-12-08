@@ -1,15 +1,3 @@
-/**
- * W0 RED — REP / #590 "Fluxo de Caixa" (Slice A). Borda GET /api/v2/reports/cashflow — tabela de
- * Saídas (Payables) agregada por Categoria × Subcategoria em 2 baldes REALIZED/EXPECTED. RED por
- * inexistência da rota/deps no módulo `reports`.
- *
- * CA1: 200 com `{ Receivables: [], Payables: CashflowRow[] }` (shape LEGADO).
- * CA2: RBAC — sem `fiscal-document:read` → 403.
- * CA3: contrato de saída LEGADO fechado (6 colunas por linha).
- * CA4: `Receivables` é SEMPRE `[]` (financial é payables-centric; A-Receber não existe).
- * CA5..CA10: filtros (AND, id-suffixed) viram CashflowFilter; validação de borda (uuid/data/enum).
- */
-
 import { describe, it, before, after } from 'node:test';
 import { strict as assert } from 'node:assert';
 import type { preHandlerAsyncHookHandler, LightMyRequestResponse } from 'fastify';
@@ -60,7 +48,6 @@ interface AppHandle {
   teardown: () => Promise<void>;
 }
 let handle: AppHandle;
-// Captura o filtro que a borda repassa ao reader — prova o parse+map da querystring.
 let lastFilter: CashflowFilter | undefined;
 
 before(async () => {
@@ -103,7 +90,6 @@ const get = (perm: string, query = ''): Promise<LightMyRequestResponse> =>
     headers: { authorization: `Bearer ${perm}` },
   });
 
-// UUIDs válidos para os filtros de ref.
 const U = {
   program: 'a0000000-0000-4000-8000-00000000a001',
   budgetPlan: 'b0000000-0000-4000-8000-00000000b001',
@@ -131,7 +117,6 @@ describe('reports/http — GET /reports/cashflow (REP · #590 · Slice A)', () =
     assert.equal(first['SubCategory_name'], 'Sala comercial');
     assert.equal(first['REALIZED'], 150000);
     assert.equal(first['EXPECTED'], 300000);
-    // grupo sem categoria/subcategoria → refs/nomes null (degradação graciosa).
     assert.equal(body.Payables[1]!['Category_id'], null);
     assert.equal(body.Payables[1]!['SubCategory_name'], null);
     assert.equal(body.Payables[1]!['REALIZED'], 0);

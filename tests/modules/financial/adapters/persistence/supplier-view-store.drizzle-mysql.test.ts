@@ -1,11 +1,3 @@
-// Teste de integração: SupplierViewStore (Drizzle + MySQL real) — read-model de fornecedor (US2 #47).
-//
-// Consome a CONTRACT SUITE `supplier-view-store.suite.ts` contra MySQL de verdade, validando o
-// upsert ON DUPLICATE KEY UPDATE com guard de `occurred_at` (idempotência + fora-de-ordem).
-//
-// GATE: só roda com `MYSQL_INTEGRATION=1` (ver `package.json §test:integration:financial`).
-// Espelha `document-repository.drizzle-mysql.test.ts`.
-
 import { describe, before, after } from 'node:test';
 import process from 'node:process';
 

@@ -1,24 +1,3 @@
-/**
- * supersedeDocument — use case que substitui um ContractDocument Active por
- * uma nova versao (RN-AS-02).
- *
- * Ticket: CTR-USECASE-SUPERSEDE-DOCUMENT.
- *
- * Sequencia canonica:
- *   1. Validar documentId, supersededByDocumentId, supersededBy
- *   2. documentRepo.findById(documentId) -> null = 'document-not-found'
- *   3. documentRepo.findById(supersededByDocumentId) -> null = 'supersede-target-not-found'
- *   4. Switch sobre status:
- *      - 'Active' -> seguir
- *      - 'LogicallyDeleted' -> 'document-already-deleted'
- *      - 'Superseded' -> 'document-already-superseded'
- *   5. Document.supersede(active, byDocId, by, clock.now())
- *      (propaga 'document-supersede-self' se byDocId === doc.id)
- *   6. documentRepo.save(superseded, [event])
- *
- * ASCII puro.
- */
-
 import { type Result, ok, err } from '../../../../shared/primitives/result.ts';
 import type { Clock } from '../../../../shared/ports/clock.ts';
 import * as DocumentId from '../../domain/shared/document-id.ts';
@@ -33,8 +12,6 @@ import type {
   DocumentRepository,
   DocumentRepositoryError,
 } from '../../domain/document/repository.ts';
-
-// ─── command + output ────────────────────────────────────────────────────────
 
 export type SupersedeDocumentCommand = Readonly<{
   documentId: string;
@@ -57,14 +34,10 @@ export type SupersedeDocumentError =
   | ContractDocumentError
   | DocumentRepositoryError;
 
-// ─── deps ────────────────────────────────────────────────────────────────────
-
 export type SupersedeDocumentDeps = Readonly<{
   clock: Clock;
   documentRepo: DocumentRepository;
 }>;
-
-// ─── use case ────────────────────────────────────────────────────────────────
 
 export const supersedeDocument =
   (deps: SupersedeDocumentDeps) =>

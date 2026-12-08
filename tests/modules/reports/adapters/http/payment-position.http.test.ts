@@ -1,13 +1,3 @@
-/**
- * W0 RED — REPORTS-PAYMENT-POSITION (REP-4 · #243). Borda GET /api/v2/reports/payment-position —
- * agrega payables por Fornecedor × Centro de Custo × Categoria em 3 baldes. RED por inexistência
- * da rota/deps no módulo `reports`.
- *
- * CA1: 200 com linhas por (fornecedor, CC, categoria) + baldes pending/paid/overdue.
- * CA2: RBAC — sem `fiscal-document:read` → 403.
- * CA3: contrato de saída fechado (9 colunas por linha).
- */
-
 import { describe, it, before, after } from 'node:test';
 import { strict as assert } from 'node:assert';
 import type { preHandlerAsyncHookHandler, LightMyRequestResponse } from 'fastify';
@@ -61,7 +51,6 @@ interface AppHandle {
   teardown: () => Promise<void>;
 }
 let handle: AppHandle;
-// #588: captura o filtro que a borda repassa ao reader — prova o parse+map da querystring.
 let lastFilter: PaymentPositionFilter | undefined;
 
 before(async () => {
@@ -107,7 +96,6 @@ const get = (perm: string, query = ''): Promise<LightMyRequestResponse> =>
     headers: { authorization: `Bearer ${perm}` },
   });
 
-// UUIDs válidos para os filtros de ref.
 const U = {
   budgetPlan: 'b0000000-0000-4000-8000-00000000b001',
   cedente: 'c0000000-0000-4000-8000-00000000c001',
@@ -129,7 +117,6 @@ describe('reports/http — GET /reports/payment-position (REP-4 · #243)', () =>
     assert.equal(first.pendingCents, 300000);
     assert.equal(first.paidCents, 150000);
     assert.equal(first.overdueCents, 100000);
-    // grupo sem CC/categoria → refs/nomes null
     assert.equal(body.positions[1]!.costCenterRef, null);
     assert.equal(body.positions[1]!.categoryName, null);
   });
@@ -158,7 +145,6 @@ describe('reports/http — GET /reports/payment-position (REP-4 · #243)', () =>
     );
   });
 
-  // #588 filtros
   it('CA4: sem query → filtro vazio (nenhuma chave)', async () => {
     lastFilter = undefined;
     const res = await get(READER);

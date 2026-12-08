@@ -1,8 +1,3 @@
-/**
- * #173 — borda HTTP: GET /reconciliation-periods?debitAccountRef= (listar períodos da conta).
- * Smoke: rota existe + RBAC. Sem períodos → 200 com lista vazia; sem reconciliation:read → 403.
- */
-
 import { describe, it, before, after } from 'node:test';
 import { strict as assert } from 'node:assert';
 import type { preHandlerAsyncHookHandler } from 'fastify';

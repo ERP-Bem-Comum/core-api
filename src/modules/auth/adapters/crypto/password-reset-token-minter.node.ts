@@ -1,8 +1,3 @@
-/**
- * Adapter real de PasswordResetTokenMinter (modulo auth) - node:crypto. Espelha o refresh minter.
- * `token` = base64url(randomBytes(32)) (256 bits); `tokenHash` = sha256(token) hex. ASCII puro.
- */
-
 import { randomBytes, createHash } from 'node:crypto';
 import type { PasswordResetTokenMinter } from '../../application/ports/password-reset-token-minter.ts';
 

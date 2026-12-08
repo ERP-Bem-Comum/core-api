@@ -1,8 +1,3 @@
-/**
- * Suite de contrato compartilhada para TokenIssuer (modulo auth).
- * Comum a fake e ES256 (jose). NAO executa direto. Setup sync-ou-async. ASCII puro.
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 

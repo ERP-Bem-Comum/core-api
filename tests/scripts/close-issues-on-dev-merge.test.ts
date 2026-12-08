@@ -1,23 +1,3 @@
-/**
- * `fecha-issue-na-dev` — o conceito "issue fecha entrando na `dev`; a release é o ajuntamento que
- * fecha na `main`".
- *
- * A propriedade que estes testes protegem é **nenhum resultado silencioso**, e ela tem DOIS lados
- * de igual gravidade: fechar issue que o texto não mandou fechar, e deixar de fechar a que mandou.
- * O segundo é o mais traiçoeiro, porque não aparece nem no log — a referência que o extrator não
- * reconhece simplesmente não é mencionada.
- *
- * Quase todo caso abaixo é texto REAL de PR deste repositório, ou uma medição feita contra a API:
- *
- *   - "traslado do #983", "sucessor consolidado de #1052 e #1056" — menção, segue aberta;
- *   - "o defeito continua aberto, não corrigido" (#940) — negação, não fecha;
- *   - "Não houve regressão: fecha a #12" — negação de OUTRA coisa, tem de fechar;
- *   - `gh issue view 1061` devolve `MERGED` com exit 0 para um PULL REQUEST (gh 2.95.0).
- *
- * Estilo do workflow: asserção de ESTRUTURA sobre o texto do arquivo, sem parser YAML
- * (ADR-0011: zero dependência nova), no molde de `semgrep-workflow.test.ts`.
- */
-
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -52,8 +32,6 @@ describe('extractClosingRefs — declarar fechamento', () => {
 });
 
 describe('extractClosingRefs — UM verbo governa a LISTA inteira', () => {
-  // Capturar só a primeira é a pior falha do conjunto: o log imprime um fechamento, o autor conclui
-  // que todas entraram, e as demais ficam abertas em silêncio.
   it('fecha todas as referências que compartilham o verbo', () => {
     assert.deepEqual(extractClosingRefs('Fecha as #816 e #820.'), [816, 820]);
     assert.deepEqual(extractClosingRefs('Fecha #816, #820 e #830.'), [816, 820, 830]);
@@ -86,8 +64,6 @@ describe('extractClosingRefs — negação ADJACENTE', () => {
   });
 
   it('negação de OUTRA coisa não impede o fechamento', () => {
-    // Os três falhavam com a janela de 40 caracteres da primeira versão: não fechavam nada, e a
-    // referência não aparecia no log. Falso negativo é tão silencioso quanto falso positivo.
     assert.deepEqual(extractClosingRefs('Não houve regressão: fecha a #12'), [12]);
     assert.deepEqual(extractClosingRefs('Mudança sem risco, fecha a #12'), [12]);
     assert.deepEqual(extractClosingRefs('Trabalho sem issue aberta e fecha a #12'), [12]);
@@ -115,9 +91,6 @@ describe('stripQuotations — citação não é declaração', () => {
 });
 
 describe('classifyProbe — PR não é issue', () => {
-  // ⚠️ `gh issue view 1061 --json state` devolve `MERGED` com exit 0 para um PULL REQUEST (medido
-  // com gh 2.95.0). Só a chave `pull_request` da API distingue, e um PR ABERTO devolveria `OPEN` —
-  // o script tentaria fechá-lo com um token que só tem `issues: write`.
   it('reconhece pull request pela chave da API', () => {
     assert.deepEqual(classifyProbe('MERGED|pr'), { tag: 'pull-request' });
     assert.deepEqual(classifyProbe('OPEN|pr'), { tag: 'pull-request' });
@@ -134,8 +107,6 @@ describe('classifyProbe — PR não é issue', () => {
 });
 
 describe('isNotFound — erro do autor vs defeito de infraestrutura', () => {
-  // A primeira versão convertia QUALQUER falha em "não existe" e seguia verde: rate limit, 5xx e
-  // token sem escopo fariam o job dizer que não havia nada a fechar.
   it('404 é erro do autor — segue', () => {
     assert.equal(isNotFound('gh: Not Found (HTTP 404)'), true);
     assert.equal(isNotFound('HTTP 404: Not Found'), true);
@@ -187,9 +158,6 @@ describe('workflow fecha-issue-na-dev', () => {
   });
 
   it('tolera base.sha anterior ao próprio script, sem job vermelho falso', () => {
-    // `base.sha` é o tip da `dev` ANTES do merge. Um PR mergeado enquanto BEHIND carrega um
-    // base.sha anterior a este commit, onde o script ainda não existe — `node` morreria com
-    // ERR_MODULE_NOT_FOUND e o vermelho não descreveria defeito nenhum.
     assert.match(yml, /if\s*\[\s*!\s*-f\s+scripts\/ci\/close-issues-on-dev-merge\.ts\s*\]/u);
   });
 

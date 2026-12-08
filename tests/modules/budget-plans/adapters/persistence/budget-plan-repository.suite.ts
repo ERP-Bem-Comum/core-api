@@ -21,7 +21,6 @@ export interface BudgetPlanRepoFactory {
 
 const NOW = new Date('2026-07-02T12:00:00.000Z');
 
-// Ator padrão dos testes (BGP-UPDATED-BY-AUDIT/#373).
 const ACTOR = (() => {
   const r = UserRef.rehydrate('00000000-0000-4000-8000-000000000001');
   assert.ok(isOk(r));
@@ -64,7 +63,7 @@ export const runBudgetPlanRepositoryContract = (
       return created.value;
     };
 
-    it('save + findById faz round-trip do plano e dos budgets', async () => {
+    it('create + findById faz round-trip do plano e dos budgets', async () => {
       const { plan, event } = createPlan({ year: 2026 });
 
       const moneyR = Money.fromCents(150_000);
@@ -83,7 +82,7 @@ export const runBudgetPlanRepositoryContract = (
       );
       assert.ok(isOk(withBudget));
 
-      const saved = await repo.save(withBudget.value.plan, [event]);
+      const saved = await repo.create(withBudget.value.plan, [event]);
       assert.ok(isOk(saved));
 
       const found = await repo.findById(plan.id);
@@ -93,8 +92,6 @@ export const runBudgetPlanRepositoryContract = (
       assert.equal(found.value.version.major, 1);
       assert.equal(found.value.version.minor, 0);
       assert.equal(found.value.budgets.length, 1);
-      // #458: Budget não guarda mais value; total derivado dos lançamentos (coberto em plan-total.test.ts
-      // e budget-total-derived.routes.test.ts).
       assert.equal(found.value.budgets[0]?.partner.kind, 'state');
       assert.equal(String(found.value.budgets[0]?.partner.ref), String(stateRef.value));
     });
@@ -108,7 +105,7 @@ export const runBudgetPlanRepositoryContract = (
     it('findRootByYearAndProgram encontra o plano raiz por (year, programRef)', async () => {
       const programRef = mkProgramRef();
       const { plan, event } = createPlan({ year: 2027, programRef });
-      assert.ok(isOk(await repo.save(plan, [event])));
+      assert.ok(isOk(await repo.create(plan, [event])));
 
       const found = await repo.findRootByYearAndProgram(2027, programRef);
       assert.ok(isOk(found));
@@ -123,7 +120,7 @@ export const runBudgetPlanRepositoryContract = (
     it('listPaged: paginacao com total pos-filtro', async () => {
       for (let i = 0; i < 3; i++) {
         const { plan, event } = createPlan({ year: 2000 + i });
-        assert.ok(isOk(await repo.save(plan, [event])));
+        assert.ok(isOk(await repo.create(plan, [event])));
       }
       const page = await repo.listPaged({ page: 1, limit: 2 });
       assert.ok(isOk(page));
@@ -133,9 +130,9 @@ export const runBudgetPlanRepositoryContract = (
 
     it('listPaged: filtro status', async () => {
       const { plan: p1, event: e1 } = createPlan({ year: 2030 });
-      assert.ok(isOk(await repo.save(p1, [e1])));
+      assert.ok(isOk(await repo.create(p1, [e1])));
       const { plan: p2, event: e2 } = createPlan({ year: 2031 });
-      assert.ok(isOk(await repo.save(p2, [e2])));
+      assert.ok(isOk(await repo.create(p2, [e2])));
 
       const rascunhos = await repo.listPaged({ page: 1, limit: 10, status: 'RASCUNHO' });
       assert.ok(isOk(rascunhos));
@@ -149,9 +146,9 @@ export const runBudgetPlanRepositoryContract = (
     it('listPaged: filtro programRef', async () => {
       const ref = mkProgramRef();
       const { plan, event } = createPlan({ year: 2040, programRef: ref });
-      assert.ok(isOk(await repo.save(plan, [event])));
+      assert.ok(isOk(await repo.create(plan, [event])));
       const { plan: other, event: eOther } = createPlan({ year: 2041 });
-      assert.ok(isOk(await repo.save(other, [eOther])));
+      assert.ok(isOk(await repo.create(other, [eOther])));
 
       const filtered = await repo.listPaged({ page: 1, limit: 10, programRef: ref });
       assert.ok(isOk(filtered));
@@ -159,17 +156,11 @@ export const runBudgetPlanRepositoryContract = (
       assert.equal(String(filtered.value.items[0]?.programRef), String(ref));
     });
 
-    // BGP-LIST-NEST-SCENARIOS — W0 (RED) — issue #423 / CA3 + CA5 (MySQL real via drizzle-mysql.test.ts).
-    // DEVE FALHAR: listPaged ainda não conhece `rootsOnly`; sem o filtro isNull(parentId) o cenário
-    // (filho) aparece na lista. Cria a RAIZ e um cenário derivado (parentId = raiz) e exige que
-    // rootsOnly=true retorne só a raiz (parent_id IS NULL).
     it('listPaged: rootsOnly=true retorna só planos raiz (parent_id IS NULL)', async () => {
       const programRef = mkProgramRef();
       const { plan: root, event } = createPlan({ year: 2026, programRef });
-      assert.ok(isOk(await repo.save(root, [event])));
+      assert.ok(isOk(await repo.create(root, [event])));
 
-      // Cenário (filho RASCUNHO) derivado da raiz — parentId aponta para a raiz. Salvo APÓS a raiz
-      // (a FK auto-referente do drizzle exige o pai existente).
       const scenery = BudgetPlan.createScenery(
         root,
         [],
@@ -177,7 +168,7 @@ export const runBudgetPlanRepositoryContract = (
         { now: NOW, actor: ACTOR },
       );
       assert.ok(isOk(scenery));
-      assert.ok(isOk(await repo.save(scenery.value.plan, [])));
+      assert.ok(isOk(await repo.create(scenery.value.plan, [])));
 
       const all = await repo.listPaged({ page: 1, limit: 50 });
       assert.ok(isOk(all));
@@ -195,10 +186,10 @@ export const runBudgetPlanRepositoryContract = (
 
     it('listPaged: ordena por updatedAt DESC', async () => {
       const { plan: older, event: e1 } = createPlan({ year: 2010 });
-      assert.ok(isOk(await repo.save(older, [e1])));
+      assert.ok(isOk(await repo.create(older, [e1])));
       const { plan: newer, event: e2 } = createPlan({ year: 2011 });
       const bumped = { ...newer, updatedAt: new Date(NOW.getTime() + 60_000) };
-      assert.ok(isOk(await repo.save(bumped, [e2])));
+      assert.ok(isOk(await repo.create(bumped, [e2])));
 
       const page = await repo.listPaged({ page: 1, limit: 10 });
       assert.ok(isOk(page));
@@ -207,11 +198,11 @@ export const runBudgetPlanRepositoryContract = (
 
     it('listYears retorna anos distintos ordenados', async () => {
       const { plan: p1, event: e1 } = createPlan({ year: 2050 });
-      assert.ok(isOk(await repo.save(p1, [e1])));
+      assert.ok(isOk(await repo.create(p1, [e1])));
       const { plan: p2, event: e2 } = createPlan({ year: 2048 });
-      assert.ok(isOk(await repo.save(p2, [e2])));
+      assert.ok(isOk(await repo.create(p2, [e2])));
       const { plan: p3, event: e3 } = createPlan({ year: 2050 });
-      assert.ok(isOk(await repo.save(p3, [e3])));
+      assert.ok(isOk(await repo.create(p3, [e3])));
 
       const years = await repo.listYears();
       assert.ok(isOk(years));
@@ -221,9 +212,47 @@ export const runBudgetPlanRepositoryContract = (
       );
     });
 
-    it('save por id existente faz upsert do plano (substitui budgets)', async () => {
+    it('save de plano nunca criado devolve budget-plan-not-found e não o cria', async () => {
+      const { plan, event } = createPlan({ year: 2061 });
+
+      const refused = await repo.save(plan, [event]);
+      assert.deepEqual(refused, { ok: false, error: 'budget-plan-not-found' });
+
+      const found = await repo.findById(plan.id);
+      assert.ok(isOk(found));
+      assert.equal(found.value, null);
+      const all = await repo.listPaged({ page: 1, limit: 50 });
+      assert.ok(isOk(all));
+      assert.equal(all.value.items.filter((i) => String(i.id) === String(plan.id)).length, 0);
+    });
+
+    it('removeBudget de plano nunca criado devolve budget-plan-not-found e não o cria', async () => {
+      const { plan, event } = createPlan({ year: 2062 });
+
+      const refused = await repo.removeBudget(plan, BudgetId.generate(), [event]);
+      assert.deepEqual(refused, { ok: false, error: 'budget-plan-not-found' });
+
+      const found = await repo.findById(plan.id);
+      assert.ok(isOk(found));
+      assert.equal(found.value, null);
+    });
+
+    it('create de id já gravado é recusado sem alterar o existente', async () => {
+      const { plan, event } = createPlan({ year: 2063 });
+      assert.ok(isOk(await repo.create(plan, [event])));
+
+      const twin = { ...plan, updatedAt: new Date(NOW.getTime() + 60_000) };
+      const refused = await repo.create(twin, []);
+      assert.ok(!refused.ok);
+
+      const found = await repo.findById(plan.id);
+      assert.ok(isOk(found));
+      assert.equal(found.value?.updatedAt.getTime(), plan.updatedAt.getTime());
+    });
+
+    it('save por id existente atualiza o plano (substitui budgets)', async () => {
       const { plan, event } = createPlan({ year: 2060 });
-      assert.ok(isOk(await repo.save(plan, [event])));
+      assert.ok(isOk(await repo.create(plan, [event])));
 
       const moneyR = Money.fromCents(50_000);
       assert.ok(isOk(moneyR));
@@ -252,12 +281,9 @@ export const runBudgetPlanRepositoryContract = (
       assert.equal(all.value.items.filter((i) => String(i.id) === String(plan.id)).length, 1);
     });
 
-    // BGP-PLAN-DELETE (#453). Aqui só o contrato do port: o plano some das duas leituras. A
-    // atomicidade contra os dependentes SEM FK (bgp_budget_results) é do teste drizzle-mysql —
-    // o in-memory não tem transação para provar.
     it('remove apaga o plano — findById devolve null e ele sai da listagem', async () => {
       const { plan } = createPlan({ year: 2026 });
-      assert.ok(isOk(await repo.save(plan, [])));
+      assert.ok(isOk(await repo.create(plan, [])));
 
       assert.ok(isOk(await repo.remove(plan.id)));
 
@@ -273,8 +299,8 @@ export const runBudgetPlanRepositoryContract = (
     it('remove é escopado: apagar um plano não derruba o outro', async () => {
       const a = createPlan({ year: 2026 });
       const b = createPlan({ year: 2027 });
-      assert.ok(isOk(await repo.save(a.plan, [])));
-      assert.ok(isOk(await repo.save(b.plan, [])));
+      assert.ok(isOk(await repo.create(a.plan, [])));
+      assert.ok(isOk(await repo.create(b.plan, [])));
 
       assert.ok(isOk(await repo.remove(a.plan.id)));
 

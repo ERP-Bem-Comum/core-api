@@ -1,6 +1,3 @@
-// CA5 (#120): round-trip row↔domínio do extrato. `entryType` (string aberta) preservado; toDomain
-// revalida enums vindos do banco (movement). Teste puro — roda no gate (sem Docker).
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 
@@ -82,7 +79,6 @@ describe('financial/adapters/persistence/mappers/statement.mapper', () => {
     if (!back.ok) assert.equal(back.error, 'invalid-statement-movement');
   });
 
-  // W0 RED (#159 CA4): com o union fechado, toDomain rejeita entry_type fora do conjunto.
   it('CA4: toDomain rejeita entry_type fora do union vindo do banco', () => {
     const statement = buildStatement();
     const row = statementToRow(statement);
@@ -92,9 +88,6 @@ describe('financial/adapters/persistence/mappers/statement.mapper', () => {
     if (!back.ok) assert.equal(back.error, 'invalid-statement-entry-type');
   });
 
-  // W0 RED (#562): o read-mapper reidrata extrato com file_format='PDF' (persistido pelo #557). Antes,
-  // toFormat só conhecia OFX/CSV → toDomain devolvia invalid-statement-file-format → excluir/ler extrato
-  // PDF dava 503 (quebrava o guard do deleteBankStatement, que lê as transações).
   it('#562: toDomain reidrata extrato com file_format PDF (não rejeita como formato inválido)', () => {
     const statement = buildStatement();
     const row = { ...statementToRow(statement), fileFormat: 'PDF' };

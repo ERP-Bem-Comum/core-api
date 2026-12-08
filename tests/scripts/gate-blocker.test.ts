@@ -1,27 +1,3 @@
-/**
- * GATE-BLOCKER — o pre-commit existe, alcança este repositório, e RECUSA commit vermelho.
- *
- * Origem: medição de 2026-07-29 registrada em
- * `.claude/.pipeline/HRN-BLOCKING-GATE/000-request.md`. A política de regressão zero nomeava um
- * backstop mecânico de commit que NÃO EXISTIA, em três camadas independentes — e cada uma sozinha
- * já bastaria para anular a rede:
- *
- *   1. `core.hooksPath` apontava para `.githooks`, diretório que não existia nesta branch;
- *   2. o git procura um arquivo chamado exatamente `pre-commit`, e havia apenas
- *      `pre-commit-typecheck.sh` — logo, nem quem seguisse a instrução documentada teria hook;
- *   3. o próprio script testava `${REPO_ROOT}/ERP-CONTRACTS/tsconfig.json`, path de outra topologia
- *      (o core-api É a raiz do repo), e saía 0 ANTES de qualquer verificação, para todo conteúdo.
- *
- * Esta suíte cobre a parte de COMMIT. O backstop de fim de turno é outro mecanismo — hoje o hook
- * `Stop` (`stop-quality-gate.sh`), que substituiu o `stop-typecheck.sh` para o qual a versão
- * original deste arquivo tinha asserções.
- *
- * Nenhum assert é constante: todos dependem de um artefato (arquivo, exit code, config) que ou não
- * existe, ou existe mal configurado. O caso mais forte monta um repositório git isolado em tmp e
- * exercita `git commit` de verdade — com scripts `format:check`/`lint`/`test` fake para manter o
- * teste rápido, deixando o `typecheck` como o único gate real.
- */
-
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import {
@@ -43,7 +19,7 @@ import { spawnSync } from 'node:child_process';
 import { gitFixtureEnv } from '../support/git-fixture.ts';
 
 const REPO_ROOT = resolve(fileURLToPath(new URL('../../', import.meta.url)));
-const PRE_COMMIT_SCRIPT = join(REPO_ROOT, '.claude/hooks/pre-commit-typecheck.sh');
+const PRE_COMMIT_SCRIPT = join(REPO_ROOT, '.claude/hooks/pre-commit-typecheck.pl');
 const GITHOOKS_PRE_COMMIT = join(REPO_ROOT, '.githooks/pre-commit');
 const TSC_BIN = join(REPO_ROOT, 'node_modules/.bin/tsc');
 
@@ -73,12 +49,11 @@ const TSCONFIG_FIXTURE = JSON.stringify(
 const tsFixtureContent = (valid: boolean): string =>
   valid ? 'export const ok: number = 1;\n' : 'export const ok: number = "broken";\n';
 
-// ─── CA-6 — .claude/hooks/pre-commit-typecheck.sh não referencia path morto ─────────────────────
-describe('CA-6 — pre-commit-typecheck.sh não referencia ERP-CONTRACTS nem path inexistente', () => {
+describe('CA-6 — pre-commit-typecheck.pl não referencia ERP-CONTRACTS nem path inexistente', () => {
   const content = tryRead(PRE_COMMIT_SCRIPT);
 
   it('não contém a substring literal "ERP-CONTRACTS" (nem no path-check, nem no filtro de staged)', () => {
-    assert.ok(content.length > 0, '.claude/hooks/pre-commit-typecheck.sh não encontrado');
+    assert.ok(content.length > 0, '.claude/hooks/pre-commit-typecheck.pl não encontrado');
     assert.doesNotMatch(
       content,
       /ERP-CONTRACTS/,
@@ -87,7 +62,7 @@ describe('CA-6 — pre-commit-typecheck.sh não referencia ERP-CONTRACTS nem pat
   });
 
   it('toda referência a ${REPO_ROOT}/<subpath> aponta para um caminho que EXISTE no repo', () => {
-    assert.ok(content.length > 0, '.claude/hooks/pre-commit-typecheck.sh não encontrado');
+    assert.ok(content.length > 0, '.claude/hooks/pre-commit-typecheck.pl não encontrado');
     const referenced = [...content.matchAll(/\$\{REPO_ROOT\}\/([A-Za-z0-9_./-]+)/g)].map(
       (m) => m[1] ?? '',
     );
@@ -100,7 +75,6 @@ describe('CA-6 — pre-commit-typecheck.sh não referencia ERP-CONTRACTS nem pat
   });
 });
 
-// ─── CA-4/CA-5 — .githooks/pre-commit instalado de fato ─────────────────────────────────────────
 describe('CA-4/CA-5 — .githooks/pre-commit existe, é executável, e core.hooksPath aponta pra lá', () => {
   it('.githooks/pre-commit existe e é executável', () => {
     assert.ok(
@@ -111,8 +85,6 @@ describe('CA-4/CA-5 — .githooks/pre-commit existe, é executável, e core.hook
     assert.notEqual(mode & 0o111, 0, '.githooks/pre-commit existe mas não é executável (chmod +x)');
   });
 
-  // CA-9 por CONTEÚDO: o comando de instalação precisa estar documentado. Ao
-  // contrário de `core.hooksPath`, isto é versionado e vale em qualquer clone.
   it('CLAUDE.md documenta o comando de instalação do hook', () => {
     const canonical = readFileSync(join(REPO_ROOT, 'CLAUDE.md'), 'utf-8');
     assert.match(
@@ -123,10 +95,6 @@ describe('CA-4/CA-5 — .githooks/pre-commit existe, é executável, e core.hook
   });
 
   it('quando core.hooksPath ESTÁ instalado, resolve para um diretório com "pre-commit"', (t) => {
-    // `core.hooksPath` é estado LOCAL de máquina (.git/config), não conteúdo
-    // versionado — um clone limpo não o tem. Exigi-lo aqui reprovaria em CI e
-    // derrubaria o gate required de todo PR, que é o oposto do objetivo deste
-    // ticket. Leitura pura; nunca escrevemos no repo real.
     const cfg = spawnSync('git', ['config', '--get', 'core.hooksPath'], {
       cwd: REPO_ROOT,
       encoding: 'utf-8',
@@ -145,7 +113,6 @@ describe('CA-4/CA-5 — .githooks/pre-commit existe, é executável, e core.hook
   });
 });
 
-// ─── Blocker 2 — o filtro de staged precisa pegar delete e rename ───────────────────────────────
 describe('CA-4 — o gate roda também quando o commit só apaga ou renomeia um .ts', () => {
   it('o filtro de staged usa --diff-filter que inclui D e R', () => {
     const content = readFileSync(PRE_COMMIT_SCRIPT, 'utf-8');
@@ -163,44 +130,26 @@ describe('CA-4 — o gate roda também quando o commit só apaga ou renomeia um 
   });
 });
 
-// ─── Blocker 3 — sem pnpm no PATH o gate precisa FALHAR, não liberar ────────────────────────────
 describe('CA-4 — gate que não pôde rodar não aprova (fail-closed)', () => {
   it('o ramo "pnpm ausente" marca falha em vez de seguir', () => {
     const content = readFileSync(PRE_COMMIT_SCRIPT, 'utf-8');
-    // O else do `if [ "${HAVE_PNPM}" -eq 1 ]` é o caminho sem pnpm.
-    const elseBranch = content.slice(content.indexOf('  else'), content.indexOf('\n}'));
+    const start = content.indexOf('} else {');
+    const end = content.indexOf('\n}', start);
+    assert.ok(start >= 0 && end > start, 'o ramo "pnpm ausente" de run_pnpm_script não foi achado');
+    const elseBranch = content.slice(start, end);
     assert.match(
       elseBranch,
-      /FAILED=1/,
-      'sem pnpm no PATH o script precisa setar FAILED=1 — git hooks rodam em shell ' +
+      /\$FAILED = 1;/,
+      'sem pnpm no PATH o script precisa setar $FAILED = 1 — git hooks rodam em shell ' +
         'não-login, que não carrega o rc onde o fnm injeta o PATH do pnpm',
     );
   });
 });
 
-// ─── CA-4 — repositório isolado: gate vermelho recusa commit, gate verde aceita ─────────────────
-//
-// Contrato assumido (documentado no REPORT.md §"O que precisa existir para virar GREEN"): o W1
-// corrige `.claude/hooks/pre-commit-typecheck.sh` para calcular REPO_ROOT via
-// `git rev-parse --show-toplevel` (dinâmico — já é assim hoje) e usar esse valor diretamente como
-// diretório do projeto (sem concatenar ERP-CONTRACTS), e cria `.githooks/pre-commit` executável
-// que, direta ou indiretamente, aciona esse mesmo script. Por isso este fixture replica AMBOS os
-// arquivos (`.githooks/pre-commit` e `.claude/hooks/pre-commit-typecheck.sh`) na mesma estrutura
-// relativa dentro do repositório isolado — cobre tanto um `.githooks/pre-commit` autocontido quanto
-// um que delegue para `.claude/hooks/pre-commit-typecheck.sh` via `git rev-parse --show-toplevel`.
 describe('CA-4 — git commit é recusado com o gate vermelho e aceito com o gate verde (repo isolado)', () => {
-  // `scriptOverrides` permite variar QUAL gate fica vermelho sem duplicar o
-  // fixture. Por padrão só o `typecheck` é real (tsc); os outros três são fakes
-  // verdes — daí a lacuna que o review apontou em I-6, coberta pelo último caso.
   const buildFixtureRepo = (scriptOverrides: Readonly<Record<string, string>> = {}): string => {
-    // Espaço no nome DE PROPÓSITO: o clone real vive em "Área de trabalho", e um `--dir=${X}` sem
-    // aspas no hook partia esse caminho em dois — os quatro gates morriam com ENOENT. Sem espaço
-    // aqui, o GREEN abaixo continuaria passando com a expansão sem aspas de volta.
     const dir = mkdtempSync(join(tmpdir(), 'hrn blocking gate-'));
 
-    // `env` sanitizado além do `cwd`: dentro de um `git commit` o hook roda esta suíte com
-    // `GIT_DIR` exportado, e ele vence o `cwd` — estes cinco comandos reconfigurariam o
-    // repositório REAL. Ver `tests/support/git-fixture.ts`.
     const env = gitFixtureEnv();
     spawnSync('git', ['init', '-q'], { cwd: dir, env });
     spawnSync('git', ['config', 'user.email', 'w0-fixture@example.com'], { cwd: dir, env });
@@ -214,8 +163,8 @@ describe('CA-4 — git commit é recusado com o gate vermelho e aceito com o gat
 
     if (existsSync(PRE_COMMIT_SCRIPT)) {
       mkdirSync(join(dir, '.claude/hooks'), { recursive: true });
-      cpSync(PRE_COMMIT_SCRIPT, join(dir, '.claude/hooks/pre-commit-typecheck.sh'));
-      chmodSync(join(dir, '.claude/hooks/pre-commit-typecheck.sh'), 0o755);
+      cpSync(PRE_COMMIT_SCRIPT, join(dir, '.claude/hooks/pre-commit-typecheck.pl'));
+      chmodSync(join(dir, '.claude/hooks/pre-commit-typecheck.pl'), 0o755);
     }
 
     const noop = 'node -e "process.exit(0)"';
@@ -229,8 +178,6 @@ describe('CA-4 — git commit é recusado com o gate vermelho e aceito com o gat
             'format:check': noop,
             lint: noop,
             test: noop,
-            // Entre aspas: o script roda em `sh`, e um clone num caminho com espaço ("Área de
-            // trabalho") partia o caminho do tsc em dois — o GREEN falhava por ambiente, não por gate.
             typecheck: `"${TSC_BIN}" --noEmit`,
             ...scriptOverrides,
           },
@@ -306,15 +253,10 @@ describe('CA-4 — git commit é recusado com o gate vermelho e aceito com o gat
     }
   });
 
-  // I-6 do review: os casos acima variam só o `typecheck`, então a acumulação de
-  // FAILED em `run_pnpm_script` era exercitada num único dos 4 call sites. Foi
-  // essa lacuna que deixou o Blocker 3 (fail-open sem pnpm) passar pelo W0 e W1.
   it('QUALQUER gate vermelho recusa o commit — não só o typecheck', () => {
     if (!existsSync(GITHOOKS_PRE_COMMIT)) {
       assert.fail('.githooks/pre-commit ausente — pulando (ver teste de pré-condição)');
     }
-    // Só `format:check` vermelho; typecheck/lint/test verdes. Nenhum prettier real
-    // roda — o custo é um fork de `node -e`.
     const dir = buildFixtureRepo({ 'format:check': 'node -e "process.exit(1)"' });
     try {
       const r = commitFixture(dir, true, 'red: format quebrado, tipos ok');
@@ -333,5 +275,3 @@ describe('CA-4 — git commit é recusado com o gate vermelho e aceito com o gat
     }
   });
 });
-
-// ─── CA-1/CA-2 — hook Stop bloqueia com gate vermelho, libera com gate verde ─────────────────────

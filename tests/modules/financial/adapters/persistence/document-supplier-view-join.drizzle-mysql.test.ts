@@ -1,6 +1,3 @@
-// Integração: findPaged resolve fornecedor via LEFT JOIN fin_documents × fin_supplier_view (US2 #47).
-// GATE: MYSQL_INTEGRATION=1 (test:integration:financial). Valida o JOIN contra MySQL real.
-
 import { describe, before, after, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 import process from 'node:process';

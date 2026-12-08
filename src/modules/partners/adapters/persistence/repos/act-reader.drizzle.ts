@@ -1,9 +1,3 @@
-/**
- * Adapter Drizzle do `ActReader` (módulo partners) — LEITURA read-only.
- * SELECT → `actFromRow` + projeta legacyId/createdAt/updatedAt. Espelha
- * `supplier-reader.drizzle.ts`. ADR-0014 (só `par_*`). ADR-0020 (SELECT). Zero throw na borda.
- */
-
 import { eq } from 'drizzle-orm';
 import process from 'node:process';
 
@@ -17,9 +11,7 @@ import type { ActId } from '#src/modules/partners/domain/act/act-id.ts';
 import { actFromRow } from '../mappers/act.mapper.ts';
 import type { PartnersMysqlHandle } from '../drivers/mysql-driver.ts';
 
-export const createDrizzleActReader = (
-  handle: PartnersMysqlHandle, // eslint-disable-line @typescript-eslint/prefer-readonly-parameter-types
-): ActReader => {
+export const createDrizzleActReader = (handle: PartnersMysqlHandle): ActReader => {
   const { db, schema } = handle;
 
   const getById = async (id: ActId): Promise<Result<ActReadRecord | null, ActReaderError>> => {
@@ -38,7 +30,6 @@ export const createDrizzleActReader = (
       }
       return ok({
         act: mapped.value,
-        legacyId: row.legacyId,
         createdAt: row.createdAt,
         updatedAt: row.updatedAt,
       });
@@ -62,7 +53,6 @@ export const createDrizzleActReader = (
         }
         records.push({
           act: mapped.value,
-          legacyId: row.legacyId,
           createdAt: row.createdAt,
           updatedAt: row.updatedAt,
         });

@@ -1,9 +1,3 @@
-/**
- * Use case `createUserProfile` — cria o perfil de um usuário (1:1 com auth.User).
- * rehydrate userRef → `UserProfile.create` → guard de userRef já existente e cpf
- * duplicado → `save`. Tempo via `Clock`. Curried `(deps) => (cmd)`.
- */
-
 import { type Result, ok, err } from '#src/shared/index.ts';
 import type { Clock } from '#src/shared/ports/clock.ts';
 import * as UserRef from '#src/shared/kernel/user-ref.ts';

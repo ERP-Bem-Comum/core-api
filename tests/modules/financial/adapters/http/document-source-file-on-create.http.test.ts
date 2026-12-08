@@ -1,13 +1,3 @@
-/**
- * FIN-DOC-SOURCEFILE-CREATE — W0 (RED) — #577: anexar o comprovante NO create/save-draft, em UMA
- * chamada atômica, sem depender do ingest→rascunho-fantasma.
- *
- * Opção A (base64 no JSON) numa ROTA DEDICADA e SUB-SCOPADA (bodyLimit isolado, como o #62 fez com o
- * ingest octet-stream): POST /financial/documents/with-source-file. O comprovante nasce no MESMO
- * documento que o usuário salva (rascunho OU Open) → GET /:id expõe `attachment` e /:id/source-file
- * serve os bytes.
- */
-
 import { describe, it, before, after } from 'node:test';
 import { strict as assert } from 'node:assert';
 import type { preHandlerAsyncHookHandler } from 'fastify';
@@ -154,7 +144,6 @@ describe('FIN-DOC-SOURCEFILE-CREATE — anexar comprovante no create (#577)', ()
     const res = await createWithFile({
       asDraft: true,
       type: 'NFS-e',
-      // declara PDF mas manda XML → magic '%PDF' não casa
       sourceFile: { fileName: 'falso.pdf', mimeType: 'application/pdf', base64: XML_B64 },
     });
     assert.equal(res.statusCode >= 400 && res.statusCode < 500, true, res.body);

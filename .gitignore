@@ -56,6 +56,8 @@ handbook/guidelines/
 # Docker Compose secrets — arquivos com senhas locais
 # Pasta secrets/ é versionada (com .gitkeep); apenas os .txt dentro são ignorados
 /secrets/*.txt
+# Secrets do projeto de teste (`core-api-test`), escritos e removidos pelo runner de integração
+/secrets-test/
 
 # Override local do Compose (lido automaticamente por `docker compose`): cada dev
 # ajusta portas/mounts/profiles da sua máquina sem tocar o compose.yaml versionado.
@@ -74,6 +76,9 @@ cli-state.json
 *.db-shm
 *.sqlite
 *.sqlite-journal
+
+# Cache derivado da Tabela de Domínio do SPB (gerado pelo query-domain.pl a partir do .xls)
+.claude/skills/cnab240-bradesco/.cache/
 
 # Scratch directories de testes E2E — outputs, payloads de injeção, sqlite junk
 tests/reports/e2e-scratch/

@@ -1,13 +1,6 @@
-/**
- * FIN-LISTAGEM-TIMELINE — W0 RED da borda GET /api/v2/financial/documents (listagem real).
- *
- * Hoje o handler é STUB (devolve sempre { items: [], total: 0 }). Estes cenários criam documentos
- * e esperam o conjunto/total reais filtrados → FALHAM contra o stub (RED). Auth via hooks FAKE
- * (mesmo padrão de financial-documents.http.test.ts — sem rate-limit).
- */
-
 import { describe, it, before, after } from 'node:test';
 import { strict as assert } from 'node:assert';
+import { randomUUID } from 'node:crypto';
 import type { preHandlerAsyncHookHandler } from 'fastify';
 
 import { buildApp } from '#src/shared/http/app.ts';
@@ -40,7 +33,7 @@ const authorize =
 
 const nfseBody = (overrides: Record<string, unknown> = {}): Record<string, unknown> => ({
   type: 'NFS-e',
-  documentNumber: 'NFS-001',
+  documentNumber: `NFS-001-${randomUUID()}`,
   supplierRef: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
   paymentMethod: 'PIX',
   grossValueCents: '100000',
@@ -51,7 +44,6 @@ const nfseBody = (overrides: Record<string, unknown> = {}): Record<string, unkno
   ...overrides,
 });
 
-// UUID v4 válido e determinístico a partir de um seed hex curto (evita colisão de supplierRef entre casos).
 const newUuidLike = (seed: string): string => {
   const h = (seed + '0'.repeat(8)).slice(0, 8);
   return `${h}-0000-4000-8000-000000000000`;
@@ -132,7 +124,6 @@ describe('FIN-LISTAGEM-TIMELINE — GET /api/v2/financial/documents (listagem re
     assert.equal(res.statusCode, 400, res.body);
   });
 
-  // ── #47/US1: enriquecimento do item (campos locais) ────────────────────────
   it('CT-DTO-01: item traz series, grossValueCents, paymentMethod, contractRef', async () => {
     const SUP = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc';
     const CONTRACT = 'dddddddd-dddd-4ddd-8ddd-dddddddddddd';
@@ -179,7 +170,6 @@ describe('FIN-LISTAGEM-TIMELINE — GET /api/v2/financial/documents (listagem re
     assert.equal(item.contractRef, null);
   });
 
-  // ── #167/FIN-DOC-SEARCH: busca textual `q` (driver memory → só documentNumber) ────
   it('CA1 (#167): q filtra por documentNumber (contains, case-insensitive)', async () => {
     await post(nfseBody({ documentNumber: 'QSEARCH-ALPHA-001', supplierRef: newUuidLike('a1') }));
     await post(nfseBody({ documentNumber: 'QSEARCH-BETA-002', supplierRef: newUuidLike('b2') }));
@@ -218,7 +208,6 @@ describe('FIN-LISTAGEM-TIMELINE — GET /api/v2/financial/documents (listagem re
   it('CA3 (#167): q trimado; vazio/só-espaços → 400; wildcards são literais (escapados)', async () => {
     await post(nfseBody({ documentNumber: 'QTRIM-500', supplierRef: newUuidLike('d5') }));
 
-    // trim nas bordas
     const trimmed = await list(`?q=${encodeURIComponent('  QTRIM  ')}&pageSize=100`);
     assert.equal(trimmed.statusCode, 200, trimmed.body);
     assert.ok(
@@ -226,17 +215,14 @@ describe('FIN-LISTAGEM-TIMELINE — GET /api/v2/financial/documents (listagem re
       'termo com espaços deve ser trimado',
     );
 
-    // vazio e só-espaços → 400 (min 1 após trim)
     assert.equal((await list('?q=')).statusCode, 400);
     assert.equal((await list(`?q=${encodeURIComponent('   ')}`)).statusCode, 400);
 
-    // wildcard `%` é literal (escapado): nenhum documentNumber contém '%' → total 0
     const pct = await list(`?q=${encodeURIComponent('%')}&pageSize=100`);
     assert.equal(pct.statusCode, 200, pct.body);
     assert.equal((pct.json() as { total: number }).total, 0, '% deve ser literal, não coringa');
   });
 
-  // ── #164/FIN-DOC-LIST-FILTERS: valor/contrato/programa/multi-valor + ordenação ────
   it('CA1 (#164): valorMin/valorMax filtra por valor líquido (faixa inclusiva)', async () => {
     const SUP = newUuidLike('f1');
     await post(

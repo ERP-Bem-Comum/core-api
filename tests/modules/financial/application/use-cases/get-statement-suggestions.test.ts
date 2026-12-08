@@ -45,10 +45,10 @@ describe('financial/application/get-statement-suggestions (#174)', () => {
       const items = r.value.items;
       assert.equal(items.length, 2);
       const t1 = items.find((i) => i.transactionId === 't1');
-      assert.equal(t1?.topBand, 'alta'); // top (score 90)
+      assert.equal(t1?.topBand, 'alta');
       assert.equal(t1?.topScore, 90);
       const t2 = items.find((i) => i.transactionId === 't2');
-      assert.equal(t2?.topBand, null); // conciliada → sem palpite
+      assert.equal(t2?.topBand, null);
       assert.equal(t2?.topScore, null);
     }
   });

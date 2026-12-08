@@ -2,11 +2,7 @@ import { type Result, ok, err } from '../primitives/result.ts';
 import { isUuidV4 } from '../utils/id.ts';
 import type { Brand } from '../primitives/brand.ts';
 
-/**
- * String marcada com a brand `'UserRef'`, tipo do valor que {@link rehydrate}
- * devolve no `ok`. É atribuível a `string`, mas uma string crua não é
- * atribuível a `UserRef`.
- */
+/** String marcada com a brand `'UserRef'`, tipo do valor que {@link rehydrate} devolve no `ok`. */
 export type UserRef = Brand<string, 'UserRef'>;
 
 /**

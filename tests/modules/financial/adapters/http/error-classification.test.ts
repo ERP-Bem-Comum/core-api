@@ -1,12 +1,3 @@
-/**
- * FIN-HTTP-ERROR-PUBLIC-CODE — W0 RED (#52, OWASP API8:2023).
- *
- * Classificação de erro de domínio → status HTTP + code público + mensagem PT-BR.
- * RED enquanto `error-mapping.ts` não existir (a lógica vive hoje inline no plugin).
- * Cobre os 2 bugs de mapeamento: `partner-ref-invalid` (deve 400) e
- * `timeline-document-not-found` (deve 404) — hoje ambos caem em 422.
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 
@@ -19,17 +10,17 @@ import {
 describe('error-mapping — status HTTP por slug (#52)', () => {
   const cases: readonly (readonly [string, number])[] = [
     ['document-not-found', 404],
-    ['timeline-document-not-found', 404], // bug-fix (hoje 422)
+    ['timeline-document-not-found', 404],
     ['document-version-conflict', 409],
     ['invalid-state-transition', 409],
-    ['partner-ref-invalid', 400], // bug-fix (hoje 422)
-    ['user-ref-invalid', 400], // W2-F3: ref inválida é bad-request
+    ['partner-ref-invalid', 400],
+    ['user-ref-invalid', 400],
     ['financial-ref-invalid', 400],
     ['document-id-invalid', 400],
     ['net-value-not-positive', 422],
     ['document-incomplete', 422],
     ['document-repository-failure', 503],
-    ['timeline-repository-failure', 503], // W2-F2: falha de infra é 503, não 422
+    ['timeline-repository-failure', 503],
     ['outbox-append-failed', 503],
   ];
   for (const [slug, status] of cases) {
@@ -78,18 +69,6 @@ describe('error-mapping — mensagem PT-BR nunca vaza o slug (#52)', () => {
   }
 });
 
-/*
- * As lacunas da conta-cedente (#856) — e por que elas precisam de bloco próprio.
- *
- * ⚠️ O mapa de mensagens é `ReadonlySet` + objeto, NÃO união exaustiva: o compilador não cobra a
- * linha, e um slug sem entrada sai no fallback genérico. Quem gerar remessa com a agência
- * malformada leria "erro interno" para um dado que ele mesmo corrige na tela — que é exatamente o
- * defeito de UX que a #722 fechou para o convênio e que estes slugs poderiam reintroduzir.
- *
- * O bloco também vigia a DISTINÇÃO: os dois da inscrição terminam em ações opostas — o ausente se
- * resolve no cadastro, o alfanumérico não se resolve em lugar nenhum do ERP e manda escalar ao
- * banco. Uma mensagem só serviria mal às duas.
- */
 describe('error-mapping — as lacunas da conta-cedente têm mensagem própria (#856)', () => {
   const slugs = [
     'cedente-agency-missing',
@@ -118,14 +97,6 @@ describe('error-mapping — as lacunas da conta-cedente têm mensagem própria (
   });
 });
 
-// Os dois conflitos de CAS por título nasceram como UM slug só, e a mensagem — escrita para a baixa
-// — chegava a quem tinha tentado reagendar. O gate não pegou: os testes da borda asseram
-// `error.code`, e é a decisão certa (acoplar teste a string de UX é frágil). O efeito colateral é
-// que NADA neste repositório verifica se o texto ao humano corresponde à operação que ele descreve.
-//
-// Este bloco é a rede mínima dessa classe: não assere o CONTEÚDO das frases — que pode ser
-// reescrito à vontade —, e sim que elas continuam SENDO DUAS. Colapsar os slugs, apagar uma das
-// mensagens (as duas cairiam no mesmo fallback genérico) ou copiar uma sobre a outra falha aqui.
 describe('error-mapping — os dois conflitos de título falam de operações diferentes', () => {
   const PAYMENT = 'payable-payment-conflict';
   const RESCHEDULE = 'payable-reschedule-conflict';
@@ -151,9 +122,6 @@ describe('error-mapping — os dois conflitos de título falam de operações di
   });
 
   it('nenhuma das duas caiu no fallback genérico do code', () => {
-    // Se a entrada de um slug for removida do mapa, `toPublicMessage` devolve o fallback do code
-    // público — e como os dois compartilham o code, as duas mensagens voltariam a ser iguais. Este
-    // caso nomeia esse modo de falha para que a mensagem de erro aponte a causa, não o sintoma.
     const genericForConflict = toPublicMessage('slug-que-nao-existe-no-mapa-de-conflito');
     assert.notEqual(toPublicMessage(PAYMENT), genericForConflict);
     assert.notEqual(toPublicMessage(RESCHEDULE), genericForConflict);

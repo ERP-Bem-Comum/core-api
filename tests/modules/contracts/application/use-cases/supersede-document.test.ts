@@ -1,19 +1,3 @@
-/**
- * W0 (RED) - Tests para supersedeDocument use case.
- *
- * Ticket: CTR-USECASE-SUPERSEDE-DOCUMENT.
- *
- * Cobre CA-SUP1..SUP6:
- *   SUP1 - happy path -> ok com Superseded
- *   SUP2 - documentId inexistente -> document-not-found
- *   SUP3 - supersededByDocumentId inexistente -> supersede-target-not-found
- *   SUP4 - documento ja deletado -> document-already-deleted
- *   SUP5 - documento ja substituido -> document-already-superseded
- *   SUP6 - byDocId === documentId -> document-supersede-self (do domain)
- *
- * ASCII puro.
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 

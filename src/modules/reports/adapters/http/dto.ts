@@ -1,4 +1,3 @@
-/** Mapeadores application -> DTO HTTP. */
 import type { TeamMember } from '../../application/ports/team-report-read.ts';
 import type { TeamDemographics } from '../../application/ports/team-demographics-read.ts';
 import type { SupplierWithoutContract } from '../../application/ports/suppliers-without-contract-read.ts';
@@ -26,7 +25,6 @@ export const teamToDto = (members: readonly TeamMember[]): TeamReportResponseDto
   team: members.map((m) => ({ ...m, pwdTypes: [...m.pwdTypes] })),
 });
 
-// REP-1 demográficos: cópia rasa dos 3 vetores de contagem. Nenhum campo por pessoa entra aqui.
 export const teamDemographicsToDto = (
   demographics: TeamDemographics,
 ): TeamDemographicsResponseDto => ({
@@ -40,7 +38,6 @@ export const suppliersWithoutContractToDto = (
   rows: readonly SupplierWithoutContract[],
   labels: ReadonlyMap<string, string>,
 ): SuppliersWithoutContractResponseDto => ({
-  // #694: costura o rótulo do plano (budget-plans/public-api). Sem plano/costura → null.
   suppliers: rows.map((s) => ({
     ...s,
     budgetPlanName: s.budgetPlanRef !== null ? (labels.get(s.budgetPlanRef) ?? null) : null,
@@ -53,10 +50,6 @@ export const paymentPositionToDto = (
   positions: rows.map((p) => ({ ...p })),
 });
 
-// REP (#590 · Slice A): traduz as linhas EN internas (`realizedCents`…) para o shape LEGADO
-// (`REALIZED`/`Category_id`…) e monta o envelope `{ Receivables, Payables }`. `Receivables` é SEMPRE
-// `[]` (financial é payables-centric — A-Receber não existe no modelo, #179). `Category_id`/
-// `SubCategory_id` recebem os refs (UUID string do nosso domínio; no legado eram integer).
 export const cashflowToDto = (rows: readonly CashflowRow[]): CashflowResponseDto => ({
   Receivables: [],
   Payables: rows.map((r) => ({
@@ -69,9 +62,6 @@ export const cashflowToDto = (rows: readonly CashflowRow[]): CashflowResponseDto
   })),
 });
 
-// REP (#590 · Slice B): série temporal — traduz as linhas EN datadas para o shape LEGADO das 7
-// chaves (as 6 do Slice A + `Installments_dueDate`). Sem envelope: ARRAY plano de linhas datadas
-// (o front monta a linha do tempo). `Category_id`/`SubCategory_id` recebem os refs (UUID string).
 export const cashflowChartToDto = (rows: readonly CashflowChartRow[]): CashflowChartResponseDto =>
   rows.map((r) => ({
     Category_id: r.categoryRef,
@@ -83,9 +73,6 @@ export const cashflowChartToDto = (rows: readonly CashflowChartRow[]): CashflowC
     Installments_dueDate: r.installmentsDueDate,
   }));
 
-// REP-6 (#442 · Slice A/B/C): a página do port já tem exatamente o shape do DTO (string/number/null
-// + os objetos `pixKey`/`bankAccount` do Slice C). Cópia estrutural rasa das linhas planas (o port é
-// Readonly aninhado → arrays mutáveis no DTO; pix/banco copiados por referência, serializados iguais).
 export const generalReportToDto = (page: GeneralReportPage): GeneralReportResponseDto => ({
   items: page.items.map((r) => ({ ...r })),
   page: page.page,
@@ -93,23 +80,13 @@ export const generalReportToDto = (page: GeneralReportPage): GeneralReportRespon
   total: page.total,
 });
 
-// REP-3 (#446 Slice C): aninha as rows planas (PLANO × cc × mês) em AnalysisReport
-// (Plano Orçamentário → itens[] mensais + costCenters[] folha). Agrupamento estável (ordem de 1ª
-// ocorrência). O `name` da raiz é o RÓTULO do plano, costurado a partir de `labels` (id → rótulo)
-// resolvido no `budget-plans`; plano sem ref (budgetPlanRef null) ou id fora do map → `name: null`
-// (gracioso, como o grupo sem-CC na folha).
 export const analysisToReport = (
   rows: readonly AnalysisRow[],
   labels: ReadonlyMap<string, string>,
 ): AnalysisReportResponseDto => {
   const totalValueOfPeriod = rows.reduce((sum, r) => sum + r.totalCents, 0);
 
-  const byPlan = new Map<string | null, AnalysisRow[]>();
-  for (const r of rows) {
-    const bucket = byPlan.get(r.budgetPlanRef);
-    if (bucket === undefined) byPlan.set(r.budgetPlanRef, [r]);
-    else bucket.push(r);
-  }
+  const byPlan = Map.groupBy(rows, (r) => r.budgetPlanRef);
 
   const data = [...byPlan.entries()].map(([budgetPlanRef, planRows]) => {
     const total = planRows.reduce((sum, r) => sum + r.totalCents, 0);
@@ -123,18 +100,16 @@ export const analysisToReport = (
       total: monthTotal,
     }));
 
-    // #446 Gap 3 (Slice A, preservado): acumula a série mensal PRÓPRIA de cada Centro de Custo (folha
-    // da matriz), não só o total — a projeção já entrega o grão cc × mês; aqui ele não é achatado.
     const ccTotals = new Map<
       string | null,
       { name: string | null; total: number; months: Map<string, number> }
     >();
     for (const r of planRows) {
-      let cur = ccTotals.get(r.costCenterRef);
-      if (cur === undefined) {
-        cur = { name: r.costCenterName, total: 0, months: new Map() };
-        ccTotals.set(r.costCenterRef, cur);
-      }
+      const cur = ccTotals.getOrInsertComputed(r.costCenterRef, () => ({
+        name: r.costCenterName,
+        total: 0,
+        months: new Map(),
+      }));
       cur.total += r.totalCents;
       cur.months.set(r.monthYear, (cur.months.get(r.monthYear) ?? 0) + r.totalCents);
     }
@@ -154,8 +129,6 @@ export const analysisToReport = (
   return { totalValueOfPeriod, data };
 };
 
-// REALIZED (S6 · #502): a árvore do port já tem exatamente o shape do DTO (só string/number). O
-// mapper reconstrói arrays MUTÁVEIS (o port é Readonly aninhado) sem alterar valor — cópia estrutural.
 export const realizedToDto = (report: RealizedReport): RealizedReportResponseDto => ({
   totalExpected: report.totalExpected,
   totalRealized: report.totalRealized,
@@ -186,8 +159,6 @@ export const realizedToDto = (report: RealizedReport): RealizedReportResponseDto
   })),
 });
 
-// DASH-F4 (#112): a série do port já tem exatamente o shape do DTO (só string/number). Cópia
-// estrutural rasa dos 12 pontos (o port é Readonly aninhado → array mutável no DTO, sem alterar valor).
 export const dashboardRealizedToDto = (
   chart: DashboardRealizedChart,
 ): DashboardRealizedResponseDto => ({
@@ -196,7 +167,6 @@ export const dashboardRealizedToDto = (
   chart: chart.chart.map((p) => ({ ...p })),
 });
 
-// REP-3 (#446 Slice C): resumo por PLANO Orçamentário (raiz). `name` = rótulo costurado de `labels`.
 export const analysisToChart = (
   rows: readonly AnalysisRow[],
   labels: ReadonlyMap<string, string>,

@@ -1,8 +1,3 @@
-/**
- * #175 — borda HTTP: GET /statement-transactions/:id/reconciliation (lookup da conciliação ativa).
- * Smoke: rota existe + RBAC + use-case roda. Sem conciliação → 404; sem reconciliation:read → 403.
- */
-
 import { describe, it, before, after } from 'node:test';
 import { strict as assert } from 'node:assert';
 import type { preHandlerAsyncHookHandler } from 'fastify';

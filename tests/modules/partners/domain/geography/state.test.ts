@@ -49,7 +49,6 @@ describe('catálogo de UFs', () => {
     const siglas = states.map((s) => s.abbreviation as unknown as string);
     const ordered = [...siglas].sort((a, b) => a.localeCompare(b));
     assert.deepEqual(siglas, ordered);
-    // inclui DF (Distrito Federal) além dos 26 estados
     assert.ok(siglas.includes('DF'));
   });
 

@@ -5,7 +5,6 @@ import type {
   CategoryReadPort,
 } from '../../../application/ports/category-read.ts';
 
-// Read store in-memory (testes/seed): omite inativos, ordena por (group, name). Read-only.
 const byGroupThenName = (a: Category, b: Category): number =>
   a.group === b.group ? a.name.localeCompare(b.name) : a.group.localeCompare(b.group);
 

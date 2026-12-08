@@ -2,7 +2,6 @@ import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 
 import { isErr } from '#src/shared/index.ts';
-// W0 RED: o adapter ofx-parser ainda não existe.
 import { parseOfx } from '#src/modules/financial/adapters/statement-parsers/ofx-parser.ts';
 
 const OFX = `<OFX>
@@ -17,7 +16,6 @@ const OFX = `<OFX>
 </STMTRS></STMTTRNRS></BANKMSGSRSV1>
 </OFX>`;
 
-// Critérios em .claude/.pipeline/FIN-RECON-PARSERS/000-request.md (CA1, CA3, CA4, CA6).
 describe('financial/adapters/statement-parsers/ofx-parser', () => {
   it('CA1: OFX válido → 2 transações com FITID nativo e campos mapeados', () => {
     const r = parseOfx(OFX);

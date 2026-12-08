@@ -1,8 +1,3 @@
-// BDG-BUDGET-CALC (#317) + BGP-MONTH-PERSIST (#413) — suíte parametrizada do
-// BudgetResultRepository. Roda contra o adapter in-memory e o Drizzle/MySQL (paridade de
-// comportamento — CA9). Verifica round-trip (save+list), isolamento por orçamento (CA3 do #317),
-// delete por orçamento (CA4 do #317) e, desde o #413, a dimensão mês + o upsert idempotente.
-// Backend-agnóstica.
 import { describe, it, beforeEach, afterEach } from 'node:test';
 import { strict as assert } from 'node:assert';
 
@@ -22,7 +17,7 @@ export interface BudgetResultRepoFactory {
   make: () => Promise<{ repo: BudgetResultRepository; teardown?: () => Promise<void> }>;
 }
 
-const IPCA_INPUT: CalcModelInput = { kind: 'IPCA', baseValueInCents: 100000, ipca: 4.5 }; // -> 104500
+const IPCA_INPUT: CalcModelInput = { kind: 'IPCA', baseValueInCents: 100000, ipca: 4.5 };
 
 type LogisticsInput = Extract<CalcModelInput, { kind: 'DESPESAS_LOGISTICAS' }>;
 
@@ -63,7 +58,6 @@ const LOG_MAX_MINUS_9E15 = logistics({
   airfareInCents: 40_991,
 });
 
-// Fixture: o VO tem suíte própria; aqui um mês inválido é erro de teste, não de domínio.
 const month = (raw: number) => {
   const m = ExerciseMonth.parse(raw);
   assert.ok(isOk(m), `fixture inválida: mês ${raw}`);
@@ -165,10 +159,6 @@ export const runBudgetResultRepositoryContract = (
       assert.equal(list.value.length, 0);
     });
 
-    // ─── #413: dimensão mês + upsert idempotente ────────────────────────────────
-
-    // CA2 — o coração desta fatia. ANTES do #413 o repo fazia INSERT puro sem UNIQUE: recalcular
-    // gravava linha duplicada e o total por Rede contava EM DOBRO. Este teste trava o defeito.
     it('CA2: recalcular o mesmo (budget, subcategoria, mês) ATUALIZA — não duplica', async () => {
       const budgetId = BudgetIdMod.generate();
       const subcategoryId = SubcategoryId.generate();
@@ -176,7 +166,6 @@ export const runBudgetResultRepositoryContract = (
       const primeiro = makeResult(budgetId, 'IPCA', IPCA_INPUT, 3, subcategoryId);
       assert.ok(isOk(await repo.save(primeiro)));
 
-      // mesmo alvo, outro valor de entrada -> 250000 * 1.0 = 250000
       const recalculo = makeResult(
         budgetId,
         'IPCA',
@@ -191,7 +180,6 @@ export const runBudgetResultRepositoryContract = (
       assert.equal(list.value.length, 1, 'recálculo deve atualizar, não inserir 2ª linha');
       assert.equal(list.value[0]?.value.cents, 250000);
       assert.equal(list.value[0]?.month, 3);
-      // o id da linha existente é preservado — o upsert não troca a identidade da linha
       assert.equal(String(list.value[0]?.id), String(primeiro.id));
     });
 
@@ -231,7 +219,6 @@ export const runBudgetResultRepositoryContract = (
         );
       }
 
-      // só março muda
       assert.ok(
         isOk(
           await repo.save(
@@ -256,9 +243,6 @@ export const runBudgetResultRepositoryContract = (
       assert.equal(byMonth.get(4), 104500, 'abril intacto');
     });
 
-    // Blocker do W2: o `save` devolve o que foi EFETIVAMENTE persistido, não o que se pediu para
-    // persistir. No recálculo o upsert preserva o id existente — se o repo devolvesse a entrada, a
-    // response 201 traria um id que não existe no banco.
     it('save devolve o registro persistido: no recálculo, o id é o da linha existente', async () => {
       const budgetId = BudgetIdMod.generate();
       const subcategoryId = SubcategoryId.generate();
@@ -278,7 +262,6 @@ export const runBudgetResultRepositoryContract = (
       const savedAgain = await repo.save(recalculo);
       assert.ok(isOk(savedAgain));
 
-      // o id devolvido é o da linha existente — NÃO o gerado agora
       assert.equal(
         String(savedAgain.value.id),
         String(primeiro.id),
@@ -288,7 +271,6 @@ export const runBudgetResultRepositoryContract = (
       assert.equal(savedAgain.value.value.cents, 250000, 'valor atualizado');
       assert.equal(savedAgain.value.month, 3);
 
-      // e bate com o que está no banco
       const list = await repo.listByBudgetId(budgetId);
       assert.ok(isOk(list));
       assert.equal(list.value.length, 1);
@@ -305,13 +287,11 @@ export const runBudgetResultRepositoryContract = (
       assert.equal(list.value.length, 2, 'subcategorias diferentes -> linhas diferentes');
     });
 
-    // BGP-BUDGET-TOTAL-DERIVED (#458). `sumByBudgetIds` é o que evita o N+1 da lista: uma agregação
-    // (SUM ... GROUP BY budget_id) para a página inteira, em vez de um listByBudgetId por plano/rede.
     describe('sumByBudgetIds (#458)', () => {
       it('soma value_cents por orçamento, de vários meses', async () => {
         const b1 = BudgetIdMod.generate();
-        assert.ok(isOk(await repo.save(makeResult(b1, 'IPCA', IPCA_INPUT, 1)))); // 104500
-        assert.ok(isOk(await repo.save(makeResult(b1, 'IPCA', IPCA_INPUT, 2)))); // 104500
+        assert.ok(isOk(await repo.save(makeResult(b1, 'IPCA', IPCA_INPUT, 1))));
+        assert.ok(isOk(await repo.save(makeResult(b1, 'IPCA', IPCA_INPUT, 2))));
 
         const sums = await repo.sumByBudgetIds([b1]);
         assert.ok(isOk(sums));
@@ -349,9 +329,9 @@ export const runBudgetResultRepositoryContract = (
       it('agrupa por orçamento e não vaza entre eles', async () => {
         const b1 = BudgetIdMod.generate();
         const b2 = BudgetIdMod.generate();
-        assert.ok(isOk(await repo.save(makeResult(b1, 'IPCA', IPCA_INPUT, 1)))); // 104500
-        assert.ok(isOk(await repo.save(makeResult(b2, 'IPCA', IPCA_INPUT, 1)))); // 104500
-        assert.ok(isOk(await repo.save(makeResult(b2, 'IPCA', IPCA_INPUT, 2)))); // 104500
+        assert.ok(isOk(await repo.save(makeResult(b1, 'IPCA', IPCA_INPUT, 1))));
+        assert.ok(isOk(await repo.save(makeResult(b2, 'IPCA', IPCA_INPUT, 1))));
+        assert.ok(isOk(await repo.save(makeResult(b2, 'IPCA', IPCA_INPUT, 2))));
 
         const sums = await repo.sumByBudgetIds([b1, b2]);
         assert.ok(isOk(sums));

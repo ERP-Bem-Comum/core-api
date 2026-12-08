@@ -1,13 +1,3 @@
-/**
- * Plugin HTTP do recurso Programas (ADR-0006/0025/0027/0033). Encapsula `/programs`; o root
- * registra sob `/api/v1` (espelho do legado). Espelha `partners/adapters/http/supplier-plugin.ts`.
- *
- * 7 rotas: lista paginada + criar + detalhe + editar (PUT, optimistic-lock) + desativar +
- * reativar + upload de logo. Escritas retornam o recurso no corpo (POST 201, demais 200).
- * Upload binário via content-type específico (image/png|jpeg|webp) com parser dedicado —
- * sem `@fastify/multipart`: tipo não suportado -> 415; payload > 5 MiB -> 413 (bodyLimit).
- */
-
 import type { FastifyPluginAsync, FastifyReply, preHandlerAsyncHookHandler } from 'fastify';
 import type {
   FastifyPluginAsyncZodOpenApi,
@@ -39,12 +29,9 @@ export type ProgramsHttpHooks = Readonly<{
   authorize: (permissionName: string) => preHandlerAsyncHookHandler;
 }>;
 
-// Parser dedicado do upload de logo: corpo opaco -> `Buffer`, teto 5 MiB (FR-021). `bodyLimit`
-// por content-type preserva o global de 1 MiB nas demais rotas.
 const LOGO_MIME_TYPES = ['image/png', 'image/jpeg', 'image/webp'] as const;
 const MAX_LOGO_BYTES = 5 * 1024 * 1024;
 
-// Erro de escrita -> status. Default 422 (invariante de domínio: nome/sigla).
 const WRITE_ERROR_STATUS: Readonly<Record<string, number>> = {
   'program-not-found': 404,
   'program-sigla-duplicated': 409,
@@ -65,9 +52,6 @@ const WRITE_ERROR_STATUS: Readonly<Record<string, number>> = {
 
 const writeErrorStatus = (code: string): number => WRITE_ERROR_STATUS[code] ?? 422;
 
-// PRG-LOGO-CONTENT: status dos erros de `getProgramLogo` (GET de bytes). `logo-object-missing`
-// (logoKey aponta objeto que sumiu do storage) e 404 como "sem logo": o front cai no placeholder;
-// 503 fica so para indisponibilidade real. Espelha PHOTO_GET_ERROR_STATUS.
 const LOGO_GET_ERROR_STATUS = {
   'program-id-invalid': 400,
   'program-not-found': 404,
@@ -99,7 +83,6 @@ const programsRoutes =
       );
     }
 
-    // GET /programs — lista paginada + busca (FR-011).
     scope.route({
       method: 'GET',
       url: '/programs',
@@ -110,7 +93,6 @@ const programsRoutes =
       } satisfies FastifyZodOpenApiSchema,
       handler: async (req, reply) => {
         const q = req.query;
-        // exactOptionalPropertyTypes: só inclui search/status quando presentes.
         const query: ListProgramsQuery = {
           page: q.page,
           limit: q.limit,
@@ -128,7 +110,6 @@ const programsRoutes =
       },
     });
 
-    // POST /programs — criar. 201 + Location + corpo (programa).
     scope.route({
       method: 'POST',
       url: '/programs',
@@ -148,7 +129,6 @@ const programsRoutes =
       },
     });
 
-    // GET /programs/:id — detalhe.
     scope.route({
       method: 'GET',
       url: '/programs/:id',
@@ -164,7 +144,6 @@ const programsRoutes =
       },
     });
 
-    // PUT /programs/:id — editar (optimistic-lock via `version`). 200 + corpo.
     scope.route({
       method: 'PUT',
       url: '/programs/:id',
@@ -181,7 +160,6 @@ const programsRoutes =
       },
     });
 
-    // POST /programs/:id/deactivate — desativar (guarda de estado, sem version). 200 + corpo.
     scope.route({
       method: 'POST',
       url: '/programs/:id/deactivate',
@@ -197,7 +175,6 @@ const programsRoutes =
       },
     });
 
-    // POST /programs/:id/reactivate — reativar (guarda de estado, sem version). 200 + corpo.
     scope.route({
       method: 'POST',
       url: '/programs/:id/reactivate',
@@ -213,7 +190,6 @@ const programsRoutes =
       },
     });
 
-    // POST /programs/:id/logo — upload binário (image/png|jpeg|webp; ≤ 5 MiB). 200 + { logoKey }.
     scope.route({
       method: 'POST',
       url: '/programs/:id/logo',
@@ -223,7 +199,6 @@ const programsRoutes =
         response: { 200: logoUploadedSchema },
       } satisfies FastifyZodOpenApiSchema,
       handler: async (req, reply) => {
-        // Corpo opaco entregue como `Buffer` pelo parser dedicado (ver topo).
         const bytes = req.body as unknown as Buffer;
         const mimeType = (req.headers['content-type'] ?? '').split(';')[0]?.trim() ?? '';
         const result = await deps.uploadProgramLogo({
@@ -236,9 +211,6 @@ const programsRoutes =
       },
     });
 
-    // GET /programs/:id/logo — bytes do logo (PRG-LOGO-CONTENT). Mesma `program:read` do detalhe.
-    // Corpo binario (sem `response` schema — mesma convencao do GET /me/photo e documents/:id/content).
-    // Cache: o hook onSend global do buildApp ja forca `no-store` em /api/* (nao redefinir aqui).
     scope.route({
       method: 'GET',
       url: '/programs/:id/logo',

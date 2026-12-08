@@ -2,9 +2,6 @@ import { type Result, ok, err } from '../../../../shared/primitives/result.ts';
 import { immutable } from '../../../../shared/primitives/immutable.ts';
 import * as Money from '../../../../shared/kernel/money.ts';
 
-// Imposto registrado: apenas LIDO/registrado. NUNCA gera filho, NUNCA abate do líquido (R1/R9).
-// Inclui os da Reforma Tributária (CBS, IBS Municipal, IBS Estadual) — leitura apenas.
-
 export type RegisteredTaxType =
   | 'ICMS'
   | 'IPI'

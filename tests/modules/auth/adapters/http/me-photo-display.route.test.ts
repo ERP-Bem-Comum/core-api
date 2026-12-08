@@ -1,12 +1,3 @@
-/**
- * W0 (RED) - GET /api/v1/me/photo (USR-ME-PHOTO-DISPLAY).
- *
- * DEVE FALHAR em W0 - a rota GET nao existe (so PUT/DELETE do USR-ME-PHOTO). Serve os bytes da
- * propria foto (proxy de exibicao via BFF/server function, espelho do documents/:id/content):
- * 200 com Content-Type real + Cache-Control private/no-store; 404 sem foto; 401 sem token.
- * Driver memory. fastify.inject. ASCII puro.
- */
-
 import { describe, it, before, after } from 'node:test';
 import { strict as assert } from 'node:assert';
 
@@ -22,7 +13,6 @@ const STRONG = 'Str0ng-Passphrase-2026!';
 const WITH_PHOTO = 'with.photo.display@example.com';
 const NO_PHOTO = 'no.photo.display@example.com';
 
-// PNG minimo: assinatura + corpo arbitrario (magicBytesMatch confere so o inicio).
 const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0xaa, 0xbb, 0xcc, 0xdd]);
 
 type AppHandle = Awaited<ReturnType<typeof buildApp>>;
@@ -113,8 +103,6 @@ describe('USR-ME-PHOTO-DISPLAY — GET /api/v1/me/photo', () => {
       headers: { authorization: `Bearer ${token}` },
     });
     assert.equal(res.statusCode, 200);
-    // `no-store` proibe QUALQUER cache (compartilhado ou privado) — mais forte que `private`.
-    // Vem do hook onSend global do buildApp (src/shared/http/app.ts), nao do handler.
     const cache = res.headers['cache-control'] ?? '';
     assert.ok(cache.includes('no-store'), `cache-control sem no-store: "${cache}"`);
   });

@@ -1,8 +1,6 @@
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 
-// W0 RED (020-fin-categorization-ref · US3): o read store in-memory ainda não existe.
-// `ProgramReadPort.list()` (data-model.md:41) devolve a projeção `{ id, name }` (stub seedado).
 import { createInMemoryProgramReadStore } from '#src/modules/financial/adapters/persistence/repos/program-read.in-memory.ts';
 
 describe('financial/adapters — program-read in-memory', () => {

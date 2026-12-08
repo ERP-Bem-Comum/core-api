@@ -1,10 +1,3 @@
-/**
- * Adapter FAKE de PasswordHasher (modulo auth) - sha256 + timingSafeEqual (node:crypto).
- *
- * Determinístico e one-way, ZERO dep, para testes/CLI/use cases. NAO e argon2 — nao usar em producao.
- * NAO armazena a senha em claro (sha256 e one-way). ASCII puro.
- */
-
 import { createHash, timingSafeEqual } from 'node:crypto';
 import { ok, err } from '../../../../shared/primitives/result.ts';
 import * as PasswordHash from '../../domain/credential/password-hash.ts';

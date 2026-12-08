@@ -79,7 +79,7 @@ describe('financial/domain/document — adjust (US4: ajuste em Aberto)', () => {
     assert.equal(isOk(r), true);
     if (r.ok) {
       assert.equal(r.value.document.status, 'Open');
-      assert.equal(r.value.document.netValue.cents, 79000); // 100000-5000-16500+500
+      assert.equal(r.value.document.netValue.cents, 79000);
       assert.equal(r.value.payables.parent.value.cents, 79000);
       const iss = r.value.payables.children.find((c) => c.retentionType === 'ISS');
       assert.equal(iss?.value.cents, 4000);

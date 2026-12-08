@@ -1,13 +1,3 @@
-/**
- * FIN-SUPPLIER-VIEW-APPLY · W0 — aplicação de evento de fornecedor no read-model (US2 #47).
- *
- * `applySupplierEvent({ store })({ eventType, payload })`: filtra `SupplierRegistered`/`SupplierEdited`
- * (demais → skip/ok), parseia o payload de integração (ADR-0043) e faz `store.upsert` (o guard de
- * recência vive no store). Payload malformado → erro (worker faz retry/DLQ).
- *
- * DEVE FALHAR em W0 (`apply-supplier-event.ts` inexistente).
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 

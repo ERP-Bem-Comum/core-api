@@ -1,15 +1,3 @@
-/**
- * Adapter Drizzle do `CollaboratorReader` (módulo partners) — LEITURA read-only.
- *
- *   - SELECT por id (limit 1) → reconstrói o agregado via `collaboratorFromRow` e projeta
- *     o read-record injetando `legacyId`/`createdAt`/`updatedAt` da row.
- *   - id inexistente → ok(null). Mapper-error (dado corrompido) → tratado como infra →
- *     err('collaborator-read-unavailable'). Boundary: try/catch → Result.
- *
- * ADR-0014: só lê `par_*` (nunca expõe row cru — devolve o read-record). ADR-0020: SELECT.
- * Zero escrita. Zero throw cruzando a borda.
- */
-
 import { eq } from 'drizzle-orm';
 import process from 'node:process';
 
@@ -24,7 +12,7 @@ import { collaboratorFromRow } from '../mappers/collaborator.mapper.ts';
 import type { PartnersMysqlHandle } from '../drivers/mysql-driver.ts';
 
 export const createDrizzleCollaboratorReader = (
-  handle: PartnersMysqlHandle, // eslint-disable-line @typescript-eslint/prefer-readonly-parameter-types
+  handle: PartnersMysqlHandle,
 ): CollaboratorReader => {
   const { db, schema } = handle;
 
@@ -46,7 +34,6 @@ export const createDrizzleCollaboratorReader = (
       }
       return ok({
         collaborator: mapped.value,
-        legacyId: row.legacyId,
         createdAt: row.createdAt,
         updatedAt: row.updatedAt,
       });
@@ -70,7 +57,6 @@ export const createDrizzleCollaboratorReader = (
         }
         records.push({
           collaborator: mapped.value,
-          legacyId: row.legacyId,
           createdAt: row.createdAt,
           updatedAt: row.updatedAt,
         });

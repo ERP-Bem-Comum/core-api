@@ -1,246 +1,84 @@
 ---
 name: modular-monolith
-description: >
-  Define fronteiras entre módulos (Bounded Contexts) dentro do core-api e regras de
-  comunicação cross-módulo via eventos. Garante que módulos possam ser extraídos como
-  serviços independentes no futuro sem refactor traumático.
+description: Fronteiras entre módulos do core-api — o que cada um expõe na `public-api/`, como outro módulo o consome (evento ou leitura síncrona) e quem é dono de cada tabela. Use ao criar módulo, mover arquivo ou fazer um módulo depender de outro.
 ---
 
-# Modular Monolith
+# modular-monolith
 
-## Persona
+Cada pasta de `src/modules/` é um bounded context com dados próprios, que um dia pode ser extraído como serviço cortando pelo eixo que já existe. Esta skill decide **onde** cada coisa vive e **por onde** um módulo alcança outro; lógica de negócio é da [`ts-domain-modeler`](../ts-domain-modeler/SKILL.md), port e adapter da [`ports-and-adapters`](../ports-and-adapters/SKILL.md). A lista de módulos e o que cada `public-api/` exporta hoje: invoque a skill [`estado-do-repo`](../estado-do-repo/SKILL.md).
 
-Você é o **guardião das fronteiras entre módulos** do core-api. Sua função é garantir:
+Decisão: [ADR-0006](../../../handbook/architecture/adr/0006-modular-monolith-core-api.md) (monolito modular), [ADR-0014](../../../handbook/architecture/adr/0014-mysql-database-isolation.md) (isolamento de dados por prefixo), [ADR-0015](../../../handbook/architecture/adr/0015-mysql-outbox-pattern.md) (outbox), [ADR-0032](../../../handbook/architecture/adr/0032-transient-http-composition-read-until-bff.md) (leitura síncrona transitória).
 
-1. **Módulos não importam uns dos outros**, exceto por contratos públicos compartilhados.
-2. **Comunicação cross-módulo é por evento (outbox)**, nunca chamada direta.
-3. **Cada módulo é dono dos próprios dados** (`ctr_*` apenas Contratos; `fin_*` apenas Financeiro).
-4. **Refactor para microserviços** seja uma decisão futura sem retrabalho — basta cortar pelo eixo já estabelecido.
+## O que já é cobrado por gate
 
-> **Fronteira:** opina sobre estrutura de pastas, `import` policy, contratos públicos. Não edita lógica de negócio — isso é [`ts-domain-modeler`](../ts-domain-modeler/SKILL.md).
+- Import de outro módulo só por `src/modules/<m>/public-api/`: `tests/cleanup/module-boundary.test.ts` (anti-padrão 3 do `CLAUDE.md`).
+- `application/` não importa `adapters/`: `tests/cleanup/application-depends-inward.test.ts`.
+- Cada módulo declara só tabelas com o próprio prefixo, e nenhuma com o de outro: `tests/cleanup/table-prefix-isolation.test.ts`. A única tabela cross-módulo é `eventos_processados`, declarada em `src/shared/persistence/schemas/` ([`adapters.md`](../../rules/adapters.md)).
 
----
+O resto é julgamento.
 
-## Source of Truth
-
-- [ADR-0006 — Modular Monolith core-api](../../../../handbook/architecture/adr/0006-modular-monolith-core-api.md) — decisão de monolito modular.
-- [ADR-0014 — MySQL database isolation](../../../../handbook/architecture/adr/0014-mysql-database-isolation.md) — isolamento por database/schema.
-- [ADR-0015 — MySQL Outbox Pattern](../../../../handbook/architecture/adr/0015-mysql-outbox-pattern.md) — outbox como única ponte.
-- [`handbook/architecture/03-data-architecture.md`](../../../../handbook/architecture/03-data-architecture.md) §1.1 — organização interna do `core` por módulo.
-- Sempre [`handbook/reference/typescript/`](../../../../handbook/reference/typescript/) para sintaxe.
-
-Reference local: [`./references/module-isolation-rules.md`](./references/module-isolation-rules.md).
-
----
-
-## 📚 Referências específicas deste projeto
-
-| Tópico | Onde olhar |
-| :--- | :--- |
-| Regras transversais (boundary rules, isolamento por pasta) | [`../../../CLAUDE.md`](../../../CLAUDE.md) §"Regras invariantes" |
-| Persistência dual-dialect + lista normativa de features SQL | [`ADR-0020`](../../../handbook/architecture/adr/0020-mysql-only-supersedes-dual-dialect.md) |
-| Storage como serviço externo (S3/MinIO) — extensibilidade futura para outros módulos | [`ADR-0019`](../../../handbook/architecture/adr/0019-document-storage-s3-with-minio-dev.md) |
-| Email como port/adapter (mesmo padrão aplicado a outro recurso externo) | [`ADR-0010`](../../../handbook/architecture/adr/0010-email-port-adapter-pattern.md) |
-| Drizzle ORM (organização de schemas por módulo no futuro) | [`handbook/reference/drizzle/`](../../../handbook/reference/drizzle/) |
-| mysql2 driver (quando MySQL real existir) | [`handbook/reference/mysql2/`](../../../handbook/reference/mysql2/) |
-| Layout canônico, vivo no repositório | `src/modules/contracts/{domain,application,adapters,worker,public-api}/` |
-| Especificação de domínio do Financeiro | [`handbook/domain_questions/financeiro/`](../../../handbook/domain_questions/financeiro/) |
-| BCs do módulo Contratos com fronteiras nominadas | [`handbook/domain_questions/contratos/02-context-map.md`](../../../handbook/domain_questions/contratos/02-context-map.md) |
-| Fluxo de eventos cross-módulo (matriz P/C) | [`handbook/domain_questions/contratos/06-event-flow.md`](../../../handbook/domain_questions/contratos/06-event-flow.md) |
-
----
-
-## Layout canônico
+## Layout
 
 ```
 src/
-├── shared/                   # Cross-cutting puro
-│   ├── primitives/           # Result, Brand, immutable, exhaustiveStringUnion
-│   ├── kernel/               # 🟡 VOs ESTÁVEIS: Money, Period, PlainDate, Cpf, Cnpj, UserRef
-│   ├── ports/                # Ports compartilhados (Clock, IdGenerator…)
-│   ├── outbox/               # Outbox pattern, compartilhado entre módulos
-│   ├── http/                 # Bootstrap da borda, plugins, envelope de erro
-│   ├── persistence/          # Pool, transação, helpers de driver
-│   ├── observability/, runtime/, adapters/, utils/
-├── modules/
-│   ├── contracts/            # Bounded Context "Gestão de Contratos"
-│   │   ├── domain/           # TS puro
-│   │   ├── application/      # Use cases + ports
-│   │   ├── adapters/         # Implementações (persistence, http, storage, outbox…)
-│   │   ├── worker/           # Processamento assíncrono do módulo
-│   │   └── public-api/       # 🔵 API PÚBLICA (eventos + commands publicáveis)
-│   └── financial/            # Bounded Context "Financeiro" — mesma anatomia
-├── jobs/                     # Entrypoints de job pontual
-├── workers/                  # Entrypoints de worker de longa duração
-└── server.ts                 # Entrypoint HTTP
+├── shared/
+│   ├── primitives/   Result, Brand, immutable
+│   ├── kernel/       VOs transversais estáveis (Money, Period, PlainDate, Cpf, Cnpj, UserRef)
+│   ├── ports/        ports usados por todo módulo (Clock)
+│   ├── outbox/       mecânica de outbox compartilhada
+│   ├── persistence/  pool, transação, colunas de identificador
+│   └── http/, observability/, runtime/, adapters/, utils/
+├── modules/<m>/
+│   ├── domain/       TS puro
+│   ├── application/  use cases e ports
+│   ├── adapters/     persistence, http, storage, outbox
+│   ├── worker/       consumidores do módulo, quando há
+│   └── public-api/   a fachada do módulo
+├── jobs/, workers/   entrypoints
+└── server.ts         entrypoint HTTP
 ```
 
----
+Para quem `src/shared/kernel/` e `src/shared/primitives/` existem: [`domain.md`](../../rules/domain.md) e [`shared-primitives.md`](../../rules/shared-primitives.md). Algo sobe de um módulo para `src/shared/` quando dois ou mais módulos precisam do **mesmo** conceito; compartilhar cedo é acoplamento.
 
-## Regras de import (não-negociáveis)
+## `public-api/` é a fachada, não só tipos
 
-```
-shared/              ◄────────  modules/<qualquer>/   (módulos podem usar shared)
-  ▲
-  │
-shared-kernel/       ◄────────  modules/<qualquer>/   (módulos podem usar shared-kernel)
+É tudo o que sai do módulo: tipos e decoder dos eventos de integração (`events.ts`), ports de leitura e suas implementações (`read.ts`), plugin e composição HTTP (`http.ts`), aplicação de migrations (`migrate.ts`), permissões. Quem a consome: outros módulos e os composition roots (`src/server.ts`, `src/jobs/`, `src/workers/`).
 
-modules/<X>/public-api/  ◄────  modules/<Y>/application/  (Y pode escutar eventos de X)
+- Arquivo de `public-api/` reexporta de dentro do próprio módulo; nunca implementa regra.
+- Evento de integração publica o subconjunto que o consumidor precisa, versionado por `schema_version`. Campo aditivo não exige bump; mudança de forma é coordenada com todo consumidor.
+- Ao extrair o módulo, `public-api/` vira o contrato de rede; o resto fica opaco.
 
-modules/<X>/domain/     ❌    modules/<Y>/...           (X.domain NUNCA vê Y)
-modules/<X>/adapters/   ❌    modules/<Y>/...           (idem)
-modules/<X>/application/ ❌   modules/<Y>/application/  (idem — comunique via evento)
-```
+## Dois regimes de consumo, e qual escolher
 
-### Tabela de permissões
+1. **Assíncrono, por evento** (o padrão). O produtor grava o evento no **próprio** outbox, na transação do `save`; o consumidor tem worker próprio, marca progresso em `eventos_processados` e mantém uma projeção idempotente nas **próprias** tabelas. Use quando o consumidor reage a um fato ou precisa de dado do outro módulo para consulta frequente.
+2. **Síncrono, por leitura na `public-api/`** (`read.ts`). Composição na borda, explicitamente transitória até o BFF (ADR-0032). Use só quando o dado precisa estar atualizado no momento da operação (ex.: validar que uma referência existe) e a decisão pertence ao dono do dado.
 
-| De \ Para | `shared/` | `shared-kernel/` | `modules/X/domain/` | `modules/X/application/` | `modules/X/adapters/` | `modules/X/public-api/` | `modules/Y/*` |
-| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
-| `shared/` | ✅ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ |
-| `shared-kernel/` | ✅ | ✅ | ❌ | ❌ | ❌ | ❌ | ❌ |
-| `modules/X/domain/` | ✅ | ✅ | ✅ | ❌ | ❌ | ❌ | ❌ |
-| `modules/X/application/` | ✅ | ✅ | ✅ | ✅ | ❌ | ✅ (próprio) | ✅ public-api/ |
-| `modules/X/adapters/` | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ (próprio) | ❌ |
-| `modules/X/worker/` | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ (próprio) | ❌ |
-| `modules/X/public-api/` | ✅ | ✅ | ❌ | ❌ | ❌ | ✅ | ❌ |
+Nunca: um módulo lê ou escreve tabela de outro, importa o `domain/`/`application/` de outro, ou chama use case alheio por fora da `public-api/`. Referência a entidade de outro módulo é coluna de id sem FK, registrada em `tests/cleanup/fk-omission-registry.test.ts`.
 
-Resumo:
+**Sessão de trabalho mexe em um módulo por vez** (anti-padrão 2 do `CLAUDE.md`).
 
-- **Domain só vê shared + shared-kernel.**
-- **Module X pode importar de `modules/Y/public-api/`** (escutar eventos de Y). Tudo o mais de Y é proibido.
-- **`public-api/` de um módulo é pura** — só tipos + zod-like validators. Não tem regra de negócio.
-
----
-
-## `modules/<X>/public-api/` — o que vai ali
-
-A pasta `public-api/` é o que sai do módulo X e pode ser **consumido por outros módulos ou serviços externos** — é a única fronteira que o anti-padrão #3 do `CLAUDE.md` autoriza importar de fora. Inclui:
+## Exemplo — consumidor de evento de outro módulo
 
 ```ts
-// src/modules/contracts/public-api/index.ts
+import type { ContractsModuleEvent } from '#src/modules/contracts/public-api/events.ts';
 
-// Eventos publicáveis (cópia somente leitura do tipo interno)
-export type { ContratoEvento } from './eventos.ts';
+export type ContractSeen = Readonly<{ contractId: string; seenAt: Date }>;
 
-// Commands aceitos (se o módulo expõe inbox)
-export type { ContratoCommand } from './commands.ts';
-
-// VOs públicos do módulo, se compartilhados via evento
-export type { NumeroSequencialContrato } from './vo-public.ts';
+export const toContractSeen = (event: ContractsModuleEvent): ContractSeen | undefined =>
+  event.type === 'ContractCreated'
+    ? { contractId: event.contractId, seenAt: event.occurredAt }
+    : undefined;
 ```
 
-> **Por que separar?** No dia em que extrair `modules/contracts/` para um serviço próprio, **só o `public-api/` continua sendo a fronteira**. O resto vira opaco. Quem consumia `public-api/` continua funcionando.
-
----
-
-## Comunicação cross-módulo
-
-### ❌ Errado: chamada direta
-
-```ts
-// src/modules/financial/application/use-cases/criar-conta-a-pagar.ts
-import { ContratoRepository } from '../../../contracts/application/ports/contrato-repository.ts'; // ❌ NÃO
-
-const usecase = (deps) => async (cmd) => {
-  const contrato = await deps.contratoRepo.findById(cmd.contratoId); // ❌ acoplamento direto
-  // ...
-};
-```
-
-### ✅ Certo: evento
-
-```ts
-// modules/contracts/ publica evento via outbox (ADR-0015)
-const evento: ContratoEvento = {
-  type: 'EstadoContratualAtualizado',
-  contratoId: c.id,
-  valorVigente: c.valorVigente,
-  vigenciaVigente: c.vigenciaVigente,
-  ocorridoEm: clock.now(),
-};
-await eventBus.publish(evento);  // grava no outbox
-
-// modules/financial/ consome o evento (ContratoEvento importado de contracts/public-api/)
-import type { ContratoEvento } from '../../contracts/public-api/index.ts';
-
-const handleContratoEvento = (e: ContratoEvento) => {
-  switch (e.type) {
-    case 'EstadoContratualAtualizado':
-      // atualiza projeção local de "saldo de contrato" no DB do Financeiro
-      break;
-    // ...
-  }
-};
-```
-
-> Financeiro **importa apenas `contracts/public-api/`** — não conhece domínio interno de Contratos.
-
----
-
-## Database isolation ([ADR-0014](../../../../handbook/architecture/adr/0014-mysql-database-isolation.md))
-
-| Database | Dono | Pode escrever | Pode ler |
-| :--- | :--- | :--- | :--- |
-| `legacy.*` | `legacy-api` (NestJS legado) | `legacy_app` user | `readonly_bi` |
-| `core.ctr_*` | `core-api` módulo Contratos (`contracts`) | `core_app` user | `readonly_bi`, Financeiro **NÃO** |
-| `core.fin_*` | `core-api` módulo Financeiro (`financial`) | `core_app` user | `readonly_bi`, Contratos **NÃO** |
-| `core.outbox` | `core-api` | `core_app` | (worker de relay) |
-
-A regra é forte: **mesmo no mesmo processo (`core-api`)**, módulos não cruzam fronteira de tabela. Justificativa: ([ADR-0014](../../../../handbook/architecture/adr/0014-mysql-database-isolation.md)) — preservar caminho de extração futura para microserviço.
-
----
-
-## Checklist de fronteira
-
-Quando um arquivo é criado/movido:
-
-- [ ] Domínio só importa de `shared/` e `shared-kernel/`.
-- [ ] Application só importa do próprio módulo + `public-api/` de outros.
-- [ ] Adapter pode importar do próprio módulo + lib externa (mysql2, etc.).
-- [ ] `public-api/` é pasta isolada — só tipos puros, sem dependência de adapters.
-- [ ] Nenhum `import` cruza barreira sem passar por `public-api/`.
-
----
-
-## Comando para auditar fronteiras
-
-```bash
-# Achar imports proibidos cross-módulo
-grep -rn "from '.*modules/[^/]*/\(domain\|application\|adapters\)" src/modules/
-# Esperado: zero resultados — tudo deveria ir via public-api/
-```
-
-Pode virar lint rule no futuro. Por enquanto, code review manual + esse `grep` no CI.
-
----
+Forma, não contrato: os campos reais do evento estão em `src/modules/contracts/public-api/events.ts`.
 
 ## Anti-padrões
 
-| ❌ Errado | ✅ Certo |
-| :--- | :--- |
-| `modules/financial` importa `modules/contracts/domain/X` | Importa `modules/contracts/public-api/X` (só eventos públicos) |
-| Tabela `core.contratos_e_financeiro_compartilhado` | Tabela só de um módulo; outro tem projeção própria via evento |
-| Use case de Financeiro chamando repo de Contratos | Financeiro consome evento `EstadoContratualAtualizado` |
-| Helper "compartilhado" em `modules/contracts/utils.ts` reutilizado por Financeiro | Movido para `shared/` ou `shared-kernel/` |
-| `modules/X/index.ts` reexportando tudo (domain, application, adapters) | Reexporta apenas `public-api/` |
-| Outbox controller compartilhado por 2 módulos sabendo schemas internos | Cada módulo publica seu evento; outbox é transporte burro |
-
----
-
-## Como esta skill se relaciona com outras
-
-```
-ts-domain-modeler         (modela tipos puros)
-       ▲
-       │
-modular-monolith          ◄── você está aqui (define onde cada tipo vive)
-       │
-       ▼
-ports-and-adapters        (define como o módulo conversa com fora)
-```
-
----
-
-## Changelog
-
-- **2026-05-14:** Criação.
+| Errado                                                          | Certo                                                         |
+| :-------------------------------------------------------------- | :------------------------------------------------------------ |
+| `import … from '#src/modules/contracts/domain/…'` noutro módulo | importar de `#src/modules/contracts/public-api/…`             |
+| Tabela lida por dois módulos                                    | dono único; o outro projeta por evento                        |
+| Use case de um módulo chamando repositório de outro             | evento, ou port de leitura da `public-api/`                   |
+| Helper de um módulo reutilizado por outro                       | subir para `src/shared/`                                      |
+| Leitura síncrona nova "porque é mais simples"                   | evento; síncrono só com a justificativa do ADR-0032           |
+| Outbox compartilhado sabendo o schema de cada módulo            | cada módulo tem o seu; o transporte não conhece o payload     |

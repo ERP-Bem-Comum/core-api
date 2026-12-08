@@ -7,15 +7,12 @@ import type { DocumentReaderPort } from '#src/modules/financial/application/port
 import type { DocumentReaderResult } from '#src/modules/financial/domain/document-reader/types.ts';
 import type { DocumentReaderError } from '#src/modules/financial/domain/document-reader/errors.ts';
 
-// Reader fake que SEMPRE resolve com o resultado dado.
 const resolving = (result: DocumentReaderResult): DocumentReaderPort => ({
   read: () => Promise.resolve(ok(result)),
 });
-// Reader fake que NUNCA resolve (devolve erro → cascata cai para o próximo).
 const failing = (error: DocumentReaderError): DocumentReaderPort => ({
   read: () => Promise.resolve(err(error)),
 });
-// Fallback padrão que nunca resolve (para os testes que não exercitam o degrau unpdf).
 const noFallback = failing('scanned-unsupported');
 
 const BYTES = { bytes: new Uint8Array([1, 2, 3]) };
@@ -93,11 +90,9 @@ describe('financial/adapters/document-reader/cascade', () => {
     if (!r.ok) assert.equal(r.error, 'decompression-limit-exceeded');
   });
 
-  // --- #396: degrau fallback (unpdf) ------------------------------------------------
-
   it('#396: nativo CLASSIFICA mas SEM campos (tabular) → fallback é consultado e vence', async () => {
     const xml = failing('malformed-document');
-    const native = resolving({ resolvedVia: 'native-text', type: 'NFS-e' }); // só type, sem campos
+    const native = resolving({ resolvedVia: 'native-text', type: 'NFS-e' });
     const fallback = resolving({ resolvedVia: 'unpdf', type: 'NFS-e', documentNumber: '99' });
     const cascade = createCascadeReader({ xml, native, fallback });
     const r = await cascade.read(BYTES);

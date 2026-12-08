@@ -53,7 +53,7 @@ describe('financial/adapters — payable-list-view.in-memory (#221)', () => {
     assert.equal(r.ok, true);
     if (!r.ok) return;
 
-    assert.equal(r.value.total, 3); // 1 pai + 2 filhos
+    assert.equal(r.value.total, 3);
     const parents = r.value.items.filter((i) => i.kind === 'Parent');
     const children = r.value.items.filter((i) => i.kind === 'Child');
     assert.equal(parents.length, 1);
@@ -84,10 +84,6 @@ describe('financial/adapters — payable-list-view.in-memory (#221)', () => {
   });
 });
 
-// Filtro pela data de EMISSÃO do documento (`issuedFrom`/`issuedTo`). Massa:
-//   EARLY — emitido 2026-03-10, vence 2026-07-01, 2 retenções → 3 títulos (pai + ISS + IRRF)
-//   LATE  — emitido 2026-05-20, vence 2026-08-01, sem retenção → 1 título
-//   NONE  — sem emissão (null), vence 2026-07-01, sem retenção → 1 título
 const storedWithIssue = (
   documentNumber: string,
   issueDate: Date | null,
@@ -150,7 +146,7 @@ describe('financial/adapters — payable-list-view.in-memory — filtro por emis
     const r = await view.findPaged({ issuedTo: new Date('2026-04-01') }, 1, 50);
     assert.equal(r.ok, true);
     if (!r.ok) return;
-    assert.equal(r.value.total, 3); // pai + ISS + IRRF do EARLY
+    assert.equal(r.value.total, 3);
     assert.deepEqual(numbersOf(r.value.items), ['EARLY']);
     assert.equal(r.value.items.filter((i) => i.kind === 'Child').length, 2);
   });
@@ -192,7 +188,6 @@ describe('financial/adapters — payable-list-view.in-memory — filtro por emis
 
   it('combina em AND com dueFrom/dueTo e status', async () => {
     const view = createInMemoryPayableListView(issuedFixture);
-    // LATE passa na emissão mas vence depois; EARLY vence dentro mas foi emitido antes → nenhum.
     const none = await view.findPaged(
       {
         issuedFrom: new Date('2026-04-01'),

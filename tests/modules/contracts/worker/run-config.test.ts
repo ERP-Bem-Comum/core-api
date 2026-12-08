@@ -1,9 +1,3 @@
-/**
- * CLI-RETIRE-EMBEDDED — `readWorkerConfig` (entrypoint standalone do worker de outbox).
- *
- * Substitui a cobertura de parsing do antigo `cli/commands/run-outbox-worker.ts` (removido com a CLI).
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 

@@ -1,16 +1,3 @@
-/**
- * INQUIRY-INDEX — o gerador do índice de inquiries (Fase 1 da spec 041).
- *
- * Estas asserções são as que viviam em `tests/cleanup/inquiry-hygiene.test.ts` cobrando o INDEX.md
- * escrito à mão: toda inquiry tem linha, uma linha por inquiry, nenhuma linha órfã. Com o índice
- * gerado elas deixaram de ser verificáveis lá — um arquivo derivado sempre passa —, mas continuam
- * sendo exatamente o que pode dar errado NO GERADOR. Aqui há fixture, e dá para provocá-las.
- *
- * O caso histórico que a terceira asserção protege: o gerador anterior (mantido à mão) colapsou 4
- * arquivos numa linha só, e o teste da época ficou verde porque todos os nomes seguiam presentes
- * no texto.
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 

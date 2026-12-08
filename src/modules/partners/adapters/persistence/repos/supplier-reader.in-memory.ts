@@ -1,8 +1,3 @@
-/**
- * Adapter InMemory do `SupplierReader` (módulo partners) — teste/CLI.
- * Store semeável de read-records. Espelha `collaborator-reader.in-memory.ts`.
- */
-
 import { ok } from '#src/shared/primitives/result.ts';
 import type {
   SupplierReader,

@@ -1,13 +1,3 @@
-/**
- * CONTRACTS-HTTP-EXPORT-CSV (C4) — W0 (RED) — GET /export.csv com RBAC.
- *
- * DEVE FALHAR: a rota `GET /api/v2/contracts/export.csv` ainda não existe (404) e o serializador
- * `contractsToCsv` não foi escrito. GREEN quando o W1 entregar a rota (reader, `contract:read`) + o CSV
- * RFC 4180 com neutralização de fórmula (D3) e BOM (D5).
- *
- * Driver memory (sem Docker). Token COM `contract:read` via seed RBAC; token SEM permissão via register.
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 
@@ -26,15 +16,13 @@ import { buildContract } from '../persistence/fixtures.ts';
 import type { Contract } from '#src/modules/contracts/domain/contract/types.ts';
 
 const STRONG = 'Str0ng-Passphrase-2026!';
-const READER_EMAIL = 'reader@example.com'; // seed RBAC: contract:read
-const PLAIN_EMAIL = 'plain@example.com'; // register normal: roles:[]
+const READER_EMAIL = 'reader@example.com';
+const PLAIN_EMAIL = 'plain@example.com';
 
 const EXPORT_URL = '/api/v2/contracts/export.csv';
 const HEADER_ROW =
   'id,sequentialNumber,title,objective,status,originalValueCents,originalPeriodStart,' +
   'originalPeriodEnd,signedAt,currentValueCents,currentPeriodStart,currentPeriodEnd,endedAt,' +
-  // CTR-NUMBER-PROGRAM: classificação + metadados de cadastro crus (append no fim — colunas
-  // existentes preservam posição).
   'classification,programId,budgetPlanId,categorizacao,centroDeCusto';
 const BOM = '﻿';
 
@@ -126,7 +114,7 @@ describe('CONTRACTS-HTTP-EXPORT-CSV (C4) — GET /contracts/export.csv', () => {
       .split('\r\n')
       .filter((l) => l.length > 0);
     assert.equal(lines[0], HEADER_ROW);
-    assert.equal(lines.length, 3); // cabeçalho + 2 contratos
+    assert.equal(lines.length, 3);
     await teardown();
   });
 
@@ -151,7 +139,6 @@ describe('CONTRACTS-HTTP-EXPORT-CSV (C4) — GET /contracts/export.csv', () => {
     const token = await loginSeeded(app, READER_EMAIL);
     const res = await app.inject({ method: 'GET', url: EXPORT_URL, headers: bearer(token) });
     assert.equal(res.statusCode, 200);
-    // a célula neutralizada vira '=SOMA(A1:A9) (prefixo aspa simples antes do =).
     assert.ok(
       res.body.includes("'=SOMA(A1:A9)"),
       'célula de fórmula deve ser prefixada com aspa simples',
@@ -198,7 +185,6 @@ describe('CONTRACTS-HTTP-EXPORT-CSV (C4) — GET /contracts/export.csv', () => {
     const token = await loginSeeded(app, READER_EMAIL);
     const res = await app.inject({ method: 'GET', url: EXPORT_URL, headers: bearer(token) });
     assert.equal(res.statusCode, 200);
-    // RFC 4180: campo entre aspas, aspas internas duplicadas.
     assert.ok(
       res.body.includes('"Reforma da ""ala leste"", fase 1"'),
       'campo com vírgula/aspas deve ser quotado RFC 4180',
@@ -232,7 +218,6 @@ describe('CONTRACTS-HTTP-EXPORT-CSV (C4) — OpenAPI + roteamento + regressão',
     ]);
     const token = await loginSeeded(app, READER_EMAIL);
     const res = await app.inject({ method: 'GET', url: EXPORT_URL, headers: bearer(token) });
-    // Se caísse em /:id, 'export.csv' não é uuid -> 400. A rota estática deve responder 200 CSV.
     assert.equal(res.statusCode, 200);
     assert.match(res.headers['content-type'] ?? '', /text\/csv/);
     await teardown();

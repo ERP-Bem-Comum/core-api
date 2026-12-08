@@ -1,13 +1,3 @@
-/**
- * Fixtures das três regras de `lint-gaps.ts`. Cada linha marcada com `@expect <regra>` DEVE ser
- * acusada; nenhuma outra pode ser.
- *
- * Os marcadores foram conferidos contra o próprio ESLint (`@typescript-eslint/eslint-plugin@8.59.3`)
- * enquanto ele ainda era o gate — é isso que faz deles a especificação, e não a opinião de quem
- * portou. Os casos negativos importam tanto quanto os positivos: cada um fixa um ponto em que a
- * regra NÃO dispara (parâmetro de tipo função, mapped type, `catch`, import nomeado).
- */
-
 /** Um arquivo de fixture: nome e conteúdo. */
 export type GapFixture = Readonly<{ file: string; code: string }>;
 

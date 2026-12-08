@@ -35,9 +35,6 @@ export type GetBudgetPlanOptionsDeps = Readonly<{
   clock: Clock;
 }>;
 
-// DECISÃO DE CONTRATO (000-request.md): diverge do legado — a CA5 da #315 pede
-// programas/anos/redes para a tela de criação. years = anos distintos dos planos
-// existentes ∪ {anoCorrente, anoCorrente+1}, dedup, ordenado asc.
 export const getBudgetPlanOptions =
   (deps: GetBudgetPlanOptionsDeps) =>
   async (): Promise<Result<BudgetPlanOptions, GetBudgetPlanOptionsError>> => {

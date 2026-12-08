@@ -1,7 +1,5 @@
 import { type Result, ok, err } from '#src/shared/primitives/result.ts';
 
-// Sexo biológico (US2). Campo NOVO e INDEPENDENTE de `genderIdentity` (identidade de gênero):
-// sexo biológico ≠ identidade de gênero — ambos legítimos no cadastro (decisão de PO).
 export type Sex = 'F' | 'M';
 export type SexError = 'sex-invalid';
 

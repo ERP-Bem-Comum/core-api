@@ -1,16 +1,3 @@
-// BGP-DELETE-BUDGET-ATOMIC (#377) — W0 RED — atomicidade de `removeBudget` (Drizzle + MySQL real).
-//
-// `BudgetPlanRepository.removeBudget(planSemBudget, budgetId, events)` faz upsert do plano +
-// delete dos bgp_budget_results daquele budget na MESMA db.transaction (molde do `save`, ADR-0015).
-//   - Caminho feliz  -> budget e results somem juntos.
-//   - Rollback       -> um passo falha DENTRO da tx (evento malformado: event_type vazio rejeitado
-//                       pelo CHECK bgp_outbox_event_type_nonempty_chk) -> NADA persiste (budget
-//                       continua no plano E os results continuam) — sem orfaos, sem remocao parcial.
-//
-// DEVE FALHAR em W0: `removeBudget` ainda nao existe no BudgetPlanRepository/adapter drizzle.
-// GATE: MYSQL_INTEGRATION=1 (registrado no runner, suite budget-plans). Skip limpo sem o env
-// (so o teste estrutural roda no `pnpm test` puro).
-
 import { describe, it, before, after } from 'node:test';
 import { strict as assert } from 'node:assert';
 import process from 'node:process';
@@ -35,7 +22,6 @@ import { createDrizzleBudgetPlanRepository } from '#src/modules/budget-plans/ada
 import { createDrizzleBudgetResultRepository } from '#src/modules/budget-plans/adapters/persistence/repos/budget-result-repository.drizzle.ts';
 import { mysqlTestConnectionString } from '#tests/support/mysql-conn.ts';
 
-// #413 — mês do exercício nas fixtures (o VO tem suíte própria; aqui mês inválido é erro de teste).
 const FIXTURE_MONTH = (() => {
   const m = ExerciseMonth.parse(1);
   if (!m.ok) throw new Error('fixture inválida: mês');
@@ -53,7 +39,6 @@ const ACTOR = (() => {
   return r.value;
 })();
 
-// Estrutural — sempre roda (mesmo sem DB).
 describe('removeBudget atomic — shape', () => {
   it('createDrizzleBudgetPlanRepository e createDrizzleBudgetResultRepository sao funcoes', () => {
     assert.equal(typeof createDrizzleBudgetPlanRepository, 'function');
@@ -81,13 +66,10 @@ if (integrationEnabled()) {
     await h.db.delete(h.schema.bgpOutbox);
     await h.db.delete(h.schema.budgetResults);
     await h.db.delete(h.schema.budgets);
-    // FK auto-referente parent_id: filhos antes dos pais.
     await h.db.delete(h.schema.budgetPlans).where(isNotNull(h.schema.budgetPlans.parentId));
     await h.db.delete(h.schema.budgetPlans);
   };
 
-  // Semeia 1 plano com 1 orcamento (persistido) + 1 resultado dependente. Devolve os repos, os ids e o
-  // plano-sem-o-budget (o que o use-case entrega ao removeBudget) e o plano-com-o-budget.
   const seed = async (h: BudgetPlansMysqlHandle) => {
     const planRepo = createDrizzleBudgetPlanRepository(h);
     const resultRepo = createDrizzleBudgetResultRepository(h);
@@ -116,7 +98,7 @@ if (integrationEnabled()) {
     );
     assert.ok(isOk(withBudget));
     const planWithBudget: BudgetPlanEntity = withBudget.value.plan;
-    assert.ok(isOk(await planRepo.save(planWithBudget, [])));
+    assert.ok(isOk(await planRepo.create(planWithBudget, [])));
 
     const resultR = BudgetResult.create({
       id: BudgetResultId.generate(),
@@ -166,8 +148,6 @@ if (integrationEnabled()) {
       const { planRepo, resultRepo, planId, budgetId, planWithBudget, planWithoutBudget } =
         await seed(handle);
 
-      // Evento malformado (event_type vazio) -> CHECK bgp_outbox_event_type_nonempty_chk rejeita o
-      // INSERT do outbox DENTRO da tx -> a tx inteira reverte (upsert do plano + delete dos results).
       const badEvent = {
         type: '',
         budgetPlanId: planWithBudget.id,

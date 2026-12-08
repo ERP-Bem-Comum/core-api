@@ -40,6 +40,10 @@ export const CONTRACTS_PUBLIC_MESSAGES = {
     'O contrato foi modificado por outra operação. Atualize e tente novamente.',
   'amendment-repo-conflict':
     'O aditivo foi modificado por outra operação. Atualize e tente novamente.',
+  'contract-repo-duplicate': 'Já existe um contrato com este identificador.',
+  'amendment-repo-duplicate': 'Já existe um aditivo com este identificador.',
+  'contract-repo-not-found': 'Contrato não encontrado.',
+  'amendment-repo-not-found': 'Aditivo não encontrado.',
   'amendment-contract-mismatch': 'O aditivo informado não pertence a este contrato.',
   'document-contract-mismatch': 'O documento informado não pertence a este contrato.',
   'amendment-retroactive-to-contract-start': 'O aditivo não pode retroagir ao início do contrato.',

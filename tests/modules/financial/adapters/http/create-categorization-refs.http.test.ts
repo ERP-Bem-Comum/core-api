@@ -1,15 +1,3 @@
-/**
- * FIN-CREATE-CATEG-LISTINGS (#147) — refs de categorização editável no create + detail.
- *
- * O front da tela "Lançar Documento" edita a categorização do documento (Categoria, Centro de
- * custo, Programa, Plano Orçamentário, Contrato). Esta suíte cobre:
- *  - CA1: `POST /documents` aceita e persiste `costCenterRef` (Open e Draft).
- *  - CA2: `GET /documents/:id` ecoa `costCenterRef` + demais refs de categorização (round-trip).
- *  - CA1.err: `costCenterRef` malformado → 400 na borda (Zod), sem chegar ao domínio.
- *
- * Driver memory + hooks de auth FAKE (espelha financial-documents.http.test.ts).
- */
-
 import { describe, it, before, after } from 'node:test';
 import { strict as assert } from 'node:assert';
 import type { preHandlerAsyncHookHandler } from 'fastify';

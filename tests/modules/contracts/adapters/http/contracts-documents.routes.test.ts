@@ -1,16 +1,3 @@
-/**
- * CONTRACTS-HTTP-DOCUMENTS (C3) — W0 (RED) — upload (raw octet-stream) + attach + supersede.
- *
- * DEVE FALHAR: as rotas `POST /contracts/:id/documents`, `.../amendments/:amendmentId/documents` e
- * `.../documents/:documentId/supersede` não existem; o composition não wira `DocumentStorage` nem os use
- * cases de documento; o `addContentTypeParser('application/octet-stream')` não está registrado. GREEN
- * quando o W1 entregar storage + use cases + as 3 rotas.
- *
- * Transporte (D1 da SPEC): raw `application/octet-stream`; metadados na query string; magic-bytes
- * validado contra o mimeType (PDF começa com `%PDF`). Permissão `contract:write` (D3).
- * CA5: o fluxo real (upload → activate / upload+attach → homologate) destrava o C2 SEM seed.
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 
@@ -41,17 +28,17 @@ import {
 } from '../persistence/fixtures.ts';
 
 const STRONG = 'Str0ng-Passphrase-2026!';
-const WRITER_EMAIL = 'writer@example.com'; // seed RBAC: contract:write
-const PLAIN_EMAIL = 'plain@example.com'; // register normal: roles:[]
+const WRITER_EMAIL = 'writer@example.com';
+const PLAIN_EMAIL = 'plain@example.com';
 const USER_UUID = '44444444-4444-4444-8444-444444444444';
 
 const ACTIVE_ID = '11111111-1111-4111-8111-111111111111';
 const ACTIVE2_ID = '12121212-1212-4121-8121-121212121212';
 const PENDING_ID = '99999999-9999-4999-8999-999999999999';
-const AMEND_ID = '22222222-2222-4222-8222-222222222222'; // Pending sem doc, no ACTIVE_ID
-const AMEND_OTHER_ID = '23232323-2323-4232-8232-232323232323'; // no ACTIVE2_ID (IDOR)
-const DOC_TARGET_ID = 'dddddddd-dddd-4ddd-8ddd-dddddddddddd'; // Active, p/ supersede
-const DOC_REPLACEMENT_ID = 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee'; // substituto
+const AMEND_ID = '22222222-2222-4222-8222-222222222222';
+const AMEND_OTHER_ID = '23232323-2323-4232-8232-232323232323';
+const DOC_TARGET_ID = 'dddddddd-dddd-4ddd-8ddd-dddddddddddd';
+const DOC_REPLACEMENT_ID = 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee';
 const MISSING_CONTRACT_ID = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 const MISSING_DOC_ID = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
 
@@ -63,7 +50,6 @@ const fromOk = <T>(r: { ok: true; value: T } | { ok: false; error: unknown }, la
   return r.value;
 };
 
-// Documento Active com id fixo (para seed + asserts de supersede).
 const buildDoc = (
   id: string,
   parentId: string,
@@ -155,15 +141,12 @@ const uploadUrl = (
   q: Readonly<{ categoria: string; fileName: string; mimeType: string }>,
 ): string =>
   `${base}?categoria=${q.categoria}&fileName=${encodeURIComponent(q.fileName)}` +
-  // G2: signedAt exigido no upload+attach de aditivo; inofensivo (stripped) no de contrato.
   `&mimeType=${encodeURIComponent(q.mimeType)}&signedElectronically=true&signedAt=2026-02-15`;
 
 const octet = (token: string): Record<string, string> => ({
   'content-type': 'application/octet-stream',
   authorization: `Bearer ${token}`,
 });
-
-// ─── E1: POST /contracts/:id/documents ───────────────────────────────────────
 
 describe('CONTRACTS-HTTP-DOCUMENTS (C3) — POST /contracts/:id/documents', () => {
   const q = { categoria: 'signed_contract', fileName: 'contrato.pdf', mimeType: 'application/pdf' };
@@ -258,16 +241,14 @@ describe('CONTRACTS-HTTP-DOCUMENTS (C3) — POST /contracts/:id/documents', () =
     const token = await loginSeeded(app, WRITER_EMAIL);
     const res = await app.inject({
       method: 'POST',
-      url: uploadUrl(`/api/v2/contracts/${ACTIVE_ID}/documents`, q), // diz application/pdf
+      url: uploadUrl(`/api/v2/contracts/${ACTIVE_ID}/documents`, q),
       headers: octet(token),
-      payload: NON_PDF_BYTES, // mas os bytes não são PDF
+      payload: NON_PDF_BYTES,
     });
     assert.equal(res.statusCode, 422);
     await teardown();
   });
 });
-
-// ─── E2: POST /contracts/:id/amendments/:amendmentId/documents (upload+attach) ─
 
 describe('CONTRACTS-HTTP-DOCUMENTS (C3) — POST /:id/amendments/:amendmentId/documents', () => {
   const q = { categoria: 'signed_amendment', fileName: 'aditivo.pdf', mimeType: 'application/pdf' };
@@ -328,7 +309,6 @@ describe('CONTRACTS-HTTP-DOCUMENTS (C3) — POST /:id/amendments/:amendmentId/do
   it('CA3: aditivo de outro contrato (IDOR) -> 409', async () => {
     const { app, teardown } = await makeApp();
     const token = await loginSeeded(app, WRITER_EMAIL);
-    // AMEND_OTHER pertence a ACTIVE2; path usa ACTIVE_ID -> ownership mismatch.
     const res = await app.inject({
       method: 'POST',
       url: url(ACTIVE_ID, AMEND_OTHER_ID),
@@ -339,8 +319,6 @@ describe('CONTRACTS-HTTP-DOCUMENTS (C3) — POST /:id/amendments/:amendmentId/do
     await teardown();
   });
 });
-
-// ─── E3: POST /contracts/:id/documents/:documentId/supersede ──────────────────
 
 describe('CONTRACTS-HTTP-DOCUMENTS (C3) — POST /:id/documents/:documentId/supersede', () => {
   const url = (c: string, d: string): string => `/api/v2/contracts/${c}/documents/${d}/supersede`;
@@ -410,15 +388,12 @@ describe('CONTRACTS-HTTP-DOCUMENTS (C3) — POST /:id/documents/:documentId/supe
   });
 });
 
-// ─── CA5: fluxo real destrava activate/homologate (C2) SEM seed ───────────────
-
 describe('CONTRACTS-HTTP-DOCUMENTS (C3) — CA5 fluxo real (sem seed)', () => {
   const makeBareApp = async () => {
     const authDeps = await buildAuthHttpDeps({
       driver: 'memory',
       seed: { users: [{ email: WRITER_EMAIL, password: STRONG, permissions: ['contract:write'] }] },
     });
-    // SEM seed de contratos/documentos: tudo nasce via HTTP.
     const contractsDeps = await buildContractsHttpDeps({ driver: 'memory' });
     const app = await buildApp({
       routes: [
@@ -542,8 +517,6 @@ describe('CONTRACTS-HTTP-DOCUMENTS (C3) — CA5 fluxo real (sem seed)', () => {
     await teardown();
   });
 });
-
-// ─── CA6/CA8: OpenAPI + bodyLimit cirúrgico ───────────────────────────────────
 
 describe('CONTRACTS-HTTP-DOCUMENTS (C3) — OpenAPI + bodyLimit', () => {
   it('CA6: /docs/json contém as 3 rotas de documento', async () => {

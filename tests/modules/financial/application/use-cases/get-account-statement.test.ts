@@ -53,7 +53,7 @@ describe('financial/application/get-account-statement (#139)', () => {
   });
 
   it('saldo de abertura ausente (null) → assume 0', async () => {
-    const account = { id: ACC, status: 'Active' }; // sem openingBalanceCents
+    const account = { id: ACC, status: 'Active' };
     const r = await getAccountStatement(deps({ account, txs: [] }) as never)({
       accountId: String(ACC),
       from: new Date('2026-01-01'),

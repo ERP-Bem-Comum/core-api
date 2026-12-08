@@ -1,23 +1,3 @@
-/**
- * Integração (REP-6 · #442 · Slice D) — buildContractsContractNumberReadPort (contracts public-api).
- *
- * Lê `ctr_contracts` (`SELECT id, sequential_number WHERE id IN (:ids)`) e monta o Map
- * `id → sequential_number`. Fonte do NÚMERO do contrato do Relatório Geral — o `reports` resolve o
- * número a partir do `contractRef` (UUID) EM MEMÓRIA, na costura da página (JOIN `ctr_*` × `fin_*` é
- * proibido — ADR-0006 `:150`/`:154`, ADR-0014 `:130`). Sem migration: `sequential_number` já existe
- * (varchar(16), NOT NULL, UNIQUE).
- *
- * Batch: 1 query por página; `ids` vazio → Map vazio sem tocar o banco; dedup de ids antes do IN;
- * id inexistente simplesmente não aparece no Map.
- *
- * Pool **boot-scoped**: aberto uma vez, fechado no `close()` (incidente RDS 0001).
- *
- * GATE: só roda com MYSQL_INTEGRATION=1 (suíte `contracts`).
- * W0 RED: `buildContractsContractNumberReadPort` ainda não existe.
- *
- * Contrato de isolamento (testing.md): limpa por tabela na ENTRADA os próprios refs; order-independent.
- */
-
 import { describe, it, before, after } from 'node:test';
 import { strict as assert } from 'node:assert';
 import process from 'node:process';
@@ -35,12 +15,11 @@ if (!process.env['MYSQL_INTEGRATION']) {
 } else {
   const connectionString = process.env['CONTRACTS_DATABASE_URL'] ?? mysqlTestConnectionString();
 
-  // Contratos isolados por este teste (ids fixos, escopo próprio).
   const ID_A = 'da000000-0000-4000-8000-0000000000da';
   const ID_B = 'db000000-0000-4000-8000-0000000000db';
   const NUM_A = 'REP6D-0001';
   const NUM_B = 'REP6D-0002';
-  const ABSENT = 'dc000000-0000-4000-8000-0000000000dc'; // nunca semeado
+  const ABSENT = 'dc000000-0000-4000-8000-0000000000dc';
   const IDS = [ID_A, ID_B, ABSENT] as const;
 
   const signedFields = {
@@ -77,7 +56,6 @@ if (!process.env['MYSQL_INTEGRATION']) {
       if (!r.ok) throw new Error(`[contracts:contract-number-read] conexão: ${r.error}`);
       handle = r.value;
 
-      // Dono das próprias precondições (limpa só os ids deste teste, na ENTRADA).
       await handle.db
         .delete(handle.schema.contracts)
         .where(inArray(handle.schema.contracts.id, [...IDS]));
@@ -139,7 +117,6 @@ if (!process.env['MYSQL_INTEGRATION']) {
 
       await port.close();
 
-      // Pool fechado → o adapter converte a exception do driver em Result.err (nunca vaza throw).
       const afterClose = await port.resolveContractNumbers([ID_A]);
       assert.equal(afterClose.ok, false, 'após close() o reader não serve mais leitura');
     });

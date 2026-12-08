@@ -1,20 +1,3 @@
-// Backfill one-shot (issue #425 · ADR-0041) — renumera contratos cujo sufixo de ano
-// diverge de `YEAR(original_period_start)` (criação = vigência inicial).
-//
-// O defeito: o import legado gravava `sequential_number` verbatim (`{XXXX}/{ano}`) e o
-// legado republicava vigentes com o ano corrente (ex.: `/2026`). Este job corrige o dado
-// já gravado. Adapter-level (toca `ctr_contracts` + `ctr_contract_seq` direto) — a política
-// de derivação/resolução vem das funções PURAS de `domain/contract/sequential-number.ts`.
-//
-// Garantias:
-//   • Ordem determinística (por `id` asc) — o resultado não depende da ordem de linha.
-//   • Preserva a sequência `XXXX` trocando só o ano; se `XXXX/anoAlvo` colidir, reatribui
-//     via `nextSequentialNumber(anoAlvo)`. NUNCA duplica (respeita UNIQUE(sequential_number)).
-//   • Reconcilia `ctr_contract_seq` ao final: `lastSeq[ano] >= max(seq)` daquele ano — um
-//     `nextSequentialNumber(ano)` futuro não colide com um número preservado.
-//   • Idempotente: re-rodar após corrigido → 0 afetados (o ano já bate).
-//   • Result na borda; nenhum `throw` vaza.
-
 import { asc, eq, sql } from 'drizzle-orm';
 import process from 'node:process';
 
@@ -29,7 +12,6 @@ import {
 
 const TAG = '[renumber-by-vigencia] ';
 
-// Projeção lida de ctr_contracts — só o necessário para a derivação/renumeração.
 type ContractNumberRow = Readonly<{
   id: string;
   sequentialNumber: string;
@@ -43,20 +25,15 @@ export type RenumberError =
   | 'renumber-reconcile-failed';
 
 export type RenumberSummary = Readonly<{
-  scanned: number; // linhas lidas de ctr_contracts
-  affected: number; // preserved + reassigned
-  preserved: number; // renumerados preservando a sequência (só troca de ano)
-  reassigned: number; // renumerados via nextSequentialNumber (colisão)
-  skippedMalformed: number; // sequential_number com formato inesperado (logado e pulado)
-  reconciledYears: readonly number[]; // anos-alvo cujo contador foi reconciliado
+  scanned: number;
+  affected: number;
+  preserved: number;
+  reassigned: number;
+  skippedMalformed: number;
+  reconciledYears: readonly number[];
 }>;
 
-/**
- * Reatribui via `nextSequentialNumber(year)`, saltando candidatos já ocupados. O contador
- * pode estar ATRÁS do maior `seq` preservado do ano (o preserve não sobe o contador), então
- * o primeiro `next` poderia colidir com um preservado — o laço avança até um número livre.
- * Termina: `next` é estritamente crescente e `taken` é finito.
- */
+/** Reatribui via `nextSequentialNumber(year)`, saltando candidatos já ocupados. */
 const reassign = async (
   repo: ReturnType<typeof createDrizzleContractRepository>,
   year: number,
@@ -75,12 +52,11 @@ const reassign = async (
 };
 
 export const renumberContractsByVigencia = async (
-  handle: MysqlHandle, // eslint-disable-line @typescript-eslint/prefer-readonly-parameter-types
+  handle: MysqlHandle,
 ): Promise<Result<RenumberSummary, RenumberError>> => {
   const { db, schema } = handle;
   const repo = createDrizzleContractRepository(handle);
 
-  // 1. Lê todos em ordem determinística (por id asc) — o resultado independe da ordem de linha.
   const rowsR = await (async (): Promise<Result<readonly ContractNumberRow[], RenumberError>> => {
     try {
       return ok(
@@ -101,8 +77,6 @@ export const renumberContractsByVigencia = async (
   if (!rowsR.ok) return rowsR;
   const rows = rowsR.value;
 
-  // Conjunto vivo de números ocupados — reflete as mutações já aplicadas nesta execução,
-  // de modo que a resolução de colisão veja tanto os não-tocados quanto os já renumerados.
   const taken = new Set<string>(rows.map((r) => r.sequentialNumber));
 
   let scanned = 0;
@@ -124,12 +98,10 @@ export const renumberContractsByVigencia = async (
     }
 
     const targetYear = deriveNumberYear(row.originalPeriodStart);
-    // Já correto (ano bate) → não toca. Base da idempotência.
     if (parsed.year === targetYear) continue;
 
     const resolution = resolveSequentialNumber(parsed.seq, targetYear, (c) => taken.has(c));
 
-    // `preserve` usa o número direto; `reassign` obtém um livre via nextSequentialNumber.
     const pickedR: Result<string, RenumberError> =
       resolution.kind === 'preserve'
         ? ok(resolution.sequentialNumber)
@@ -149,17 +121,12 @@ export const renumberContractsByVigencia = async (
       return err('renumber-update-failed');
     }
 
-    // Rastro old→new + atualização do conjunto vivo.
     process.stdout.write(`${TAG}${row.id}: ${row.sequentialNumber} → ${newNumber}\n`);
     taken.delete(row.sequentialNumber);
     taken.add(newNumber);
     touchedYears.add(targetYear);
   }
 
-  // 4. Reconcilia `ctr_contract_seq` para cada ano-alvo tocado: lastSeq[ano] = max(atual, max seq
-  //    de TODOS os números daquele ano em ctr_contracts). Impede que um número preservado ACIMA do
-  //    contador force um `nextSequentialNumber(ano)` futuro a colidir. O `taken` já reflete o estado
-  //    final da tabela (todas as mutações aplicadas acima).
   const maxSeqByYear = new Map<number, number>();
   for (const num of taken) {
     const p = parseSequentialNumber(num);
@@ -171,8 +138,6 @@ export const renumberContractsByVigencia = async (
   for (const year of touchedYears) {
     const maxSeq = maxSeqByYear.get(year) ?? 0;
     try {
-      // ON DUPLICATE KEY UPDATE é dirigível à PK `year` (única UNIQUE da tabela) — ADR-0020 permite.
-      // GREATEST garante que nunca REBAIXAMOS um contador já à frente (ex.: números gerados no ano).
       await db
         .insert(schema.ctrContractSeq)
         .values({ year, lastSeq: maxSeq })

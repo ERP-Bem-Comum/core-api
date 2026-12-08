@@ -1,15 +1,3 @@
-/**
- * Role compartilhado de aprovacao em massa (modulo auth) - SSoT da capacidade etl:mass-approver.
- *
- * Extraido de provision-legacy-user.ts (AUTH-MASS-APPROVE-SETTABLE) para reuso DRY entre:
- *   - provisionLegacyUser (bootstrap ETL)
- *   - createUserByAdmin / updateUserProfile (flag massApprovalPermission setavel)
- *
- * `resolveMassApproverRole` faz busca-ou-cria por name (reuso idempotente, sem role explosion):
- * o Role nasce com a unica permission contract:mass-approve (D15). Capacidade, nao identidade.
- * ASCII puro.
- */
-
 import { type Result, ok, err } from '../../../../shared/primitives/result.ts';
 import * as Role from '../../domain/authorization/role.ts';
 import * as RoleId from '../../domain/authorization/role-id.ts';
@@ -20,14 +8,12 @@ import type {
 } from '../../domain/authorization/role-repository.ts';
 import { CONTRACT_PERMISSION } from '../../../contracts/public-api/permissions.ts';
 
-// Nome canonico do Role compartilhado de aprovacao em massa (D15). Capacidade, nao identidade.
 export const MASS_APPROVER_ROLE_NAME = 'etl:mass-approver';
 
 export type ResolveMassApproverRoleError = RoleRepositoryError | 'mass-approver-role-invalid';
 
 export type ResolveMassApproverRoleDeps = Readonly<{ roleRepo: RoleRepository }>;
 
-// Resolve o Role compartilhado por name (reuso idempotente); cria + persiste se ausente.
 export const resolveMassApproverRole = async (
   deps: ResolveMassApproverRoleDeps,
 ): Promise<Result<Role.Role, ResolveMassApproverRoleError>> => {
@@ -47,8 +33,12 @@ export const resolveMassApproverRole = async (
   });
   if (!roleR.ok) return err('mass-approver-role-invalid');
 
-  const saved = await deps.roleRepo.save(roleR.value);
-  if (!saved.ok) return err(saved.error);
+  const created = await deps.roleRepo.create(roleR.value);
+  if (created.ok) return ok(roleR.value);
+  if (created.error !== 'role-already-exists') return err(created.error);
 
-  return ok(roleR.value);
+  const relisted = await deps.roleRepo.list();
+  if (!relisted.ok) return err(relisted.error);
+  const raced = relisted.value.find((r) => r.name === MASS_APPROVER_ROLE_NAME);
+  return raced === undefined ? err(created.error) : ok(raced);
 };

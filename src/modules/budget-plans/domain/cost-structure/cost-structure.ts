@@ -9,7 +9,6 @@ import type { SubcategoryId } from './subcategory-id.ts';
 import type { CostStructure, CostCenter, Category, Subcategory } from './types.ts';
 import type { CostStructureError } from './errors.ts';
 
-// Editabilidade (legado OPTIONS_FOR_UPDATE_BUDGET_PLAN): só RASCUNHO/EM_CALIBRACAO; APROVADO bloqueia.
 const EDITABLE_STATUSES: readonly BudgetPlanStatus[] = ['RASCUNHO', 'EM_CALIBRACAO'];
 const guardEditable = (status: BudgetPlanStatus): CostStructureError | null =>
   EDITABLE_STATUSES.includes(status) ? null : 'budget-plan-not-editable';
@@ -112,18 +111,8 @@ export const addSubcategory = (
   return ok({ ...structure, costCenters });
 };
 
-// ─── Editar / desativar (#454 gap 3) ─────────────────────────────────────────
-//
-// Não há exclusão de nó: `bgp_budget_results.subcategory_id` aponta para subcategorias SEM FK, e
-// apagar deixaria lançamento órfão. Só soft (`active`).
-//
-// `patchNode` percorre a árvore uma vez e aplica `edit` no nó de id alvo, no nível certo. Os 6
-// exports abaixo (3 níveis × rename/setActive) são casos dele — o walk é o mesmo, muda só o que se
-// altera e onde se procura.
-
 type NodeEdit<T> = (node: T) => T;
 
-// Aplica `edit` ao cost-center alvo. `null` se o id não existe (o caller vira cost-node-not-found).
 const patchCostCenter = (
   structure: CostStructure,
   id: CostCenterId,
@@ -172,7 +161,6 @@ const patchSubcategory = (
   };
 };
 
-// Guard + validação de nome, comuns aos 3 renames. O nome segue a MESMA regra do add.
 const renamed = <T extends { readonly name: string }>(
   patched: (edit: NodeEdit<T>) => CostStructure | null,
   rawName: string,
@@ -221,8 +209,6 @@ export const renameSubcategory = (
 ): Result<CostStructure, CostStructureError> =>
   renamed<Subcategory>((edit) => patchSubcategory(structure, id, edit), name, planStatus);
 
-// Desativar/reativar tocam SÓ o nó alvo — os filhos caem por herança na leitura (D2). Cascata na
-// escrita destruiria a intenção de cada nó e tornaria a reativação ambígua.
 export const setCostCenterActive = (
   structure: CostStructure,
   id: CostCenterId,
@@ -247,10 +233,6 @@ export const setSubcategoryActive = (
 ): Result<CostStructure, CostStructureError> =>
   activated<Subcategory>((edit) => patchSubcategory(structure, id, edit), active, planStatus);
 
-// Estado EFETIVO para leitura: um nó vale só se ele E todos os ancestrais estiverem ativos.
-//
-// É view, não estado: NUNCA persistir o resultado — a linha guarda a intenção do nó, e achatar o
-// efetivo nela apagaria quem foi desativado à mão (a reativação do pai reviveria tudo).
 export const withInheritedActive = (structure: CostStructure): CostStructure => ({
   ...structure,
   costCenters: structure.costCenters.map((cc) => ({
@@ -266,9 +248,6 @@ export const withInheritedActive = (structure: CostStructure): CostStructure => 
   })),
 });
 
-// US4/W1-C — clonagem profunda pai→filho. Reconstrói a árvore com novos ids (id-factory injetado —
-// mantém a pureza; o domínio não gera uuid) preservando nomes/direção/launchType. Devolve o mapa
-// oldSubcatId→newSubcatId para remapear os budget_results (o legado casa por nome; por id é mais robusto).
 export type CloneIdFactory = Readonly<{
   costCenter: () => CostCenterId;
   category: () => CategoryId;
@@ -286,9 +265,6 @@ export const clone = (
   ids: CloneIdFactory,
 ): ClonedCostStructure => {
   const subcategoryIdMap = new Map<string, SubcategoryId>();
-  // `active` acompanha o clone (#454 gap 3): o cenário/calibração derivado nasce com a mesma árvore
-  // do pai, e um nó desativado lá não deve reaparecer ativo aqui — seria ressuscitar por engano o
-  // que o planejador tirou de circulação.
   const costCenters: readonly CostCenter[] = source.costCenters.map((cc: CostCenter) => ({
     id: ids.costCenter(),
     name: cc.name,

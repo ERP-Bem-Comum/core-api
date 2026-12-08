@@ -1,14 +1,3 @@
-/**
- * REMITTANCE-PREVIEW (#720) — borda HTTP: POST /api/v2/financial/remittances:preview.
- *
- * O pré-voo do lote: responde "o que sai e o que não sai" ANTES de gerar, sem consumir NSA, sem
- * prender documento e sem tocar no bucket. É o que sustenta a decisão (a) da P.O. na #708 —
- * "título incompleto sai da remessa, nunca bloqueia o lote, com alerta por título".
- *
- * Driver memory (sem Docker); auth via hooks FAKE (o "token" Bearer carrega as permissões por
- * vírgula). Fastify.inject por cenário (ADR-0037).
- */
-
 import { describe, it, before, after } from 'node:test';
 import { strict as assert } from 'node:assert';
 import type { preHandlerAsyncHookHandler } from 'fastify';
@@ -22,13 +11,11 @@ import {
 import { createInMemoryRemittancePreviewReader } from '#src/modules/financial/adapters/persistence/repos/remittance-preview-reader.in-memory.ts';
 
 const READER = 'remittance:read';
-const PLAIN = 'none'; // token válido, sem a permissão de remessa → 403 (não 401)
+const PLAIN = 'none';
 const TEST_USER_ID = '99999999-9999-4999-8999-999999999999';
 
 const URL = '/api/v2/financial/remittances:preview';
 
-// UMA nota, TRÊS títulos, TRÊS formas — o arranjo que a fatia existe para suportar. O pai sai por
-// boleto, um irmão por PIX e outro por câmbio (fora da VAN), e o pré-voo responde por título.
 const DOC_ORIGEM = '99999999-9999-4999-8999-999999999999';
 const PAY_BOLETO = '11111111-1111-4111-8111-111111111111';
 const PAY_PIX_SEM_CHAVE = '22222222-2222-4222-8222-222222222222';
@@ -56,32 +43,23 @@ const authorize =
 
 const bearer = (perms: string) => ({ authorization: `Bearer ${perms}` });
 
-// Boleto pago por código de barras: NÃO depende de conta bancária, e é por isso que o favorecido
-// entra sem bloco algum (#708, CA5).
 const reader = createInMemoryRemittancePreviewReader([
   {
     documentId: DOC_ORIGEM,
     payableId: PAY_BOLETO,
     status: 'Approved',
     paymentMethod: 'Boleto',
-    // 44 dígitos EXATOS — é o código de barras (G063), não a linha digitável de 47.
     paymentDetail: '23791234500000150000123456789012345678901234',
     valueCents: 150_00,
-    // A inscrição opaca que o Segmento J-52 exige do boleto (#891) — sem dado bancário, que o boleto
-    // segue sem precisar. Quem valida formato é `partners`; aqui a régua só pergunta se existe.
     payee: {
       bank: null,
       agency: null,
       accountNumber: null,
       checkDigit: null,
       pixKey: null,
-      document: '11222333000181', // sintético (`.claude/rules/domain.md`); repo é público
+      document: '11222333000181',
     },
   },
-  // ⚠️ O bloco bancário é PREENCHIDO de propósito, e passou a ser desde a #838: o Pix exige chave E
-  // conta, então uma fixture toda nula acumularia cinco pendências e o caso deixaria de medir o que
-  // o nome dele diz. Aqui falta exatamente uma coisa — a chave —, e é isso que a resposta tem de
-  // apontar. O DV `0` é o que o algoritmo do banco 237 produz para a conta `123456` (#734).
   {
     documentId: DOC_ORIGEM,
     payableId: PAY_PIX_SEM_CHAVE,
@@ -133,10 +111,6 @@ type PreviewBody = Readonly<{
   blockedTotalCents: string;
 }>;
 
-// A conta-cedente que o pré-voo passou a exigir (#804, CA7). Semeada pelo próprio use case exposto
-// no `deps`, e não por um seam novo no composition: usar o caminho de criação real garante que a
-// conta existe do jeito que a aplicação a cria — inclusive o convênio de 6 dígitos que o emissor
-// agora impõe.
 let cedenteAccountId = '';
 
 before(async () => {
@@ -182,9 +156,6 @@ const preview = async (payableIds: readonly string[], perms = READER) =>
   });
 
 describe('financial/http — POST /remittances:preview (#720) · RBAC', () => {
-  // ⚠️ O body precisa ser VÁLIDO para este teste significar alguma coisa. O Fastify valida o schema
-  // antes do `preHandler` (`validation` → `preHandler` no ciclo), então um corpo incompleto devolve
-  // 400 e o 401 nunca é exercitado — o teste passaria a afirmar o contrário do que o nome diz.
   it('sem Authorization → 401', async () => {
     const res = await handle.app.inject({
       method: 'POST',
@@ -194,7 +165,6 @@ describe('financial/http — POST /remittances:preview (#720) · RBAC', () => {
     assert.equal(res.statusCode, 401, res.body);
   });
 
-  // A permissão é de LEITURA, não a de disparo: conferir o que sai não é mandar dinheiro ao banco.
   it('token sem remittance:read → 403', async () => {
     const res = await preview([PAY_BOLETO], PLAIN);
     assert.equal(res.statusCode, 403, res.body);
@@ -230,7 +200,6 @@ describe('financial/http — POST /remittances:preview (#720) · o que o operado
     assert.ok(line !== undefined);
     assert.equal(line.status, 'blocked');
     assert.equal(line.route, 'pix');
-    // O campo, não uma frase: é o que a tela usa para levar o operador ao input certo.
     assert.deepEqual(line.missing, ['pix-key']);
     assert.deepEqual(line.gaps, [{ field: 'pix-key', reason: 'missing' }]);
     assert.equal(body.blockedCount, 1);
@@ -247,15 +216,12 @@ describe('financial/http — POST /remittances:preview (#720) · o que o operado
     assert.deepEqual(line.missing, [], 'não há campo a preencher: nenhum cadastro resolve câmbio');
   });
 
-  // O id selecionado tem de voltar na resposta mesmo que o documento não exista mais. Sumir com ele
-  // seria o defeito que este pré-voo existe para corrigir.
   it('documento inexistente volta como not-found, não some da resposta', async () => {
     const res = await preview([PAY_BOLETO, PAY_SUMIDO]);
     const body = res.json() as PreviewBody;
 
     assert.equal(body.lines.length, 2);
     assert.equal(body.lines[1]?.payableId, PAY_SUMIDO);
-    // Sem o título lido não há nota a declarar — `null` é a resposta honesta.
     assert.equal(body.lines[1]?.documentId, null);
     assert.equal(body.lines[1]?.status, 'not-found');
     assert.equal(body.notFoundCount, 1);
@@ -271,8 +237,6 @@ describe('financial/http — POST /remittances:preview (#720) · o que o operado
     );
   });
 
-  // O valor fora da VAN não entra em nenhum dos dois totais: somá-lo ao impedido inflaria o número
-  // que o operador usa para decidir se vale correr atrás do cadastro.
   it('os totais separam o que sai, o que está impedido e o que não pertence à VAN', async () => {
     const res = await preview([PAY_BOLETO, PAY_PIX_SEM_CHAVE, PAY_CAMBIO]);
     const body = res.json() as PreviewBody;
@@ -309,7 +273,6 @@ describe('financial/http — POST /remittances:preview (#720) · borda', () => {
     assert.equal(res.statusCode, 400, res.body);
   });
 
-  // Path irmão não pode cair no custom method — a regex `^:preview$` fixa o literal.
   it('path irmão fora do custom method dá 404', async () => {
     const res = await handle.app.inject({
       method: 'POST',

@@ -1,10 +1,5 @@
 import { type Result, ok, err } from '#src/shared/primitives/result.ts';
 
-// Categoria de serviço do fornecedor. ADR-0031 §D2: mantém os códigos legados
-// LITERAIS (não traduz) — inclui os typos do legado `ONGANIZACAO_DE_EVENTOS` e
-// `TRASPORTE` (database.dbml Enum category_supplier). O rótulo humano PT-BR vive
-// no dicionário do formatter da CLI, não aqui.
-
 export type ServiceCategory =
   | 'AGUA'
   | 'ALIMENTACAO'

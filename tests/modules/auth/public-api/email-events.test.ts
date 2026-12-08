@@ -1,16 +1,3 @@
-/**
- * NOTIF-EMAIL-EVENT-CONSUMER — W0 (RED) — CA2: contrato de eventos de e-mail no auth/public-api.
- *
- * O auth expoe, via public-api (ADR-0006), o decoder dos eventos de e-mail transacional
- * (`PasswordResetRequested` / `UserInvited`). O consumidor (notifications) recebe a OutboxRow
- * lida do auth_outbox e a decodifica AQUI — payload autocontido (destinatario, link, nome).
- *
- * Espelha `contracts/public-api/events.ts` (schema_version=1, decoder versionado, erros trataveis).
- *
- * DEVE FALHAR em W0: `src/modules/auth/public-api/email-events.ts` ainda nao existe
- * (ERR_MODULE_NOT_FOUND). ASCII puro.
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 
@@ -60,9 +47,7 @@ const inviteRow = (over: Partial<Row> = {}): Row => ({
 
 describe('auth/public-api decodeAuthEmailEventV1 (CA2)', () => {
   it('decodifica PasswordResetRequested -> destinatario + link', () => {
-    // Arrange / Act
     const r = decodeAuthEmailEventV1(resetRow());
-    // Assert
     assert.equal(isOk(r), true);
     if (r.ok && r.value.type === 'PasswordResetRequested') {
       assert.equal(r.value.email, 'user@example.com');
@@ -73,9 +58,7 @@ describe('auth/public-api decodeAuthEmailEventV1 (CA2)', () => {
   });
 
   it('decodifica UserInvited -> destinatario + link + nome', () => {
-    // Arrange / Act
     const r = decodeAuthEmailEventV1(inviteRow());
-    // Assert
     assert.equal(isOk(r), true);
     if (r.ok && r.value.type === 'UserInvited') {
       assert.equal(r.value.email, 'joana@example.com');
@@ -87,37 +70,28 @@ describe('auth/public-api decodeAuthEmailEventV1 (CA2)', () => {
   });
 
   it('schema_version divergente -> erro tratavel (sem throw)', () => {
-    // Arrange / Act
     const r = decodeAuthEmailEventV1(resetRow({ schemaVersion: 99 }));
-    // Assert
     assert.equal(r.ok, false);
   });
 
   it('payload corrupto (nao-JSON) -> erro tratavel', () => {
-    // Arrange / Act
     const r = decodeAuthEmailEventV1(resetRow({ payload: '{ not json' }));
-    // Assert
     assert.equal(r.ok, false);
   });
 
   it('eventType desconhecido -> erro tratavel (nao reconhecido no contrato v1)', () => {
-    // Arrange / Act
     const r = decodeAuthEmailEventV1(resetRow({ eventType: 'UserDeleted' }));
-    // Assert
     assert.equal(r.ok, false);
   });
 
   it('campo obrigatorio faltando (sem email) -> erro tratavel', () => {
-    // Arrange / Act
     const r = decodeAuthEmailEventV1(
       resetRow({ payload: JSON.stringify({ resetUrl: 'https://x' }) }),
     );
-    // Assert
     assert.equal(r.ok, false);
   });
 
   it('union AuthEmailEvent e exaustiva sobre os 2 tipos de e-mail', () => {
-    // Sentinela de tipo: garante que o decoder so produz os dois eventos previstos.
     const sample: AuthEmailEvent = {
       type: 'PasswordResetRequested',
       email: 'a@b.com',

@@ -1,7 +1,3 @@
-// Integração Drizzle/MySQL do CostStructureRepository. Roda a MESMA suite de contrato
-// (cost-structure-repository.suite.ts) contra MySQL real. Opt-in MYSQL_INTEGRATION=1
-// (padrão do projeto) — no `pnpm test` puro só o teste estrutural roda.
-
 import { describe, it, before, after } from 'node:test';
 import { strict as assert } from 'node:assert';
 import { randomUUID } from 'node:crypto';
@@ -17,7 +13,6 @@ const VALID_CONN = mysqlTestConnectionString();
 
 const integrationEnabled = (): boolean => process.env.MYSQL_INTEGRATION === '1';
 
-// Estrutural — sempre roda (mesmo sem DB).
 describe('createDrizzleCostStructureRepository — shape', () => {
   it('é uma função', () => {
     assert.equal(typeof createDrizzleCostStructureRepository, 'function');
@@ -40,8 +35,6 @@ if (integrationEnabled()) {
     }
   });
 
-  // Child-first delete cobre qualquer resíduo; a árvore de custo cai por cascade da raiz,
-  // mas limpamos tudo (inclui bgp_budget_plans, pai da FK).
   const truncate = async (h: BudgetPlansMysqlHandle): Promise<void> => {
     await h.db.delete(h.schema.subcategories);
     await h.db.delete(h.schema.categories);

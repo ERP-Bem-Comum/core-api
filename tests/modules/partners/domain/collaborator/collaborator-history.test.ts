@@ -1,8 +1,3 @@
-/**
- * PAR-COLLABORATOR-HISTORY-EXPORT (US4). diffCollaborator — log de atualizações por campo.
- * DEVE FALHAR no W0: `collaborator-history.ts` (diffCollaborator) ainda não existe. GREEN no W1.
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 
@@ -53,7 +48,6 @@ describe('diffCollaborator (US4)', () => {
     assert.deepEqual(fields, ['name', 'role']);
   });
 
-  // #126 (CA4): histórico passa a rastrear território e banco/PIX (linhas adicionais).
   it('#126: mudança de território → change "territory" serializado UF/Município', () => {
     const before = make('Analista');
     const after = { ...before, territory: { uf: 'CE', municipality: 'Fortaleza' } };
@@ -94,7 +88,6 @@ describe('diffCollaborator (US4)', () => {
     assert.equal(pix.valueAfter, 'cpf:11144477735');
   });
 
-  // #1029: sem o DV no texto, trocar só o dígito verificador não deixava rastro no histórico.
   it('#1029: troca SÓ do DV → change "bankAccount" com antes/depois distintos', () => {
     const base = make('Analista');
     const before: CollaboratorEntity = {
@@ -111,7 +104,6 @@ describe('diffCollaborator (US4)', () => {
     assert.equal(bank.valueAfter, '237/1234/56789-1');
   });
 
-  // RG, nascimento e raça passam a ser preenchíveis pelo PUT → entram no audit trail.
   it('preencher RG, nascimento e raça → uma change por campo; nascimento como dia civil', () => {
     const before = make('Analista');
     const after: CollaboratorEntity = {

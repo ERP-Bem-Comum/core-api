@@ -31,7 +31,6 @@ export type StartCalibrationError =
 export type StartCalibrationDeps = ClonePlanContentDeps &
   Readonly<{ planRepo: BudgetPlanRepository; clock: Clock }>;
 
-// US4/CA1 — deriva uma calibração (filho EM_CALIBRACAO) de um plano APROVADO e clona o conteúdo inteiro.
 export const startCalibration =
   (deps: StartCalibrationDeps) =>
   async (

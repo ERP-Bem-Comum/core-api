@@ -1,15 +1,6 @@
-// Repetição de transação vítima de deadlock (#803, CA3).
-//
-// O InnoDB, ao detectar um ciclo, escolhe uma vítima, reverte a transação DELA por inteiro e
-// deixa a outra seguir. Repetir a vítima é a resposta canônica: não há nada errado com o
-// pedido, ele apenas perdeu uma corrida. Refman 8.4 §15.7.5: "Always be prepared to re-issue
-// a transaction if it fails due to deadlock."
-//
-// ⚠️ O CA3 da issue pede repetir "em deadlock/lock-wait". Este módulo repete SÓ em deadlock,
-// deliberadamente — ver o teste "não repete lock-wait timeout" abaixo para o porquê.
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
+import process from 'node:process';
 
 import {
   withDeadlockRetry,
@@ -33,17 +24,13 @@ const deadlock = (): Error => drizzleWrap(mysqlError(1213, 'ER_LOCK_DEADLOCK'));
 const lockWait = (): Error => drizzleWrap(mysqlError(1205, 'ER_LOCK_WAIT_TIMEOUT'));
 const dupEntry = (): Error => drizzleWrap(mysqlError(1062, 'ER_DUP_ENTRY'));
 
-// Política determinística: sem espera real, para o teste não depender de relógio.
 const instant = (maxAttempts: number): DeadlockRetryPolicy => ({
   maxAttempts,
   delayMsFor: () => 0,
 });
 
-// Operação que falha `failures` vezes e então devolve `value`, contando as execuções.
 const flakyOp = (failures: number, makeError: () => Error, value = 'ok') => {
   let calls = 0;
-  // Sem `async`: a função não aguarda nada, e marcá-la `async` só para poder usar `throw`
-  // dispara `require-await`. Rejeitar explicitamente deixa o contrato mais honesto.
   const run = (): Promise<string> =>
     calls++ < failures ? Promise.reject(makeError()) : Promise.resolve(value);
   return { run, calls: () => calls };
@@ -73,16 +60,12 @@ describe('withDeadlockRetry — o que repete e o que não repete', () => {
 
     await assert.rejects(
       () => withDeadlockRetry(op.run, instant(3)),
-      // O erro que sobe é o do driver, não um erro novo: quem depura precisa do errno.
       (e: unknown) => String(e).includes('Failed query'),
     );
     assert.equal(op.calls(), 3);
   });
 
   it('NÃO repete lock-wait timeout — repetir empilha espera sobre um lock ainda segurado', async () => {
-    // 1205 não é vítima de ciclo: outra transação segue segurando o lock. Uma segunda
-    // tentativa espera `innodb_lock_wait_timeout` de novo (50s por padrão) e falha igual —
-    // o operador só ganha o dobro do tempo até a mesma mensagem.
     const op = flakyOp(1, lockWait);
 
     await assert.rejects(() => withDeadlockRetry(op.run, instant(3)));
@@ -104,7 +87,6 @@ describe('withDeadlockRetry — o que repete e o que não repete', () => {
   });
 
   it('consulta a política de espera uma vez por repetição, não por tentativa', async () => {
-    // 3 tentativas → 2 esperas. Contar errado aqui adia o request sem motivo.
     const seen: number[] = [];
     const op = flakyOp(99, deadlock);
 
@@ -122,10 +104,86 @@ describe('withDeadlockRetry — o que repete e o que não repete', () => {
   });
 });
 
-describe('DEFAULT_DEADLOCK_RETRY — propriedades que a política tem de ter', () => {
-  // Asserção por PROPRIEDADE, nunca por valor exato: fixar `maxAttempts === 3` transformaria
-  // um ajuste legítimo de tuning em teste vermelho, sem que nada tivesse quebrado.
+describe('withDeadlockRetry — o rastro que cada deadlock deixa', () => {
+  const recorder = () => {
+    const lines: string[] = [];
+    return { lines, log: (line: string): void => void lines.push(line) };
+  };
 
+  it('registra uma linha por deadlock absorvido, com o rótulo, a execução e a espera', async () => {
+    const op = flakyOp(2, deadlock);
+    const seen = recorder();
+
+    await withDeadlockRetry(
+      op.run,
+      { maxAttempts: 3, delayMsFor: (attempt) => attempt },
+      { label: 'fin-exemplo.save', log: seen.log },
+    );
+
+    assert.deepEqual(seen.lines, [
+      '[deadlock-retry] fin-exemplo.save: deadlock na execução 1 de 3, repetindo em 1 ms',
+      '[deadlock-retry] fin-exemplo.save: deadlock na execução 2 de 3, repetindo em 2 ms',
+    ]);
+  });
+
+  it('registra o esgotamento das execuções antes de propagar o erro', async () => {
+    const op = flakyOp(99, deadlock);
+    const seen = recorder();
+
+    await assert.rejects(() =>
+      withDeadlockRetry(op.run, instant(2), { label: 'fin-exemplo.save', log: seen.log }),
+    );
+
+    assert.deepEqual(seen.lines, [
+      '[deadlock-retry] fin-exemplo.save: deadlock na execução 1 de 2, repetindo em 0 ms',
+      '[deadlock-retry] fin-exemplo.save: deadlock na execução 2 de 2, tentativas esgotadas',
+    ]);
+  });
+
+  it('não registra nada quando a operação passa de primeira', async () => {
+    const seen = recorder();
+
+    await withDeadlockRetry(flakyOp(0, deadlock).run, instant(3), { log: seen.log });
+
+    assert.deepEqual(seen.lines, []);
+  });
+
+  it('não registra nada quando a falha não é deadlock', async () => {
+    const seen = recorder();
+
+    await assert.rejects(() =>
+      withDeadlockRetry(flakyOp(1, dupEntry).run, instant(3), { log: seen.log }),
+    );
+
+    assert.deepEqual(seen.lines, []);
+  });
+
+  it('sem rótulo, a linha diz que a operação não foi rotulada', async () => {
+    const seen = recorder();
+
+    await withDeadlockRetry(flakyOp(1, deadlock).run, instant(2), { log: seen.log });
+
+    assert.deepEqual(seen.lines, [
+      '[deadlock-retry] operação sem rótulo: deadlock na execução 1 de 2, repetindo em 0 ms',
+    ]);
+  });
+
+  it('sem destino informado, a linha vai para o stderr do processo', async (t) => {
+    const written: string[] = [];
+    t.mock.method(process.stderr, 'write', (chunk: string): boolean => {
+      written.push(chunk);
+      return true;
+    });
+
+    await withDeadlockRetry(flakyOp(1, deadlock).run, instant(2), { label: 'fin-exemplo.save' });
+
+    assert.deepEqual(written, [
+      '[deadlock-retry] fin-exemplo.save: deadlock na execução 1 de 2, repetindo em 0 ms\n',
+    ]);
+  });
+});
+
+describe('DEFAULT_DEADLOCK_RETRY — propriedades que a política tem de ter', () => {
   it('tenta mais de uma vez — senão não é retry', () => {
     assert.ok(DEFAULT_DEADLOCK_RETRY.maxAttempts >= 2);
   });

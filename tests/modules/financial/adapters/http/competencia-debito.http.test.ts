@@ -1,8 +1,3 @@
-/**
- * #197 — competência (YYYY-MM) + conta-débito no create. competência inválida → 422; contaDebitoRef
- * inexistente → 422 (by-identity); válidos → persistem e aparecem no GET /:id. Driver memory; auth FAKE.
- */
-
 import { describe, it, before, after } from 'node:test';
 import { strict as assert } from 'node:assert';
 import type { preHandlerAsyncHookHandler } from 'fastify';
@@ -119,7 +114,6 @@ describe('financial/http — competência + conta-débito (#197)', () => {
     assert.equal(res.statusCode, 422, res.body);
   });
 
-  // #95: série do documento exposta no detalhe (drawer de Detalhe / tela de edição).
   it('#95: series do documento aparece no GET /:id', async () => {
     const created = await handle.app.inject({
       method: 'POST',

@@ -248,7 +248,7 @@ claims:
         e o teste falha. A guarda é do próprio banco, não da aplicação.
       expected_error: null
       blocker: null
-      enforced_by: ['scripts/e2e/contracts.sh', 'scripts/e2e/collaborators.sh']
+      enforced_by: ['scripts/e2e/contracts.pl', 'scripts/e2e/collaborators.pl']
     rule:
       status: proposed
       disposition: adopt

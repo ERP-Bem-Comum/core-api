@@ -31,9 +31,6 @@ type Deps = Readonly<{
   payableSummary: Pick<PayableSummaryByIdsView, 'getPayablesSummaryByIds'>;
 }>;
 
-// Spec 132: os títulos de cada transação do extrato, em duas leituras no total, para a tela e o relatório
-// usarem a mesma fonte. Título que o resumo não resolveu continua na lista, com os dados em null: o valor
-// conciliado vem da conciliação e não pode sumir do relatório.
 export const getStatementReconciledTitles =
   (deps: Deps) =>
   async (

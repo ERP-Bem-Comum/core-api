@@ -1,20 +1,3 @@
-/**
- * CONTRACTS-HTTP-WRITES-CORE (C2) — W0 (RED) — mutações core com RBAC.
- *
- * DEVE FALHAR: as rotas `POST /contracts`, `POST /contracts/:id/activate`,
- * `POST /contracts/:id/amendments` e `POST /contracts/:id/amendments/:amendmentId/homologate`
- * ainda não existem; o `buildContractsHttpDeps` ainda não aceita o `seed` estendido
- * `{ contracts, amendments, documents }` (D2) nem expõe os use cases de escrita. GREEN quando
- * o W1 entregar o seed objeto, os repos do writer, os 5 use cases e as 4 rotas.
- *
- * Driver memory (sem Docker). Token COM `contract:write` vem do seed RBAC; token SEM permissão
- * vem do register normal (roles:[]). Os caminhos 200 de activate/homologate dependem de documento
- * (upload é C3), então o pré-requisito é montado via seed estendido (D3).
- *
- * Mapeamento erro→HTTP (SPEC §3): 400 Zod · 404 not-found · 409 conflito de estado/transição/
- * unicidade · 422 invariante semântica · 201 create · 200 activate/homologate.
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 
@@ -54,12 +37,11 @@ import {
 } from '../persistence/fixtures.ts';
 
 const STRONG = 'Str0ng-Passphrase-2026!';
-const WRITER_EMAIL = 'writer@example.com'; // seed RBAC: tem 'contract:write'
-const READER_EMAIL = 'reader@example.com'; // seed RBAC: tem 'contract:read' (DIST-3 lê o detalhe)
-const PLAIN_EMAIL = 'plain@example.com'; // register normal: roles:[] (sem permissão)
+const WRITER_EMAIL = 'writer@example.com';
+const READER_EMAIL = 'reader@example.com';
+const PLAIN_EMAIL = 'plain@example.com';
 const HOMOLOGATED_BY = '44444444-4444-4444-8444-444444444444';
 
-// IDs do seed (UUIDs v4 válidos)
 const ACTIVE_ID = '11111111-1111-4111-8111-111111111111';
 const ACTIVE2_ID = '12121212-1212-4121-8121-121212121212';
 const PENDING_WITHDOC_ID = '99999999-9999-4999-8999-999999999999';
@@ -68,7 +50,6 @@ const AMEND_HOMOLOG_ID = '22222222-2222-4222-8222-222222222222';
 const AMEND_MISMATCH_ID = '23232323-2323-4232-8232-232323232323';
 const MISSING_CONTRACT_ID = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 const MISSING_AMEND_ID = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
-// Distrato (CTR-HTTP-DISTRATO-DOCUMENTO): Active COM doc `signed_termination` (200) e SEM doc (422).
 const TERM_WITHDOC_ID = '13131313-1313-4131-8131-131313131313';
 const TERM_NODOC_ID = '14141414-1414-4141-8141-141414141414';
 
@@ -77,7 +58,6 @@ const fromOk = <T>(r: { ok: true; value: T } | { ok: false; error: unknown }, la
   return r.value;
 };
 
-// Documento `signed_contract` Active vinculado a um contrato (espelha activate-contract.test.ts).
 const signedContractDoc = (contractId: string) =>
   fromOk(
     Document.create({
@@ -100,7 +80,6 @@ const signedContractDoc = (contractId: string) =>
     'document',
   ).document;
 
-// Documento `signed_termination` Active vinculado a um contrato (distrato — CTR-HTTP-DISTRATO-DOCUMENTO).
 const signedTerminationDoc = (contractId: string) =>
   fromOk(
     Document.create({
@@ -123,7 +102,6 @@ const signedTerminationDoc = (contractId: string) =>
     'document',
   ).document;
 
-// `withDeps` deixa um teste trocar use cases já compostos (ex.: repo duplo) sem tocar o seed.
 const makeApp = async (withDeps: (deps: ContractsHttpDeps) => ContractsHttpDeps = (d) => d) => {
   const authDeps = await buildAuthHttpDeps({
     driver: 'memory',
@@ -196,8 +174,6 @@ const CONTRACTOR_BODY = {
   id: '55555555-5555-4555-8555-555555555555',
 };
 
-// CTR-CONTRACT-SEQUENTIAL-NUMBER: por padrão o body NÃO carrega sequentialNumber — o backend
-// gera. O número informado (#1024) é coberto no bloco próprio, abaixo.
 const activeBody = (overrides: Record<string, unknown> = {}) => ({
   mode: 'Active',
   title: 'Novo contrato',
@@ -220,8 +196,6 @@ const pendingBody = (overrides: Record<string, unknown> = {}) => ({
   contractor: CONTRACTOR_BODY,
   ...overrides,
 });
-
-// ─── E1: POST /contracts ─────────────────────────────────────────────────────
 
 describe('CONTRACTS-HTTP-WRITES-CORE (C2) — POST /contracts', () => {
   it('CA1: sem Authorization -> 401', async () => {
@@ -259,7 +233,6 @@ describe('CONTRACTS-HTTP-WRITES-CORE (C2) — POST /contracts', () => {
     });
     assert.equal(res.statusCode, 201);
     assert.equal((res.json() as { status: string }).status, 'Active');
-    // HTTP-LOCATION-HEADER-201: 201 traz Location apontando para o recurso criado.
     const id = (res.json() as { id: string }).id;
     assert.equal(res.headers.location, `/api/v2/contracts/${id}`);
     await teardown();
@@ -276,7 +249,6 @@ describe('CONTRACTS-HTTP-WRITES-CORE (C2) — POST /contracts', () => {
     });
     assert.equal(res.statusCode, 201);
     assert.equal((res.json() as { status: string }).status, 'Pending');
-    // HTTP-LOCATION-HEADER-201: 201 traz Location apontando para o recurso criado.
     const id = (res.json() as { id: string }).id;
     assert.equal(res.headers.location, `/api/v2/contracts/${id}`);
     await teardown();
@@ -334,10 +306,6 @@ describe('CONTRACTS-HTTP-WRITES-CORE (C2) — POST /contracts', () => {
     await teardown();
   });
 });
-
-// ─── #1024: número do contrato informável na criação ─────────────────────────
-//
-// O seed já ocupa `001/2026`…`004/2026` (grafia legada de 3 dígitos) e `900/2026`/`901/2026`.
 
 const postContract = async (app: App, token: string, payload: Record<string, unknown>) =>
   app.inject({ method: 'POST', url: '/api/v2/contracts', headers: bearer(token), payload });
@@ -414,8 +382,6 @@ describe('#1024 — POST /contracts com sequentialNumber informado', () => {
     });
   }
 
-  // #1071 (CA5): o que não cabe em `varchar(16)` para na borda (400), antes do use case — senão o
-  // INSERT estoura no banco. Até 16 o formato segue sendo do domínio (422).
   it('mais de 16 caracteres → 400 antes do use case; 16 de formato inválido → 422', async () => {
     const { app, teardown } = await makeApp();
     const token = await loginSeeded(app, WRITER_EMAIL);
@@ -439,7 +405,6 @@ describe('#1024 — POST /contracts com sequentialNumber informado', () => {
     );
     assert.equal(atLimit.statusCode, 422);
     assert.match(atLimit.body, /ContractSequentialNumberInvalidFormat/);
-    // Espaço em volta não conta para o limite: o trim vem antes do max.
     const padded = await postContract(
       app,
       token,
@@ -449,13 +414,11 @@ describe('#1024 — POST /contracts com sequentialNumber informado', () => {
     await teardown();
   });
 
-  // #1071: número GERADO que colide em todas as tentativas é contenção, não erro de quem não digitou
-  // número nenhum — 503 `contract-sequential-number-generation-exhausted`, nunca o 409 de duplicata.
   it('número gerado que colide em todas as tentativas → 503 generation-exhausted (Active e Pending)', async () => {
     const inner = InMemoryContractRepository().repo;
     const alwaysConflict: ContractRepository = {
       ...inner,
-      save: () => Promise.resolve(err('contract-repo-conflict')),
+      create: () => Promise.resolve(err('contract-repo-conflict')),
     };
     const deps = { contractRepo: alwaysConflict, clock: ClockFixed(new Date('2026-03-15')) };
     const { app, teardown } = await makeApp((d) => ({
@@ -486,8 +449,6 @@ describe('#1024 — POST /contracts com sequentialNumber informado', () => {
     await teardown();
   });
 });
-
-// ─── E2: POST /contracts/:id/activate ────────────────────────────────────────
 
 describe('CONTRACTS-HTTP-WRITES-CORE (C2) — POST /contracts/:id/activate', () => {
   it('CA1: sem token -> 401', async () => {
@@ -580,8 +541,6 @@ describe('CONTRACTS-HTTP-WRITES-CORE (C2) — POST /contracts/:id/activate', () 
     await teardown();
   });
 });
-
-// ─── E2b: POST /contracts/:id/end (distrato) — CTR-HTTP-DISTRATO-DOCUMENTO ─────
 
 describe('CONTRACTS-HTTP-DISTRATO-DOCUMENTO — POST /contracts/:id/end (Terminate)', () => {
   const terminateBody = (overrides: Record<string, unknown> = {}) => ({
@@ -695,8 +654,6 @@ describe('CONTRACTS-HTTP-DISTRATO-DOCUMENTO — POST /contracts/:id/end (Termina
   });
 });
 
-// ─── E3: POST /contracts/:id/amendments ──────────────────────────────────────
-
 describe('CONTRACTS-HTTP-WRITES-CORE (C2) — POST /contracts/:id/amendments', () => {
   const additionBody = (overrides: Record<string, unknown> = {}) => ({
     kind: 'Addition',
@@ -752,7 +709,7 @@ describe('CONTRACTS-HTTP-WRITES-CORE (C2) — POST /contracts/:id/amendments', (
   const FIXED_NOW = '2026-03-15T12:00:00.000Z';
   const createAmendmentWithFixedClock = async () => {
     const contractRepo = InMemoryContractRepository().repo;
-    const seeded = await contractRepo.save(
+    const seeded = await contractRepo.create(
       buildContract({ id: ACTIVE_ID, sequentialNumber: '001/2026' }),
       [],
     );
@@ -897,8 +854,6 @@ describe('CONTRACTS-HTTP-WRITES-CORE (C2) — POST /contracts/:id/amendments', (
     await teardown();
   });
 });
-
-// ─── E4: POST /contracts/:id/amendments/:amendmentId/homologate ──────────────
 
 describe('CONTRACTS-HTTP-WRITES-CORE (C2) — POST /:id/amendments/:amendmentId/homologate', () => {
   const homologateUrl = (contractId: string, amendmentId: string): string =>
@@ -1116,7 +1071,6 @@ describe('CONTRACTS-HTTP-WRITES-CORE (C2) — POST /:id/amendments/:amendmentId/
   it('CA5: aditivo de outro contrato (mismatch) -> 409', async () => {
     const { app, teardown } = await makeApp();
     const token = await loginSeeded(app, WRITER_EMAIL);
-    // AMEND_MISMATCH pertence a ACTIVE2; path usa ACTIVE (Active) -> passa no parseActive, falha no mismatch.
     const res = await app.inject({
       method: 'POST',
       url: homologateUrl(ACTIVE_ID, AMEND_MISMATCH_ID),
@@ -1127,8 +1081,6 @@ describe('CONTRACTS-HTTP-WRITES-CORE (C2) — POST /:id/amendments/:amendmentId/
     await teardown();
   });
 });
-
-// ─── CA7/CA8: OpenAPI + regressão ────────────────────────────────────────────
 
 describe('CONTRACTS-HTTP-WRITES-CORE (C2) — OpenAPI + regressão', () => {
   it('CA7: /docs/json contém as 4 rotas de escrita', async () => {
@@ -1147,7 +1099,6 @@ describe('CONTRACTS-HTTP-WRITES-CORE (C2) — OpenAPI + regressão', () => {
   it('CA8 (regressão): GET /contracts/:id (read C1) segue funcional com contract:write', async () => {
     const { app, teardown } = await makeApp();
     const token = await loginSeeded(app, WRITER_EMAIL);
-    // Token só tem contract:write, não contract:read -> read C1 deve dar 403 (RBAC fino preservado).
     const res = await app.inject({
       method: 'GET',
       url: `/api/v2/contracts/${ACTIVE_ID}`,

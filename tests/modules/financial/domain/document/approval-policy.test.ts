@@ -2,7 +2,6 @@ import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 
 import * as Money from '#src/shared/kernel/money.ts';
-// Alçada do aprovador (#289): checkApprover (US1/POLICY) + escalate (US3/CASCADE).
 import {
   checkApprover,
   escalate,
@@ -17,15 +16,12 @@ const money = (n: number): Money.Money => {
 
 const APPROVER = '33333333-3333-4333-8333-333333333333';
 
-// authority com alçada (limit Money|null), canApprove configurável.
 const authority = (canApprove: boolean, limitCents: number | null): ApproverAuthority => ({
   userId: APPROVER,
   canApprove,
   limit: limitCents === null ? null : money(limitCents),
 });
 
-// US1 — checkApprover valida o aprovador indicado contra o valor líquido.
-// Tabela-verdade (000-request CA1–CA5). escalate/cascata é o ticket CASCADE.
 describe('financial/domain/document/approval-policy — checkApprover (US1)', () => {
   it('CA1: authority null → approver-not-found', () => {
     const r = checkApprover(money(10000), null);
@@ -61,8 +57,6 @@ describe('financial/domain/document/approval-policy — checkApprover (US1)', ()
   });
 });
 
-// US3 (CASCADE #289) — escalate encaminha ao próximo aprovador com alçada suficiente.
-// Dois erros (decisão 2): só o indicado (length<=1) → approver-limit-exceeded; >1 e nenhum → no-approver-with-sufficient-limit.
 const A = '11111111-1111-4111-8111-111111111111';
 const B = '22222222-2222-4222-8222-222222222222';
 const C = '44444444-4444-4444-8444-444444444444';
@@ -92,16 +86,10 @@ describe('financial/domain/document/approval-policy — escalate (US3 cascata)',
       cand(C, true, 6000),
     ]);
     assert.equal(r.ok, true);
-    // C vence B não porque B seja inelegível — `null` é SEM TETO e cobre qualquer valor —, mas
-    // porque "o menor que basta" põe o irrestrito no fim da ordem. Sem permissão (A) é que fica de
-    // fora de verdade.
     if (r.ok) assert.equal(r.value.userId, C);
   });
 
   it('CA6: nenhum com teto basta → escala para o SEM TETO em vez de recusar', () => {
-    // Regressão de #881: o filtro `c.limit !== null` excluía o irrestrito da cascata, e a criação do
-    // documento falhava havendo aprovador apto. Ficou mais visível quando `maxLimit` deixou de
-    // descartar o `null`: quem acumula um papel irrestrito e um com teto projeta-se como irrestrito.
     const r = escalate(money(5000), [cand(A, true, 1000), cand(B, true, null)]);
     assert.equal(r.ok, true);
     if (r.ok) assert.equal(r.value.userId, B);

@@ -1,28 +1,15 @@
-/**
- * CORE-MIGRATE-BOOT-INVERT — Fase 5 Slice B — Wave W0 (RED)
- *
- * Inverte o boot: as compositions HTTP deixam de migrar (`applyMigrations: false`);
- * o schema passa a ser provisionado SOMENTE pelo job `migrate` (Slice A). Os scripts
- * E2E e o compose passam a rodar o migrate antes de subir o server.
- *
- * RED esperado: as 5 compositions ainda têm `true`; o compose ainda não tem
- * `http.depends_on.migrate`; os e2e ainda não invocam o migrate.
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { resolve, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 
-const HERE = fileURLToPath(new URL('.', import.meta.url));
+const HERE = import.meta.dirname;
 const PROJECT_ROOT = resolve(HERE, '..', '..');
 const COMPOSE_YAML = join(PROJECT_ROOT, 'compose.yaml');
 
 const read = (rel: string): string => readFileSync(join(PROJECT_ROOT, rel), 'utf-8');
 
-// ─── CA-B1 — compositions HTTP não migram mais ──────────────────────────────
 describe('CORE-MIGRATE-BOOT-INVERT — CA-B1: boot não migra (applyMigrations:false)', () => {
   const COMPOSITIONS = [
     'src/modules/auth/adapters/http/composition.ts',
@@ -45,27 +32,30 @@ describe('CORE-MIGRATE-BOOT-INVERT — CA-B1: boot não migra (applyMigrations:f
   }
 });
 
-// ─── CA-B3 — scripts E2E rodam o migrate antes do server ────────────────────
 describe('CORE-MIGRATE-BOOT-INVERT — CA-B3: e2e migram antes de subir o server', () => {
-  const SCRIPTS = ['e2e/auth.sh', 'e2e/contracts.sh', 'e2e/collaborators.sh'];
+  const SCRIPTS = ['e2e/auth.pl', 'e2e/contracts.pl', 'e2e/collaborators.pl'];
+  const HELPER = 'scripts/e2e/_e2e-env.pl';
+
+  const callAt = (src: string, fn: string): number => src.search(new RegExp(`^\\s*${fn}\\(`, 'm'));
+
+  it('CA-B3: o helper liga e2e_migrate ao job migrate e e2e_start_server ao src/server.ts', () => {
+    const helper = read(HELPER);
+    const body = (fn: string): string => {
+      const start = helper.indexOf(`sub ${fn} {`);
+      assert.ok(start !== -1, `${HELPER} deveria definir ${fn}`);
+      return helper.slice(start, helper.indexOf('\n}', start));
+    };
+    assert.match(body('e2e_migrate'), /'src\/jobs\/migrate\/run\.ts'/);
+    assert.match(body('e2e_start_server'), /'src\/server\.ts'/);
+  });
 
   for (const name of SCRIPTS) {
     it(`CA-B3: scripts/${name} executa o migrate antes de src/server.ts`, () => {
       const src = read(join('scripts', name));
-      // Casa a INVOCAÇÃO real, não o `pkill -f 'node .*src/server.ts'` do cleanup (que menciona o
-      // server antes e inverteria a ordem medida).
-      //
-      // A âncora é `node` no INÍCIO da linha, com as flags que houver entre ele e o caminho.
-      // Antes era a string `--no-warnings <script>`, que funcionava por acidente: a flag saiu
-      // quando o Node 24 tornou o stripping default (`node-flags-not-redundant.test.ts`) e
-      // levaria este gate a `-1` nos dois lados — uma flag redundante sustentava a asserção.
-      // O `pkill` não casa porque a linha dele começa com `pkill`, não com `node`.
-      const invocation = (script: string): RegExp =>
-        new RegExp(`^\\s*node(?:\\s+--[\\w-]+(?:=[^\\s]+)?)*\\s+${script}\\b`, 'm');
-      const migrateAt = src.search(invocation('src/jobs/migrate/run\\.ts'));
-      const serverAt = src.search(invocation('src/server\\.ts'));
-      assert.ok(migrateAt !== -1, `${name} deveria invocar src/jobs/migrate/run.ts`);
-      assert.ok(serverAt !== -1, `${name} deveria subir src/server.ts`);
+      const migrateAt = callAt(src, 'e2e_migrate');
+      const serverAt = callAt(src, 'e2e_start_server');
+      assert.ok(migrateAt !== -1, `${name} deveria chamar e2e_migrate (job migrate)`);
+      assert.ok(serverAt !== -1, `${name} deveria chamar e2e_start_server (src/server.ts)`);
       assert.ok(
         migrateAt < serverAt,
         `${name}: o migrate (${migrateAt}) deve vir antes do server (${serverAt})`,
@@ -74,7 +64,6 @@ describe('CORE-MIGRATE-BOOT-INVERT — CA-B3: e2e migram antes de subir o server
   }
 });
 
-// ─── CA-B2 / CA-B4 — compose: http depende do migrate; default só-infra ─────
 interface ComposeService {
   readonly depends_on?: Readonly<Record<string, { readonly condition?: string }>>;
   readonly profiles?: readonly string[];

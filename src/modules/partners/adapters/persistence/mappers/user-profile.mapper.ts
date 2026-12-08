@@ -1,11 +1,3 @@
-// Mapper UserProfile: row MySQL ↔ agregado UserProfile (módulo partners).
-//
-//   - userProfileToInsert(p, now): NewUserProfileRow — achata o agregado; `now` injetado.
-//   - userProfileFromRow(row): Result<UserProfile, UserProfileMapperError> — reidrata
-//     userRef/cpf/collaboratorRef (nullable) na borda, delega a UserProfile.rehydrate.
-//
-// ADR-0014: só par_*; referência por ID (sem FK). Zero throw na borda.
-
 import { type Result, err } from '#src/shared/primitives/result.ts';
 import * as UserRef from '#src/shared/kernel/user-ref.ts';
 import * as Cpf from '#src/shared/kernel/cpf.ts';

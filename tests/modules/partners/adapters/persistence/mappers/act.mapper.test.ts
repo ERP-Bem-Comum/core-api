@@ -12,7 +12,7 @@ import {
 
 const NOW = new Date('2026-06-01T12:00:00.000Z');
 
-/** Linha de um Act válido com vigência 2026-01-01..2026-12-31, como o banco a devolveria. */
+/** Linha de um Act válido com vigência `2026-01-01..2026-12-31`, como o banco a devolveria. */
 const validRow = (): ActRow => {
   const r = Act.register({
     id: ActId.generate(),

@@ -1,10 +1,3 @@
-/**
- * #1022 — Mapper row ↔ agregado para o fornecedor pessoa física.
- *
- * A ausência de razão social/nome fantasia na PF vira NULL na coluna (nunca sentinela), e uma
- * linha com CPF reidrata sem erro — antes do #1022 ela quebrava na leitura (`Cnpj.parse`).
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 
@@ -36,8 +29,6 @@ const individual = () => {
   return r.value.supplier;
 };
 
-// A linha como o SELECT a devolveria: o insert com os opcionais resolvidos (`?? null`), que é o
-// que o MySQL guarda para coluna nullable omitida.
 const rowOf = (supplier: ReturnType<typeof individual>): SupplierRow => {
   const ins = supplierToInsert(supplier, NOW);
   return {
@@ -60,7 +51,6 @@ const rowOf = (supplier: ReturnType<typeof individual>): SupplierRow => {
     ratingComment: ins.ratingComment ?? null,
     createdAt: ins.createdAt,
     updatedAt: ins.updatedAt,
-    legacyId: ins.legacyId ?? null,
   };
 };
 

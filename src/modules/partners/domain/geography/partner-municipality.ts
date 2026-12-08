@@ -1,15 +1,3 @@
-/**
- * Entity `PartnerMunicipality` — parceria territorial por município (soft-delete, ADR-0001 da feature).
- *
- * Identidade: `IbgeCode` (reusa o VO de `municipality.ts`). `uf` é derivado do catálogo IBGE.
- * Ciclo de vida idêntico ao `PartnerState`:
- *   - `activate(rawIbgeCode)` — valida via `Municipality.findMunicipalityByCod`, carrega `uf`.
- *   - `deactivate(state, at)` — idempotente.
- *   - `reactivate(state)` — idempotente.
- *
- * Sem `class`, sem `throw`. UF derivada do catálogo — sem FK cross-tabela (ADR-0031 §3).
- */
-
 import { type Result, ok } from '#src/shared/primitives/result.ts';
 import { immutable } from '#src/shared/primitives/immutable.ts';
 import * as Municipality from './municipality.ts';
@@ -31,10 +19,7 @@ export type InactivePartnerMunicipality = Readonly<{
 
 export type PartnerMunicipality = ActivePartnerMunicipality | InactivePartnerMunicipality;
 
-/**
- * Smart constructor: valida código IBGE via catálogo, carrega `uf` do registro encontrado.
- * Retorna Active.
- */
+/** Smart constructor: valida código IBGE via catálogo, carrega `uf` do registro encontrado. */
 export const activate = (
   rawIbgeCode: string,
 ): Result<ActivePartnerMunicipality, MunicipalityError> => {
@@ -49,10 +34,7 @@ export const activate = (
   );
 };
 
-/**
- * Desativa parceria de município (soft-delete). Idempotente: Inactive permanece Inactive.
- * `at` injetado pelo caller.
- */
+/** Desativa parceria de município (soft-delete). */
 export const deactivate = (state: PartnerMunicipality, at: Date): InactivePartnerMunicipality => {
   if (state.status === 'Inactive') return state;
   return immutable({
@@ -63,7 +45,7 @@ export const deactivate = (state: PartnerMunicipality, at: Date): InactivePartne
   }) as InactivePartnerMunicipality;
 };
 
-/** Reativa parceria de município. Idempotente: Active permanece Active. */
+/** Reativa parceria de município. */
 export const reactivate = (state: PartnerMunicipality): ActivePartnerMunicipality => {
   if (state.status === 'Active') return state;
   return immutable({

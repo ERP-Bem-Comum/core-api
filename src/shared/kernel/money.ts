@@ -2,10 +2,7 @@ import { type Result, ok, err } from '../primitives/result.ts';
 import { immutable } from '../primitives/immutable.ts';
 import type { Brand } from '../primitives/brand.ts';
 
-/**
- * Valor monetário em centavos: objeto `{ cents }` brandado com a marca literal `'Money'`. Um
- * objeto `{ cents }` cru não é atribuível a `Money`.
- */
+/** Valor monetário em centavos: objeto `{ cents }` brandado com a marca literal `'Money'`. */
 export type Money = Brand<{ readonly cents: number }, 'Money'>;
 
 /**
@@ -22,22 +19,16 @@ export type MoneyError =
 
 const frozenMoney = (cents: number): Money => immutable({ cents }) as Money;
 
-/**
- * Zero centavos. Congelado: atribuir a `cents` lança `TypeError` e o valor permanece 0. Igual por
- * valor a `fromCents(0)`, mas não a mesma referência.
- */
+/** Zero centavos. */
 export const ZERO: Money = frozenMoney(0);
 
 /**
- * Constrói um {@link Money} a partir de centavos. A checagem de inteiro precede a de sinal, e
- * `-0` é aceito com `cents` igual a `-0`. Cada chamada devolve um objeto novo e congelado.
- *
+ * Constrói um {@link Money} a partir de centavos.
  * @param cents - Quantidade de centavos.
  * @returns `{ ok: true, value }` para inteiro de 0 a `Number.MAX_SAFE_INTEGER`, inclusive;
  *   `'money-non-integer-value'` para número fracionário (inclusive negativo e fracionário), `NaN`,
  *   `Infinity` e `-Infinity`; `'money-negative-value'` para inteiro negativo;
- *   `'money-exceeds-safe-integer'` para inteiro acima de `Number.MAX_SAFE_INTEGER`. O tipo do erro
- *   é {@link MoneyError} sem `'money-negative-result'`.
+ *   `'money-exceeds-safe-integer'` para inteiro acima de `Number.MAX_SAFE_INTEGER`.
  * @example
  * ```ts
  * import * as Money from '#src/shared/kernel/money.ts';
@@ -58,15 +49,12 @@ export const fromCents = (
 /**
  * Soma os centavos dos dois operandos e recusa só a soma acima de `Number.MAX_SAFE_INTEGER`; não
  * revalida com {@link fromCents}, então um `Money` forjado com centavos fracionário, negativo ou
- * `NaN` produz soma aceita que {@link fromCents} recusaria. Somar {@link ZERO} de qualquer lado
- * devolve centavos iguais por {@link equals}; com `-0`, o resultado é `+0`. A ordem dos operandos
- * não altera o resultado.
- *
+ * `NaN` produz soma aceita que {@link fromCents} recusaria.
  * @param a - Primeira parcela.
  * @param b - Segunda parcela.
  * @returns `{ ok: true, value }` com a soma, num objeto novo e congelado, sem alterar os operandos,
  *   quando ela vai até `Number.MAX_SAFE_INTEGER`, inclusive; `'money-exceeds-safe-integer'` quando
- *   passa dele. O tipo do erro é só `'money-exceeds-safe-integer'`.
+ *   passa dele.
  */
 export const add = (a: Money, b: Money): Result<Money, 'money-exceeds-safe-integer'> => {
   const sum = a.cents + b.cents;
@@ -77,12 +65,10 @@ export const add = (a: Money, b: Money): Result<Money, 'money-exceeds-safe-integ
 /**
  * Soma as parcelas encadeando {@link add} a partir de {@link ZERO}, com o mesmo veredito de
  * encadear {@link add} sobre elas.
- *
  * @param values - Parcelas; qualquer `Iterable`, não só array.
  * @returns `{ ok: true, value }` com a soma, num objeto congelado, sem alterar as parcelas, quando
  *   ela vai até `Number.MAX_SAFE_INTEGER`, inclusive; o próprio {@link ZERO} sem parcelas;
- *   `'money-exceeds-safe-integer'` quando a soma passa de `Number.MAX_SAFE_INTEGER`. O tipo do erro
- *   é só `'money-exceeds-safe-integer'`.
+ *   `'money-exceeds-safe-integer'` quando a soma passa de `Number.MAX_SAFE_INTEGER`.
  */
 export const sum = (values: Iterable<Money>): Result<Money, 'money-exceeds-safe-integer'> => {
   let total: Money = ZERO;
@@ -96,13 +82,11 @@ export const sum = (values: Iterable<Money>): Result<Money, 'money-exceeds-safe-
 
 /**
  * Subtrai os centavos de `b` dos de `a`.
- *
  * @param a - Minuendo.
  * @param b - Subtraendo.
  * @returns `{ ok: true, value }` com a diferença, congelada, quando `a` tem centavos maiores ou
  *   iguais aos de `b` (valores iguais dão 0 centavos num objeto que não é {@link ZERO});
- *   `'money-negative-result'` quando a diferença seria negativa. O tipo do erro é só
- *   `'money-negative-result'`.
+ *   `'money-negative-result'` quando a diferença seria negativa.
  */
 export const subtract = (a: Money, b: Money): Result<Money, 'money-negative-result'> => {
   const diff = a.cents - b.cents;

@@ -1,41 +1,15 @@
-/**
- * HANDBOOK-NUMBERING — numeração única e índice que bate com o disco.
- *
- * Molde: tests/cleanup/*.test.ts (varrem o fonte e exigem um estado desejado).
- *
- * Origem: o inventário de decisões (`context/decisions/_PROGRESS.md`) registrou este gate como
- * candidato depois de encontrar a QUARTA colisão de numeração do repositório. O caso mais caro foi
- * o `ADR-0034`: dois arquivos reivindicaram o número entre 2026-06-08 e 2026-07-31, e como só um
- * deles estava no índice, resolver "Supersedes ADR-0034" pela via natural concluía que a adoção do
- * Bruno havia sido superseded — falsa, e o Bruno seguia obrigatório por ADR-0038. Quatro
- * reincidências é padrão, não acidente.
- *
- * A mecânica que produz a colisão é sempre a mesma: um arquivo posterior pega um número ocupado e
- * nunca entra no índice. Por isso o gate cobre as DUAS pontas — prefixo único E disco × índice.
- *
- * Não cobre `handbook/inquiries/` no quesito índice: o INDEX.md de lá não é uma tabela de links
- * um-para-um como o README dos ADRs.
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
 
-const HERE = fileURLToPath(new URL('.', import.meta.url));
+const HERE = import.meta.dirname;
 const PROJECT_ROOT = resolve(HERE, '..', '..');
 const ADR_DIR = join(PROJECT_ROOT, 'handbook/architecture/adr');
 const INQUIRIES_DIR = join(PROJECT_ROOT, 'handbook/inquiries');
 
-/**
- * 🔒 Allowlist PINADA — colisões conhecidas e ainda não resolvidas. Cada entrada tem justificativa,
- * e o pin por deepEqual impede que a lista cresça em silêncio.
- */
-const KNOWN_COLLISIONS: readonly string[] = [
-  // Vazia. A colisão `inquiries:0011` foi resolvida em 2026-08-03 renumerando a watchlist de
-  // `Uint8Array` para `0025` — quem estava no índice manteve o número, mesmo critério do ADR-0034.
-];
+/** 🔒 Allowlist PINADA — colisões conhecidas e ainda não resolvidas. */
+const KNOWN_COLLISIONS: readonly string[] = [];
 
 const numericPrefixes = (dir: string): readonly string[] =>
   readdirSync(dir)

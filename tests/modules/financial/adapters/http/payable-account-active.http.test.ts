@@ -1,10 +1,3 @@
-/**
- * #293 (FIN-PAYABLE-ACCOUNT-ACTIVE) — W0 RED.
- * CA3: GET /cedente-accounts?status=active não lista contas encerradas (sem query = todas, compat).
- * CA6: POST /documents com conta-débito encerrada → 422.
- * Driver memory; auth FAKE com bank-account:* + fiscal-document:*.
- */
-
 import { describe, it, before, after } from 'node:test';
 import { strict as assert } from 'node:assert';
 import type { preHandlerAsyncHookHandler } from 'fastify';

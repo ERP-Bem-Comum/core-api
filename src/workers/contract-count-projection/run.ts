@@ -1,13 +1,3 @@
-// Entrypoint standalone da projeção de contagem de contratos (US6b) — COMPOSITION ROOT.
-//
-// Lê o `ctr_outbox` (pool do `contracts`) e aplica os eventos de ciclo de vida (enriquecidos com
-// contractorRef pela US6a) no read-model `par_contract_count_view` (pool do `partners`), via o
-// worker genérico (`shared/outbox`). Dois pools, um processo dedicado (ADR-0041); nenhum módulo
-// importa o outro — a ligação é aqui.
-//
-// Config por env: CONTRACTS_DATABASE_URL + PARTNERS_DATABASE_URL. Migrations NÃO aplicadas aqui
-// (responsabilidade do release). Encerrado por SIGTERM/SIGINT (graceful — Node 24).
-
 import process from 'node:process';
 
 import { ClockReal } from '#src/shared/adapters/clock-real.ts';
@@ -22,7 +12,7 @@ import { openPartnersMysql } from '#src/modules/partners/adapters/persistence/dr
 import { createDrizzleContractCountStore } from '#src/modules/partners/adapters/persistence/repos/contract-count-store.drizzle.ts';
 import { createContractCountProjectionDelivery, rowToMessage } from './delivery.ts';
 
-const EX_CONFIG = 78; // sysexits.h — erro de configuração.
+const EX_CONFIG = 78;
 const TAG = '[contract-count-projection-worker] ';
 
 const main = async (): Promise<number> => {
@@ -61,12 +51,6 @@ const main = async (): Promise<number> => {
   };
   process.once('SIGTERM', shutdown);
   process.once('SIGINT', shutdown);
-  // Drena de verdade: aborta o loop E fecha o(s) pool(s). Em `uncaughtException` o
-  // `finally` nunca roda, e sem isto o pool fica pendurado ate o `wait_timeout`
-  // (Incident-0001).
-  // `allSettled`, não `await` em sequência (#632): no caminho fatal, um `close()` que rejeita NÃO
-  // pode impedir os demais. Sequência curto-circuita e deixa o pool restante pendurado até o
-  // `wait_timeout` — o Incident-0001 de novo, e aqui o `finally` do fluxo normal não roda.
   const drain = async (): Promise<void> => {
     controller.abort();
     await Promise.allSettled([contractsHandle.close(), partnersHandle.close()]);

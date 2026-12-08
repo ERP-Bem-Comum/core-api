@@ -1,6 +1,3 @@
-// Achado 2 — versão NATURAL, no MySQL real: sem gancho nenhum, o usuário A cria um cenário e o
-// usuário B, ao mesmo tempo, cria uma subcategoria e lança nela. Ocorrência = A recebe órfão falso.
-// GATE: MYSQL_INTEGRATION=1.
 import { describe, it, before, after } from 'node:test';
 import { strict as assert } from 'node:assert';
 import { openBudgetPlansMysql } from '#src/modules/budget-plans/adapters/persistence/drivers/mysql-driver.ts';

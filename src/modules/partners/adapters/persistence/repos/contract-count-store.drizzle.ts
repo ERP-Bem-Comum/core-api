@@ -1,19 +1,3 @@
-/**
- * Adapter Drizzle de `ContractCountStore` (US6b). Read-model `par_contract_count_view` +
- * dedup `par_contract_count_processed`.
- *
- * `applyDelta` é **idempotente por eventId** numa transação: SELECT no `processed` (dedup) gateia a
- * aplicação — já visto ⇒ no-op; novo ⇒ registra o eventId e aplica o delta no view via
- * `count = count + ?` (ON DUPLICATE KEY UPDATE, permitido ADR-0020). SELECT-then-INSERT na mesma tx
- * (o worker é sequencial, sem corrida; effectively-once — dedup sobre at-least-once, Vernon p.412). Boundary:
- * try/catch → Result.
- *
- * `setCount` (#110/PAR-CONTRACT-COUNT-BACKFILL) grava o valor **absoluto**, não delta — usado pelo
- * job de backfill/reconciliação. `ON DUPLICATE KEY UPDATE activeCount = <literal>` fora de transação
- * (sem dedup por eventId — não é aplicação de evento de domínio; idempotente por construção, Sam
- * Newman, *Building Microservices*, p.500: re-executar converge ao mesmo estado).
- */
-
 import { eq, inArray, sql } from 'drizzle-orm';
 import process from 'node:process';
 
@@ -37,7 +21,7 @@ const safe = async <T>(
 };
 
 export const createDrizzleContractCountStore = (
-  handle: PartnersMysqlHandle, // eslint-disable-line @typescript-eslint/prefer-readonly-parameter-types
+  handle: PartnersMysqlHandle,
 ): ContractCountStore => {
   const { db, schema } = handle;
 
@@ -45,8 +29,6 @@ export const createDrizzleContractCountStore = (
     applyDelta: async ({ contractorRef, delta, eventId }) =>
       safe('applyDelta', async () => {
         await db.transaction(async (tx) => {
-          // Dedup por eventId (SELECT-then-INSERT na MESMA tx — ADR-0020; o worker é sequencial,
-          // sem corrida). Já visto → no-op; novo → registra o eventId e aplica o delta.
           const seen = await tx
             .select({ eventId: schema.parContractCountProcessed.eventId })
             .from(schema.parContractCountProcessed)
@@ -77,8 +59,6 @@ export const createDrizzleContractCountStore = (
         return rows[0]?.activeCount ?? 0;
       }),
 
-    // Absoluto (não soma) — backfill/reconciliação (#110/#129). ON DUPLICATE KEY UPDATE com valor
-    // literal (não `sql\`... + ...\``), idempotente por natureza: não registra eventId (não é evento).
     setCount: async ({ contractorRef, activeCount }) =>
       safe('setCount', async () => {
         await db

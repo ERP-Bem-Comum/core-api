@@ -1,30 +1,3 @@
-/**
- * CI-RUNNER-NON-DESTRUCTIVE — Wave W0 (RED). Parte A da #500.
- *
- * O runner de integração (`scripts/ci/test-integration.ts`) hoje DESTRÓI o ambiente de dev local:
- *   1. `docker compose down -v` roda no projeto default `core-api-dev` → apaga o volume `mysql-data`
- *      do banco de dev.
- *   2. `writeTestSecrets`/`removeTestSecrets` sobrescrevem e apagam `secrets/*.txt` (os do dev).
- *
- * Esta suite (fs-puro + inspeção de args — SEM Docker, roda em `pnpm test` puro) trava o contrato da
- * correção. RED por inexistência da API: os módulos `#scripts/ci/compose-project.ts` e
- * `#scripts/ci/secrets-vault.ts` que o W1 deve criar ainda não existem, então o `import` abaixo falha
- * e a suite inteira fica vermelha até o W1 fechar o GREEN.
- *
- * Assinatura que o W1 implementa (ver 002-tests/REPORT.md §"Assinatura para o W1"):
- *   scripts/ci/compose-project.ts
- *     export const TEST_COMPOSE_PROJECT = 'core-api-test';
- *     export const composeUpArgs = (services: readonly string[]): readonly string[];
- *     export const composeDownArgs = (): readonly string[];
- *   scripts/ci/secrets-vault.ts
- *     export type SecretBackup = ...;  // handle opaco
- *     export const backupAndWriteTestSecrets = (
- *       baseDir: string,
- *       testSecrets: Readonly<Record<string, string>>,  // filename (sem dir) → conteúdo
- *     ): SecretBackup;
- *     export const restoreSecrets = (backup: SecretBackup): void;
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 import { mkdtempSync, writeFileSync, readFileSync, existsSync, rmSync, statSync } from 'node:fs';
@@ -32,7 +5,6 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-// RED: estes módulos ainda não existem (o W1 os cria). O import falha → toda a suite fica vermelha.
 import {
   composeUpArgs,
   composeDownArgs,
@@ -47,28 +19,22 @@ const ORCHESTRATOR = readFileSync(
 
 const tmp = (): string => mkdtempSync(join(tmpdir(), 'ci-runner-secrets-'));
 
-// ─── Frente 1 — backup/restore de secrets (fs-puro, a mais forte) ──────────────────────────────
 describe('CI-RUNNER-NON-DESTRUCTIVE — Frente 1: backup/restore de secrets', () => {
   it('CA2: um secret de dev existente sobrevive ao ciclo write→restore byte-a-byte', () => {
-    // Arrange — o dev tem um secret com conteúdo "X" (com newline, pra provar byte-a-byte).
     const dir = tmp();
     try {
       const file = join(dir, 'mysql_root_password.txt');
       const devContent = 'dev-root-secret-XYZ\n';
       writeFileSync(file, devContent);
 
-      // Act — o runner faz backup e escreve o valor de teste...
       const backup = backupAndWriteTestSecrets(dir, {
         'mysql_root_password.txt': 'rootpw-migration-test-only',
       });
 
-      // Assert (durante) — o arquivo tem o valor de TESTE.
       assert.equal(readFileSync(file, 'utf-8'), 'rootpw-migration-test-only');
 
-      // Act — ...e no finally restaura.
       restoreSecrets(backup);
 
-      // Assert (depois) — volta ao conteúdo de DEV, byte-a-byte (não o de teste, não apagado).
       assert.equal(readFileSync(file, 'utf-8'), devContent);
     } finally {
       rmSync(dir, { recursive: true, force: true });
@@ -76,24 +42,19 @@ describe('CI-RUNNER-NON-DESTRUCTIVE — Frente 1: backup/restore de secrets', ()
   });
 
   it('CA3: um secret que NÃO existia nasce com o valor de teste e é removido no fim', () => {
-    // Arrange — dev sem esse secret.
     const dir = tmp();
     try {
       const file = join(dir, 'mysql_app_password.txt');
       assert.equal(existsSync(file), false, 'pré-condição: o secret não deveria existir');
 
-      // Act — backup+write.
       const backup = backupAndWriteTestSecrets(dir, {
         'mysql_app_password.txt': 'apppw-migration-test-only',
       });
 
-      // Assert (durante) — nasce com o valor de teste.
       assert.equal(readFileSync(file, 'utf-8'), 'apppw-migration-test-only');
 
-      // Act — restore.
       restoreSecrets(backup);
 
-      // Assert (depois) — removido (comportamento de hoje para quem não tinha secrets).
       assert.equal(existsSync(file), false, 'o secret de teste deveria ter sido removido no fim');
     } finally {
       rmSync(dir, { recursive: true, force: true });
@@ -106,8 +67,7 @@ describe('CI-RUNNER-NON-DESTRUCTIVE — Frente 1: backup/restore de secrets', ()
       const rootFile = join(dir, 'mysql_root_password.txt');
       const roFile = join(dir, 'mysql_readonly_password.txt');
       const devRoot = 'dev-root\n';
-      writeFileSync(rootFile, devRoot); // preexistente
-      // roFile: inexistente
+      writeFileSync(rootFile, devRoot);
 
       const backup = backupAndWriteTestSecrets(dir, {
         'mysql_root_password.txt': 'rootpw-migration-test-only',
@@ -125,7 +85,6 @@ describe('CI-RUNNER-NON-DESTRUCTIVE — Frente 1: backup/restore de secrets', ()
   });
 
   it('CA-perm: o secret de teste é escrito com modo 0o644 (seed readonly_bi lê como uid mysql)', () => {
-    // Preserva a invariante de CTR-INFRA-INTEGRATION-SECRET-PERMS: 0o644, nunca 0o600.
     const dir = tmp();
     try {
       const backup = backupAndWriteTestSecrets(dir, {
@@ -140,7 +99,6 @@ describe('CI-RUNNER-NON-DESTRUCTIVE — Frente 1: backup/restore de secrets', ()
   });
 });
 
-// ─── Frente 2 — projeto Docker isolado (estrutural, roda no puro) ──────────────────────────────
 describe('CI-RUNNER-NON-DESTRUCTIVE — Frente 2: projeto Docker isolado', () => {
   it('CA1: o projeto de teste é `core-api-test` (nunca o default `core-api-dev`)', () => {
     assert.equal(TEST_COMPOSE_PROJECT, 'core-api-test');
@@ -170,7 +128,6 @@ describe('CI-RUNNER-NON-DESTRUCTIVE — Frente 2: projeto Docker isolado', () =>
   });
 });
 
-// ─── Wiring do runner (estrutural) — trava a integração no `main()`/finally ────────────────────
 describe('CI-RUNNER-NON-DESTRUCTIVE — wiring do runner (estrutural)', () => {
   it('CA1/CA5: o runner monta os comandos via composeUpArgs/composeDownArgs (projeto isolado nos DOIS)', () => {
     assert.match(ORCHESTRATOR, /composeUpArgs/, 'o up deve usar composeUpArgs (projeto isolado)');

@@ -1,8 +1,3 @@
-// Suite de contrato compartilhada para ContractRepository.
-// Recebe um factory de repositório (sync ou async). Toda implementação —
-// InMemory, Drizzle/SQLite, Drizzle/MySQL — passa pelos MESMOS cenários.
-// Divergências = bugs de mapeamento ou drift de schema.
-
 import { describe, it, beforeEach } from 'node:test';
 import { strict as assert } from 'node:assert';
 
@@ -35,7 +30,6 @@ const expectContract = async (
   const r = await repo.findById(id);
   if (!r.ok) throw new Error(`${ctx}: findById falhou — ${JSON.stringify(r.error)}`);
   if (r.value === null) throw new Error(`${ctx}: contrato não encontrado`);
-  // A suite persiste apenas contratos Active; narrowing falha claro se não for.
   const active = ContractAgg.parseActive(r.value);
   if (!active.ok) throw new Error(`${ctx}: esperado ActiveContract, status=${r.value.status}`);
   return active.value;
@@ -102,8 +96,7 @@ export const runContractRepositoryContract = (
           periodStartISO: '2026-02-01',
           periodEndISO: '2026-12-31',
         });
-        // CA1 — save aceita events como 2º argumento (W0: repo ainda não tem a assinatura nova)
-        const save = await repo.save(c, []);
+        const save = await repo.create(c, []);
         assert.equal(save.ok, true);
 
         const got = await expectContract(repo, c.id, 'round-trip Fixed');
@@ -115,7 +108,6 @@ export const runContractRepositoryContract = (
         assert.equal(got.originalValue.cents, c.originalValue.cents);
         assert.equal(got.currentValue.cents, c.currentValue.cents);
         assert.equal(got.status, 'Active');
-        // CTR-DOMAIN-STATE-MACHINE-CONTRACT — ActiveContract não tem campo `endedAt`.
         assert.equal('endedAt' in got, false, 'ActiveContract não deve expor endedAt');
         assert.deepEqual([...got.homologatedAmendmentIds], []);
         assert.equal(Period.equals(got.originalPeriod, c.originalPeriod), true);
@@ -132,7 +124,7 @@ export const runContractRepositoryContract = (
           id: '99999999-9999-4999-8999-999999999999',
           sequentialNumber: '901/2026',
         });
-        const save = await repo.save(c, []);
+        const save = await repo.create(c, []);
         assert.equal(
           save.ok,
           true,
@@ -162,7 +154,7 @@ export const runContractRepositoryContract = (
           periodKind: 'Indefinite',
           periodStartISO: '2026-02-01',
         });
-        await repo.save(c, []);
+        await repo.create(c, []);
         const got = await expectContract(repo, c.id, 'round-trip Indefinite');
         assert.equal(got.originalPeriod.kind, 'Indefinite');
         assert.equal(got.currentPeriod.kind, 'Indefinite');
@@ -180,7 +172,7 @@ export const runContractRepositoryContract = (
           sequentialNumber: '044/2026',
           originalValueCents: bigCents,
         });
-        await repo.save(c, []);
+        await repo.create(c, []);
         const got = await expectContract(repo, c.id, 'big cents');
         assert.equal(got.originalValue.cents, bigCents);
         assert.equal(got.currentValue.cents, bigCents);
@@ -199,8 +191,8 @@ export const runContractRepositoryContract = (
           id: 'ffffffff-ffff-4fff-8fff-ffffffffffff',
           sequentialNumber: '102/2026',
         });
-        await repo.save(a, []);
-        await repo.save(b, []);
+        await repo.create(a, []);
+        await repo.create(b, []);
 
         const found = await repo.findBySequentialNumber('102/2026');
         if (!found.ok)
@@ -220,7 +212,7 @@ export const runContractRepositoryContract = (
           '33333333-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
         ];
         for (const [idx, id] of ids.entries()) {
-          await repo.save(
+          await repo.create(
             buildContract({
               id,
               sequentialNumber: `${String(200 + idx).padStart(3, '0')}/2026`,
@@ -240,12 +232,47 @@ export const runContractRepositoryContract = (
       }
     });
 
+    it('create com id já gravado é recusado e não altera o contrato existente', async () => {
+      try {
+        const id = '88888888-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+        const original = buildContract({ id, sequentialNumber: '311/2026', title: 'original' });
+        const again = buildContract({ id, sequentialNumber: '312/2026', title: 'repetido' });
+        assert.deepEqual(await repo.create(original, []), { ok: true, value: undefined });
+        assert.deepEqual(await repo.create(again, []), {
+          ok: false,
+          error: 'contract-repo-duplicate',
+        });
+        const got = await expectContract(repo, original.id, 'create duplicado');
+        assert.equal(got.title, 'original');
+        assert.equal(got.sequentialNumber, '311/2026');
+      } finally {
+        await cleanup();
+      }
+    });
+
+    it('save de id nunca criado devolve contract-repo-not-found e não grava', async () => {
+      try {
+        const ghost = buildContract({
+          id: '77777777-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+          sequentialNumber: '321/2026',
+        });
+        assert.deepEqual(await repo.save(ghost, []), {
+          ok: false,
+          error: 'contract-repo-not-found',
+        });
+        const found = await repo.findById(ghost.id);
+        assert.deepEqual(found, { ok: true, value: null });
+      } finally {
+        await cleanup();
+      }
+    });
+
     it('save com mesmo ID é idempotente (upsert): substitui em vez de duplicar', async () => {
       try {
         const id = '99999999-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
         const v1 = buildContract({ id, sequentialNumber: '301/2026', title: 'V1' });
         const v2 = buildContract({ id, sequentialNumber: '301/2026', title: 'V2 atualizado' });
-        await repo.save(v1, []);
+        await repo.create(v1, []);
         await repo.save(v2, []);
         const list = await repo.list();
         if (!list.ok) throw new Error(`list falhou: ${JSON.stringify(list.error)}`);
@@ -264,7 +291,7 @@ export const runContractRepositoryContract = (
           sequentialNumber: '401/2026',
           originalValueCents: 1,
         });
-        await repo.save(c, []);
+        await repo.create(c, []);
         const got = await expectContract(repo, c.id, 'one cent');
         assert.equal(got.originalValue.cents, 1);
       } finally {
@@ -278,7 +305,7 @@ export const runContractRepositoryContract = (
           id: '77777777-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
           sequentialNumber: '501/2026',
         });
-        await repo.save(present, []);
+        await repo.create(present, []);
 
         const absent = await repo.findById(unwrapId('66666666-aaaa-4aaa-8aaa-aaaaaaaaaaaa'));
         assert.equal(absent.ok, true);
@@ -299,7 +326,7 @@ export const runContractRepositoryContract = (
           sequentialNumber: '601/2026',
           signedAtISO,
         });
-        await repo.save(c, []);
+        await repo.create(c, []);
         const got = await expectContract(repo, c.id, 'ms precision');
         assert.equal(got.signedAt.toISOString(), signedAtISO);
       } finally {

@@ -1,11 +1,3 @@
-// Teste de integração: ExpectedCounterpartStore (Drizzle + MySQL real) — contrapartida esperada (#269).
-//
-// Valida a migration 0034 (fin_expected_counterpart) + INSERT/SELECT + índice (destination_account_ref,
-// status) e a publicação do evento no fin_outbox na MESMA tx do save (CA1/CA4).
-//
-// GATE: só roda com `MYSQL_INTEGRATION=1` (ver `package.json §test:integration:financial`).
-// Espelha `cedente-account-store.drizzle-mysql.test.ts`.
-
 import { describe, it, before, after } from 'node:test';
 import { strict as assert } from 'node:assert';
 import process from 'node:process';
@@ -37,8 +29,6 @@ import {
   reopen,
 } from '#src/modules/financial/domain/expected-counterpart/expected-counterpart.ts';
 
-// `valueCents` é bigint no agregado relido → JSON.stringify cru lança "Do not know how to serialize a
-// BigInt". Serializa bigint como string só para a mensagem de erro do assert.
 const j = (v: unknown): string =>
   JSON.stringify(v, (_k: string, val: unknown) => (typeof val === 'bigint' ? val.toString() : val));
 
@@ -57,9 +47,6 @@ const buildCounterpart = () => {
   return r.value;
 };
 
-// #428: contrapartida com tipo Investment/Redemption. `create` passa a receber o `type`; a persistência
-// exige a migration do CHECK `fin_expected_counterpart_type_chk` (+ Investment/+Redemption) e o mapper
-// `toType` aceitando os 3 — senão o save viola o CHECK ou `toDomain` rejeita `invalid-expected-counterpart-type`.
 const buildTypedCounterpart = (
   type: 'Investment' | 'Redemption',
   originMovement: 'Debit' | 'Credit',
@@ -176,7 +163,6 @@ if (!process.env['MYSQL_INTEGRATION']) {
         assert.equal(byId.value.movement, 'Credit', 'oposto ao Debit da origem');
       }
 
-      // Também aparece na fila de pendentes do destino (índice destination_account_ref, status).
       const pending = await store.listPendingByAccount(cp.destinationAccountRef);
       assert.equal(pending.ok, true);
       if (pending.ok) {
@@ -257,7 +243,6 @@ if (!process.env['MYSQL_INTEGRATION']) {
       if (!created.ok) throw new Error('setup: counterpart');
       assert.equal((await counterpartStore.save(created.value.counterpart)).ok, true);
 
-      // Consome a contrapartida (domínio) + perna B (ManualEntry Transfer, destino = conta A).
       const matched = match(created.value.counterpart, String(txB.id));
       if (!matched.ok) throw new Error('setup: match');
       const legB = confirmManualEntry({
@@ -279,19 +264,16 @@ if (!process.env['MYSQL_INTEGRATION']) {
       );
       assert.equal(saved.ok, true, j(saved));
 
-      // contrapartida → Matched (grava a transação real)
       const cp = await counterpartStore.findById(created.value.counterpart.id);
       assert.equal(cp.ok && cp.value?.status === 'Matched', true);
       if (cp.ok && cp.value) assert.equal(cp.value.matchedTransactionRef, String(txB.id));
 
-      // transação de B → Reconciled
       const txRows = await handle.db
         .select()
         .from(finStatementTransactions)
         .where(eq(finStatementTransactions.id, String(txB.id)));
       assert.equal(txRows[0]?.reconciliationStatus, 'Reconciled', 'perna B conciliada');
 
-      // outbox: TransferCounterpartMatched publicado na mesma tx
       const obRows = await handle.db
         .select()
         .from(finOutbox)
@@ -340,7 +322,6 @@ if (!process.env['MYSQL_INTEGRATION']) {
       if (txA === undefined) throw new Error('setup: tx');
       assert.equal((await statementRepo.save(imported.value.statement)).ok, true);
 
-      // Perna A: ManualEntry Transfer → tx A Reconciled.
       const legA = confirmManualEntry({
         reconciliationId: ReconciliationId.generate(),
         transactionId: txA.id,
@@ -357,7 +338,6 @@ if (!process.env['MYSQL_INTEGRATION']) {
         true,
       );
 
-      // Contrapartida Pending vinculada à origem A.
       const created = create({
         id: ExpectedCounterpartId.generate(),
         destinationAccountRef: CedenteAccountId.generate(),
@@ -371,7 +351,6 @@ if (!process.env['MYSQL_INTEGRATION']) {
       if (!created.ok) throw new Error('setup: counterpart');
       assert.equal((await counterpartStore.save(created.value.counterpart)).ok, true);
 
-      // Undo da origem: A → Undone + contrapartida → Discarded, atômico.
       const undoneA = undo(legA.value.reconciliation, { undoneBy: newUuid(), occurredAt: day });
       if (!undoneA.ok) throw new Error('setup: undoA');
       const discarded = discard(created.value.counterpart);
@@ -447,7 +426,6 @@ if (!process.env['MYSQL_INTEGRATION']) {
       if (txB === undefined) throw new Error('setup: tx');
       assert.equal((await statementRepo.save(imported.value.statement)).ok, true);
 
-      // Contrapartida Pending no destino B.
       const created = create({
         id: ExpectedCounterpartId.generate(),
         destinationAccountRef: accountB,
@@ -461,7 +439,6 @@ if (!process.env['MYSQL_INTEGRATION']) {
       if (!created.ok) throw new Error('setup: counterpart');
       assert.equal((await counterpartStore.save(created.value.counterpart)).ok, true);
 
-      // Casa a perna B (ManualEntry Transfer) → contrapartida Matched + tx B Reconciled.
       const matched = match(created.value.counterpart, String(txB.id));
       if (!matched.ok) throw new Error('setup: match');
       const legB = confirmManualEntry({
@@ -486,7 +463,6 @@ if (!process.env['MYSQL_INTEGRATION']) {
         true,
       );
 
-      // #450: localiza a contrapartida PELA TRANSAÇÃO CASADA (matched_transaction_ref = txB).
       const byMatched = await counterpartStore.findByMatchedTransaction(txB.id);
       assert.equal(
         byMatched.ok &&
@@ -498,7 +474,6 @@ if (!process.env['MYSQL_INTEGRATION']) {
       if (!byMatched.ok || byMatched.value === null) return;
       assert.equal(byMatched.value.status, 'Matched');
 
-      // Reabre + desfaz a perna B, atômico (contrapartida Matched→Pending + tx B Reconciled→Pending).
       const reopened = reopen(byMatched.value);
       if (!reopened.ok) throw new Error('setup: reopen');
       const undoneB = undo(legB.value.reconciliation, { undoneBy: newUuid(), occurredAt: day });
@@ -510,12 +485,10 @@ if (!process.env['MYSQL_INTEGRATION']) {
       );
       assert.equal(saved.ok, true, j(saved));
 
-      // Contrapartida reaberta → Pending + matched_transaction_ref null (não presa em Matched).
       const cp = await counterpartStore.findById(created.value.counterpart.id);
       assert.equal(cp.ok && cp.value?.status === 'Pending', true, 'contrapartida reaberta');
       if (cp.ok && cp.value) assert.equal(cp.value.matchedTransactionRef, null);
 
-      // Reaparece na fila de pendentes do destino (regressão #450).
       const pending = await counterpartStore.listPendingByAccount(accountB);
       assert.equal(
         pending.ok &&
@@ -524,7 +497,6 @@ if (!process.env['MYSQL_INTEGRATION']) {
         'contrapartida reaberta reaparece em listPendingByAccount(destino)',
       );
 
-      // Perna B desfeita; conciliação de B → Undone.
       const txRows = await handle.db
         .select()
         .from(finStatementTransactions)

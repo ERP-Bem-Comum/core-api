@@ -6,7 +6,12 @@ import type { Nsa } from '../../domain/cedente/nsa.ts';
 
 export type CedenteAccountStoreError = 'cedente-account-store-unavailable';
 
-// Chave natural da conta-cedente (FR-016): banco + agência + conta + dígito.
+/** Erros de `create`: os do store, mais a colisão com uma conta já gravada. */
+export type CedenteAccountCreateError = CedenteAccountStoreError | 'cedente-account-duplicate';
+
+/** Erros de `save`: os de `create`, mais a ausência da conta a atualizar. */
+export type CedenteAccountSaveError = CedenteAccountCreateError | 'cedente-account-not-found';
+
 export type CedenteAccountNaturalKey = Readonly<{
   bankCode: string;
   agency: string;
@@ -14,9 +19,6 @@ export type CedenteAccountNaturalKey = Readonly<{
   accountDigit: string;
 }>;
 
-// Erros da alocação de NSA: os do store, mais os do agregado, mais a ausência da conta. A união é
-// explícita para o chamador poder distinguir "banco fora do ar" de "conta encerrada" — que exigem
-// reações opostas (retentar vs. avisar o operador).
 export type NsaAllocationError =
   | CedenteAccountStoreError
   | 'cedente-account-not-found'
@@ -30,17 +32,27 @@ export type CedenteAccountStore = Readonly<{
     key: CedenteAccountNaturalKey,
   ) => Promise<Result<CedenteAccount | null, CedenteAccountStoreError>>;
   list: () => Promise<Result<readonly CedenteAccount[], CedenteAccountStoreError>>;
-  // Persiste a conta — EXCETO `nextNsa` numa linha que já existe, que este método NUNCA escreve. O
-  // contador tem um escritor só, `allocateNsa`: quem chama `save` monta o objeto a partir de um
-  // snapshot lido antes, e gravar o contador dali apagaria uma alocação concorrente. Um `nextNsa`
-  // diferente do persistido não é erro nem efeito — é ignorado, em QUALQUER direção (a garantia é
-  // "não escreve", não "não retrocede"; aceitar avanço reabriria a mesma porta por um snapshot velho
-  // com valor maior). Só na criação, quando nenhum índice único colide, o contador nasce do snapshot.
-  // Cobrado dos dois adapters em `tests/…/persistence/cedente-account-store.contract.ts`.
-  save: (account: CedenteAccount) => Promise<Result<void, CedenteAccountStoreError>>;
-  // Consome o próximo NSA da conta e persiste o avanço ATOMICAMENTE. Ler o número numa chamada e
-  // gravar o incremento noutra abre janela para duas remessas concorrentes receberem o MESMO NSA —
-  // e o banco trata NSA repetido como retransmissão, não como remessa nova. Por isso a operação é
-  // do port, e não composição de `findById` + `save` no use case.
+  /**
+   * Insere uma conta nova, com o `nextNsa` do snapshot.
+   *
+   * @param account - o snapshot da conta que ainda não foi gravada.
+   * @returns `ok` quando inseriu; `'cedente-account-duplicate'` quando o id já está gravado ou outra
+   * conta viva já ocupa a chave natural, sem gravar nada; `'cedente-account-store-unavailable'`
+   * quando o armazenamento falhou.
+   * @see tests/modules/financial/adapters/persistence/cedente-account-store.in-memory.test.ts
+   * @see tests/modules/financial/adapters/persistence/nsa-allocation.drizzle-mysql.test.ts
+   */
+  create: (account: CedenteAccount) => Promise<Result<void, CedenteAccountCreateError>>;
+  /**
+   * Atualiza todos os campos de uma conta já gravada, exceto `nextNsa`, que só `allocateNsa` escreve.
+   *
+   * @param account - o snapshot a gravar.
+   * @returns `ok` quando atualizou; `'cedente-account-not-found'` quando o id não está gravado;
+   * `'cedente-account-duplicate'` quando outra conta viva já ocupa a chave natural, sem gravar nada;
+   * `'cedente-account-store-unavailable'` quando o armazenamento falhou.
+   * @see tests/modules/financial/adapters/persistence/cedente-account-store.in-memory.test.ts
+   * @see tests/modules/financial/adapters/persistence/nsa-allocation.drizzle-mysql.test.ts
+   */
+  save: (account: CedenteAccount) => Promise<Result<void, CedenteAccountSaveError>>;
   allocateNsa: (id: CedenteAccountId) => Promise<Result<Nsa, NsaAllocationError>>;
 }>;

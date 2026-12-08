@@ -1,12 +1,3 @@
-/**
- * W0 RED — FIN-COUNTERPART-MATCH (US2 · spec 029 · #269). Domínio: `ExpectedCounterpart.match` —
- * consome a contrapartida esperada quando o extrato real da conta de destino chega. RED por
- * inexistência da operação `match` no agregado.
- *
- * CA2: Pending → Matched, grava matchedTransactionRef, emite TransferCounterpartMatched.
- * CA3: match numa contrapartida não-Pending → counterpart-not-pending.
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 

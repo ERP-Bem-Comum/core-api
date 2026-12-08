@@ -1,9 +1,3 @@
-/**
- * Use case `linkCollaboratorToProfile` — vincula um colaborador ao perfil.
- * rehydrate userRef → `findByUserRef` (not-found) → rehydrate collaboratorId →
- * `UserProfile.linkCollaborator` → `save`.
- */
-
 import { type Result, ok, err } from '#src/shared/index.ts';
 import type { Clock } from '#src/shared/ports/clock.ts';
 import * as UserRef from '#src/shared/kernel/user-ref.ts';

@@ -1,9 +1,3 @@
-/**
- * Use case `checkFirstThreeNumbersCpf` — passo 1 do fluxo público de auto-cadastro.
- * Verifica os 3 primeiros dígitos do CPF e devolve o `Collaborator` para o formulário.
- * rehydrate id → `findById` (not-found) → `verifyCpfPrefix` → retorna o agregado. Query (não muta).
- */
-
 import { type Result, ok, err } from '#src/shared/index.ts';
 import * as CollaboratorId from '#src/modules/partners/domain/collaborator/collaborator-id.ts';
 import type { Collaborator } from '#src/modules/partners/domain/collaborator/types.ts';

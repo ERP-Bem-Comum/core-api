@@ -1,11 +1,3 @@
-/**
- * W0 (RED) - AUTH-HTTP-STATUS: PATCH /api/v1/users/:id/activate|deactivate (US5).
- *
- * DEVE FALHAR em W0 - as rotas PATCH ainda nao existem (deps.activateUser/deactivateUser).
- * Driver memory. Cria usuarios via POST /users e transita status via PATCH. fastify.inject.
- * ASCII puro.
- */
-
 import { describe, it, before, after } from 'node:test';
 import { strict as assert } from 'node:assert';
 
@@ -84,7 +76,6 @@ const createUser = async (app: AppHandle, token: string): Promise<string> => {
     headers: { authorization: `Bearer ${token}` },
     payload: {
       name: 'Amanda Manoel',
-      // cpf derivado do MESMO contador que ja torna o e-mail unico (UNIQUE auth_user_cpf_idx).
       cpf: syntheticCpf(emailSeq),
       email: `status${emailSeq}@example.com`,
       telephone: '15997133502',
@@ -178,7 +169,6 @@ describe('AUTH-HTTP-STATUS — PATCH /api/v1/users/:id/activate|deactivate', () 
   });
 
   it('CA6: admin desativa a propria conta -> 422 cannot-deactivate-self', async () => {
-    // Descobre o proprio id via listagem (admin do seed nao tem nome -> nao da p/ buscar por nome).
     const list = await app.inject({
       method: 'GET',
       url: `/api/v1/users?pageSize=25&status=all`,

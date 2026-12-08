@@ -24,7 +24,6 @@ import {
   type AdjustDocumentDeps,
 } from '#src/modules/financial/application/use-cases/adjust-document.ts';
 
-// Fake real (não mock): remessa vazia, então nenhum título está preso e o ajuste segue seu caminho.
 const noRemittances = () => createInMemoryRemittanceRepository();
 
 const CLOCK = ClockFixed(new Date('2026-06-15T12:00:00Z'));
@@ -32,7 +31,6 @@ const SUP = '11111111-1111-4111-8111-111111111111';
 const USER = '22222222-2222-4222-8222-222222222222';
 const BOLETO_BARCODE = '3'.repeat(44);
 
-// #1057: um caminho existente e ativo da árvore do plano, para a categorização do Aprovado.
 const PATH_INPUT = {
   programRef: 'a1000000-0000-4000-8000-000000000001',
   budgetPlanRef: 'a1000000-0000-4000-8000-000000000002',
@@ -133,7 +131,7 @@ describe('financial/application — adjustDocument', () => {
     });
     assert.equal(isOk(r), true);
     const found = await repo.findById(id);
-    if (found.ok) assert.equal(found.value.payables?.parent.value.cents, 79000); // 100000-5000-16500+500
+    if (found.ok) assert.equal(found.value.payables?.parent.value.cents, 79000);
   });
 
   it('rejeita ajustar documento não-Open (Approved) — invalid-state-transition', async () => {
@@ -147,9 +145,6 @@ describe('financial/application — adjustDocument', () => {
       interestCents: 100,
     });
     assert.equal(isErr(r), true);
-    // `.error.error`: o use case devolve o envelope `AdjustDocumentFailure`, e todo `kind` carrega
-    // o slug. Asserir o `kind` junto prende a variante — sem isso, uma recusa que virasse
-    // `held-payables` por engano passaria neste assert.
     if (!r.ok) {
       assert.equal(r.error.kind, 'plain');
       assert.equal(r.error.error, 'invalid-state-transition');

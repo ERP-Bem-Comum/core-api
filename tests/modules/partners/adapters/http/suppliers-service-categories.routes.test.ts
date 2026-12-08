@@ -1,8 +1,3 @@
-/**
- * PARTNERS-SERVICE-CATEGORIES-HTTP — W0 (RED) — GET /api/v1/suppliers/service-categories.
- * DEVE FALHAR: a rota não existe (404). `supplier:read`.
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 

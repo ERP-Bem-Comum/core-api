@@ -1,8 +1,3 @@
-/**
- * PARTNERS-SERVICE-CATEGORIES-HTTP — W0 (RED) — catálogo canônico de categorias.
- * DEVE FALHAR: `listServiceCategories` ainda não existe.
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 

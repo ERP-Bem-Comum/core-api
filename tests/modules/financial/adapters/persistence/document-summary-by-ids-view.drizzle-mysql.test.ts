@@ -1,12 +1,3 @@
-// Integração (#358) — DocumentSummaryByIdsView (SELECT fin_documents ⟕ recon ⟕ fin_supplier_view)
-// contra MySQL real. Cobre o que o driver `memory` não cobre (documents-batch.http.test.ts): a
-// resolução de fato do LEFT JOIN com `fin_supplier_view` — supplierName/supplierDocument preenchidos
-// quando o read-model tem a linha, `null` por degradação graciosa quando não tem.
-//
-// GATE: só roda com `MYSQL_INTEGRATION=1` (ver `package.json §test:integration:financial`).
-// Espelha o mecanismo de gate/bootstrap/teardown de
-// tests/modules/financial/adapters/persistence/payable-summary-by-ids-view.drizzle-mysql.test.ts (#357).
-
 import { describe, it, before, after } from 'node:test';
 import { strict as assert } from 'node:assert';
 import process from 'node:process';
@@ -21,6 +12,7 @@ import { createInMemoryContractCategorizationReadStore } from '#src/modules/cont
 import { createInMemoryCedenteAccountStore } from '#src/modules/financial/adapters/persistence/repos/cedente-account-store.in-memory.ts';
 import { ClockReal } from '#src/shared/adapters/clock-real.ts';
 import { saveDocument } from '#src/modules/financial/application/use-cases/save-document.ts';
+import { noDuplicateDocuments } from '#tests/support/no-duplicate-documents.ts';
 import { newUuid } from '#src/shared/utils/id.ts';
 import { mysqlTestConnectionString } from '#tests/support/mysql-conn.ts';
 
@@ -47,8 +39,6 @@ if (!process.env['MYSQL_INTEGRATION']) {
       await handle?.close();
     });
 
-    // Semeia um documento Open (todos os campos obrigatórios presentes) e retorna seu documentId +
-    // o supplierRef usado — mesmo caminho canônico de payable-summary-by-ids-view.drizzle-mysql.test.ts.
     const seedDocument = async (opts?: {
       documentNumber?: string;
       supplierRef?: string;
@@ -59,6 +49,7 @@ if (!process.env['MYSQL_INTEGRATION']) {
       const save = saveDocument({
         repo: createDrizzleDocumentRepository(handle),
         clock: ClockReal(),
+        documentIdentityReader: noDuplicateDocuments,
         contractCategorizationReader: createInMemoryContractCategorizationReadStore(),
         cedenteAccountStore: createInMemoryCedenteAccountStore(),
       });
@@ -109,7 +100,6 @@ if (!process.env['MYSQL_INTEGRATION']) {
       assert.equal(row?.documentId, documentId);
       assert.equal(row?.supplierRef, supplierRef);
       assert.equal(row?.status, 'Open');
-      // Ponto central do LEFT JOIN: quando fin_supplier_view TEM a linha, os campos vêm preenchidos.
       assert.equal(row?.supplierName, 'Fornecedor Conhecido Ltda');
       assert.equal(row?.supplierDocument, '12345678000199');
       assert.ok(row?.dueDate instanceof Date, 'dueDate deve ser Date');
@@ -134,7 +124,6 @@ if (!process.env['MYSQL_INTEGRATION']) {
       const row = r.value[0];
       assert.equal(row?.documentId, documentId);
       assert.equal(row?.supplierRef, supplierRef);
-      // Sem linha em fin_supplier_view, a projeção degrada para null (ADR-0043) em vez de falhar a query.
       assert.equal(row?.supplierName, null);
       assert.equal(row?.supplierDocument, null);
     });
@@ -159,9 +148,6 @@ if (!process.env['MYSQL_INTEGRATION']) {
 
     it('CI5: documento Paid com TODOS os títulos Reconciled → status derivado = "Reconciled" (ADR-0022)', async () => {
       const { documentId } = await seedDocument();
-      // Promove o documento a 'Paid' e o(s) título(s) a 'Reconciled' via SQL direto (não há rota de
-      // domínio que o faça — mesmo truque de document-repository.drizzle-mysql.test.ts §displayStatus).
-      // Exercita a subquery `recon` + `case when isReconciled` DESTE adapter (não do findPaged).
       await handle.db.execute(sql`UPDATE fin_documents SET status='Paid' WHERE id = ${documentId}`);
       await handle.db.execute(
         sql`UPDATE fin_payables SET status='Reconciled' WHERE document_id = ${documentId}`,
@@ -173,7 +159,6 @@ if (!process.env['MYSQL_INTEGRATION']) {
       if (!r.ok) return;
 
       assert.equal(r.value.length, 1);
-      // Derivado: Paid + ≥1 título + TODOS Reconciled → 'Reconciled' (sem escrever em fin_documents).
       assert.equal(r.value[0]?.status, 'Reconciled');
     });
   });

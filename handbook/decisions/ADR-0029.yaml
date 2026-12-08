@@ -4,8 +4,8 @@ source: handbook/architecture/adr/0029-pnpm-11-supply-chain-defaults.md
 decided_on: 2026-05-30
 
 declared:
-  status: Accepted
-  status_normalized: accepted
+  status: Superseded by ADR-0076 em 2026-11-23 (versão maior e corepack; as quatro settings seguem vigentes)
+  status_normalized: superseded
   supersedes: [ADR-0012]
   superseded_by: []
   related: [ADR-0011, ADR-0012, ADR-0034]

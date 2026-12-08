@@ -1,11 +1,3 @@
-/**
- * AUTH-DOMAIN-OUTBOX — W0 (RED) — schema auth_outbox (CA1).
- *
- * Verifica a forma da tabela auth_outbox (prefixo auth, ADR-0014; mapeamentos ADR-0020:
- * varchar/datetime(3)/smallint, payload varchar, sem JSON nativo). DEVE FALHAR em W0:
- * authOutbox ainda nao existe no schema do auth. ASCII puro.
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 

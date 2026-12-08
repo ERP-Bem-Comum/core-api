@@ -1,13 +1,3 @@
-/**
- * SUPPLIERS-HTTP-LIFECYCLE (S3) — W0 (RED) — deactivate + reactivate de fornecedor.
- *
- * DEVE FALHAR: as rotas POST /:id/deactivate e /:id/reactivate e os use cases no composition
- * ainda nao existem. GREEN quando o W1 entregar as duas rotas (writer; deactivate sem body —
- * supplier nao tem disableBy).
- *
- * Fluxo no mesmo writer repo: POST cadastro -> deactivate -> reactivate.
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 

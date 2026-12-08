@@ -1,10 +1,3 @@
-// BGP-BUDGET-TOTAL-DERIVED (#458) — W0 RED — o total do plano é a soma dos lançamentos dos seus
-// orçamentos, não mais `Σ budgets[].value` (que era o informado, e a P.O. decidiu que não existe).
-//
-// `planTotal(plan, sumsByBudget)` é pura: recebe o plano (do agregado) e o mapa
-// budgetId → soma dos results (do BudgetResultRepository, em lote). Vive no application porque cruza
-// dois agregados do módulo — não é operação do agregado BudgetPlan sozinho.
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 
@@ -43,7 +36,6 @@ const planWithBudgets = (budgetIds: readonly string[]): BudgetPlanEntity => {
     assert.ok(isOk(ref));
     const bid = BudgetId.rehydrate(id);
     assert.ok(isOk(bid));
-    // addBudget não recebe mais valor (#458): criar orçamento é só a Rede.
     const added = BudgetPlan.addBudget(
       plan,
       { id: bid.value, partner: { kind: 'state', ref: ref.value } },

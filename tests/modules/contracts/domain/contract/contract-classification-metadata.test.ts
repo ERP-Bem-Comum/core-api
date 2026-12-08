@@ -1,10 +1,3 @@
-/**
- * CTR-NUMBER-PROGRAM — W0 (RED) — classificação CT/OS + metadados de cadastro.
- *
- * DEVE FALHAR: hoje `Contract.create`/`createPending` não aceitam nem carregam `classification`,
- * `programId`, `budgetPlanId`, `categorizacao`, `centroDeCusto`. GREEN no W1 (registration metadata).
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 
@@ -48,7 +41,6 @@ const metaInput = () => ({
   originalValue: money(10_000_000),
   originalPeriod: period(),
   contractor: contractor(),
-  // Novos campos (CTR-NUMBER-PROGRAM):
   classification: 'OS' as const,
   programId: PROGRAM_ID,
   budgetPlanId: BUDGET_PLAN_ID,
@@ -70,7 +62,6 @@ describe('Contract.create — classificação + metadados (CTR-NUMBER-PROGRAM)',
   });
 
   it('default classification = CT quando ausente', () => {
-    // Omite `classification` (exactOptionalPropertyTypes: não passar undefined explícito).
     const { classification: _omit, ...rest } = metaInput();
     void _omit;
     const r = Contract.create({ ...rest, signedAt: new Date('2026-01-01') });

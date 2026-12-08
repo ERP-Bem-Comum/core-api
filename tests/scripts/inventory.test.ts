@@ -1,23 +1,3 @@
-/**
- * INVENTORY — a métrica de alcance do handbook, e os quatro limites que ela aprendeu quebrando.
- *
- * O inventário mede "quem referencia este documento" para orientar higienização. Na PRIMEIRA
- * aplicação real ele disse que `handbook/research/feture_propose/` tinha ZERO citadores — e aquele
- * diretório é a fonte canônica declarada de quatro specs entregues. Seguir o número teria arquivado
- * material vivo.
- *
- * Cada asserção aqui corresponde a uma calibragem que custou um erro observado:
- *
- *   1. menção em prosa conta        — 4 das 6 citações estavam em crase
- *   2. redirect resolve             — 2 vinham por caminho que só o mapa endereça
- *   3. diretório específico credita — a spec cita a PASTA, não cada arquivo
- *   4. diretório de topo NÃO credita — senão o próprio inventário, que lista todos os diretórios
- *                                      numa tabela, zera os órfãos do repositório inteiro
- *
- * ⚠️ Isto é HEURÍSTICA, não verdade. Serve para PRIORIZAR leitura, nunca para decidir remoção
- * sozinha — a decisão continua sendo de quem conhece o conteúdo.
- */
-
 import { describe, it, before, after } from 'node:test';
 import { strict as assert } from 'node:assert';
 import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs';
@@ -57,7 +37,6 @@ describe('INVENTORY — crédito de referência', () => {
     writeFileSync(join(root, 'handbook/research/feture_propose/tema/a.md'), '# a\n');
     writeFileSync(join(root, 'handbook/research/feture_propose/tema/b.md'), '# b\n');
     writeFileSync(join(root, 'handbook/research/solto.md'), '# solto\n');
-    // Redirect: o alvo citado com prefixo errado precisa creditar o documento real.
     writeFileSync(
       join(root, 'handbook/redirects.json'),
       JSON.stringify({
@@ -80,8 +59,6 @@ describe('INVENTORY — crédito de referência', () => {
   };
 
   it('citar o DIRETÓRIO específico credita os arquivos dentro dele', () => {
-    // O caso real: a spec 005 declara "Insumo: `handbook/research/feture_propose/gestao_de_usuarios`"
-    // — os documentos daquela pasta são o insumo, e nenhum deles é nomeado.
     const refs = refsOf('Insumo: `handbook/research/feture_propose/tema`');
     assert.deepEqual(refs.get('handbook/research/feture_propose/tema/a.md'), [
       'handbook/specs/spec.md',
@@ -92,9 +69,6 @@ describe('INVENTORY — crédito de referência', () => {
   });
 
   it('citar o diretório de TOPO não credita o conteúdo', () => {
-    // Sem esta regra, o próprio review de inventário — que lista `handbook/research`,
-    // `handbook/specs` etc. numa tabela — passa a "citar" todos os arquivos do repositório e
-    // zera os órfãos. Enumerar diretório é índice, não referência ao conteúdo.
     const refs = refsOf('| `handbook/research` | 8 | 6.830 |');
     assert.equal(refs.get('handbook/research/feture_propose/tema/a.md'), undefined);
   });

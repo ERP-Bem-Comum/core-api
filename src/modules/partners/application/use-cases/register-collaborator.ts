@@ -1,11 +1,3 @@
-/**
- * Use case `registerCollaborator` — cria um colaborador (nasce Active + PreRegistration).
- *
- * Sequência: `Collaborator.register` (valida nome, email, role, CPF, occupationArea,
- * employmentRelationship) → guard de CPF duplicado (`findByCpf`) e email duplicado
- * (`findByEmail`) → `save`. Tempo injetado via `Clock`. Curried `(deps) => (cmd)`.
- */
-
 import { type Result, ok, err } from '#src/shared/index.ts';
 import type { Clock } from '#src/shared/ports/clock.ts';
 import * as CollaboratorId from '#src/modules/partners/domain/collaborator/collaborator-id.ts';

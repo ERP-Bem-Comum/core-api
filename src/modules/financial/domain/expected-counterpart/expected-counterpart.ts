@@ -16,11 +16,6 @@ import type {
   TransferCounterpartDiscarded,
 } from './events.ts';
 
-// US1 (#269): cria a contrapartida esperada na conta de destino de uma transferência A→B. A perna
-// esperada tem movimento OPOSTO ao da origem (Debit em A → Credit esperado em B) e espelha o valor.
-// #428: `type` e `productLabel` propagam do lançamento de origem — Transfer/Investment/Redemption geram
-// a perna esperada. `type` default 'Transfer' e `productLabel` default null preservam os callers legados.
-
 export type CreateExpectedCounterpartInput = Readonly<{
   id: ExpectedCounterpartId;
   destinationAccountRef: CedenteAccountId;
@@ -83,9 +78,6 @@ export type MatchExpectedCounterpartOutput = Readonly<{
   events: readonly ExpectedCounterpartEvent[];
 }>;
 
-// US2 (#269): consome a contrapartida quando o extrato real da conta de destino casa. Exige `Pending`
-// (Matched/Discarded são terminais → `counterpart-not-pending`). Grava a transação real que a consumiu
-// (`matchedTransactionRef`) — dedup e vínculo A↔B (originReconciliationRef=A, matchedTransactionRef=B).
 export const match = (
   counterpart: ExpectedCounterpart,
   matchedTransactionRef: string,
@@ -108,9 +100,6 @@ export const match = (
   return ok({ counterpart: matched, events: [event] });
 };
 
-// US3 (#269): desfazer a conciliação de origem (A) trata a contrapartida em B. `discard` (Pending →
-// Discarded, terminal) quando a contrapartida nunca foi casada; `reopen` (Matched → Pending, libera
-// novo match) quando a perna casada de B é desfeita junto.
 export const discard = (
   counterpart: ExpectedCounterpart,
 ): Result<MatchExpectedCounterpartOutput, ExpectedCounterpartError> => {
@@ -130,13 +119,10 @@ export const reopen = (
 ): Result<MatchExpectedCounterpartOutput, ExpectedCounterpartError> => {
   if (counterpart.status !== 'Matched') return err('counterpart-not-matched');
 
-  // Volta a Pending e solta a transação real que a consumira — a perna B pode ser re-conciliada.
   const reopened = immutable<ExpectedCounterpart>({
     ...counterpart,
     status: 'Pending',
     matchedTransactionRef: null,
   });
-  // Reabertura não tem evento próprio no contrato (Created/Matched/Discarded); o ReconciliationUndone
-  // da perna B (desfeita no mesmo undo) carrega a trilha de auditoria.
   return ok({ counterpart: reopened, events: [] });
 };

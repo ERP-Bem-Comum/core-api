@@ -1,6 +1,6 @@
 # Anti-Padrões Locais — tdd-strategist
 
-- ❌ Recomendar prática TDD sem citar Beck.
+- ❌ Atribuir a Beck frase que não foi lida no livro.
 - ❌ Confundir cobertura com qualidade.
 - ❌ Sugerir mock-de-tudo.
 - ❌ Aceitar história sem critério testável.

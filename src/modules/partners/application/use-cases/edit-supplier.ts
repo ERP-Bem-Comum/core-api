@@ -1,10 +1,3 @@
-/**
- * Use case `editSupplier` — edição cadastral (PUT total) com RBAC do campo vital (documento
- * CPF/CNPJ — trocar PF ↔ PJ é trocar o documento, logo exige a mesma permissão).
- * Espelha `editFinancier`. Regra do vital no use case (usa o writer; evita inconsistência
- * reader/writer do driver memory). Payment-target é não-vital (editável via supplier:write).
- */
-
 import { type Result, ok, err } from '#src/shared/index.ts';
 import type { Clock } from '#src/shared/ports/clock.ts';
 import * as SupplierId from '#src/modules/partners/domain/supplier/supplier-id.ts';

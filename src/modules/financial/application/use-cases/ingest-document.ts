@@ -10,11 +10,6 @@ import type { DocumentId } from '../../domain/shared/document-id.ts';
 import { readerResultToDraft } from '../document-reader-to-draft.ts';
 import type { SaveDraftCommand, SaveDraftOutput, SaveDraftError } from './save-draft.ts';
 
-// Ingestão de documento (#62, fatia 2): lê o PDF/XML, guarda o comprovante-fonte e cria um rascunho
-// pré-preenchido — o humano confere/submete (o motor nunca confirma sozinho, #62 CA4).
-// #FIN-OCR-AUTOFILL-SUPPLIER: resolve o CNPJ do emitente lido → id de um fornecedor CADASTRADO (partners
-// via public-api). Opcional e GRACIOSO: sem match ou falha de leitura → `null` → o humano seleciona
-// (comportamento atual). Nunca bloqueia a ingestão (o PDF+rascunho já foram salvos).
 export type ResolveSupplierByCnpjError = 'supplier-resolve-unavailable';
 export type ResolveSupplierByCnpj = (
   taxId: string,
@@ -43,9 +38,6 @@ export type IngestDocumentOutput = Readonly<{
 
 export type IngestDocumentError = DocumentReaderError | SourceFileStorageError | SaveDraftError;
 
-// Classificação EXAUSTIVA (F6): o compilador quebra se um novo `DocumentReaderError` não for
-// classificado aqui — evita fail-open (erro de recurso novo cair silenciosamente no "guarda mesmo
-// assim"). RECURSO = rejeita sem guardar; LEITURA = guarda o PDF + rascunho vazio (preenchimento manual).
 export const READER_ERROR_CLASS: Record<DocumentReaderError, 'resource' | 'read'> = {
   'decompression-limit-exceeded': 'resource',
   'source-too-large': 'resource',
@@ -58,7 +50,6 @@ export const READER_ERROR_CLASS: Record<DocumentReaderError, 'resource' | 'read'
 export const ingestDocument =
   (deps: IngestDocumentDeps) =>
   async (
-    // eslint-disable-next-line @typescript-eslint/prefer-readonly-parameter-types -- bytes: Uint8Array sem variant readonly no TS 6
     cmd: IngestDocumentCommand,
   ): Promise<Result<IngestDocumentOutput, IngestDocumentError>> => {
     const documentId = deps.idGen();
@@ -77,7 +68,6 @@ export const ingestDocument =
 
     const draftFields = readResult !== null ? readerResultToDraft(readResult) : {};
 
-    // Resolve o CNPJ do emitente → fornecedor cadastrado (gracioso: sem match/erro → não seta supplierRef).
     let supplierRef: string | undefined = undefined;
     const taxId = readResult?.supplier?.taxId;
     if (taxId !== undefined && deps.resolveSupplierByCnpj !== undefined) {
@@ -98,7 +88,6 @@ export const ingestDocument =
       },
     });
     if (!saved.ok) {
-      // F4: o rascunho falhou → remove o comprovante órfão (best-effort; não mascara o erro do save).
       await deps.storage.remove(stored.value);
       return err(saved.error);
     }

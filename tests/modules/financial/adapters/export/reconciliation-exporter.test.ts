@@ -1,5 +1,3 @@
-// CA5 (#125) — exporter OFX/CSV (Node puro). Teste de borda, roda no gate (sem Docker).
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 
@@ -40,7 +38,7 @@ describe('financial/adapters/export — reconciliationExporter (US6)', () => {
     if (!r.ok) return;
     assert.match(r.value, /data;fitid;movimento;valor_cents;favorecido;memo;status/);
     assert.match(r.value, /Debit/);
-    assert.match(r.value, /TOTAL;.*3000/); // soma 1000 + 2000
+    assert.match(r.value, /TOTAL;.*3000/);
     assert.match(r.value, /2 transacoes/);
   });
 
@@ -51,7 +49,7 @@ describe('financial/adapters/export — reconciliationExporter (US6)', () => {
     assert.match(r.value, /<OFX>/);
     assert.match(r.value, /<STMTTRN>/);
     assert.match(r.value, /<DTSTART>20240501/);
-    assert.match(r.value, /<TRNAMT>-10\.00/); // Debit 1000 cents → -10.00
+    assert.match(r.value, /<TRNAMT>-10\.00/);
   });
 
   it('CA5: formato fora de {ofx,csv} → unsupported-export-format', () => {

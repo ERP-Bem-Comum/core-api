@@ -1,11 +1,3 @@
-/**
- * Consumer da suite contratual DocumentRepository contra adapter InMemory.
- *
- * Ticket: CTR-DOCUMENT-AGGREGATE-PERSISTENCE (W0).
- *
- * ASCII puro.
- */
-
 import { InMemoryDocumentRepository } from '#src/modules/contracts/adapters/persistence/repos/document-repository.in-memory.ts';
 import { InMemoryOutbox } from '#src/modules/contracts/adapters/outbox/outbox.in-memory.ts';
 

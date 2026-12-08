@@ -1,11 +1,3 @@
-/**
- * #1092 — POST /api/v2/budget-plans com `importFromYear` ("Criar a partir do ano de"), pela borda.
- *
- * O caso de uso tem suíte própria (create-budget-plan.import-from-year.test.ts). Aqui o que se trava
- * é o contrato HTTP: o campo passa pelo Zod, a 201 traz o total copiado (igual ao detalhe do plano
- * novo), e cada erro sai com o status e o slug certos.
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 
@@ -24,7 +16,6 @@ import { BUDGET_PLAN_PERMISSION } from '#src/modules/budget-plans/public-api/per
 const STRONG = 'Str0ng-Passphrase-2026!';
 const WRITER_EMAIL = 'import.writer@example.com';
 const PROGRAM_ETI = '11111111-1111-4111-8111-111111111111';
-// IPCA com índice 0: o valor lançado é a própria base.
 const BASE = 100000;
 
 const makeApp = async () => {
@@ -85,8 +76,6 @@ const post = (app: App, token: string, url: string, payload?: object) =>
 
 const idOf = (body: string): string => (JSON.parse(body) as { id: string }).id;
 
-// Plano de 2025 com rede CE, árvore cc → cat → sub(IPCA) e lançamento em jan e fev.
-// Aprovado quando `approve` é true. Devolve o id do plano.
 const seed2025 = async (app: App, token: string, approve: boolean): Promise<string> => {
   const plan = await post(app, token, '', { year: 2025, programRef: PROGRAM_ETI });
   assert.equal(plan.statusCode, 201, plan.body);

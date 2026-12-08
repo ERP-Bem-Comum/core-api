@@ -1,8 +1,4 @@
-/**
- * Adapter InMemory de RoleRepository (modulo auth). `Map<RoleId, Role>`. Para testes e CLI. ASCII puro.
- */
-
-import { ok } from '../../../../../shared/primitives/result.ts';
+import { ok, err } from '../../../../../shared/primitives/result.ts';
 import type { RoleRepository } from '../../../domain/authorization/role-repository.ts';
 import type { Role } from '../../../domain/authorization/role.ts';
 import type { RoleId } from '../../../domain/authorization/role-id.ts';
@@ -20,8 +16,18 @@ export const makeInMemoryRoleStore = (): InMemoryRoleStore => {
   const map = new Map<RoleId, Role>();
   const inUse = new Set<RoleId>();
 
+  const nameTakenByOther = (role: Role): boolean =>
+    [...map.values()].some((other) => other.id !== role.id && other.name === role.name);
+
   const repository: RoleRepository = {
+    create: async (role) => {
+      if (map.has(role.id) || nameTakenByOther(role)) return err('role-already-exists');
+      map.set(role.id, role);
+      return ok(undefined);
+    },
     save: async (role) => {
+      if (!map.has(role.id)) return err('role-not-found');
+      if (nameTakenByOther(role)) return err('role-already-exists');
       map.set(role.id, role);
       return ok(undefined);
     },

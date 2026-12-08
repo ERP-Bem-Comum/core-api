@@ -2,7 +2,6 @@ import { openPartnersMysql } from '#src/modules/partners/adapters/persistence/dr
 import * as schema from '#src/modules/partners/adapters/persistence/schemas/mysql.ts';
 import { randomUUID } from 'node:crypto';
 
-// Algoritmos de validação do módulo 11 para CNPJ/CPF válidos nas seeds
 const generateValidCnpj = (base: string): string => {
   const DV1_WEIGHTS = [5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2];
   const DV2_WEIGHTS = [6, 5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2];
@@ -60,7 +59,6 @@ const main = async (): Promise<void> => {
 
   try {
     console.log('Limpando tabelas antigas do módulo partners...');
-    // Ordem segura de limpeza devido a constraints (não há FK cross-agregados pelo design, mas limpa tudo)
     await db.delete(schema.parSuppliers);
     await db.delete(schema.parCollaborators);
     await db.delete(schema.parUserProfiles);
@@ -230,10 +228,9 @@ const main = async (): Promise<void> => {
     ]);
 
     console.log('Semeando Colaboradores como User Profiles...');
-    // Para que o login funcione vinculando colaboradores e perfis se necessário
     await db.insert(schema.parUserProfiles).values([
       {
-        userRef: 'seed:admin@bemcomum.dev', // se for o mesmo id do auth seed, ou gera outro. Como o id do auth seed é persistido, podemos associar.
+        userRef: 'seed:admin@bemcomum.dev',
         name: 'João da Silva',
         cpf: generateValidCpf('300000001'),
         telephone: '11988887777',

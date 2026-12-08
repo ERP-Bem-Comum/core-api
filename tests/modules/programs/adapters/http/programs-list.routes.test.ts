@@ -1,12 +1,3 @@
-/**
- * PROGRAMS-HTTP-LIST (fatia 4) — W0 (RED) — GET /programs (paginado + busca) + GET /:id.
- *
- * DEVE FALHAR: a borda HTTP do módulo programs ainda não existe. GREEN no W1.
- *
- * Cobre FR-011 (lista vazia -> 200 com items:[] e meta coerente), paginação, busca por
- * substring (name OU sigla) e o detalhe por UUID (404 para inexistente).
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 

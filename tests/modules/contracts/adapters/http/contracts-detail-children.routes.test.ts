@@ -1,17 +1,3 @@
-/**
- * CTR-HTTP-CONTRACT-DETAIL-CHILDREN-FILES — W0 (RED) — GET /contracts/:id enriquecido.
- *
- * DEVE FALHAR: a rota GET /contracts/:id ainda devolve só o list-item (sem
- * `amendments[]`/`documents[]`); `buildContractsHttpDeps` ainda não expõe
- * `getContractDetail`; o `contractDetailSchema` ainda é o list-item puro.
- *
- * GREEN quando W1 entregar: use case `getContractDetail` (compõe Contract +
- * Amendment[] + ContractDocument[]), `contractToDetailDto`, `contractDetailSchema`
- * com `amendments`/`documents`, e a rota ligada.
- *
- * Driver memory (sem Docker). Seed de contrato + 2 aditivos + 2 documentos.
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 
@@ -230,7 +216,6 @@ describe('GET /contracts — list-item permanece enxuto (não-regressão, CA5)',
       headers: bearer(token),
     });
     assert.equal(res.statusCode, 200);
-    // CTR-HTTP-CONTRACT-LIST-FILTERS — response paginado: itens sob `.items`.
     const body = res.json() as { items: Record<string, unknown>[] };
     assert.ok(body.items.length >= 1);
     for (const item of body.items) {

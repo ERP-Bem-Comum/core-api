@@ -1,10 +1,5 @@
 import { type Result, ok, err } from '../../../../shared/primitives/result.ts';
 
-// VO do tipo de lançamento do extrato. Padrão module-as-namespace: `import * as EntryType from './entry-type.ts'`.
-// Conjunto FECHADO = spec 017 `data-model.md:37`/`:122` (10 valores). Siglas BR preservam a caixa (`:96`).
-// `normalize`: valor BRUTO do banco (OFX `TRNTYPE` / CSV `tipo`) → canônico, fallback 'Other' (ingestão).
-// `rehydrate`: rejeita valor fora do union vindo do banco (domínio rejeita estado inválido — adapters.md).
-
 export type EntryType =
   | 'PIX'
   | 'TED'
@@ -34,7 +29,6 @@ export const VALUES: readonly EntryType[] = [
 
 const VALUE_SET: ReadonlySet<string> = new Set<string>(VALUES);
 
-// Sinônimos do banco (chave já uppercased, sem acento) → canônico. Desconhecido cai em 'Other'.
 const SYNONYMS: Readonly<Record<string, EntryType>> = {
   PIX: 'PIX',
   TED: 'TED',

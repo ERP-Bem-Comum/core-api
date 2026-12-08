@@ -1,13 +1,3 @@
-/**
- * Adapters InMemory do `ActReader` (módulo partners) — teste/CLI.
- *
- * `makeInMemoryActReader` — store semeável com read-records explícitos (seed).
- * `makeActReaderFromRepository` — deriva leitura do ActRepository in-memory
- *   (RW split in-memory: writer = repository, reader = este adapter).
- *   `legacyId = null` e timestamps = epoch (sem persistência real em memória).
- *   Espelha `supplier-reader.in-memory.ts`.
- */
-
 import { ok, err } from '#src/shared/primitives/result.ts';
 import type {
   ActReader,
@@ -34,7 +24,6 @@ export const makeActReaderFromRepository = (repo: ActRepository): ActReader => {
 
   const toRecord = (act: Act): ActReadRecord => ({
     act,
-    legacyId: null,
     createdAt: EPOCH,
     updatedAt: EPOCH,
   });

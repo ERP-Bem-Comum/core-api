@@ -5,7 +5,6 @@ import type {
   CostCenterReadPort,
 } from '../../../application/ports/cost-center-read.ts';
 
-// Read store in-memory (testes/seed): omite inativos, ordena por code. Read-only.
 const byCode = (a: CostCenter, b: CostCenter): number => a.code.localeCompare(b.code);
 
 export const createInMemoryCostCenterReadStore = (

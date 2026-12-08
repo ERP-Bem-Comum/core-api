@@ -1,12 +1,3 @@
-/**
- * getProfilePhoto - use case do modulo auth (USR-ME-PHOTO-DISPLAY).
- *
- * Devolve os bytes + contentType da foto de perfil para a borda HTTP servir
- * (GET /me/photo e GET /users/:id/photo) - contraparte de leitura do setProfilePhoto.
- * Sequencia: validar id -> fetch user (404) -> sem ref? user-photo-not-found ->
- * storage.download (objeto sumido -> photo-object-missing, mapeia 404 na borda). ASCII puro.
- */
-
 import { type Result, err } from '#src/shared/primitives/result.ts';
 import * as UserId from '#src/modules/auth/domain/identity/user-id.ts';
 import type {

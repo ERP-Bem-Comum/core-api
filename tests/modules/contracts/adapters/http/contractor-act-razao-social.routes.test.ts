@@ -1,22 +1,3 @@
-/**
- * CON-ACT-CONTRACTOR-RAZAO-SOCIAL — W0 (RED) — contratado ACT identifica-se pela razão social.
- *
- * Quando o contratado de um contrato é um **ACT**, o `contractor.snapshot.name` exposto pela
- * borda deve ser a **Razão Social** (`corporateName`) da instituição parceira — não o objeto
- * do acordo (`name`). Opção 1 do card (sobrescreve `name`, zero mudança no front).
- *
- * Direção `contracts → partners` via `ContractorReadPort` (ADR-0032), composta na borda.
- *
- * RED até o W1: `viewToSnapshot` no ramo `act` ainda usa `view.name` (objeto do acordo) em vez
- * de `view.corporateName`. Driver memory + port fake (sem MySQL/partners real).
- *
- * Cobertura:
- *   - GET /api/v2/contracts/:id (detalhe) com contratado act → snapshot.name = razão social.
- *   - POST /api/v2/contracts com contratado act → 201; o GET subsequente expõe snapshot.name =
- *     razão social (a resposta de criação é o list-item enxuto, sem snapshot — ver REPORT W0).
- *   - Degradação graciosa preservada: act ausente em Parceiros → snapshot null (200, nunca 500).
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 
@@ -37,12 +18,11 @@ import * as ContractId from '#src/modules/contracts/domain/shared/contract-id.ts
 import { someContractor, someMoney, someFixedPeriod } from '../persistence/fixtures.ts';
 
 const STRONG = 'Str0ng-Passphrase-2026!';
-const WRITER_EMAIL = 'writer@example.com'; // contract:write (cria) + contract:read (lê detalhe)
+const WRITER_EMAIL = 'writer@example.com';
 const CONTRACT_ID = '11111111-1111-4111-8111-111111111111';
 const ACT_CONTRACTOR_ID = '55555555-5555-4555-8555-555555555555';
 const UPDATED = new Date('2026-05-30T09:30:00.000Z');
 
-// Identificação do ACT: razão social (corporateName) ≠ objeto do acordo (name).
 const ACT_CORPORATE_NAME = 'Instituição Parceira LTDA';
 const ACT_OBJECT_NAME = 'Acordo de Cooperação Técnica 2026';
 const ACT_DOCUMENT = '11222333000181';
@@ -52,7 +32,6 @@ const fromOk = <T>(r: { ok: true; value: T } | { ok: false; error: unknown }, la
   return r.value;
 };
 
-// Contrato cujo contratado é um ACT (buildContract fixa supplier; aqui montamos act).
 const buildActContract = () =>
   fromOk(
     Contract.create({
@@ -68,7 +47,6 @@ const buildActContract = () =>
     'Contract.create',
   ).contract;
 
-// Port que resolve o ACT com corporateName ≠ name. Demais getters → null.
 const actPort = (): ContractorReadPort => ({
   getSupplierView: () => Promise.resolve(ok(null)),
   getFinancierView: () => Promise.resolve(ok(null)),
@@ -80,8 +58,8 @@ const actPort = (): ContractorReadPort => ({
           ? {
               type: 'act',
               id,
-              name: ACT_OBJECT_NAME, // objeto/título do acordo
-              corporateName: ACT_CORPORATE_NAME, // razão social — vira o snapshot.name
+              name: ACT_OBJECT_NAME,
+              corporateName: ACT_CORPORATE_NAME,
               email: 'parceira@bemcomum.org',
               document: ACT_DOCUMENT,
               role: 'Representante Legal',
@@ -198,7 +176,6 @@ describe('CON-ACT-CONTRACTOR-RAZAO-SOCIAL — GET /contracts/:id (detalhe, contr
 
 describe('CON-ACT-CONTRACTOR-RAZAO-SOCIAL — POST /contracts (criação, contratado act)', () => {
   it('CA2: cria contrato com contratado act -> 201; GET subsequente expõe snapshot.name = razão social', async () => {
-    // Sem contrato seedado — criamos via POST e depois lemos o detalhe composto.
     const { app, teardown } = await makeApp(actPort(), false);
     try {
       const token = await login(app);

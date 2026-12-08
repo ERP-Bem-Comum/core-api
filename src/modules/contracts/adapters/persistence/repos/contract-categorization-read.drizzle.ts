@@ -1,7 +1,3 @@
-// Read store Drizzle da categorização do contrato (#178). SELECT lean por id — só as 4 colunas de
-// categorização; NUNCA o agregado/row cru (devolve a View — ADR-0006/ADR-0014). ADR-0020: SELECT.
-// Read-only (zero escrita); zero throw cruzando a borda (converte para err).
-
 import { eq } from 'drizzle-orm';
 import process from 'node:process';
 
@@ -18,7 +14,7 @@ const logRead = (scope: string, cause: unknown): void => {
 };
 
 export const createDrizzleContractCategorizationReadStore = (
-  handle: MysqlHandle, // eslint-disable-line @typescript-eslint/prefer-readonly-parameter-types
+  handle: MysqlHandle,
 ): ContractCategorizationReadPort => ({
   getCategorization: async (
     contractId: string,

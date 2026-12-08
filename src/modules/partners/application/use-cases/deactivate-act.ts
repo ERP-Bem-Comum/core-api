@@ -1,8 +1,3 @@
-/**
- * Use case `deactivateAct` — Active → Inactive (soft-delete simples, sem disableBy).
- * rehydrate id → findById → Act.deactivate → save.
- */
-
 import { type Result, ok, err } from '#src/shared/index.ts';
 import type { Clock } from '#src/shared/ports/clock.ts';
 import * as ActId from '#src/modules/partners/domain/act/act-id.ts';

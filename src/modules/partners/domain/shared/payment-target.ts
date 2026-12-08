@@ -1,12 +1,6 @@
 import { type Result, ok, err } from '#src/shared/primitives/result.ts';
 import { immutable } from '#src/shared/primitives/immutable.ts';
 
-// VOs de destino de pagamento, compartilhados pelos 4 tipos de parceiro (Supplier, Act,
-// Financier, Collaborator). Promovido de `domain/supplier/` para `domain/shared/` (US1 da
-// feature 015): banco/PIX são um "conceptual whole" imutável sem identidade (Evans, VOs) e
-// quatro agregados os usam — manter no agregado Supplier acoplaria os outros três a ele.
-// A invariante "ao menos um destino" é de cada agregado (Supplier.register / Act), não do VO.
-
 export type PixKeyType = 'cpf' | 'cnpj' | 'email' | 'phone' | 'random-key';
 
 export type BankAccount = Readonly<{
@@ -40,7 +34,6 @@ const PIX_KEY_TYPES: ReadonlySet<string> = new Set<PixKeyType>([
   'random-key',
 ]);
 
-// Agência bancária BR: 4 dígitos + dígito verificador opcional (ex.: `0001` ou `0001-2`).
 const AGENCY_RE = /^\d{4}(-?\d)?$/;
 
 const isBlank = (s: string): boolean => s.trim().length === 0;

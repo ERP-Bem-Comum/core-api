@@ -1,18 +1,3 @@
-/**
- * W0 — REPORTS-GENERAL-REPORT (REP-6 · #442 · Slice A). Borda GET /api/v2/reports/generalReport —
- * linhas PLANAS PAGINADAS de títulos a-pagar (fin_payable_view), single-module financial.
- *
- * CA1: 200 com página { items, page, pageSize, total }.
- * CA2: RBAC — sem `fiscal-document:read` → 403.
- * CA3: `tipo` sempre 'a-pagar'; `code` = document_number; colunas cross-módulo (B/C/D) AUSENTES.
- * CA4: paginação (page/limit) repassada ao reader.
- * CA5: os 9 filtros (id na querystring) viram GeneralReportFilter (id → ref) repassado (AND).
- * CA6: filtro parcial só inclui as chaves presentes.
- * CA7/CA8: enum de status (6 aceitos; Draft/Refused/lixo → 400).
- * CA9/CA10: ref malformada / data malformada → 400.
- * CA11: `columns` CSV — válido aceito; token fora do catálogo → 400.
- */
-
 import { describe, it, before, after } from 'node:test';
 import { strict as assert } from 'node:assert';
 import type { preHandlerAsyncHookHandler, LightMyRequestResponse, FastifyRequest } from 'fastify';
@@ -174,9 +159,7 @@ describe('reports/http — GET /reports/generalReport (REP-6 · #442 · Slice A)
     const first = body.items[0]!;
     assert.equal(first['tipo'], 'a-pagar');
     assert.equal(first['code'], 'NFS 1234');
-    // #611: a linha agora EXIBE o displayStatus (o MESMO do Contas a Pagar).
     assert.equal(first['status'], 'Approved');
-    // Contrato de saída completo: 21 chaves anteriores + `status` (#611) = 22 chaves.
     assert.deepEqual(
       [...Object.keys(first)].sort(),
       [
@@ -204,7 +187,6 @@ describe('reports/http — GET /reports/generalReport (REP-6 · #442 · Slice A)
         'valueCents',
       ].sort(),
     );
-    // Linha sem refs → nomes/refs null (degradação graciosa).
     assert.equal(body.items[1]!['code'], null);
     assert.equal(body.items[1]!['subcategoryName'], null);
     assert.equal(body.items[1]!['contractNumber'], null);
@@ -309,8 +291,6 @@ describe('reports/http — GET /reports/generalReport (REP-6 · #442 · Slice A)
   });
 });
 
-// Slice B (#442): FINANCIADOR/COLABORADOR (nomes) preenchidos por kind. App próprio com um reader
-// semeando uma linha de cada kind — o nome cross-módulo já vem costurado na página do port.
 describe('reports/http — GET /reports/generalReport (REP-6 · #442 · Slice B: Financiador/Colaborador)', () => {
   let kindHandle: AppHandle;
 
@@ -374,23 +354,19 @@ describe('reports/http — GET /reports/generalReport (REP-6 · #442 · Slice B:
     const body = res.json() as { items: Record<string, unknown>[] };
     assert.equal(body.items.length, 3);
 
-    // 22 chaves em toda linha (A+B+C+D + status/#611).
     for (const line of body.items) {
       assert.equal(Object.keys(line).length, 22, JSON.stringify(line));
     }
 
     const [fin, col, sup] = body.items;
-    // Financier: financierName preenchido; collaboratorName e supplierName null.
     assert.equal(fin!['payeeKind'], 'financier');
     assert.equal(fin!['financierName'], 'Financiador BNDES');
     assert.equal(fin!['collaboratorName'], null);
     assert.equal(fin!['supplierName'], null);
-    // Collaborator: collaboratorName preenchido; financierName e supplierName null.
     assert.equal(col!['payeeKind'], 'collaborator');
     assert.equal(col!['collaboratorName'], 'Colaborador João');
     assert.equal(col!['financierName'], null);
     assert.equal(col!['supplierName'], null);
-    // Supplier: supplierName local; financier/collaborator null.
     assert.equal(sup!['payeeKind'], 'supplier');
     assert.equal(sup!['supplierName'], 'Fornecedor Alpha');
     assert.equal(sup!['financierName'], null);
@@ -398,20 +374,15 @@ describe('reports/http — GET /reports/generalReport (REP-6 · #442 · Slice B:
   });
 });
 
-// Slice C (#442): PIX + Dados Bancários com gate RBAC de redação campo-a-campo. App real com o
-// InMemoryGeneralReportRead semeado (exercita o gate `includeBankData` do próprio in-memory) e um
-// `hasPermission` fake controlável por flag. Sem `bank-account:read` → pix/bank null em 200.
 const PIX_KEY = { keyType: 'cnpj' as const, key: '11222333000181' };
 const BANK_ACCOUNT = { bank: '237', agency: '1234', accountNumber: '567890', checkDigit: '1' };
 
 describe('reports/http — GET /reports/generalReport (REP-6 · #442 · Slice C: PIX/Bancários + RBAC)', () => {
   let cHandle: AppHandle;
-  // Flag mutável: alterna a concessão de `bank-account:read` entre casos.
   let grantBank = true;
 
   before(async () => {
     const base = await buildReportsHttpDeps({ driver: 'memory' });
-    // Seed: supplier COM pix/banco + financier com pix/banco null (não-supplier nunca tem).
     const seed: GeneralReportRow[] = [
       row({
         payableId: 'f1000000-0000-4000-8000-0000000000f1',
@@ -461,7 +432,6 @@ describe('reports/http — GET /reports/generalReport (REP-6 · #442 · Slice C:
     const [sup, fin] = body.items;
     assert.deepEqual(sup!['pixKey'], PIX_KEY);
     assert.deepEqual(sup!['bankAccount'], BANK_ACCOUNT);
-    // (c) financier: pix/bank sempre null mesmo com permissão.
     assert.equal(fin!['payeeKind'], 'financier');
     assert.equal(fin!['pixKey'], null);
     assert.equal(fin!['bankAccount'], null);
@@ -497,8 +467,6 @@ describe('reports/http — GET /reports/generalReport (REP-6 · #442 · Slice C:
   });
 });
 
-// Slice D (#442): NÚMERO do Contrato. App real com o InMemoryGeneralReportRead semeado — o número já
-// vem no shape da linha do port (costurado no driver mysql; no memory, entregue direto pelo seed).
 describe('reports/http — GET /reports/generalReport (REP-6 · #442 · Slice D: Número do Contrato)', () => {
   let dHandle: AppHandle;
 

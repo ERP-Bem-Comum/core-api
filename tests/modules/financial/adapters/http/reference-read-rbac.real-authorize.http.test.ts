@@ -1,21 +1,3 @@
-/**
- * W0 RED (021-reference-read-permission · #200) — RBAC dos endpoints de referência da 020
- * exercitado contra o `authorize` REAL (não o fake de header dos demais *.http.test.ts).
- *
- * GET /api/v2/financial/{categories,cost-centers,programs} exigem `reference:read`. O bug #200:
- * `reference:read` falta no catálogo central (`auth/.../permission-catalog.ts#CATALOG_RAW`), então
- * nem o admin (que recebe `PermissionCatalog.all` via dev-seed) a tem → 403 para TODOS.
- *
- * Repro FIEL (e guard anti-regressão de SC-004): o ator privilegiado é semeado com
- * `adminDevPermissions` (= `PermissionCatalog.all`). Se `reference:read` NÃO está no catálogo,
- * `.all` não a contém → admin recebe 403 (RED). Quando a permissão entrar no catálogo (W1),
- * `.all` passa a contê-la → 200 (GREEN). NÃO semear `['reference:read']` cru: o seed usa
- * `Role.create` (sem validação ⊆ catálogo), o que mascararia o gap igual ao fake de header.
- *
- * Deve FALHAR em W0 (US1: admin recebe 403 onde se espera 200).
- * ASCII puro (precaução Node 24 strip-types). Driver memory.
- */
-
 import { describe, it, before, after } from 'node:test';
 import { strict as assert } from 'node:assert';
 
@@ -47,14 +29,10 @@ type AppHandle = Awaited<ReturnType<typeof buildApp>>;
 const makeApp = async (): Promise<{ app: AppHandle; teardown: () => Promise<void> }> => {
   const authDeps = await buildAuthHttpDeps({
     driver: 'memory',
-    // Teto alto no rate-limit sensível (login) p/ não esbarrar nos múltiplos logins do teste.
     sensitiveRateLimit: { max: 1000, timeWindow: '1 minute' },
     seed: {
       users: [
-        // Admin recebe o catálogo COMPLETO (adminDevPermissions = PermissionCatalog.all):
-        // a presença de reference:read aqui é função do catálogo, não hardcoded.
         { email: ADMIN_EMAIL, password: STRONG, permissions: [...adminDevPermissions] },
-        // Usuário sem nenhuma permissão (caso negativo US2).
         { email: PLAIN_EMAIL, password: STRONG, permissions: [] },
       ],
     },
@@ -67,7 +45,6 @@ const makeApp = async (): Promise<{ app: AppHandle; teardown: () => Promise<void
     config,
     routes: [
       authHttpPlugin(authDeps),
-      // authorize REAL do auth (ligado ao catálogo + permissões reais da role).
       financialHttpPlugin(finDeps, { requireAuth, authorize: authDeps.authorize }),
     ],
   });

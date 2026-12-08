@@ -10,10 +10,6 @@ import type { S3StorageConfig } from '#src/modules/contracts/public-api/index.ts
 import * as SourceFileRef from '../../domain/document/source-file-ref.ts';
 import type { SourceFileStoragePort } from '../../application/ports/source-file-storage.ts';
 
-// Adapter S3 do comprovante-fonte (#62, ADR-0019). Fala DIRETO com `@aws-sdk/client-s3` — não reusa o
-// `DocumentStorage` de contracts porque este exige os VOs branded `BucketName`/`StorageKey`, não
-// exportados no public-api (ADR-0006: cada módulo é dono do seu adapter). Reusa apenas o
-// `S3StorageConfig` (+ `parseAwsS3Env`), esses sim exportados.
 export type S3SourceFileStorageConfig = Readonly<{
   s3: S3StorageConfig;
   keyPrefix: string;
@@ -26,7 +22,6 @@ export const createS3SourceFileStorage = (
   const client = new S3Client({
     endpoint: config.s3.endpoint,
     region: config.s3.region,
-    // Credenciais só quando presentes; ausentes → provider chain (IAM Role ECS/IMDS — prod AWS).
     ...(config.s3.accessKeyId !== undefined
       ? {
           credentials: {
@@ -43,8 +38,6 @@ export const createS3SourceFileStorage = (
       const key = `${config.keyPrefix}/${String(input.documentId)}/${input.fileName}`;
       const bytes = input.bytes.slice();
       const hashSha256 = createHash('sha256').update(bytes).digest('hex');
-      // F1 (CWE-22): valida a key (anti-traversal do fileName) ANTES de gravar — nunca escreve com
-      // key hostil. F3 (CWE-354): ChecksumSHA256 dá integridade pós-upload (defesa em profundidade).
       const ref = SourceFileRef.create({
         bucket,
         key,

@@ -1,11 +1,3 @@
-/**
- * W0 (RED) - Tests para o adapter in-memory de UserQuery (modulo auth, US1 da spec 005).
- *
- * Ticket: AUTH-USECASE-LIST-USERS. Exercita paginacao/busca/filtro/ordenacao reais da projecao.
- *
- * DEVEM FALHAR em W0 - user-query.in-memory.ts ainda nao existe. ASCII puro.
- */
-
 import { describe, it, before } from 'node:test';
 import { strict as assert } from 'node:assert';
 
@@ -81,7 +73,7 @@ describe('inMemoryUserQuery', () => {
     });
     assert.equal(r.ok, true);
     if (r.ok) {
-      assert.equal(r.value.items.length, 2); // Amanda Manoel + Amanda Silva
+      assert.equal(r.value.items.length, 2);
     }
   });
 

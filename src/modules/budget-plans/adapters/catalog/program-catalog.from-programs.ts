@@ -1,8 +1,3 @@
-// ACL: ProgramCatalogPort ← ProgramCatalogReadPort (programs/public-api). Projeção
-// mínima {ref, name, abbreviation, active}; o budget-plans nunca vê o agregado Program.
-// O catálogo real tem poucas linhas (ETI/PARC/EPV…) — buscar tudo e filtrar é o simples
-// que basta; sem cache (cada request relê, coerente com os demais read ports).
-
 import { ok, err } from '../../../../shared/primitives/result.ts';
 import type { ProgramCatalogReadPort } from '../../../programs/public-api/read.ts';
 import type {

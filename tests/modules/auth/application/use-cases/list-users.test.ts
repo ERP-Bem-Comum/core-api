@@ -1,19 +1,3 @@
-/**
- * W0 (RED) - Tests para o use case listUsers (modulo auth, US1 da spec 005).
- *
- * Ticket: AUTH-USECASE-LIST-USERS.
- *
- * Cobre CA1..CA6 do 000-request:
- *   - CA1: entrada valida delega ao port com params normalizados e retorna o PagedUsers do port
- *   - CA2: pageSize fora de {5,10,25} -> err('invalid-page-size')
- *   - CA3: page < 1 -> err('invalid-page')
- *   - CA4: defaults (input vazio) -> page=1, pageSize=5, status='all'
- *   - CA5: search trimado; vazio vira ausencia de busca
- *   - CA6: erro do port propaga
- *
- * DEVEM FALHAR em W0 - list-users.ts e user-query.ts ainda nao existem. ASCII puro.
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 
@@ -38,7 +22,6 @@ const makeFakeQuery = (result: Result<PagedUsers, UserQueryError> = ok(PAGE)) =>
       calls.push(q);
       return Promise.resolve(result);
     },
-    // #148: não exercitado por estes testes de listUsers — stub vazio satisfaz o port.
     listByPermission: () => Promise.resolve(ok([])),
   };
   return { userQuery, calls };
@@ -72,7 +55,7 @@ describe('listUsers', () => {
     if (!r.ok) {
       assert.equal(r.error, 'invalid-page-size');
     }
-    assert.equal(calls.length, 0); // nao chega ao port
+    assert.equal(calls.length, 0);
   });
 
   it('CA3: page < 1 retorna err invalid-page', async () => {

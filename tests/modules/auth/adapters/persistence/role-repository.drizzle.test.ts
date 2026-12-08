@@ -1,14 +1,3 @@
-/**
- * AUTH-DB-REPO-ROLE (P2) — Drizzle/MySQL — gated MYSQL_INTEGRATION=1.
- *
- * CA5: roda a contract-suite (CA1-CA4) contra o adapter Drizzle.
- * CA6: dois roles compartilham a MESMA permission -> auth_permission criada uma vez (upsert por name);
- *      ambos reidratam a permission.
- *
- * DEVE FALHAR em W0 (createDrizzleRoleStore inexistente). VALID_CONN igual ao test do contracts/User.
- * Truncate em ordem FK no beforeEach. ASCII puro.
- */
-
 import { describe, it, before, after, beforeEach } from 'node:test';
 import { strict as assert } from 'node:assert';
 
@@ -66,7 +55,6 @@ if (integrationEnabled()) {
     if (handle !== null) await truncateAll(handle);
   });
 
-  // CA5: contract-suite contra Drizzle
   runRoleRepositoryContract('Drizzle/MySQL', {
     make: () => {
       if (handle === null) throw new Error('handle nao inicializado');
@@ -75,7 +63,6 @@ if (integrationEnabled()) {
     },
   });
 
-  // CA6: permission compartilhada -> auth_permission criada uma vez
   describe('AUTH-DB-REPO-ROLE — CA6: reconciliacao de permission compartilhada', () => {
     it('CA6: dois roles com a mesma permission -> upsert idempotente por name', async () => {
       if (handle === null) throw new Error('handle');
@@ -84,10 +71,9 @@ if (integrationEnabled()) {
 
       const roleA = buildRole('A', [shared]);
       const roleB = buildRole('B', [shared]);
-      assert.equal((await store.repository.save(roleA)).ok, true);
-      assert.equal((await store.repository.save(roleB)).ok, true);
+      assert.equal((await store.repository.create(roleA)).ok, true);
+      assert.equal((await store.repository.create(roleB)).ok, true);
 
-      // auth_permission deve ter UMA linha para 'contract:delete'
       const perms = await handle.db.select().from(handle.schema.authPermission);
       assert.equal(
         perms.filter((p) => p.name === 'contract:delete').length,
@@ -95,7 +81,6 @@ if (integrationEnabled()) {
         'auth_permission nao deve duplicar a permission compartilhada',
       );
 
-      // ambos os roles reidratam a permission
       const foundA = await store.repository.findById(roleA.id);
       const foundB = await store.repository.findById(roleB.id);
       assert.equal(foundA.ok && foundA.value?.permissions.includes(shared), true);

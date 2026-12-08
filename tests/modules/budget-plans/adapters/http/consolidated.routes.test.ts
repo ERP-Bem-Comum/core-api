@@ -1,11 +1,3 @@
-/**
- * BDG-CONSOLIDATED-CSV (US5) — contrato HTTP do Consolidado ABC + CSV.
- *   GET /budget-plans/consolidated-result       read -> 200 (JSON: total + resumo por plano) — CA1
- *   GET /budget-plans/consolidated-result/csv    read -> 200 text/csv inline — CA2
- *   GET /budget-plans/:id/generate-csv           read -> 200 text/csv inline (plano APROVADO) — CA3
- * Plano não-aprovado -> 409; ausente -> 404; year ausente -> 400 (Zod); sem token -> 401.
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 
@@ -78,7 +70,6 @@ const login = async (app: App): Promise<string> => {
 
 const auth = (token: string) => ({ authorization: `Bearer ${token}` });
 
-// Cria plano com 1 orçamento + árvore 1×1×1; aprova (se `approve`). Devolve o id do plano.
 const seedPlan = async (
   app: App,
   token: string,
@@ -158,8 +149,6 @@ describe('GET /budget-plans/consolidated-result (CA1)', () => {
         plans: { programAbbreviation: string; version: number; totalCents: number }[];
       };
       assert.equal(body.year, 2026);
-      // #458 — total derivado dos lançamentos; este seed não semeia budget_results → 0. A agregação
-      // com valores reais está coberta em budget-total-derived.routes.test.ts (CA4).
       assert.equal(body.totalCents, 0);
       assert.equal(body.plans.length, 1);
       assert.equal(body.plans[0]?.programAbbreviation, 'ETI');
@@ -220,7 +209,6 @@ describe('GET /budget-plans/consolidated-result/csv (CA2)', () => {
       assert.ok(res.body.startsWith(BOM), 'CSV deve iniciar com BOM');
       const lines = res.body.slice(BOM.length).split('\r\n').filter(Boolean);
       assert.equal(lines[0], BUDGET_PLAN_CSV_HEADER.join(';'));
-      // 1 orçamento × 1 subcategoria = 1 linha de dado, começando pelo id do plano.
       assert.equal(lines.length, 2);
       assert.ok(lines[1]?.startsWith(`${planId};`));
     } finally {

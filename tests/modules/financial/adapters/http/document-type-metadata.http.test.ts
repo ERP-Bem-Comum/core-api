@@ -1,9 +1,3 @@
-/**
- * W1 (FIN-DOCUMENT-TYPE-METADATA · #292) — borda HTTP: GET /api/v2/financial/document-types/metadata.
- * Smoke: rota existe + RBAC (reference:read). Catálogo é domínio PURO (sem deps/port) — espelha o
- * molde read-only de GET /financial/categories (categories.http.test.ts).
- */
-
 import { describe, it, before, after } from 'node:test';
 import { strict as assert } from 'node:assert';
 import type { preHandlerAsyncHookHandler } from 'fastify';
