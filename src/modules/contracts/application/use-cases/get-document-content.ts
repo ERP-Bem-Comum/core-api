@@ -19,7 +19,7 @@ export type GetDocumentContentCommand = Readonly<{
 }>;
 
 export type GetDocumentContentOutput = Readonly<{
-  bytes: Buffer;
+  bytes: Uint8Array;
   fileName: string;
   contentType: string;
 }>;

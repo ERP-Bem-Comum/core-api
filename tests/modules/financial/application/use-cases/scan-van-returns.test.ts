@@ -3,6 +3,7 @@ import { strict as assert } from 'node:assert';
 import { createHash } from 'node:crypto';
 
 import { ClockFixed } from '#src/shared/adapters/clock-fixed.ts';
+import { ContentHasherNode } from '#src/shared/adapters/content-hasher-node.ts';
 import { createInMemoryVanStorage } from '#src/modules/financial/adapters/van/van-storage.in-memory.ts';
 import { createVanStatusEnvelopeReader } from '#src/modules/financial/adapters/van/status-envelope.ts';
 import { createInMemoryVanReturnQuarantine } from '#src/modules/financial/adapters/persistence/repos/van-return-quarantine-store.in-memory.ts';
@@ -60,6 +61,7 @@ const harness = (at = '2026-08-19T12:05:00.000Z'): Harness => {
       quarantine,
       statusReader: createVanStatusEnvelopeReader(),
       clock: ClockFixed(new Date(at)),
+      contentHasher: ContentHasherNode(),
     },
   };
 };

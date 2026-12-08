@@ -7,7 +7,7 @@ export type StorageObjectId = Readonly<{
 }>;
 
 export type StorageContent = Readonly<{
-  bytes: Buffer;
+  bytes: Uint8Array;
   contentType: string;
 }>;
 

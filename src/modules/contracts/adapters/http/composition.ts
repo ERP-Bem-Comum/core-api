@@ -1,6 +1,7 @@
 import process from 'node:process';
 
 import { ClockReal } from '#src/shared/adapters/clock-real.ts';
+import { ContentHasherNode } from '#src/shared/adapters/content-hasher-node.ts';
 import type { Result } from '#src/shared/primitives/result.ts';
 
 import { InMemoryContractRepository } from '../persistence/repos/contract-repository.in-memory.ts';
@@ -294,6 +295,7 @@ const makeDeps = (
     }),
     uploadDocument: uploadDocument({
       clock,
+      contentHasher: ContentHasherNode(),
       storage: pools.documentStorage,
       documentRepo: pools.documentRepo,
       contractRepo: pools.contractWriterRepo,

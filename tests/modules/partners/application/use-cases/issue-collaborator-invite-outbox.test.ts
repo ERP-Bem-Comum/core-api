@@ -6,6 +6,7 @@ import { issueCollaboratorInvite } from '#src/modules/partners/application/use-c
 import { makeInMemoryCollaboratorInviteTokenStore } from '#src/modules/partners/adapters/persistence/repos/collaborator-invite-token-repository.in-memory.ts';
 import { InMemoryParEmailOutbox } from '#src/modules/partners/adapters/outbox/par-email-outbox.in-memory.ts';
 import { ClockFixed } from '#src/shared/adapters/clock-fixed.ts';
+import { withQueryParam } from '#src/shared/utils/url.ts';
 import * as CollaboratorId from '#src/modules/partners/domain/collaborator/collaborator-id.ts';
 import type { CollaboratorInviteTokenMinter } from '#src/modules/partners/application/ports/collaborator-invite-token-minter.ts';
 
@@ -28,7 +29,7 @@ const makeCtx = (over?: {
     inviteRepo: inviteStore.repository,
     minter,
     clock: ClockFixed(AT),
-    autocadastroBaseUrl: BASE,
+    inviteUrlFor: (token) => withQueryParam(BASE, 'token', token),
     inviteTtlDays: TTL_DAYS,
   });
   return { issue, inviteStore, outbox };

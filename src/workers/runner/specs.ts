@@ -2,6 +2,7 @@ import { type Result, ok, err } from '#src/shared/primitives/result.ts';
 import { echoEnvValue } from '#src/shared/runtime/env-echo.ts';
 import type { PoolRegistry } from '#src/shared/persistence/pool-registry.ts';
 import { ClockReal } from '#src/shared/adapters/clock-real.ts';
+import { ContentHasherNode } from '#src/shared/adapters/content-hasher-node.ts';
 import { runLoop as runGenericLoop } from '#src/shared/outbox/index.ts';
 import type { WorkerOutboxOps } from '#src/shared/outbox/index.ts';
 import type { WorkerSpec } from './group.ts';
@@ -377,6 +378,7 @@ export const buildVanReturnScanSpec: SpecBuilder = (registry, env) => {
       openMysqlFinancialOnPool(financialPool.value),
     ),
     clock: ClockReal(),
+    contentHasher: ContentHasherNode(),
   });
 
   return ok({

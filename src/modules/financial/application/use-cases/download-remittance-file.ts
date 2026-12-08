@@ -1,4 +1,5 @@
 import { type Result, ok, err } from '../../../../shared/primitives/result.ts';
+import { decodeUtf8 } from '../../../../shared/utils/bytes.ts';
 import * as RemittanceId from '../../domain/remittance/remittance-id.ts';
 import type { RemittanceRepository } from '../ports/remittance-repository.ts';
 import type { VanObjectKey, VanStoragePort } from '../ports/van-storage.ts';
@@ -52,7 +53,7 @@ export const downloadRemittanceFile =
       }
     }
 
-    const hash = deps.hashContent(new TextDecoder('utf-8').decode(object.value.bytes));
+    const hash = deps.hashContent(decodeUtf8(object.value.bytes));
     if (hash !== found.value.contentHash) return err('remittance-file-corrupted');
 
     return ok({ fileName: found.value.fileName, key: object.value.key, bytes: object.value.bytes });

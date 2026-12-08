@@ -26,7 +26,7 @@ type Deps = Readonly<{
   inviteRepo: CollaboratorInviteTokenRepository;
   minter: CollaboratorInviteTokenMinter;
   clock: Clock;
-  autocadastroBaseUrl: string;
+  inviteUrlFor: (token: string) => string;
   inviteTtlDays: number;
 }>;
 
@@ -48,13 +48,10 @@ export const issueCollaboratorInvite =
     });
     if (!token.ok) return token;
 
-    const url = new URL(deps.autocadastroBaseUrl);
-    url.searchParams.set('token', secret.token);
-
     const event = collaboratorInvitedMessage({
       collaboratorId: String(cmd.collaboratorId),
       email: cmd.email,
-      autocadastroUrl: url.toString(),
+      autocadastroUrl: deps.inviteUrlFor(secret.token),
       recipientName: cmd.recipientName,
       occurredAt: now,
     });

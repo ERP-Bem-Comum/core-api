@@ -4,6 +4,7 @@ import { strict as assert } from 'node:assert';
 import { uploadDocument } from '#src/modules/contracts/application/use-cases/upload-document.ts';
 import type { Clock } from '#src/shared/ports/clock.ts';
 import { ClockFixed } from '#src/shared/adapters/clock-fixed.ts';
+import { ContentHasherNode } from '#src/shared/adapters/content-hasher-node.ts';
 import { InMemoryDocumentRepository } from '#src/modules/contracts/adapters/persistence/repos/document-repository.in-memory.ts';
 import { InMemoryContractRepository } from '#src/modules/contracts/adapters/persistence/repos/contract-repository.in-memory.ts';
 import { InMemoryAmendmentRepository } from '#src/modules/contracts/adapters/persistence/repos/amendment-repository.in-memory.ts';
@@ -70,6 +71,7 @@ const setupWorld = async (overrides?: {
   return {
     deps: {
       clock,
+      contentHasher: ContentHasherNode(),
       storage,
       documentRepo,
       contractRepo: contractRepo.repo,
