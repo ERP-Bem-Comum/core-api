@@ -8,7 +8,6 @@ export const financierToDetailDto = (
   const f = record.financier;
   return {
     id: String(f.id),
-    legacyId: null,
     name: f.name,
     corporateName: f.corporateName,
     legalRepresentative: f.legalRepresentative,

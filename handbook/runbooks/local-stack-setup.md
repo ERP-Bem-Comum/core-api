@@ -239,7 +239,6 @@ próprio perfil mas leva 403 em `GET /api/v1/users`.
 | `act` (partners / atos)             | `read`, `write`                                                                         |
 | `collaborator` (partners)           | `read`, `write`                                                                         |
 | `contract`                          | `read`, `write`, `delete`, `mass-approve`                                               |
-| `etl` (ingestão)                    | `mass-approver`                                                                         |
 | `financier` (partners)              | `read`, `write`                                                                         |
 | `geography` (partners / território) | `read`, `write`                                                                         |
 | `program`                           | `read`, `write`, `deactivate`                                                           |
@@ -280,7 +279,7 @@ inteiro. Isso cobre o gap do `admin@bemcomum.dev` que hoje leva 403 em `/users` 
 APP_PASS="$(cat secrets/mysql_app_password.txt)"
 export CORE_API_E2E=1
 export AUTH_DRIVER=mysql AUTH_DATABASE_URL="mysql://core_app:${APP_PASS}@127.0.0.1:3306/core"
-export AUTH_SEED_JSON='{"users":[{"email":"admin@bemcomum.dev","password":"Str0ng-Passphrase-2026!","permissions":["user:list","user:read","user:create","user:register","user:update","user:activate","user:deactivate","user:assign-role","program:read","program:write","program:deactivate","contract:read","contract:write","contract:delete","contract:mass-approve","collaborator:read","collaborator:write","supplier:read","supplier:write","financier:read","financier:write","act:read","act:write","geography:read","geography:write","role:read","role:create","role:update","role:assign","role:revoke","etl:mass-approver"]}]}'
+export AUTH_SEED_JSON='{"users":[{"email":"admin@bemcomum.dev","password":"Str0ng-Passphrase-2026!","permissions":["user:list","user:read","user:create","user:register","user:update","user:activate","user:deactivate","user:assign-role","program:read","program:write","program:deactivate","contract:read","contract:write","contract:delete","contract:mass-approve","collaborator:read","collaborator:write","supplier:read","supplier:write","financier:read","financier:write","act:read","act:write","geography:read","geography:write","role:read","role:create","role:update","role:assign","role:revoke"]}]}'
 pnpm run serve
 ```
 

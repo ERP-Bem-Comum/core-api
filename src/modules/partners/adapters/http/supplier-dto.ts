@@ -11,7 +11,6 @@ export const supplierToDetailDto = (
   const names = companyNamesOf(s.identity);
   return {
     id: String(s.id),
-    legacyId: null,
     name: s.name,
     email: s.email,
     document,
