@@ -3,6 +3,8 @@ import { strict as assert } from 'node:assert';
 
 import { runWithCorrelation } from '#src/shared/observability/correlation.ts';
 import {
+  causeFieldsOf,
+  describeCause,
   recordEvent,
   recordFailure,
   withEventLogSink,
@@ -231,5 +233,46 @@ describe('shared/observability/event-log — recordFailure', () => {
       recordFailure('fin-exemplo-repo', 'save', 'pool-config-invalid');
     });
     assert.equal(events[0]?.['cause'], 'pool-config-invalid');
+  });
+
+  it('causa sem toString não faz recordFailure lançar', async () => {
+    const { events } = await captureEvents(() => {
+      recordFailure('fin-exemplo-repo', 'save', Object.create(null));
+    });
+    assert.equal(events[0]?.['cause'], '[object Object]');
+  });
+});
+
+describe('shared/observability/event-log — describeCause e causeFieldsOf', () => {
+  it('describeCause devolve o texto da causa e não lança quando o toString lança', () => {
+    const hostile = {
+      toString: () => {
+        throw new Error('toString quebrado');
+      },
+    };
+    assert.equal(describeCause(new Error('boom')), 'Error: boom');
+    assert.equal(describeCause(Object.create(null)), '[object Object]');
+    assert.equal(describeCause(hostile), '[object Object]');
+  });
+
+  it('causeFieldsOf leva o texto em cause e o code e o errno do erro', () => {
+    const refused = Object.assign(new Error('connect ECONNREFUSED'), {
+      code: 'ECONNREFUSED',
+      errno: -111,
+    });
+    assert.deepEqual(causeFieldsOf(refused), {
+      cause: 'Error: connect ECONNREFUSED',
+      code: 'ECONNREFUSED',
+      errno: -111,
+    });
+  });
+
+  it('causeFieldsOf não lança quando ler code ou errno lança', () => {
+    const hostile = Object.defineProperty(new Error('x'), 'code', {
+      get: () => {
+        throw new Error('getter quebrado');
+      },
+    });
+    assert.deepEqual(causeFieldsOf(hostile), { cause: 'Error: x' });
   });
 });

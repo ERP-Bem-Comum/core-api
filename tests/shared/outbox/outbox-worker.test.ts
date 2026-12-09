@@ -126,7 +126,7 @@ describe('runOnce genérico', () => {
     );
   });
 
-  it('entrega que lança registra outbox-delivery-threw como erro, com a causa', async () => {
+  it('entrega que lança registra só outbox-delivery-threw, com a causa e a tentativa', async () => {
     const { events } = await captureEvents(() =>
       runOnce(
         {
@@ -140,11 +140,15 @@ describe('runOnce genérico', () => {
       ),
     );
     assert.deepEqual(
-      events.map((event) => [event['level'], event['event'], event['eventId'], event['cause']]),
-      [
-        [50, 'outbox-delivery-threw', 'e1', 'Error: rede caiu'],
-        [40, 'outbox-delivery-failed', 'e1', undefined],
-      ],
+      events.map((event) => [
+        event['level'],
+        event['event'],
+        event['eventId'],
+        event['cause'],
+        event['attempt'],
+        event['maxAttempts'],
+      ]),
+      [[50, 'outbox-delivery-threw', 'e1', 'Error: rede caiu', 1, CONFIG.maxAttempts]],
     );
   });
 

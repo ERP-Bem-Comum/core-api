@@ -1,6 +1,6 @@
 import { type Result, err } from '#src/shared/primitives/result.ts';
 import { withNewCorrelation } from '#src/shared/observability/correlation.ts';
-import { recordEvent } from '#src/shared/observability/event-log.ts';
+import { causeFieldsOf, describeCause, recordEvent } from '#src/shared/observability/event-log.ts';
 import { sleep } from '#src/shared/runtime/sleep.ts';
 import { deliveryUnavailable } from './types.ts';
 import type { SharedWorkerDeps, WorkerConfig, WorkerStats, OutboxQueryError } from './types.ts';
@@ -43,16 +43,28 @@ export const runOnce = async <P>(
           continue;
         }
 
-        const deliveryResult = await deps.delivery.deliver(mapped.value).catch((cause: unknown) => {
-          recordEvent({
-            level: 'error',
-            scope,
-            event: 'outbox-delivery-threw',
-            message: 'a entrega lançou exceção',
-            fields: { eventId: row.eventId, cause: String(cause) },
-          });
-          return err(deliveryUnavailable(`deliver-threw: ${String(cause)}`));
-        });
+        const attempt = row.attempts + 1;
+        const { result: deliveryResult, threw } = await deps.delivery.deliver(mapped.value).then(
+          (result) => ({ result, threw: false }),
+          (cause: unknown) => {
+            recordEvent({
+              level: 'error',
+              scope,
+              event: 'outbox-delivery-threw',
+              message: 'a entrega lançou exceção',
+              fields: {
+                eventId: row.eventId,
+                attempt,
+                maxAttempts: config.maxAttempts,
+                ...causeFieldsOf(cause),
+              },
+            });
+            return {
+              result: err(deliveryUnavailable(`deliver-threw: ${describeCause(cause)}`)),
+              threw: true,
+            };
+          },
+        );
 
         if (deliveryResult.ok) {
           recordEvent({
@@ -74,20 +86,21 @@ export const runOnce = async <P>(
           }
           delivered += 1;
         } else {
-          const newAttempt = row.attempts + 1;
-          recordEvent({
-            level: 'warn',
-            scope,
-            event: 'outbox-delivery-failed',
-            message: 'a entrega do evento falhou',
-            fields: {
-              eventId: row.eventId,
-              reason: deliveryResult.error.tag,
-              attempt: newAttempt,
-              maxAttempts: config.maxAttempts,
-            },
-          });
-          if (newAttempt >= config.maxAttempts) {
+          if (!threw) {
+            recordEvent({
+              level: 'warn',
+              scope,
+              event: 'outbox-delivery-failed',
+              message: 'a entrega do evento falhou',
+              fields: {
+                eventId: row.eventId,
+                reason: deliveryResult.error.tag,
+                attempt,
+                maxAttempts: config.maxAttempts,
+              },
+            });
+          }
+          if (attempt >= config.maxAttempts) {
             const dlqResult = await ops.moveToDeadLetter(
               row.eventId,
               deps.clock.now(),
@@ -111,7 +124,7 @@ export const runOnce = async <P>(
             const failResult = await ops.markFailed(row.eventId, {
               now: deps.clock.now(),
               errorTag: deliveryResult.error.tag,
-              attempt: newAttempt,
+              attempt,
             });
             if (!failResult.ok) {
               recordEvent({

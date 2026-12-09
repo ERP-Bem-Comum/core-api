@@ -2,7 +2,7 @@ import { sql } from 'drizzle-orm';
 import type { MySqlTable } from 'drizzle-orm/mysql-core';
 
 import { ok, err } from '#src/shared/primitives/result.ts';
-import { recordFailure } from '#src/shared/observability/event-log.ts';
+import { describeCause, recordFailure } from '#src/shared/observability/event-log.ts';
 import { outboxQueryUnavailable } from '#src/shared/outbox/types.ts';
 import type { OutboxSweepPort } from '#src/jobs/shared/outbox-sweeper/sweep.ts';
 
@@ -53,7 +53,7 @@ export const createDrizzleOutboxSweeper = (
       return ok(updated[0]?.affectedRows ?? 0);
     } catch (cause) {
       recordFailure('outbox-sweeper', 'sweep', cause);
-      return err(outboxQueryUnavailable(String(cause)));
+      return err(outboxQueryUnavailable(describeCause(cause)));
     }
   },
 });
