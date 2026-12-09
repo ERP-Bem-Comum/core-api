@@ -2,7 +2,6 @@ import { and, eq, isNull } from 'drizzle-orm';
 
 import { type Result, ok, err } from '../../../../../shared/primitives/result.ts';
 import { recordEvent, recordFailure } from '../../../../../shared/observability/event-log.ts';
-import { describeDriverError } from '../../../../../shared/persistence/driver-error.ts';
 import type {
   RefreshTokenCreateError,
   RefreshTokenRepository,
@@ -120,7 +119,7 @@ export const createDrizzleRefreshTokenStore = (
       if (isCollisionOn(cause, REFRESH_TOKEN_PRIMARY_KEY)) {
         return err('refresh-token-already-exists');
       }
-      recordFailure(LOG_SCOPE, 'create', describeDriverError(cause));
+      recordFailure(LOG_SCOPE, 'create', cause);
       return err('refresh-token-repo-unavailable');
     }
   };
@@ -137,7 +136,7 @@ export const createDrizzleRefreshTokenStore = (
       if (matchedRowsOf(result) === 0) return err('refresh-token-not-found');
       return ok(undefined);
     } catch (cause) {
-      recordFailure(LOG_SCOPE, 'save', describeDriverError(cause));
+      recordFailure(LOG_SCOPE, 'save', cause);
       return err('refresh-token-repo-unavailable');
     }
   };

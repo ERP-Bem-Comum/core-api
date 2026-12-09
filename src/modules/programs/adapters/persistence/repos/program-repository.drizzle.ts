@@ -15,6 +15,8 @@ import * as schema from '../schemas/mysql.ts';
 import { programToInsert, programFromRow } from '../mappers/program.mapper.ts';
 import { appendOutboxInTx } from './outbox-repository.drizzle.ts';
 
+const LOG_SCOPE = 'program-repo';
+
 const safe = async <T>(
   ctx: string,
   op: () => Promise<T>,
@@ -22,7 +24,7 @@ const safe = async <T>(
   try {
     return ok(await op());
   } catch (cause) {
-    recordFailure('program-repo', ctx, cause);
+    recordFailure(LOG_SCOPE, ctx, cause);
     return err('program-repo-unavailable');
   }
 };
@@ -137,8 +139,9 @@ export const createDrizzleProgramRepository = (handle: ProgramsMysqlHandle): Pro
         });
         return ok(undefined);
       } catch (cause) {
-        recordFailure('program-repo', 'create', cause);
-        return err(isDuplicateEntry(cause) ? 'program-repo-conflict' : 'program-repo-unavailable');
+        if (isDuplicateEntry(cause)) return err('program-repo-conflict');
+        recordFailure(LOG_SCOPE, 'create', cause);
+        return err('program-repo-unavailable');
       }
     },
 

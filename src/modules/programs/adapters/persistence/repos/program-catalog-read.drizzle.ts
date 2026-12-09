@@ -9,6 +9,8 @@ import type {
   ProgramCatalogReadError,
 } from '../../../application/ports/program-catalog-read.ts';
 
+const LOG_SCOPE = 'program-catalog-read';
+
 export const createDrizzleProgramCatalogReader = (
   handle: ProgramsMysqlHandle,
 ): ProgramCatalogReadPort => {
@@ -36,7 +38,7 @@ export const createDrizzleProgramCatalogReader = (
           })),
         );
       } catch (cause) {
-        recordFailure('program-catalog-read', 'listCatalog', cause);
+        recordFailure(LOG_SCOPE, 'listCatalog', cause);
         return err('program-catalog-read-unavailable');
       }
     },

@@ -5,6 +5,8 @@ import { recordFailure } from '../../../../../shared/observability/event-log.ts'
 import type { ProgramsMysqlHandle } from '../drivers/mysql-driver.ts';
 import type { ProgramReadPort, ProgramView } from '../../../application/ports/program-read.ts';
 
+const LOG_SCOPE = 'program-read';
+
 export const createDrizzleProgramReadStore = (handle: ProgramsMysqlHandle): ProgramReadPort => {
   const { db, schema } = handle;
   return {
@@ -31,7 +33,7 @@ export const createDrizzleProgramReadStore = (handle: ProgramsMysqlHandle): Prog
         }
         return ok(map);
       } catch (cause) {
-        recordFailure('program-read', 'getProgramViews', cause);
+        recordFailure(LOG_SCOPE, 'getProgramViews', cause);
         return err('program-read-unavailable');
       }
     },

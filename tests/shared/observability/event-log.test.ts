@@ -1,6 +1,8 @@
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 
+import { DrizzleQueryError } from 'drizzle-orm';
+
 import { runWithCorrelation } from '#src/shared/observability/correlation.ts';
 import {
   causeFieldsOf,
@@ -253,6 +255,36 @@ describe('shared/observability/event-log — describeCause e causeFieldsOf', () 
     assert.equal(describeCause(new Error('boom')), 'Error: boom');
     assert.equal(describeCause(Object.create(null)), '[object Object]');
     assert.equal(describeCause(hostile), '[object Object]');
+  });
+
+  it('describeCause omite os parâmetros da query que falhou e mantém o SQL', () => {
+    const failedQuery = new DrizzleQueryError(
+      'insert into auth_user (email, password_hash) values (?, ?)',
+      ['pessoa@example.org', '$argon2id$hash'],
+      new Error('Duplicate entry'),
+    );
+    const text = describeCause(failedQuery);
+    assert.equal(
+      text,
+      'Error: Failed query: insert into auth_user (email, password_hash) values (?, ?)\nparams: [omitidos]',
+    );
+  });
+
+  it('recordFailure não leva os parâmetros da query para o log, mas leva o code do driver', async () => {
+    const driverError = Object.assign(new Error('Duplicate entry'), {
+      code: 'ER_DUP_ENTRY',
+      errno: 1062,
+    });
+    const failedQuery = new DrizzleQueryError(
+      'insert into auth_user (email) values (?)',
+      ['pessoa@example.org'],
+      driverError,
+    );
+    const { lines, events } = await captureEvents(() => {
+      recordFailure('user-repo', 'create', failedQuery);
+    });
+    assert.equal(lines.join('').includes('pessoa@example.org'), false);
+    assert.deepEqual([events[0]?.['code'], events[0]?.['errno']], ['ER_DUP_ENTRY', 1062]);
   });
 
   it('causeFieldsOf leva o texto em cause e o code e o errno do erro', () => {

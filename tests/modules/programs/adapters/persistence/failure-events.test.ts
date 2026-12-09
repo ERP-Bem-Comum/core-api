@@ -86,4 +86,29 @@ describe('programs: falha de persistência vira evento operation-failed', () => 
     assert.equal(event['scope'], 'program-repo');
     assert.equal(event['operation'], 'findById');
   });
+
+  it('o create que bate em chave duplicada devolve conflito sem evento de erro', async () => {
+    const duplicate = Object.assign(new Error('Duplicate entry'), {
+      code: 'ER_DUP_ENTRY',
+      errno: 1062,
+    });
+    const conflictHandle = {
+      db: { transaction: () => Promise.reject(duplicate) },
+      schema,
+      close: () => Promise.resolve(),
+    } as unknown as ProgramsMysqlHandle;
+    const { result, events } = await captureEvents(() =>
+      createDrizzleProgramRepository(conflictHandle).create({} as never, []),
+    );
+    assert.deepEqual(result, { ok: false, error: 'program-repo-conflict' });
+    assert.deepEqual(events, []);
+  });
+
+  it('o create que falha por indisponibilidade registra o evento de erro', async () => {
+    const { result, events } = await captureEvents(() =>
+      createDrizzleProgramRepository(brokenHandle).create({} as never, []),
+    );
+    assert.deepEqual(result, { ok: false, error: 'program-repo-unavailable' });
+    assert.equal(failureOf(events)['operation'], 'create');
+  });
 });

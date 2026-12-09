@@ -9,6 +9,8 @@ export type ProgramListReader = Readonly<{
   listAll: () => Promise<Result<readonly ProgramView[], ProgramReadError>>;
 }>;
 
+const LOG_SCOPE = 'program-list-read';
+
 export const createDrizzleProgramListReader = (handle: ProgramsMysqlHandle): ProgramListReader => {
   const { db, schema } = handle;
   return {
@@ -32,7 +34,7 @@ export const createDrizzleProgramListReader = (handle: ProgramsMysqlHandle): Pro
           })),
         );
       } catch (cause) {
-        recordFailure('program-list-read', 'listAll', cause);
+        recordFailure(LOG_SCOPE, 'listAll', cause);
         return err('program-read-unavailable');
       }
     },

@@ -2,7 +2,6 @@ import { and, eq, isNull } from 'drizzle-orm';
 
 import { type Result, ok, err } from '../../../../../shared/primitives/result.ts';
 import { recordEvent, recordFailure } from '../../../../../shared/observability/event-log.ts';
-import { describeDriverError } from '../../../../../shared/persistence/driver-error.ts';
 import type {
   PasswordResetTokenCreateError,
   PasswordResetTokenRepository,
@@ -108,7 +107,7 @@ export const createDrizzlePasswordResetTokenStore = (
       if (isCollisionOn(cause, PASSWORD_RESET_PRIMARY_KEY)) {
         return err('password-reset-token-already-exists');
       }
-      recordFailure(LOG_SCOPE, 'create', describeDriverError(cause));
+      recordFailure(LOG_SCOPE, 'create', cause);
       return err('password-reset-token-repo-unavailable');
     }
   };
@@ -127,7 +126,7 @@ export const createDrizzlePasswordResetTokenStore = (
       if (isCollisionOn(cause, PASSWORD_RESET_PRIMARY_KEY)) {
         return err('password-reset-token-already-exists');
       }
-      recordFailure(LOG_SCOPE, 'createWithEvents', describeDriverError(cause));
+      recordFailure(LOG_SCOPE, 'createWithEvents', cause);
       return err('password-reset-token-repo-unavailable');
     }
   };
@@ -143,7 +142,7 @@ export const createDrizzlePasswordResetTokenStore = (
       if (matchedRowsOf(result) === 0) return err('password-reset-token-not-found');
       return ok(undefined);
     } catch (cause) {
-      recordFailure(LOG_SCOPE, 'save', describeDriverError(cause));
+      recordFailure(LOG_SCOPE, 'save', cause);
       return err('password-reset-token-repo-unavailable');
     }
   };

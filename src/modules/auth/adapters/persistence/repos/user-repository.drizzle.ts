@@ -2,7 +2,6 @@ import { and, eq, inArray } from 'drizzle-orm';
 
 import { type Result, ok, err } from '../../../../../shared/primitives/result.ts';
 import { recordEvent, recordFailure } from '../../../../../shared/observability/event-log.ts';
-import { describeDriverError } from '../../../../../shared/persistence/driver-error.ts';
 import type {
   UserCreateError,
   UserRepository,
@@ -193,7 +192,7 @@ export const createDrizzleUserStore = (
       if (isEmailDupEntry(cause)) return err('email-already-registered');
       if (isCpfDupEntry(cause)) return err('cpf-already-registered');
       if (isIdDupEntry(cause)) return err('user-already-exists');
-      recordFailure(LOG_SCOPE, 'create', describeDriverError(cause));
+      recordFailure(LOG_SCOPE, 'create', cause);
       return err('user-repo-unavailable');
     }
   };
@@ -242,7 +241,7 @@ export const createDrizzleUserStore = (
       if (isCpfDupEntry(cause)) {
         return err('cpf-already-registered');
       }
-      recordFailure(LOG_SCOPE, 'save', describeDriverError(cause));
+      recordFailure(LOG_SCOPE, 'save', cause);
       return err('user-repo-unavailable');
     }
   };

@@ -2,7 +2,6 @@ import { and, eq, inArray } from 'drizzle-orm';
 
 import { type Result, ok, err } from '../../../../../shared/primitives/result.ts';
 import { recordEvent, recordFailure } from '../../../../../shared/observability/event-log.ts';
-import { describeDriverError } from '../../../../../shared/persistence/driver-error.ts';
 import type {
   RoleCreateError,
   RoleReadError,
@@ -178,7 +177,7 @@ export const createDrizzleRoleStore = (
       if (isCollisionOn(cause, ROLE_PRIMARY_KEY) || isCollisionOn(cause, ROLE_NAME_INDEX)) {
         return err('role-already-exists');
       }
-      recordFailure(LOG_SCOPE, 'create', describeDriverError(cause));
+      recordFailure(LOG_SCOPE, 'create', cause);
       return err('role-repo-unavailable');
     }
   };
@@ -229,7 +228,7 @@ export const createDrizzleRoleStore = (
       });
     } catch (cause) {
       if (isCollisionOn(cause, ROLE_NAME_INDEX)) return err('role-already-exists');
-      recordFailure(LOG_SCOPE, 'save', describeDriverError(cause));
+      recordFailure(LOG_SCOPE, 'save', cause);
       return err('role-repo-unavailable');
     }
   };

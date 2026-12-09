@@ -2,10 +2,7 @@ import { eq } from 'drizzle-orm';
 
 import { type Result, ok, err } from '../../../../../shared/primitives/result.ts';
 import { recordFailure } from '../../../../../shared/observability/event-log.ts';
-import {
-  describeDriverError,
-  isDuplicateEntry,
-} from '../../../../../shared/persistence/driver-error.ts';
+import { isDuplicateEntry } from '../../../../../shared/persistence/driver-error.ts';
 import type {
   LoginLockoutStore,
   LoginLockoutStoreError,
@@ -27,7 +24,7 @@ const safe = async <T>(
   try {
     return ok(await op());
   } catch (cause) {
-    recordFailure(LOG_SCOPE, ctx, describeDriverError(cause));
+    recordFailure(LOG_SCOPE, ctx, cause);
     return err('lockout-store-failed');
   }
 };
