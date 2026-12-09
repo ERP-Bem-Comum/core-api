@@ -12,8 +12,10 @@ import {
 
 const BUSINESS_LAYER = /^src\/(modules\/[^/]+\/(domain|application)|shared\/(kernel|primitives))\//;
 
+const APPLICATION_LAYER = /^src\/modules\/[^/]+\/application\//;
+
 const RUNTIME_USES: Readonly<Record<string, RegExp>> = {
-  'process.*': /\bprocess\./,
+  'process.*': /(?:^|[^.\w])process\./,
   'globalThis.*': /\bglobalThis\./,
   Buffer: /\bBuffer\b/,
   'TextEncoder / TextDecoder': /\bnew\s+Text(?:En|De)coder\b/,
@@ -28,9 +30,20 @@ const RUNTIME_USES: Readonly<Record<string, RegExp>> = {
   'console.*': /\bconsole\./,
   'AbortController / AbortSignal': /\bAbort(?:Controller|Signal)\b/,
   'import() de node:*': /\bimport\(\s*['"]node:/,
+  'import() dinâmico': /\bimport\(\s*[^'"\s)]/,
+  'structuredClone()': /(?:^|[^.\w])structuredClone\(/,
+  'queueMicrotask()': /(?:^|[^.\w])queueMicrotask\(/,
 };
 
-const withoutTrailingComment = (line: string): string => line.replace(/\s\/\/.*$/, '');
+const NODE_SPECIFIER_LITERAL = /^['"]node:/;
+
+const withoutStringContents = (line: string): string =>
+  line.replace(/(['"`])((?:\\.|(?!\1).)*)\1/g, (literal: string, quote: string, body: string) =>
+    NODE_SPECIFIER_LITERAL.test(literal) ? literal : `${quote}${' '.repeat(body.length)}${quote}`,
+  );
+
+const withoutTrailingComment = (line: string): string =>
+  withoutStringContents(line).replace(/\s\/\/.*$/, '');
 
 const businessFiles = walkFiles(join(PROJECT_ROOT, 'src'), { ext: '.ts' }).filter((file) =>
   BUSINESS_LAYER.test(file),
@@ -73,6 +86,21 @@ describe('BUSINESS-LAYERS-RUNTIME-FREE — domínio e aplicação não chamam o 
     );
   });
 
+  it('nenhum use case importa utils/hash.ts: na aplicação o hash chega pelo port ContentHasher', () => {
+    const offenders = businessFiles
+      .filter((file) => APPLICATION_LAYER.test(file))
+      .flatMap((file) =>
+        importSpecifiers(file)
+          .filter((specifier) => specifier.endsWith('shared/utils/hash.ts'))
+          .map((specifier) => `${file} → ${specifier}`),
+      );
+    assert.deepEqual(
+      offenders,
+      [],
+      'Hash direto num use case. Na aplicação ele chega pelo port ContentHasher, injetado nas deps.',
+    );
+  });
+
   it('a varredura enxerga as quatro camadas (guarda contra verde por vacuidade)', () => {
     for (const layer of ['/domain/', '/application/', 'shared/kernel/', 'shared/primitives/']) {
       assert.ok(
@@ -101,5 +129,17 @@ describe('BUSINESS-LAYERS-RUNTIME-FREE — domínio e aplicação não chamam o 
       'import() de node:*',
     ]);
     assert.deepEqual(runtimeUsesIn(['const size = bytes.length; // sem Buffer aqui']), []);
+    assert.deepEqual(runtimeUsesIn(['await deps.process.run(job);']), []);
+    assert.deepEqual(runtimeUsesIn(['const env = process.env;']), ['process.*']);
+    assert.deepEqual(runtimeUsesIn(["const msg = 'use process.env ou Buffer';"]), []);
+    assert.deepEqual(runtimeUsesIn(['const url = "https://x // y"; const n = Date.now();']), [
+      'Date.now()',
+    ]);
+    assert.deepEqual(runtimeUsesIn(['const copy = structuredClone(value);']), [
+      'structuredClone()',
+    ]);
+    assert.deepEqual(runtimeUsesIn(['queueMicrotask(() => flush());']), ['queueMicrotask()']);
+    assert.deepEqual(runtimeUsesIn(['const mod = await import(path);']), ['import() dinâmico']);
+    assert.deepEqual(runtimeUsesIn(['const copy = deps.structuredClone(value);']), []);
   });
 });

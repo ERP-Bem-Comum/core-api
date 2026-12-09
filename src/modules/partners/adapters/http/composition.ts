@@ -449,9 +449,22 @@ const makeDeps = (pools: Pools, config: PartnersCompositionConfig): PartnersHttp
   return deps;
 };
 
+const isAbsoluteHttpUrl = (value: string): boolean => {
+  const url = URL.parse(value);
+  return url !== null && (url.protocol === 'http:' || url.protocol === 'https:');
+};
+
+/**
+ * Monta as deps HTTP do partners e recusa, antes de abrir pool, a base de autocadastro que não é URL absoluta http(s).
+ *
+ * @see tests/modules/partners/adapters/http/composition.test.ts
+ */
 export const buildPartnersHttpDeps = async (
   config: PartnersCompositionConfig,
 ): Promise<PartnersHttpDeps> => {
+  if (config.autocadastroBaseUrl !== undefined && !isAbsoluteHttpUrl(config.autocadastroBaseUrl)) {
+    throw new Error('partners-composition: autocadastroBaseUrl deve ser URL absoluta http(s)');
+  }
   if (config.driver === 'memory') {
     return makeDeps(buildMemoryPools(config), config);
   }

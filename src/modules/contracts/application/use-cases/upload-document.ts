@@ -121,7 +121,7 @@ export const uploadDocument =
     const storageKeyR = createStorageKey(storageKeyRaw);
     if (!storageKeyR.ok) return err(storageKeyR.error);
 
-    const bytesCopy = cmd.bytes.slice();
+    const bytesCopy = Uint8Array.from(cmd.bytes);
     const hash = deps.contentHasher.sha256Hex(bytesCopy);
 
     const uploadR = await deps.storage.upload({

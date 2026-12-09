@@ -1,4 +1,5 @@
 import { type Result, ok, err } from '../../../../shared/primitives/result.ts';
+import type { ContentHasher } from '../../../../shared/ports/content-hasher.ts';
 import { decodeUtf8 } from '../../../../shared/utils/bytes.ts';
 import * as RemittanceId from '../../domain/remittance/remittance-id.ts';
 import type { RemittanceRepository } from '../ports/remittance-repository.ts';
@@ -9,7 +10,7 @@ export type DownloadRemittanceFileDeps = Readonly<{
   remittances: RemittanceRepository;
   storage: VanStoragePort;
   /** O MESMO que gerou o `contentHash` na emissão — senão a conferência compara duas réguas. */
-  hashContent: (content: string) => string;
+  contentHasher: Pick<ContentHasher, 'sha256HexOfText'>;
 }>;
 
 export type DownloadRemittanceFileOutput = Readonly<{
@@ -53,7 +54,7 @@ export const downloadRemittanceFile =
       }
     }
 
-    const hash = deps.hashContent(decodeUtf8(object.value.bytes));
+    const hash = deps.contentHasher.sha256HexOfText(decodeUtf8(object.value.bytes));
     if (hash !== found.value.contentHash) return err('remittance-file-corrupted');
 
     return ok({ fileName: found.value.fileName, key: object.value.key, bytes: object.value.bytes });

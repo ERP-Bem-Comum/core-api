@@ -80,7 +80,7 @@ import type { VanReturnQuarantineStore } from '../../application/ports/van-retur
 import { createInMemoryVanReturnQuarantine } from '../persistence/repos/van-return-quarantine-store.in-memory.ts';
 import { createDrizzleVanReturnQuarantineStore } from '../persistence/repos/van-return-quarantine-store.drizzle.ts';
 import * as RemittanceIdVo from '../../domain/remittance/remittance-id.ts';
-import { sha256Hex } from '#src/shared/utils/hash.ts';
+import { ContentHasherNode } from '#src/shared/adapters/content-hasher-node.ts';
 import type { RemittancePaymentReader } from '../../application/ports/remittance-payment-reader.ts';
 import type { RemittanceRepository } from '../../application/ports/remittance-repository.ts';
 import type { VanStoragePort } from '../../application/ports/van-storage.ts';
@@ -782,6 +782,7 @@ const makeDeps = (
   clock: Clock = ClockReal(),
   rbacBypass = false,
 ): FinancialHttpDeps => {
+  const contentHasher = ContentHasherNode();
   const approverAuthorityReader =
     pools.authUserReadPort !== null
       ? createAuthApproverAuthorityReader(pools.authUserReadPort)
@@ -873,6 +874,7 @@ const makeDeps = (
       periods: pools.periodStore,
       cedenteStore: pools.cedenteStore,
       clock,
+      contentHasher,
     }),
     deleteBankStatement: deleteBankStatement({
       repo: pools.statementRepo,
@@ -999,7 +1001,7 @@ const makeDeps = (
       storage: pools.vanStorage,
       now: () => clock.now(),
       newRemittanceId: RemittanceIdVo.generate,
-      hashContent: sha256Hex,
+      contentHasher,
     }),
     discardRemittance: discardRemittance({
       remittances: pools.remittanceRepo,
@@ -1011,7 +1013,7 @@ const makeDeps = (
     downloadRemittanceFile: downloadRemittanceFile({
       remittances: pools.remittanceRepo,
       storage: pools.vanStorage,
-      hashContent: sha256Hex,
+      contentHasher,
     }),
     listVanReturnQuarantine: listVanReturnQuarantine({ quarantine: pools.vanReturnQuarantine }),
     resolvePayeeBank: (ref) => composePayeeBank(pools.contractorReadPort, ref),

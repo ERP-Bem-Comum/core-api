@@ -3,6 +3,7 @@ import { strict as assert } from 'node:assert';
 
 import { ok } from '#src/shared/index.ts';
 import { ClockReal } from '#src/shared/adapters/clock-real.ts';
+import { ContentHasherNode } from '#src/shared/adapters/content-hasher-node.ts';
 import * as CedenteAccountId from '#src/modules/financial/domain/cedente/cedente-account-id.ts';
 import { create as createCedente } from '#src/modules/financial/domain/cedente/cedente-account.ts';
 import * as Fitid from '#src/modules/financial/domain/statement/fitid.ts';
@@ -236,6 +237,7 @@ describe('financial — guard period-closed (CA4)', () => {
       periods: periodStore,
       cedenteStore,
       clock: ClockReal(),
+      contentHasher: ContentHasherNode(),
     })({ debitAccountRef: ACCOUNT, format: 'CSV', content: csv });
     assert.equal(r.ok, false);
     if (!r.ok) assert.equal(r.error, 'period-closed');

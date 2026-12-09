@@ -1,6 +1,6 @@
 import { type Result, ok, err } from '../../../../shared/primitives/result.ts';
-import { sha256Hex } from '../../../../shared/utils/hash.ts';
 import type { Clock } from '../../../../shared/ports/clock.ts';
+import type { ContentHasher } from '../../../../shared/ports/content-hasher.ts';
 
 import * as Fitid from '../../domain/statement/fitid.ts';
 import * as CedenteAccountId from '../../domain/cedente/cedente-account-id.ts';
@@ -38,6 +38,7 @@ export type ImportBankStatementDeps = Readonly<{
   periods: Pick<ReconciliationPeriodStore, 'isClosed'>;
   cedenteStore: Pick<CedenteAccountStore, 'findById'>;
   clock: Pick<Clock, 'now'>;
+  contentHasher: Pick<ContentHasher, 'sha256HexOfText'>;
 }>;
 
 export type ImportBankStatementInput = Readonly<{
@@ -119,7 +120,7 @@ export const importBankStatement =
     const file: StatementFile = {
       name: input.fileName ?? `extrato.${input.format.toLowerCase()}`,
       format: input.format,
-      hash: sha256Hex(input.content),
+      hash: deps.contentHasher.sha256HexOfText(input.content),
     };
     const domainInput: ImportStatementInput = {
       debitAccountRef: input.debitAccountRef,

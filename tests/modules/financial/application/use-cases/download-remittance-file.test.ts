@@ -37,7 +37,11 @@ const setup = async (over: Partial<{ content: string; hash: string }> = {}) => {
     id: String(id),
     storage,
     remittances,
-    run: downloadRemittanceFile({ remittances, storage, hashContent: fakeHash }),
+    run: downloadRemittanceFile({
+      remittances,
+      storage,
+      contentHasher: { sha256HexOfText: fakeHash },
+    }),
   };
 };
 
@@ -197,7 +201,7 @@ describe('downloadRemittanceFile — distingue expurgo normal de fronteira quebr
     const r = await downloadRemittanceFile({
       remittances: s.remittances,
       storage,
-      hashContent: fakeHash,
+      contentHasher: { sha256HexOfText: fakeHash },
     })(s.id);
 
     assert.ok(isErr(r));

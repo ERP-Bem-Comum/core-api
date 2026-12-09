@@ -25,4 +25,15 @@ describe('shared/adapters/content-hasher-node', () => {
     assert.equal(hasher.sha256Hex(bytesOf('nota')), hasher.sha256Hex(bytesOf('nota')));
     assert.notEqual(hasher.sha256Hex(bytesOf('nota')), hasher.sha256Hex(bytesOf('notb')));
   });
+
+  it('sha256HexOfText é o hash dos bytes UTF-8 do texto, igual ao de sha256Hex sobre esses bytes', () => {
+    const hasher = ContentHasherNode();
+    for (const text of ['abc', '', 'remessa çãé ✓']) {
+      assert.equal(hasher.sha256HexOfText(text), hasher.sha256Hex(bytesOf(text)));
+    }
+    assert.equal(
+      hasher.sha256HexOfText('abc'),
+      'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad',
+    );
+  });
 });

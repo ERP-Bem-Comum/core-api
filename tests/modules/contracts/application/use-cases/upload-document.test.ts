@@ -172,6 +172,26 @@ describe('uploadDocument', () => {
     assert.equal(r.ok, false);
     if (!r.ok) assert.equal(r.error, 'storage-integrity-mismatch');
   });
+
+  it('CA-U7: os bytes enviados ao storage são cópia, mesmo quando o comando traz um Buffer', async () => {
+    const sent: Uint8Array[] = [];
+    const base = createInMemoryDocumentStorage();
+    const capturingStorage: DocumentStorage = {
+      ...base,
+      upload: (input: UploadInput) => {
+        sent.push(input.bytes);
+        return base.upload(input);
+      },
+    };
+    const { deps } = await setupWorld({ storage: capturingStorage });
+    const bytes = Buffer.from([72, 73, 74, 75, 76]);
+    const r = await uploadDocument(deps)({ ...baseCmd(), bytes });
+    assert.equal(r.ok, true, `esperado ok; obtido: ${JSON.stringify(r)}`);
+
+    bytes[0] = 0;
+
+    assert.deepEqual([...(sent[0] ?? [])], [72, 73, 74, 75, 76]);
+  });
 });
 
 void DocumentId.generate;
