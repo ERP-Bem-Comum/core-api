@@ -1,8 +1,7 @@
 import { and, eq, inArray } from 'drizzle-orm';
-import process from 'node:process';
 
 import { type Result, ok, err } from '../../../../../shared/primitives/result.ts';
-import { describeDriverError } from '../../../../../shared/persistence/driver-error.ts';
+import { recordEvent, recordFailure } from '../../../../../shared/observability/event-log.ts';
 import type {
   RoleCreateError,
   RoleReadError,
@@ -18,6 +17,7 @@ import { roleFromRows, roleToInsert, type PermJoinRow } from '../mappers/role.ma
 import { isCollisionOn, matchedRowsOf } from './write-outcome.ts';
 
 const ROLE_PRIMARY_KEY = 'auth_role.PRIMARY';
+const LOG_SCOPE = 'role-repo';
 
 const ROLE_NAME_INDEX = 'auth_role_name_idx';
 
@@ -28,7 +28,7 @@ const safe = async <T>(ctx: string, op: () => Promise<T>): Promise<Result<T, Rol
   try {
     return ok(await op());
   } catch (cause) {
-    process.stderr.write(`[role-repo:${ctx}] ${String(cause)}\n`);
+    recordFailure(LOG_SCOPE, ctx, cause);
     return err('role-repo-unavailable');
   }
 };
@@ -39,7 +39,13 @@ const buildRole = (
 ): Result<Role, RoleReadError> => {
   const r = roleFromRows(roleRow, permRows);
   if (!r.ok) {
-    process.stderr.write(`[role-repo:mapper] ${r.error.tag}\n`);
+    recordEvent({
+      level: 'error',
+      scope: LOG_SCOPE,
+      event: 'mapper-rejected-row',
+      message: 'O mapeamento rejeitou a linha lida do banco',
+      fields: { tag: r.error.tag },
+    });
     return err('role-repo-unavailable');
   }
   return ok(r.value);
@@ -171,7 +177,7 @@ export const createDrizzleRoleStore = (
       if (isCollisionOn(cause, ROLE_PRIMARY_KEY) || isCollisionOn(cause, ROLE_NAME_INDEX)) {
         return err('role-already-exists');
       }
-      process.stderr.write(`[role-repo:create] ${describeDriverError(cause)}\n`);
+      recordFailure(LOG_SCOPE, 'create', cause);
       return err('role-repo-unavailable');
     }
   };
@@ -222,7 +228,7 @@ export const createDrizzleRoleStore = (
       });
     } catch (cause) {
       if (isCollisionOn(cause, ROLE_NAME_INDEX)) return err('role-already-exists');
-      process.stderr.write(`[role-repo:save] ${describeDriverError(cause)}\n`);
+      recordFailure(LOG_SCOPE, 'save', cause);
       return err('role-repo-unavailable');
     }
   };

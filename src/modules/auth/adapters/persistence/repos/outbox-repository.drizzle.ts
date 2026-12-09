@@ -10,9 +10,9 @@ import {
   isNotNull,
   type SQL,
 } from 'drizzle-orm';
-import process from 'node:process';
 
 import { eventosProcessados } from '#src/shared/persistence/schemas/eventos-processados.ts';
+import { describeCause, recordFailure } from '#src/shared/observability/event-log.ts';
 import { CLAIM_ISOLATION, claimedAttempts } from '#src/shared/outbox/claim.ts';
 import { type Result, ok, err } from '#src/shared/primitives/result.ts';
 import type {
@@ -36,6 +36,8 @@ import * as schema from '../schemas/mysql.ts';
 
 /** Versao canonica do contrato do payload (wire format v1). */
 export const OUTBOX_SCHEMA_VERSION = 1;
+
+const LOG_SCOPE = 'auth-outbox-repo';
 
 type OutboxRowSchema = typeof schema.authOutbox.$inferSelect;
 type AssertTrue<T extends true> = T;
@@ -87,8 +89,8 @@ const safe = async <T>(ctx: string, op: () => Promise<T>): Promise<Result<T, Out
   try {
     return ok(await op());
   } catch (cause) {
-    process.stderr.write(`[auth-outbox-repo:${ctx}] ${String(cause)}\n`);
-    return err(outboxQueryUnavailable(String(cause)));
+    recordFailure(LOG_SCOPE, ctx, cause);
+    return err(outboxQueryUnavailable(describeCause(cause)));
   }
 };
 
@@ -134,7 +136,7 @@ export const createDrizzleAuthOutboxRepository = (
         const firstId = inserts[0]?.eventId ?? 'unknown';
         return err(outboxAppendDuplicateEventId(firstId));
       }
-      process.stderr.write(`[auth-outbox-repo:append] ${String(cause)}\n`);
+      recordFailure(LOG_SCOPE, 'append', cause);
       return err(outboxAppendUnavailable());
     }
   };
@@ -223,8 +225,8 @@ export const createDrizzleAuthOutboxRepository = (
       }, CLAIM_ISOLATION);
       return ok(result);
     } catch (cause) {
-      process.stderr.write(`[auth-outbox-repo:withPendingBatch] ${String(cause)}\n`);
-      return err(outboxQueryUnavailable(String(cause)));
+      recordFailure(LOG_SCOPE, 'withPendingBatch', cause);
+      return err(outboxQueryUnavailable(describeCause(cause)));
     }
   };
 

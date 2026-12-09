@@ -1,8 +1,7 @@
 import { and, eq, isNull } from 'drizzle-orm';
-import process from 'node:process';
 
 import { type Result, ok, err } from '../../../../../shared/primitives/result.ts';
-import { describeDriverError } from '../../../../../shared/persistence/driver-error.ts';
+import { recordEvent, recordFailure } from '../../../../../shared/observability/event-log.ts';
 import type {
   RefreshTokenCreateError,
   RefreshTokenRepository,
@@ -17,6 +16,7 @@ import { refreshTokenFromRow, refreshTokenToInsert } from '../mappers/refresh-to
 import { isCollisionOn, matchedRowsOf } from './write-outcome.ts';
 
 const REFRESH_TOKEN_PRIMARY_KEY = 'auth_refresh_token.PRIMARY';
+const LOG_SCOPE = 'refresh-token-repo';
 
 const safe = async <T>(
   ctx: string,
@@ -25,7 +25,7 @@ const safe = async <T>(
   try {
     return ok(await op());
   } catch (cause) {
-    process.stderr.write(`[refresh-token-repo:${ctx}] ${String(cause)}\n`);
+    recordFailure(LOG_SCOPE, ctx, cause);
     return err('refresh-token-repo-unavailable');
   }
 };
@@ -35,7 +35,13 @@ const buildRefreshToken = (
 ): Result<RefreshToken, RefreshTokenRepositoryError> => {
   const r = refreshTokenFromRow(row);
   if (!r.ok) {
-    process.stderr.write(`[refresh-token-repo:mapper] ${r.error.tag}\n`);
+    recordEvent({
+      level: 'error',
+      scope: LOG_SCOPE,
+      event: 'mapper-rejected-row',
+      message: 'O mapeamento rejeitou a linha lida do banco',
+      fields: { tag: r.error.tag },
+    });
     return err('refresh-token-repo-unavailable');
   }
   return ok(r.value);
@@ -113,7 +119,7 @@ export const createDrizzleRefreshTokenStore = (
       if (isCollisionOn(cause, REFRESH_TOKEN_PRIMARY_KEY)) {
         return err('refresh-token-already-exists');
       }
-      process.stderr.write(`[refresh-token-repo:create] ${describeDriverError(cause)}\n`);
+      recordFailure(LOG_SCOPE, 'create', cause);
       return err('refresh-token-repo-unavailable');
     }
   };
@@ -130,7 +136,7 @@ export const createDrizzleRefreshTokenStore = (
       if (matchedRowsOf(result) === 0) return err('refresh-token-not-found');
       return ok(undefined);
     } catch (cause) {
-      process.stderr.write(`[refresh-token-repo:save] ${describeDriverError(cause)}\n`);
+      recordFailure(LOG_SCOPE, 'save', cause);
       return err('refresh-token-repo-unavailable');
     }
   };

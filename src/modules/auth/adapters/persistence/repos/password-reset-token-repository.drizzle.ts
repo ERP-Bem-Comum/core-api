@@ -1,8 +1,7 @@
 import { and, eq, isNull } from 'drizzle-orm';
-import process from 'node:process';
 
 import { type Result, ok, err } from '../../../../../shared/primitives/result.ts';
-import { describeDriverError } from '../../../../../shared/persistence/driver-error.ts';
+import { recordEvent, recordFailure } from '../../../../../shared/observability/event-log.ts';
 import type {
   PasswordResetTokenCreateError,
   PasswordResetTokenRepository,
@@ -21,6 +20,7 @@ import { appendOutboxInTx } from './outbox-repository.drizzle.ts';
 import { isCollisionOn, matchedRowsOf } from './write-outcome.ts';
 
 const PASSWORD_RESET_PRIMARY_KEY = 'auth_password_reset.PRIMARY';
+const LOG_SCOPE = 'password-reset-repo';
 
 const safe = async <T>(
   ctx: string,
@@ -29,7 +29,7 @@ const safe = async <T>(
   try {
     return ok(await op());
   } catch (cause) {
-    process.stderr.write(`[password-reset-repo:${ctx}] ${String(cause)}\n`);
+    recordFailure(LOG_SCOPE, ctx, cause);
     return err('password-reset-token-repo-unavailable');
   }
 };
@@ -39,7 +39,13 @@ const build = (
 ): Result<PasswordResetToken, PasswordResetTokenRepositoryError> => {
   const r = passwordResetTokenFromRow(row);
   if (!r.ok) {
-    process.stderr.write(`[password-reset-repo:mapper] ${r.error.tag}\n`);
+    recordEvent({
+      level: 'error',
+      scope: LOG_SCOPE,
+      event: 'mapper-rejected-row',
+      message: 'O mapeamento rejeitou a linha lida do banco',
+      fields: { tag: r.error.tag },
+    });
     return err('password-reset-token-repo-unavailable');
   }
   return ok(r.value);
@@ -101,7 +107,7 @@ export const createDrizzlePasswordResetTokenStore = (
       if (isCollisionOn(cause, PASSWORD_RESET_PRIMARY_KEY)) {
         return err('password-reset-token-already-exists');
       }
-      process.stderr.write(`[password-reset-repo:create] ${describeDriverError(cause)}\n`);
+      recordFailure(LOG_SCOPE, 'create', cause);
       return err('password-reset-token-repo-unavailable');
     }
   };
@@ -120,9 +126,7 @@ export const createDrizzlePasswordResetTokenStore = (
       if (isCollisionOn(cause, PASSWORD_RESET_PRIMARY_KEY)) {
         return err('password-reset-token-already-exists');
       }
-      process.stderr.write(
-        `[password-reset-repo:createWithEvents] ${describeDriverError(cause)}\n`,
-      );
+      recordFailure(LOG_SCOPE, 'createWithEvents', cause);
       return err('password-reset-token-repo-unavailable');
     }
   };
@@ -138,7 +142,7 @@ export const createDrizzlePasswordResetTokenStore = (
       if (matchedRowsOf(result) === 0) return err('password-reset-token-not-found');
       return ok(undefined);
     } catch (cause) {
-      process.stderr.write(`[password-reset-repo:save] ${describeDriverError(cause)}\n`);
+      recordFailure(LOG_SCOPE, 'save', cause);
       return err('password-reset-token-repo-unavailable');
     }
   };

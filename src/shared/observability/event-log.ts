@@ -91,14 +91,18 @@ export const recordEvent = (event: LogEvent): void => {
 
 const UNREADABLE_CAUSE = '[causa ilegível]';
 
+const QUERY_PARAMS = /\nparams: [\s\S]*$/u;
+
+const OMITTED_QUERY_PARAMS = '\nparams: [omitidos]';
+
 /**
- * Texto de uma causa qualquer, sem lançar mesmo quando ela não tem `toString` utilizável.
+ * Texto de uma causa qualquer, sem os parâmetros de query e sem lançar mesmo quando ela não tem `toString` utilizável.
  *
  * @see tests/shared/observability/event-log.test.ts
  */
 export const describeCause = (cause: unknown): string => {
   try {
-    return String(cause);
+    return String(cause).replace(QUERY_PARAMS, OMITTED_QUERY_PARAMS);
   } catch {
     try {
       return Object.prototype.toString.call(cause);

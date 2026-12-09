@@ -1,13 +1,15 @@
 import { asc } from 'drizzle-orm';
-import process from 'node:process';
 
 import { type Result, ok, err } from '../../../../../shared/primitives/result.ts';
+import { recordFailure } from '../../../../../shared/observability/event-log.ts';
 import type { ProgramsMysqlHandle } from '../drivers/mysql-driver.ts';
 import type { ProgramView, ProgramReadError } from '../../../application/ports/program-read.ts';
 
 export type ProgramListReader = Readonly<{
   listAll: () => Promise<Result<readonly ProgramView[], ProgramReadError>>;
 }>;
+
+const LOG_SCOPE = 'program-list-read';
 
 export const createDrizzleProgramListReader = (handle: ProgramsMysqlHandle): ProgramListReader => {
   const { db, schema } = handle;
@@ -32,7 +34,7 @@ export const createDrizzleProgramListReader = (handle: ProgramsMysqlHandle): Pro
           })),
         );
       } catch (cause) {
-        process.stderr.write(`[program-list-read:listAll] ${String(cause)}\n`);
+        recordFailure(LOG_SCOPE, 'listAll', cause);
         return err('program-read-unavailable');
       }
     },

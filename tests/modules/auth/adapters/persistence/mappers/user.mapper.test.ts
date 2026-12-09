@@ -3,6 +3,7 @@ import { strict as assert } from 'node:assert';
 
 import { userFromRows } from '#src/modules/auth/adapters/persistence/mappers/user.mapper.ts';
 import type { UserRow } from '#src/modules/auth/adapters/persistence/schemas/mysql.ts';
+import { captureEvents } from '#tests/support/event-log-capture.ts';
 
 const baseRow = (over: Partial<UserRow> = {}): UserRow =>
   ({
@@ -48,6 +49,25 @@ describe('auth/userFromRows — resiliência do perfil (regressão login 500)', 
     assert.equal(r.value.cpf, null);
     assert.equal(r.value.telephone, '11999998888');
     assert.equal(r.value.photo, 'fotos/a.png');
+  });
+
+  it('perfil inválido degradado emite o evento invalid-profile-degraded com id e campos', async () => {
+    const { events } = await captureEvents(() =>
+      userFromRows(baseRow({ cpf: '12345678900' }), [], []),
+    );
+
+    assert.equal(events.length, 1);
+    assert.equal(events[0]?.['level'], 40);
+    assert.equal(events[0]?.['scope'], 'user-repo');
+    assert.equal(events[0]?.['event'], 'invalid-profile-degraded');
+    assert.equal(events[0]?.['userId'], '11111111-1111-4111-8111-111111111111');
+    assert.equal(events[0]?.['warnings'], 'cpf: cpf-invalid-checksum');
+  });
+
+  it('perfil válido não emite evento algum', async () => {
+    const { events } = await captureEvents(() => userFromRows(baseRow(), [], []));
+
+    assert.equal(events.length, 0);
   });
 
   it('campo CRÍTICO inválido (email) CONTINUA rejeitando — rejeição estrita mantida', () => {
