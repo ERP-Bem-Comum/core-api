@@ -1,6 +1,6 @@
 import { ok, type Result } from '#src/shared/primitives/result.ts';
 import { ClockReal } from '#src/shared/adapters/clock-real.ts';
-import { withQueryParam } from '#src/shared/utils/url.ts';
+import { isAbsoluteHttpUrl, withQueryParam } from '#src/shared/utils/url.ts';
 import * as CollaboratorId from '#src/modules/partners/domain/collaborator/collaborator-id.ts';
 import * as SupplierId from '#src/modules/partners/domain/supplier/supplier-id.ts';
 import * as FinancierId from '#src/modules/partners/domain/financier/financier-id.ts';
@@ -447,11 +447,6 @@ const makeDeps = (pools: Pools, config: PartnersCompositionConfig): PartnersHttp
   }
 
   return deps;
-};
-
-const isAbsoluteHttpUrl = (value: string): boolean => {
-  const url = URL.parse(value);
-  return url !== null && (url.protocol === 'http:' || url.protocol === 'https:');
 };
 
 /**

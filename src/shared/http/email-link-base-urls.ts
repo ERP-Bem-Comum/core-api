@@ -1,6 +1,7 @@
 import { err, ok, type Result } from '#src/shared/primitives/result.ts';
 import { isProductionEnv } from '#src/shared/runtime/node-env.ts';
 import { echoEnvValue } from '#src/shared/runtime/env-echo.ts';
+import { isAbsoluteHttpUrl } from '#src/shared/utils/url.ts';
 
 const FIELDS = [
   ['resetBaseUrl', 'AUTH_RESET_BASE_URL'],
@@ -11,15 +12,6 @@ const FIELDS = [
 type Field = (typeof FIELDS)[number][0];
 
 export type EmailLinkBaseUrls = Readonly<Partial<Record<Field, string>>>;
-
-const isAbsoluteHttpUrl = (value: string): boolean => {
-  try {
-    const url = new URL(value);
-    return url.protocol === 'http:' || url.protocol === 'https:';
-  } catch {
-    return false;
-  }
-};
 
 export const readEmailLinkBaseUrls = (
   env: Readonly<Record<string, string | undefined>>,

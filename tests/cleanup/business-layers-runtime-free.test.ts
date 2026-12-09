@@ -37,10 +37,20 @@ const RUNTIME_USES: Readonly<Record<string, RegExp>> = {
 
 const NODE_SPECIFIER_LITERAL = /^['"]node:/;
 
+const INTERPOLATION = /(\$\{[^}]*\})/;
+
+const blankKeepingInterpolations = (body: string): string =>
+  body
+    .split(INTERPOLATION)
+    .map((part, index) => (index % 2 === 1 ? part : ' '.repeat(part.length)))
+    .join('');
+
 const withoutStringContents = (line: string): string =>
-  line.replace(/(['"`])((?:\\.|(?!\1).)*)\1/g, (literal: string, quote: string, body: string) =>
-    NODE_SPECIFIER_LITERAL.test(literal) ? literal : `${quote}${' '.repeat(body.length)}${quote}`,
-  );
+  line.replace(/(['"`])((?:\\.|(?!\1).)*)\1/g, (literal: string, quote: string, body: string) => {
+    if (NODE_SPECIFIER_LITERAL.test(literal)) return literal;
+    const blanked = quote === '`' ? blankKeepingInterpolations(body) : ' '.repeat(body.length);
+    return `${quote}${blanked}${quote}`;
+  });
 
 const withoutTrailingComment = (line: string): string =>
   withoutStringContents(line).replace(/\s\/\/.*$/, '');
@@ -141,5 +151,8 @@ describe('BUSINESS-LAYERS-RUNTIME-FREE — domínio e aplicação não chamam o 
     assert.deepEqual(runtimeUsesIn(['queueMicrotask(() => flush());']), ['queueMicrotask()']);
     assert.deepEqual(runtimeUsesIn(['const mod = await import(path);']), ['import() dinâmico']);
     assert.deepEqual(runtimeUsesIn(['const copy = deps.structuredClone(value);']), []);
+    assert.deepEqual(runtimeUsesIn(['const key = `${Date.now()}-${id}`;']), ['Date.now()']);
+    assert.deepEqual(runtimeUsesIn(['const p = `${process.env.HOME}/x`;']), ['process.*']);
+    assert.deepEqual(runtimeUsesIn(['const msg = `use process.env, ${name}`;']), []);
   });
 });

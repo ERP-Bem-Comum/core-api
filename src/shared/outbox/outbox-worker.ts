@@ -44,27 +44,28 @@ export const runOnce = async <P>(
         }
 
         const attempt = row.attempts + 1;
-        const { result: deliveryResult, threw } = await deps.delivery.deliver(mapped.value).then(
-          (result) => ({ result, threw: false }),
-          (cause: unknown) => {
-            recordEvent({
-              level: 'error',
-              scope,
-              event: 'outbox-delivery-threw',
-              message: 'a entrega lançou exceção',
-              fields: {
-                eventId: row.eventId,
-                attempt,
-                maxAttempts: config.maxAttempts,
-                ...causeFieldsOf(cause),
-              },
-            });
-            return {
-              result: err(deliveryUnavailable(`deliver-threw: ${describeCause(cause)}`)),
-              threw: true,
-            };
-          },
-        );
+        const { result: deliveryResult, threw } = await Promise.resolve(mapped.value)
+          .then(async (processed) => deps.delivery.deliver(processed))
+          .then(
+            (result) => ({ result, threw: false }),
+            (cause: unknown) => {
+              const failure = deliveryUnavailable(`deliver-threw: ${describeCause(cause)}`);
+              recordEvent({
+                level: 'error',
+                scope,
+                event: 'outbox-delivery-threw',
+                message: 'a entrega lançou exceção',
+                fields: {
+                  eventId: row.eventId,
+                  reason: failure.tag,
+                  attempt,
+                  maxAttempts: config.maxAttempts,
+                  ...causeFieldsOf(cause),
+                },
+              });
+              return { result: err(failure), threw: true };
+            },
+          );
 
         if (deliveryResult.ok) {
           recordEvent({

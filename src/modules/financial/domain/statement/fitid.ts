@@ -1,5 +1,5 @@
 import { type Result, ok, err } from '../../../../shared/primitives/result.ts';
-import { sha256Hex } from '../../../../shared/utils/hash.ts';
+import { sha256HexOfText } from '../../../../shared/utils/hash.ts';
 import type { Brand } from '../../../../shared/primitives/brand.ts';
 
 export type Fitid = Brand<string, 'Fitid'>;
@@ -30,5 +30,5 @@ export const synthesize = (input: SynthesizeInput): Fitid => {
     input.memo,
     String(input.seq),
   ].join('|');
-  return sha256Hex(material) as Fitid;
+  return sha256HexOfText(material) as Fitid;
 };
