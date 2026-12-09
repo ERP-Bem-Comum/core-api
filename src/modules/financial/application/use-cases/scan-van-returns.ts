@@ -1,6 +1,5 @@
-import { createHash } from 'node:crypto';
-
 import type { Clock } from '../../../../shared/ports/clock.ts';
+import type { ContentHasher } from '../../../../shared/ports/content-hasher.ts';
 import { type Result, ok, err } from '../../../../shared/primitives/result.ts';
 import type {
   QuarantineObservation,
@@ -20,6 +19,7 @@ export type ScanVanReturnsDeps = Readonly<{
   statusReader: VanStatusReader;
   quarantine: VanReturnQuarantineStore;
   clock: Clock;
+  contentHasher: ContentHasher;
 }>;
 
 export type ScanVanReturnsOutput = Readonly<{
@@ -35,9 +35,6 @@ export type ScanVanReturnsError =
   | 'van-returns-unavailable'
   | 'van-status-unavailable'
   | 'van-quarantine-persist-failed';
-
-const sha256OfBytes = (bytes: Uint8Array): string =>
-  createHash('sha256').update(bytes).digest('hex');
 
 type QuarantineWrites = Readonly<{
   record: readonly QuarantineObservation[];
@@ -85,7 +82,7 @@ export const scanVanReturns =
         unreadable.push(key);
         continue;
       }
-      const sha256 = sha256OfBytes(bytes.value);
+      const sha256 = deps.contentHasher.sha256Hex(bytes.value);
       observed.set(key, sha256);
       objects.push({ key, sha256 });
     }

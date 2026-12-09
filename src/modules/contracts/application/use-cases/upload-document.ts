@@ -1,7 +1,6 @@
-import { createHash } from 'node:crypto';
-
 import { type Result, ok, err } from '../../../../shared/primitives/result.ts';
 import type { Clock } from '../../../../shared/ports/clock.ts';
+import type { ContentHasher } from '../../../../shared/ports/content-hasher.ts';
 import * as DocumentId from '../../domain/shared/document-id.ts';
 import type { DocumentIdError } from '../../domain/shared/document-id.ts';
 import * as ContractId from '../../domain/shared/contract-id.ts';
@@ -73,14 +72,13 @@ export type UploadDocumentError =
 
 export type UploadDocumentDeps = Readonly<{
   clock: Clock;
+  contentHasher: ContentHasher;
   storage: DocumentStorage;
   documentRepo: DocumentRepository;
   contractRepo: ContractRepository;
   amendmentRepo: AmendmentRepository;
   idGenerator?: () => ReturnType<typeof DocumentId.generate>;
 }>;
-
-const sha256hex = (bytes: Uint8Array): string => createHash('sha256').update(bytes).digest('hex');
 
 export const uploadDocument =
   (deps: UploadDocumentDeps) =>
@@ -124,7 +122,7 @@ export const uploadDocument =
     if (!storageKeyR.ok) return err(storageKeyR.error);
 
     const bytesCopy = cmd.bytes.slice();
-    const hash = sha256hex(bytesCopy);
+    const hash = deps.contentHasher.sha256Hex(bytesCopy);
 
     const uploadR = await deps.storage.upload({
       bucket: bucketR.value,

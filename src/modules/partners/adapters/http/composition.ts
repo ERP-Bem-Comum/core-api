@@ -1,5 +1,6 @@
 import { ok, type Result } from '#src/shared/primitives/result.ts';
 import { ClockReal } from '#src/shared/adapters/clock-real.ts';
+import { withQueryParam } from '#src/shared/utils/url.ts';
 import * as CollaboratorId from '#src/modules/partners/domain/collaborator/collaborator-id.ts';
 import * as SupplierId from '#src/modules/partners/domain/supplier/supplier-id.ts';
 import * as FinancierId from '#src/modules/partners/domain/financier/financier-id.ts';
@@ -355,7 +356,7 @@ const makeDeps = (pools: Pools, config: PartnersCompositionConfig): PartnersHttp
       inviteRepo: pools.inviteRepo,
       minter: inviteMinter,
       clock,
-      autocadastroBaseUrl,
+      inviteUrlFor: (token) => withQueryParam(autocadastroBaseUrl, 'token', token),
       inviteTtlDays,
     }),
     viewCollaboratorInvite: viewCollaboratorInvite({

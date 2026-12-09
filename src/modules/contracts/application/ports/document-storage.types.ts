@@ -2,6 +2,7 @@ import { type Result, ok, err } from '../../../../shared/primitives/result.ts';
 import { immutable } from '../../../../shared/primitives/immutable.ts';
 import type { Brand } from '../../../../shared/primitives/brand.ts';
 import { hasAsciiControl } from '../../../../shared/utils/string.ts';
+import { utf8ByteLength } from '../../../../shared/utils/bytes.ts';
 
 export type BucketName = Brand<string, 'BucketName'>;
 
@@ -61,7 +62,7 @@ const MAX_BYTES = 1024;
 
 export const createStorageKey = (raw: string): Result<StorageKey, StorageKeyError> => {
   if (raw.length === 0) return err('storage-key-empty');
-  if (Buffer.byteLength(raw, 'utf8') > MAX_BYTES) return err('storage-key-too-long');
+  if (utf8ByteLength(raw) > MAX_BYTES) return err('storage-key-too-long');
   if (raw.startsWith('/')) return err('storage-key-leading-slash');
   if (raw.includes('//')) return err('storage-key-double-slash');
   if (raw.includes('..') || raw.includes('./')) return err('storage-key-path-traversal');
