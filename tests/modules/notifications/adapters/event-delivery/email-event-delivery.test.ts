@@ -2,6 +2,7 @@ import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 
 import { err } from '#src/shared/primitives/result.ts';
+import { captureEvents } from '#tests/support/event-log-capture.ts';
 import { isOk } from '#src/shared/index.ts';
 import type { OutboxRow } from '#src/shared/outbox/index.ts';
 import { createInMemoryEmailSender } from '#src/modules/notifications/adapters/email/in-memory.ts';
@@ -61,6 +62,32 @@ describe('notifications EmailEventDelivery (CA3/CA4/CA6/CA8)', () => {
       isOk(r),
       true,
       'rate-limited deve ser PROCESSADO (ok), nao DeliveryError (retry/DLQ)',
+    );
+  });
+
+  it('rate-limited registra o evento de aviso email-rate-limited, com o id e o tipo do evento', async () => {
+    const sender: EmailSender = {
+      send: () => Promise.resolve(err({ tag: 'rate-limited', reason: 'over per-window limit' })),
+    };
+    const suppressed = row();
+    const { events } = await captureEvents(() => makeDelivery(sender).deliver(suppressed));
+    assert.deepEqual(
+      events.map((event) => [
+        event['level'],
+        event['scope'],
+        event['event'],
+        event['eventId'],
+        event['eventType'],
+      ]),
+      [
+        [
+          40,
+          'email-event-delivery',
+          'email-rate-limited',
+          suppressed.eventId,
+          suppressed.eventType,
+        ],
+      ],
     );
   });
 

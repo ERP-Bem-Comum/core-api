@@ -1,5 +1,7 @@
 import process from 'node:process';
 
+import { recordEvent } from '../observability/event-log.ts';
+
 /**
  * Handlers de último recurso para erros FORA da cadeia de promise — throw síncrono num callback de
  * driver, `EventEmitter` sem catch, `setImmediate`.
@@ -10,7 +12,12 @@ export type LastResortDeps = Readonly<{
     listener: (cause: unknown) => void,
   ) => void;
   exit: (code: number) => void;
-  write: (message: string) => void;
+  write: (message: string, failure: LastResortFailure) => void;
+}>;
+
+export type LastResortFailure = Readonly<{
+  kind: 'uncaughtException' | 'unhandledRejection';
+  stage: 'fatal' | 'shutdown-failed';
 }>;
 
 export const processLastResortDeps = (): LastResortDeps => ({
@@ -22,8 +29,14 @@ export const processLastResortDeps = (): LastResortDeps => ({
   exit: (code) => {
     process.exit(code);
   },
-  write: (message) => {
-    process.stderr.write(message);
+  write: (message, failure) => {
+    recordEvent({
+      level: 'error',
+      scope: 'last-resort',
+      event: failure.stage === 'fatal' ? 'process-fatal' : 'process-shutdown-failed',
+      message: message.trimEnd(),
+      fields: { kind: failure.kind },
+    });
   },
 });
 
@@ -33,12 +46,15 @@ export const installLastResortHandlers = (
   deps: LastResortDeps,
 ): void => {
   const onFatal =
-    (label: string) =>
+    (kind: LastResortFailure['kind']) =>
     (cause: unknown): void => {
-      deps.write(`❌ ${label}: ${String(cause)}\n`);
+      deps.write(`❌ ${kind}: ${String(cause)}\n`, { kind, stage: 'fatal' });
       void shutdown()
         .catch((reason: unknown) => {
-          deps.write(`❌ ${label}: shutdown falhou: ${String(reason)}\n`);
+          deps.write(`❌ ${kind}: shutdown falhou: ${String(reason)}\n`, {
+            kind,
+            stage: 'shutdown-failed',
+          });
         })
         .finally(() => {
           deps.exit(1);

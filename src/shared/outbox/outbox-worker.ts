@@ -1,21 +1,19 @@
-import process from 'node:process';
-
 import { type Result, err } from '#src/shared/primitives/result.ts';
-import { withNewCorrelation, currentCorrelationId } from '#src/shared/observability/correlation.ts';
+import { withNewCorrelation } from '#src/shared/observability/correlation.ts';
+import { recordEvent } from '#src/shared/observability/event-log.ts';
 import { sleep } from '#src/shared/runtime/sleep.ts';
 import { deliveryUnavailable } from './types.ts';
 import type { SharedWorkerDeps, WorkerConfig, WorkerStats, OutboxQueryError } from './types.ts';
 
-const taggedLog = (baseTag: string): string => {
-  const id = currentCorrelationId();
-  return id === undefined ? baseTag : `${baseTag}(${id}) `;
-};
+const scopeOf = (tag: string): string => tag.replace(/[[\]\s]/gu, '');
 
 /** Uma iteração do worker: reivindica um lote (SKIP LOCKED) e entrega cada linha. */
 export const runOnce = async <P>(
   deps: SharedWorkerDeps<P>,
   config: WorkerConfig,
 ): Promise<Result<WorkerStats, OutboxQueryError>> => {
+  const scope = scopeOf(deps.tag);
+
   return deps.outbox.withPendingBatch(
     deps.delivery.consumerId,
     config.batchSize,
@@ -33,34 +31,62 @@ export const runOnce = async <P>(
             `mapper-error: ${mapped.error.tag}`,
           );
           if (!dlqResult.ok) {
-            process.stderr.write(
-              `${taggedLog(deps.tag)}moveToDeadLetter(corrupt) failed for ${row.eventId}: ${dlqResult.error.tag}\n`,
-            );
+            recordEvent({
+              level: 'error',
+              scope,
+              event: 'outbox-dead-letter-failed',
+              message: 'falha ao mover evento corrompido para a dead letter',
+              fields: { eventId: row.eventId, reason: dlqResult.error.tag, stage: 'mapper-error' },
+            });
           }
           dlqMoved += 1;
           continue;
         }
 
         const deliveryResult = await deps.delivery.deliver(mapped.value).catch((cause: unknown) => {
-          process.stderr.write(
-            `${taggedLog(deps.tag)}delivery threw for ${row.eventId}: ${String(cause)}\n`,
-          );
+          recordEvent({
+            level: 'error',
+            scope,
+            event: 'outbox-delivery-threw',
+            message: 'a entrega lançou exceção',
+            fields: { eventId: row.eventId, cause: String(cause) },
+          });
           return err(deliveryUnavailable(`deliver-threw: ${String(cause)}`));
         });
 
         if (deliveryResult.ok) {
-          process.stderr.write(
-            `${taggedLog(deps.tag)}delivered eventId=${row.eventId} (${row.eventType})\n`,
-          );
+          recordEvent({
+            level: 'info',
+            scope,
+            event: 'outbox-delivered',
+            message: 'evento entregue',
+            fields: { eventId: row.eventId, eventType: row.eventType },
+          });
           const markResult = await ops.markProcessed(row.eventId, deps.clock.now());
           if (!markResult.ok) {
-            process.stderr.write(
-              `${taggedLog(deps.tag)}markProcessed failed for ${row.eventId}: ${markResult.error.tag}\n`,
-            );
+            recordEvent({
+              level: 'error',
+              scope,
+              event: 'outbox-mark-processed-failed',
+              message: 'falha ao marcar o evento como processado',
+              fields: { eventId: row.eventId, reason: markResult.error.tag },
+            });
           }
           delivered += 1;
         } else {
           const newAttempt = row.attempts + 1;
+          recordEvent({
+            level: 'warn',
+            scope,
+            event: 'outbox-delivery-failed',
+            message: 'a entrega do evento falhou',
+            fields: {
+              eventId: row.eventId,
+              reason: deliveryResult.error.tag,
+              attempt: newAttempt,
+              maxAttempts: config.maxAttempts,
+            },
+          });
           if (newAttempt >= config.maxAttempts) {
             const dlqResult = await ops.moveToDeadLetter(
               row.eventId,
@@ -68,9 +94,17 @@ export const runOnce = async <P>(
               `delivery-error: ${deliveryResult.error.tag}`,
             );
             if (!dlqResult.ok) {
-              process.stderr.write(
-                `${taggedLog(deps.tag)}moveToDeadLetter failed for ${row.eventId}: ${dlqResult.error.tag}\n`,
-              );
+              recordEvent({
+                level: 'error',
+                scope,
+                event: 'outbox-dead-letter-failed',
+                message: 'falha ao mover o evento para a dead letter',
+                fields: {
+                  eventId: row.eventId,
+                  reason: dlqResult.error.tag,
+                  stage: 'max-attempts',
+                },
+              });
             }
             dlqMoved += 1;
           } else {
@@ -80,9 +114,13 @@ export const runOnce = async <P>(
               attempt: newAttempt,
             });
             if (!failResult.ok) {
-              process.stderr.write(
-                `${taggedLog(deps.tag)}markFailed failed for ${row.eventId}: ${failResult.error.tag}\n`,
-              );
+              recordEvent({
+                level: 'error',
+                scope,
+                event: 'outbox-mark-failed-failed',
+                message: 'falha ao registrar a tentativa de entrega que falhou',
+                fields: { eventId: row.eventId, reason: failResult.error.tag },
+              });
             }
             failed += 1;
           }
@@ -105,7 +143,13 @@ export const runLoop = async <P>(
     const round = await withNewCorrelation(async () => {
       const r = await runOnce(deps, config);
       if (!r.ok) {
-        process.stderr.write(`${taggedLog(deps.tag)}runOnce failed: ${r.error.tag}\n`);
+        recordEvent({
+          level: 'error',
+          scope: scopeOf(deps.tag),
+          event: 'outbox-run-failed',
+          message: 'a iteração do worker falhou',
+          fields: { reason: r.error.tag },
+        });
       }
       return r;
     });

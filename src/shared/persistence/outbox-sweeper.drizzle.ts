@@ -1,8 +1,8 @@
 import { sql } from 'drizzle-orm';
 import type { MySqlTable } from 'drizzle-orm/mysql-core';
-import process from 'node:process';
 
 import { ok, err } from '#src/shared/primitives/result.ts';
+import { recordFailure } from '#src/shared/observability/event-log.ts';
 import { outboxQueryUnavailable } from '#src/shared/outbox/types.ts';
 import type { OutboxSweepPort } from '#src/jobs/shared/outbox-sweeper/sweep.ts';
 
@@ -52,7 +52,7 @@ export const createDrizzleOutboxSweeper = (
 
       return ok(updated[0]?.affectedRows ?? 0);
     } catch (cause) {
-      process.stderr.write(`[outbox-sweeper] ${String(cause)}\n`);
+      recordFailure('outbox-sweeper', 'sweep', cause);
       return err(outboxQueryUnavailable(String(cause)));
     }
   },
