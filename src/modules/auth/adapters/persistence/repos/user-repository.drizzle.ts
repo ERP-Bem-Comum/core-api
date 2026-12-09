@@ -1,7 +1,7 @@
 import { and, eq, inArray } from 'drizzle-orm';
-import process from 'node:process';
 
 import { type Result, ok, err } from '../../../../../shared/primitives/result.ts';
+import { recordEvent, recordFailure } from '../../../../../shared/observability/event-log.ts';
 import { describeDriverError } from '../../../../../shared/persistence/driver-error.ts';
 import type {
   UserCreateError,
@@ -25,6 +25,7 @@ import {
 } from '../mappers/user.mapper.ts';
 
 const USER_PRIMARY_KEY = 'auth_user.PRIMARY';
+const LOG_SCOPE = 'user-repo';
 
 const isEmailDupEntry = (e: unknown): boolean => isCollisionOn(e, AUTH_USER_UNIQUE_INDEX.email);
 
@@ -39,7 +40,7 @@ const safe = async <T>(
   try {
     return ok(await op());
   } catch (cause) {
-    process.stderr.write(`[user-repo:${ctx}] ${String(cause)}\n`);
+    recordFailure(LOG_SCOPE, ctx, cause);
     return err('user-repo-unavailable');
   }
 };
@@ -51,7 +52,13 @@ const buildUser = (
 ): Result<User, UserRepositoryError> => {
   const r = userFromRows(userRow, roleRows, permRows);
   if (!r.ok) {
-    process.stderr.write(`[user-repo:mapper] ${r.error.tag}\n`);
+    recordEvent({
+      level: 'error',
+      scope: LOG_SCOPE,
+      event: 'mapper-rejected-row',
+      message: 'O mapeamento rejeitou a linha lida do banco',
+      fields: { tag: r.error.tag },
+    });
     return err('user-repo-unavailable');
   }
   return ok(r.value);
@@ -186,7 +193,7 @@ export const createDrizzleUserStore = (
       if (isEmailDupEntry(cause)) return err('email-already-registered');
       if (isCpfDupEntry(cause)) return err('cpf-already-registered');
       if (isIdDupEntry(cause)) return err('user-already-exists');
-      process.stderr.write(`[user-repo:create] ${describeDriverError(cause)}\n`);
+      recordFailure(LOG_SCOPE, 'create', describeDriverError(cause));
       return err('user-repo-unavailable');
     }
   };
@@ -235,7 +242,7 @@ export const createDrizzleUserStore = (
       if (isCpfDupEntry(cause)) {
         return err('cpf-already-registered');
       }
-      process.stderr.write(`[user-repo:save] ${describeDriverError(cause)}\n`);
+      recordFailure(LOG_SCOPE, 'save', describeDriverError(cause));
       return err('user-repo-unavailable');
     }
   };

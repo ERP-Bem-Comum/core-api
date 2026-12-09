@@ -1,7 +1,7 @@
 import { eq } from 'drizzle-orm';
-import process from 'node:process';
 
 import { type Result, ok, err } from '../../../../../shared/primitives/result.ts';
+import { recordFailure } from '../../../../../shared/observability/event-log.ts';
 import {
   describeDriverError,
   isDuplicateEntry,
@@ -18,6 +18,8 @@ import {
   accountLockoutToInsert,
 } from '../mappers/account-lockout.mapper.ts';
 
+const LOG_SCOPE = 'login-lockout-repo';
+
 const safe = async <T>(
   ctx: string,
   op: () => Promise<T>,
@@ -25,7 +27,7 @@ const safe = async <T>(
   try {
     return ok(await op());
   } catch (cause) {
-    process.stderr.write(`[login-lockout-repo:${ctx}] ${describeDriverError(cause)}\n`);
+    recordFailure(LOG_SCOPE, ctx, describeDriverError(cause));
     return err('lockout-store-failed');
   }
 };

@@ -1,7 +1,7 @@
 import { and, eq } from 'drizzle-orm';
-import process from 'node:process';
 
 import { type Result, ok, err } from '#src/shared/primitives/result.ts';
+import { recordFailure } from '#src/shared/observability/event-log.ts';
 import type {
   AuthUserReadPort,
   ApproverAuthorityReadPort,
@@ -13,9 +13,7 @@ import type { AuthMysqlHandle } from '../drivers/mysql-driver.ts';
 
 const APPROVE_PERMISSION = 'payable:approve';
 
-const logRead = (scope: string, cause: unknown): void => {
-  process.stderr.write(`[auth-user-read:${scope}] ${String(cause)}\n`);
-};
+const LOG_SCOPE = 'auth-user-read';
 
 const maxLimit = (limits: readonly (number | null)[]): number | null => {
   const defined: number[] = [];
@@ -44,7 +42,7 @@ export const createDrizzleUserReadStore = (
       if (row === undefined) return ok(null);
       return ok({ id: row.id, name: row.name });
     } catch (cause) {
-      logRead('getUserName', cause);
+      recordFailure(LOG_SCOPE, 'getUserName', cause);
       return err('auth-user-read-unavailable');
     }
   };
@@ -85,7 +83,7 @@ export const createDrizzleUserReadStore = (
       const limits = await approverLimitsOf(userId);
       return ok({ userId, canApprove: limits.length > 0, limitCents: maxLimit(limits) });
     } catch (cause) {
-      logRead('getApproverAuthority', cause);
+      recordFailure(LOG_SCOPE, 'getApproverAuthority', cause);
       return err('auth-user-read-unavailable');
     }
   };
@@ -122,7 +120,7 @@ export const createDrizzleUserReadStore = (
       }));
       return ok(result);
     } catch (cause) {
-      logRead('listApproversWithAuthority', cause);
+      recordFailure(LOG_SCOPE, 'listApproversWithAuthority', cause);
       return err('auth-user-read-unavailable');
     }
   };

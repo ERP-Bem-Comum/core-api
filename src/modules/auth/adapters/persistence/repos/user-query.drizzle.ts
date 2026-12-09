@@ -1,7 +1,7 @@
 import { and, asc, eq, like, sql, type SQL } from 'drizzle-orm';
-import process from 'node:process';
 
 import { type Result, ok, err } from '#src/shared/primitives/result.ts';
+import { recordEvent, recordFailure } from '#src/shared/observability/event-log.ts';
 import type {
   UserQuery,
   ListUsersQuery,
@@ -18,12 +18,29 @@ type UserRow = Readonly<{
   status: string;
 }>;
 
-type MapResult = { ok: true; item: UserListItem } | { ok: false; reason: string };
+type MapResult =
+  | { ok: true; item: UserListItem }
+  | { ok: false; invalidStatus: string; userId: string };
+
+const LOG_SCOPE = 'user-query';
+
+const recordInvalidStatus = (
+  operation: string,
+  rejected: Readonly<{ invalidStatus: string; userId: string }>,
+): void => {
+  recordEvent({
+    level: 'error',
+    scope: LOG_SCOPE,
+    event: 'mapper-rejected-row',
+    message: 'O mapeamento rejeitou um usuário com status inválido',
+    fields: { operation, invalidStatus: rejected.invalidStatus, userId: rejected.userId },
+  });
+};
 
 const mapRowToItem = (row: UserRow): MapResult => {
   const status = row.status;
   if (status !== 'active' && status !== 'disabled') {
-    return { ok: false, reason: `status invalido: '${status}' (id=${row.id})` };
+    return { ok: false, invalidStatus: status, userId: row.id };
   }
   return { ok: true, item: { id: row.id, name: row.name, email: row.email, status } };
 };
@@ -81,7 +98,7 @@ export const createDrizzleUserQuery = (handle: AuthMysqlHandle): UserQuery => {
       for (const row of rows) {
         const mapped = mapRowToItem(row);
         if (!mapped.ok) {
-          process.stderr.write(`[user-query:list:mapper] ${mapped.reason}\n`);
+          recordInvalidStatus('list', mapped);
           return err('user-query-unavailable');
         }
         items.push(mapped.item);
@@ -89,7 +106,7 @@ export const createDrizzleUserQuery = (handle: AuthMysqlHandle): UserQuery => {
 
       return ok({ items, meta: { currentPage: page, pageSize, totalItems, totalPages } });
     } catch (cause) {
-      process.stderr.write(`[user-query:list] ${String(cause)}\n`);
+      recordFailure(LOG_SCOPE, 'list', cause);
       return err('user-query-unavailable');
     }
   };
@@ -124,14 +141,14 @@ export const createDrizzleUserQuery = (handle: AuthMysqlHandle): UserQuery => {
       for (const row of rows) {
         const mapped = mapRowToItem(row);
         if (!mapped.ok) {
-          process.stderr.write(`[user-query:listByPermission:mapper] ${mapped.reason}\n`);
+          recordInvalidStatus('listByPermission', mapped);
           return err('user-query-unavailable');
         }
         items.push(mapped.item);
       }
       return ok(items);
     } catch (cause) {
-      process.stderr.write(`[user-query:listByPermission] ${String(cause)}\n`);
+      recordFailure(LOG_SCOPE, 'listByPermission', cause);
       return err('user-query-unavailable');
     }
   };

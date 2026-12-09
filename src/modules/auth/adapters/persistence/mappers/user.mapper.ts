@@ -1,6 +1,5 @@
-import process from 'node:process';
-
 import { type Result, ok, err } from '../../../../../shared/primitives/result.ts';
+import { recordEvent } from '../../../../../shared/observability/event-log.ts';
 import * as UserId from '../../../domain/identity/user-id.ts';
 import * as Email from '../../../domain/identity/email.ts';
 import * as PasswordHash from '../../../domain/credential/password-hash.ts';
@@ -157,9 +156,13 @@ export const userFromRows = (
     (w): w is string => w !== null,
   );
   if (profileWarnings.length > 0) {
-    process.stderr.write(
-      `[user-repo:mapper] degraded invalid profile for user ${userRow.id}: ${profileWarnings.join('; ')}\n`,
-    );
+    recordEvent({
+      level: 'warn',
+      scope: 'user-repo',
+      event: 'invalid-profile-degraded',
+      message: 'Perfil inválido do usuário degradado para vazio',
+      fields: { userId: userRow.id, warnings: profileWarnings.join('; ') },
+    });
   }
   const profile = {
     name: userRow.name,

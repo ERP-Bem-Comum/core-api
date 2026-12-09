@@ -1,6 +1,6 @@
 import { and, asc, desc, eq, like, or, sql, type SQL } from 'drizzle-orm';
 import { type Result, ok, err } from '#src/shared/primitives/result.ts';
-import process from 'node:process';
+import { recordFailure } from '#src/shared/observability/event-log.ts';
 import { isDuplicateEntry } from '#src/shared/persistence/driver-error.ts';
 import type { Program } from '#src/modules/programs/domain/program/types.ts';
 import type {
@@ -22,7 +22,7 @@ const safe = async <T>(
   try {
     return ok(await op());
   } catch (cause) {
-    process.stderr.write(`[program-repo:${ctx}] ${String(cause)}\n`);
+    recordFailure('program-repo', ctx, cause);
     return err('program-repo-unavailable');
   }
 };
@@ -137,7 +137,7 @@ export const createDrizzleProgramRepository = (handle: ProgramsMysqlHandle): Pro
         });
         return ok(undefined);
       } catch (cause) {
-        process.stderr.write(`[program-repo:create] ${String(cause)}\n`);
+        recordFailure('program-repo', 'create', cause);
         return err(isDuplicateEntry(cause) ? 'program-repo-conflict' : 'program-repo-unavailable');
       }
     },

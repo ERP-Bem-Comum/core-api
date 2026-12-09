@@ -1,7 +1,7 @@
 import { asc } from 'drizzle-orm';
-import process from 'node:process';
 
 import { type Result, ok, err } from '../../../../../shared/primitives/result.ts';
+import { recordFailure } from '../../../../../shared/observability/event-log.ts';
 import type { ProgramsMysqlHandle } from '../drivers/mysql-driver.ts';
 import type {
   ProgramCatalogReadPort,
@@ -36,7 +36,7 @@ export const createDrizzleProgramCatalogReader = (
           })),
         );
       } catch (cause) {
-        process.stderr.write(`[program-catalog-read:listCatalog] ${String(cause)}\n`);
+        recordFailure('program-catalog-read', 'listCatalog', cause);
         return err('program-catalog-read-unavailable');
       }
     },
