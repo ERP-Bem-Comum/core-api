@@ -68,14 +68,18 @@ export const filesUsing = (
       .some((line) => !isCommentLine(line) && matches(line, pattern)),
   );
 
-const IMPORT_SPECIFIER = /from\s+['"]([^'"]+)['"]/g;
+const IMPORT_SPECIFIER = /from\s+['"]([^'"]+)['"]|^\s*import\s+['"]([^'"]+)['"]/gm;
 
-/** Specifiers de import de um arquivo — o que vem depois de `from`, nunca texto solto. */
-export const importSpecifiers = (relPath: string): readonly string[] => {
+/** Specifiers estáticos de um texto-fonte, depois de `from` ou num `import` só de efeito, nunca texto solto. */
+export const importSpecifiersIn = (source: string): readonly string[] => {
   const out: string[] = [];
-  for (const m of readSource(relPath).matchAll(IMPORT_SPECIFIER)) {
-    const spec = m[1];
+  for (const m of source.matchAll(IMPORT_SPECIFIER)) {
+    const spec = m[1] ?? m[2];
     if (spec !== undefined) out.push(spec);
   }
   return out;
 };
+
+/** Specifiers estáticos de um arquivo, lidos por {@link importSpecifiersIn}. */
+export const importSpecifiers = (relPath: string): readonly string[] =>
+  importSpecifiersIn(readSource(relPath));

@@ -1,6 +1,6 @@
 import process from 'node:process';
 
-import { recordEvent } from '../observability/event-log.ts';
+import { causeFieldsOf, recordEvent } from '#src/shared/observability/event-log.ts';
 
 /**
  * Handlers de último recurso para erros FORA da cadeia de promise — throw síncrono num callback de
@@ -12,7 +12,7 @@ export type LastResortDeps = Readonly<{
     listener: (cause: unknown) => void,
   ) => void;
   exit: (code: number) => void;
-  write: (message: string, failure: LastResortFailure) => void;
+  write: (failure: LastResortFailure, cause: unknown) => void;
 }>;
 
 export type LastResortFailure = Readonly<{
@@ -20,6 +20,16 @@ export type LastResortFailure = Readonly<{
   stage: 'fatal' | 'shutdown-failed';
 }>;
 
+const MESSAGE_BY_STAGE: Readonly<Record<LastResortFailure['stage'], string>> = {
+  fatal: 'Erro fatal fora da cadeia de promise; o processo vai encerrar',
+  'shutdown-failed': 'O encerramento depois do erro fatal falhou',
+};
+
+/**
+ * Deps do processo real, cujo `write` registra o evento com mensagem em PT-BR e a causa em campos.
+ *
+ * @see tests/shared/runtime/last-resort.test.ts
+ */
 export const processLastResortDeps = (): LastResortDeps => ({
   on: (event, listener) => {
     process.on(event, (cause: unknown) => {
@@ -29,32 +39,41 @@ export const processLastResortDeps = (): LastResortDeps => ({
   exit: (code) => {
     process.exit(code);
   },
-  write: (message, failure) => {
+  write: (failure, cause) => {
     recordEvent({
       level: 'error',
       scope: 'last-resort',
       event: failure.stage === 'fatal' ? 'process-fatal' : 'process-shutdown-failed',
-      message: message.trimEnd(),
-      fields: { kind: failure.kind },
+      message: MESSAGE_BY_STAGE[failure.stage],
+      fields: { kind: failure.kind, ...causeFieldsOf(cause) },
     });
   },
 });
 
-/** Registra os handlers. */
+/**
+ * Registra os handlers, que drenam pelo `shutdown` e saem com 1 mesmo quando o registro ou o shutdown lançam.
+ *
+ * @see tests/shared/runtime/last-resort.test.ts
+ */
 export const installLastResortHandlers = (
   shutdown: () => Promise<void>,
   deps: LastResortDeps,
 ): void => {
+  const writeSafely = (failure: LastResortFailure, cause: unknown): void => {
+    try {
+      deps.write(failure, cause);
+    } catch {
+      return;
+    }
+  };
   const onFatal =
     (kind: LastResortFailure['kind']) =>
     (cause: unknown): void => {
-      deps.write(`❌ ${kind}: ${String(cause)}\n`, { kind, stage: 'fatal' });
-      void shutdown()
+      writeSafely({ kind, stage: 'fatal' }, cause);
+      void Promise.resolve()
+        .then(shutdown)
         .catch((reason: unknown) => {
-          deps.write(`❌ ${kind}: shutdown falhou: ${String(reason)}\n`, {
-            kind,
-            stage: 'shutdown-failed',
-          });
+          writeSafely({ kind, stage: 'shutdown-failed' }, reason);
         })
         .finally(() => {
           deps.exit(1);

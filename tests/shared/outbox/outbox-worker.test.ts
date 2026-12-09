@@ -126,7 +126,36 @@ describe('runOnce genérico', () => {
     );
   });
 
-  it('entrega que lança registra outbox-delivery-threw como erro, com a causa', async () => {
+  it('entrega que lança de forma síncrona vira tentativa falha, sem abortar o lote', async () => {
+    const e = makeOutbox([makeRow({ eventId: 'e1' }), makeRow({ eventId: 'e2' })]);
+    const { result: r, events } = await captureEvents(() =>
+      runOnce(
+        {
+          outbox: e.outbox,
+          delivery: delivery((p) => {
+            if (p.id === 'e1') throw new Error('payload inválido');
+            return Promise.resolve(ok(undefined));
+          }, e.calls),
+          rowToProcessed: okMap,
+          clock,
+          tag: '[t] ',
+        },
+        CONFIG,
+      ),
+    );
+    assert.equal(r.ok, true);
+    if (r.ok) assert.deepEqual([r.value.failed, r.value.delivered], [1, 1]);
+    assert.deepEqual(e.calls.processed, ['e2']);
+    assert.deepEqual(
+      events.map((event) => [event['event'], event['eventId'], event['reason']]),
+      [
+        ['outbox-delivery-threw', 'e1', 'DeliveryUnavailable'],
+        ['outbox-delivered', 'e2', undefined],
+      ],
+    );
+  });
+
+  it('entrega que lança registra só outbox-delivery-threw, com a causa e a tentativa', async () => {
     const { events } = await captureEvents(() =>
       runOnce(
         {
@@ -140,11 +169,15 @@ describe('runOnce genérico', () => {
       ),
     );
     assert.deepEqual(
-      events.map((event) => [event['level'], event['event'], event['eventId'], event['cause']]),
-      [
-        [50, 'outbox-delivery-threw', 'e1', 'Error: rede caiu'],
-        [40, 'outbox-delivery-failed', 'e1', undefined],
-      ],
+      events.map((event) => [
+        event['level'],
+        event['event'],
+        event['eventId'],
+        event['cause'],
+        event['attempt'],
+        event['maxAttempts'],
+      ]),
+      [[50, 'outbox-delivery-threw', 'e1', 'Error: rede caiu', 1, CONFIG.maxAttempts]],
     );
   });
 

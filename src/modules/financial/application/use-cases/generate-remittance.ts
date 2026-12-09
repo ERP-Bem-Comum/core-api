@@ -17,6 +17,7 @@ import type { RemittancePaymentReader } from '../ports/remittance-payment-reader
 import type { VanStoragePort } from '../ports/van-storage.ts';
 import type { CnabRemittanceTranslator } from '../ports/cnab-remittance-translator.ts';
 import type { UserRef } from '../../../../shared/kernel/user-ref.ts';
+import type { ContentHasher } from '../../../../shared/ports/content-hasher.ts';
 import { newUuid } from '../../../../shared/utils/id.ts';
 import { projectTransmission } from '../../domain/timeline/projection.ts';
 import type { DocumentId } from '../../domain/shared/document-id.ts';
@@ -30,7 +31,7 @@ export type GenerateRemittanceDeps = Readonly<{
   storage: VanStoragePort;
   now: () => Date;
   newRemittanceId: () => RemittanceId;
-  hashContent: (content: string) => string;
+  contentHasher: Pick<ContentHasher, 'sha256HexOfText'>;
 }>;
 
 export type GenerateRemittanceInput = Readonly<{
@@ -200,7 +201,7 @@ export const generateRemittance =
         cedenteAccountId: input.cedenteAccountId,
         nsa: nsa.value,
         fileName: translated.value.fileName,
-        contentHash: deps.hashContent(translated.value.content),
+        contentHash: deps.contentHasher.sha256HexOfText(translated.value.content),
         payables,
         generatedAt: generatedAt.toISOString(),
       });

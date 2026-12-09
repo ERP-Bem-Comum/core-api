@@ -9,6 +9,7 @@ import {
   filesContaining,
   filesUsing,
   importSpecifiers,
+  importSpecifiersIn,
   isCommentLine,
   walkFiles,
 } from './source-scan.ts';
@@ -69,6 +70,15 @@ describe('source-scan — walk e imports', () => {
     assert.ok(
       specs.every((s) => !s.startsWith('//')),
       'nenhum specifier pode vir de comentário',
+    );
+  });
+
+  it('importSpecifiersIn lê o import só de efeito e ignora a palavra import solta no texto', () => {
+    assert.deepEqual(
+      importSpecifiersIn(
+        "import 'node:fs';\nimport { a } from './a.ts';\nconst s = 'texto import \"x\"';\n",
+      ),
+      ['node:fs', './a.ts'],
     );
   });
 });

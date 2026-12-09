@@ -27,8 +27,8 @@ const makeHarness = (): Harness => {
     exit: () => {
       order.push('exit');
     },
-    write: (message) => {
-      writes.push(message);
+    write: (failure, cause) => {
+      writes.push(`${failure.kind}: ${String(cause)}`);
     },
   };
   return { listeners, writes, order, deps };
@@ -43,7 +43,7 @@ describe('last-resort — o que vai para o registro de eventos', () => {
         listeners.set(event, listener);
       },
       exit: () => undefined,
-      write: (_message, failure) => {
+      write: (failure) => {
         failures.push(failure);
       },
     });
@@ -62,11 +62,8 @@ describe('last-resort — o que vai para o registro de eventos', () => {
   it('o write do processo registra process-fatal e process-shutdown-failed como eventos distintos', async () => {
     const { events } = await captureEvents(() => {
       const { write } = processLastResortDeps();
-      write('❌ uncaughtException: Error: boom\n', { kind: 'uncaughtException', stage: 'fatal' });
-      write('❌ uncaughtException: shutdown falhou: Error: pool preso\n', {
-        kind: 'uncaughtException',
-        stage: 'shutdown-failed',
-      });
+      write({ kind: 'uncaughtException', stage: 'fatal' }, new Error('boom'));
+      write({ kind: 'uncaughtException', stage: 'shutdown-failed' }, new Error('pool preso'));
     });
 
     assert.deepEqual(
@@ -76,7 +73,26 @@ describe('last-resort — o que vai para o registro de eventos', () => {
         [50, 'last-resort', 'process-shutdown-failed', 'uncaughtException'],
       ],
     );
-    assert.equal(events[0]?.['msg'], '❌ uncaughtException: Error: boom');
+  });
+
+  it('o write do processo põe mensagem em PT-BR no msg e a causa, o code e o errno em campos', async () => {
+    const refused = Object.assign(new Error('connect ECONNREFUSED'), {
+      code: 'ECONNREFUSED',
+      errno: -111,
+    });
+    const { events } = await captureEvents(() => {
+      processLastResortDeps().write({ kind: 'unhandledRejection', stage: 'fatal' }, refused);
+    });
+
+    assert.deepEqual(
+      [events[0]?.['msg'], events[0]?.['cause'], events[0]?.['code'], events[0]?.['errno']],
+      [
+        'Erro fatal fora da cadeia de promise; o processo vai encerrar',
+        'Error: connect ECONNREFUSED',
+        'ECONNREFUSED',
+        -111,
+      ],
+    );
   });
 });
 
@@ -156,5 +172,49 @@ describe('last-resort handlers', () => {
     } finally {
       process.off('unhandledRejection', capturar);
     }
+  });
+
+  it('CA5: write que lança não impede o shutdown nem o exit(1)', async () => {
+    const h = makeHarness();
+    installLastResortHandlers(
+      async () => {
+        await Promise.resolve();
+        h.order.push('shutdown');
+        throw new Error('pool.end falhou');
+      },
+      {
+        ...h.deps,
+        write: () => {
+          throw new Error('registro quebrado');
+        },
+      },
+    );
+
+    assert.doesNotThrow(() => {
+      h.listeners.get('uncaughtException')!(new Error('boom'));
+    });
+    await new Promise((r) => {
+      setImmediate(r);
+    });
+    await new Promise((r) => {
+      setImmediate(r);
+    });
+
+    assert.deepEqual(h.order, ['shutdown', 'exit']);
+  });
+
+  it('CA6: shutdown que lança de forma síncrona não impede o exit(1)', async () => {
+    const h = makeHarness();
+    installLastResortHandlers(() => {
+      h.order.push('shutdown');
+      throw new Error('drain quebrado');
+    }, h.deps);
+
+    h.listeners.get('uncaughtException')!(new Error('boom'));
+    await new Promise((r) => {
+      setImmediate(r);
+    });
+
+    assert.deepEqual(h.order, ['shutdown', 'exit']);
   });
 });

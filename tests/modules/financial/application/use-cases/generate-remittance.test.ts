@@ -95,7 +95,7 @@ const setup = async (
       storage,
       now: () => NOW,
       newRemittanceId: RemittanceId.generate,
-      hashContent: (c: string) => `h${String(c.length)}`,
+      contentHasher: { sha256HexOfText: (c: string) => `h${String(c.length)}` },
     },
   };
 };

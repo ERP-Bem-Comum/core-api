@@ -89,12 +89,44 @@ export const recordEvent = (event: LogEvent): void => {
   sink.write(lineOf(event, sink.now(), currentCorrelationId()));
 };
 
+const UNREADABLE_CAUSE = '[causa ilegível]';
+
+/**
+ * Texto de uma causa qualquer, sem lançar mesmo quando ela não tem `toString` utilizável.
+ *
+ * @see tests/shared/observability/event-log.test.ts
+ */
+export const describeCause = (cause: unknown): string => {
+  try {
+    return String(cause);
+  } catch {
+    try {
+      return Object.prototype.toString.call(cause);
+    } catch {
+      return UNREADABLE_CAUSE;
+    }
+  }
+};
+
+/**
+ * Campos de log de uma causa: o texto em `cause` e, quando existem, `code` e `errno`, sem lançar.
+ *
+ * @see tests/shared/observability/event-log.test.ts
+ */
+export const causeFieldsOf = (cause: unknown): EventFields => {
+  try {
+    return { cause: describeCause(cause), ...errorDetailOf(cause) };
+  } catch {
+    return { cause: describeCause(cause) };
+  }
+};
+
 export const recordFailure = (scope: string, operation: string, cause: unknown): void => {
   recordEvent({
     level: 'error',
     scope,
     event: 'operation-failed',
     message: `${operation} falhou`,
-    fields: { operation, cause: String(cause), ...errorDetailOf(cause) },
+    fields: { operation, ...causeFieldsOf(cause) },
   });
 };

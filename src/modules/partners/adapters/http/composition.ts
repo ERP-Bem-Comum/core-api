@@ -1,6 +1,6 @@
 import { ok, type Result } from '#src/shared/primitives/result.ts';
 import { ClockReal } from '#src/shared/adapters/clock-real.ts';
-import { withQueryParam } from '#src/shared/utils/url.ts';
+import { isAbsoluteHttpUrl, withQueryParam } from '#src/shared/utils/url.ts';
 import * as CollaboratorId from '#src/modules/partners/domain/collaborator/collaborator-id.ts';
 import * as SupplierId from '#src/modules/partners/domain/supplier/supplier-id.ts';
 import * as FinancierId from '#src/modules/partners/domain/financier/financier-id.ts';
@@ -449,9 +449,17 @@ const makeDeps = (pools: Pools, config: PartnersCompositionConfig): PartnersHttp
   return deps;
 };
 
+/**
+ * Monta as deps HTTP do partners e recusa, antes de abrir pool, a base de autocadastro que não é URL absoluta http(s).
+ *
+ * @see tests/modules/partners/adapters/http/composition.test.ts
+ */
 export const buildPartnersHttpDeps = async (
   config: PartnersCompositionConfig,
 ): Promise<PartnersHttpDeps> => {
+  if (config.autocadastroBaseUrl !== undefined && !isAbsoluteHttpUrl(config.autocadastroBaseUrl)) {
+    throw new Error('partners-composition: autocadastroBaseUrl deve ser URL absoluta http(s)');
+  }
   if (config.driver === 'memory') {
     return makeDeps(buildMemoryPools(config), config);
   }

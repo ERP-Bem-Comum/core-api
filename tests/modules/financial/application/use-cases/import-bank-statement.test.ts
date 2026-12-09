@@ -8,6 +8,7 @@ import type {
 } from '#src/modules/financial/application/ports/bank-statement-parser.ts';
 import type { BankStatementParser } from '#src/modules/financial/application/ports/bank-statement-parser.ts';
 import { importBankStatement } from '#src/modules/financial/application/use-cases/import-bank-statement.ts';
+import { ContentHasherNode } from '#src/shared/adapters/content-hasher-node.ts';
 import { createInMemoryBankStatementRepository } from '#src/modules/financial/adapters/persistence/repos/bank-statement-repository.in-memory.ts';
 import * as CedenteAccountId from '#src/modules/financial/domain/cedente/cedente-account-id.ts';
 import { create as createCedente } from '#src/modules/financial/domain/cedente/cedente-account.ts';
@@ -75,6 +76,7 @@ const deps = (parser: BankStatementParser, captured: Captured) => ({
       Promise.resolve(ok(activeAccount)),
   },
   clock,
+  contentHasher: ContentHasherNode(),
 });
 
 const input = {

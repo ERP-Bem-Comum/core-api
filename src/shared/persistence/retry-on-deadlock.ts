@@ -1,6 +1,6 @@
 import { setTimeout as sleep } from 'node:timers/promises';
 
-import { recordEvent } from '../observability/event-log.ts';
+import { recordEvent } from '#src/shared/observability/event-log.ts';
 import { isDeadlock } from './driver-error.ts';
 
 export type DeadlockRetryPolicy = Readonly<{
