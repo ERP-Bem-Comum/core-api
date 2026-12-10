@@ -57,18 +57,30 @@ describe('Recusa — cada guarda recusa com o próprio erro, no limite e no vizi
     assert.deepEqual(Telephone.parse('   '), { ok: false, error: 'telephone-empty' });
   });
 
-  it('rejeita quantidade de dígitos diferente de 10 e 11 com "telephone-invalid"', () => {
-    assert.deepEqual(Telephone.parse('123456'), { ok: false, error: 'telephone-invalid' });
-    assert.deepEqual(Telephone.parse('155997133502'), { ok: false, error: 'telephone-invalid' });
+  it('rejeita quantidade de dígitos diferente de 10 e 11 com "telephone-invalid-length"', () => {
+    assert.deepEqual(Telephone.parse('123456'), { ok: false, error: 'telephone-invalid-length' });
+    assert.deepEqual(Telephone.parse('155997133502'), {
+      ok: false,
+      error: 'telephone-invalid-length',
+    });
   });
 
-  it('rejeita DDD menor que 11 com "telephone-invalid"', () => {
-    assert.deepEqual(Telephone.parse('0999713350'), { ok: false, error: 'telephone-invalid' });
-    assert.deepEqual(Telephone.parse('1099713350'), { ok: false, error: 'telephone-invalid' });
+  it('rejeita DDD menor que 11 com "telephone-unknown-area-code"', () => {
+    assert.deepEqual(Telephone.parse('0999713350'), {
+      ok: false,
+      error: 'telephone-unknown-area-code',
+    });
+    assert.deepEqual(Telephone.parse('1099713350'), {
+      ok: false,
+      error: 'telephone-unknown-area-code',
+    });
   });
 
-  it('rejeita celular de 11 dígitos cujo número não começa com 9 com "telephone-invalid"', () => {
-    assert.deepEqual(Telephone.parse('15897133502'), { ok: false, error: 'telephone-invalid' });
+  it('rejeita celular de 11 dígitos cujo número não começa com 9 com "telephone-invalid-mobile"', () => {
+    assert.deepEqual(Telephone.parse('15897133502'), {
+      ok: false,
+      error: 'telephone-invalid-mobile',
+    });
   });
 
   it('nunca lança: entrada sem dígito devolve `Result`', () => {
@@ -76,9 +88,6 @@ describe('Recusa — cada guarda recusa com o próprio erro, no limite e no vizi
     assert.deepEqual(Telephone.parse('!@#'), { ok: false, error: 'telephone-empty' });
   });
 
-  it.todo(
-    '01 · "telephone-invalid" se divide em "-invalid-length", "-unknown-area-code" e "-invalid-mobile"',
-  );
   it.todo(
     '02 · guarda 0: letra, e-mail, dígito de largura cheia e texto extra falham com "telephone-invalid-character"',
   );
@@ -160,9 +169,14 @@ describe('Superfície e contrato', () => {
     assert.equal(rawStringIsTelephone, false);
   });
 
-  it('`TelephoneError` é exatamente "telephone-empty" | "telephone-invalid"', () => {
-    const errorIsUnion: Equals<Telephone.TelephoneError, 'telephone-empty' | 'telephone-invalid'> =
-      true;
+  it('`TelephoneError` é exatamente a união dos códigos de cada guarda, sem o genérico "telephone-invalid"', () => {
+    const errorIsUnion: Equals<
+      Telephone.TelephoneError,
+      | 'telephone-empty'
+      | 'telephone-invalid-length'
+      | 'telephone-unknown-area-code'
+      | 'telephone-invalid-mobile'
+    > = true;
     assert.equal(errorIsUnion, true);
   });
 

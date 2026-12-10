@@ -4,8 +4,12 @@ import type { Brand } from '../primitives/brand.ts';
 /** Telefone validado: string brandada com a marca literal `'Telephone'`, só com dígitos. */
 export type Telephone = Brand<string, 'Telephone'>;
 
-/** Erro de {@link parse}: `'telephone-empty'` ou `'telephone-invalid'`. */
-export type TelephoneError = 'telephone-empty' | 'telephone-invalid';
+/** Erro de {@link parse}, um código por guarda violada. */
+export type TelephoneError =
+  | 'telephone-empty'
+  | 'telephone-invalid-length'
+  | 'telephone-unknown-area-code'
+  | 'telephone-invalid-mobile';
 
 const FIXED_LENGTH = 10;
 const MOBILE_LENGTH = 11;
@@ -27,9 +31,10 @@ const hasValidMobilePrefix = (digits: string): boolean =>
 /**
  * Valida e normaliza um telefone nacional.
  * @param raw - Texto de entrada, com ou sem máscara.
- * @returns `ok` com o {@link Telephone} igual aos dígitos sem máscara; `err('telephone-empty')`
- *   quando não sobra dígito; `err('telephone-invalid')` quando sobram menos ou mais que 10 ou 11
- *   dígitos, quando o DDD é menor que 11 ou quando o celular de 11 dígitos não começa com 9.
+ * @returns `ok` com o {@link Telephone} igual aos dígitos sem máscara, ou o erro da primeira guarda
+ *   violada: `'telephone-empty'` sem dígito, `'telephone-invalid-length'` fora de 10 ou 11 dígitos,
+ *   `'telephone-unknown-area-code'` com DDD menor que 11 e `'telephone-invalid-mobile'` com celular
+ *   de 11 dígitos que não começa com 9.
  * @example
  * ```ts
  * import * as Telephone from '#src/shared/kernel/telephone.ts';
@@ -40,9 +45,9 @@ const hasValidMobilePrefix = (digits: string): boolean =>
 export const parse = (raw: string): Result<Telephone, TelephoneError> => {
   const digits = onlyDigits(raw);
   if (digits.length === 0) return err('telephone-empty');
-  if (!hasValidLength(digits) || !hasValidAreaCode(digits) || !hasValidMobilePrefix(digits)) {
-    return err('telephone-invalid');
-  }
+  if (!hasValidLength(digits)) return err('telephone-invalid-length');
+  if (!hasValidAreaCode(digits)) return err('telephone-unknown-area-code');
+  if (!hasValidMobilePrefix(digits)) return err('telephone-invalid-mobile');
   return ok(digits as Telephone);
 };
 
