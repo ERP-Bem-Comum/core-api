@@ -1,0 +1,181 @@
+import { describe, it } from 'node:test';
+import { strict as assert } from 'node:assert';
+
+import type { Result } from '#src/shared/primitives/result.ts';
+import type { BrandOf } from '#src/shared/primitives/brand.ts';
+import type { ValueObjectContract } from '#src/shared/primitives/value-object-contract.ts';
+import * as Telephone from '#src/shared/kernel/telephone.ts';
+
+/** Celular válido de referência, sem máscara. */
+const MOBILE_BARE = '15997133502';
+
+/** O mesmo celular de referência com a máscara `(00)00000-0000`. */
+const MOBILE_MASKED = '(15)99713-3502';
+
+/** Fixo válido de referência, sem máscara. */
+const FIXED_BARE = '1533334444';
+
+/** Igualdade de tipos em tempo de compilação. */
+type Equals<A, B> = [A] extends [B] ? ([B] extends [A] ? true : false) : false;
+
+/** `true` quando `From` é atribuível a `To` em tempo de compilação; `false` quando é recusado. */
+type IsAssignable<From, To> = [From] extends [To] ? true : false;
+
+const parsed = (raw: string): Telephone.Telephone => {
+  const r = Telephone.parse(raw);
+  assert.equal(r.ok, true);
+  if (!r.ok) throw new Error(`telefone de referência recusado: ${raw}`);
+  return r.value;
+};
+
+describe('Forma canônica — dígitos nacionais, sem máscara, sem espaço e sem código do país', () => {
+  it('aceita celular com máscara e devolve os 11 dígitos', () => {
+    assert.equal(parsed(MOBILE_MASKED), MOBILE_BARE);
+  });
+
+  it('aceita celular sem máscara e devolve os mesmos 11 dígitos', () => {
+    assert.equal(parsed(MOBILE_BARE), MOBILE_BARE);
+  });
+
+  it('aceita fixo de 10 dígitos', () => {
+    assert.equal(parsed(FIXED_BARE), FIXED_BARE);
+  });
+
+  it.todo('05 · "+55" no início é removido e o resto segue as guardas');
+  it.todo(
+    '07 · sem "+", o 55 só sai quando sobram 12 ou 13 dígitos; "(55) 99999-8888" mantém o DDD 55',
+  );
+  it.todo('14 · espaços nas pontas não entram no valor');
+});
+
+describe('Recusa — cada guarda recusa com o próprio erro, no limite e no vizinho', () => {
+  it('rejeita string vazia com "telephone-empty"', () => {
+    assert.deepEqual(Telephone.parse(''), { ok: false, error: 'telephone-empty' });
+  });
+
+  it('rejeita string só com espaços com "telephone-empty"', () => {
+    assert.deepEqual(Telephone.parse('   '), { ok: false, error: 'telephone-empty' });
+  });
+
+  it('rejeita quantidade de dígitos diferente de 10 e 11 com "telephone-invalid"', () => {
+    assert.deepEqual(Telephone.parse('123456'), { ok: false, error: 'telephone-invalid' });
+    assert.deepEqual(Telephone.parse('155997133502'), { ok: false, error: 'telephone-invalid' });
+  });
+
+  it('rejeita DDD menor que 11 com "telephone-invalid"', () => {
+    assert.deepEqual(Telephone.parse('0999713350'), { ok: false, error: 'telephone-invalid' });
+    assert.deepEqual(Telephone.parse('1099713350'), { ok: false, error: 'telephone-invalid' });
+  });
+
+  it('rejeita celular de 11 dígitos cujo número não começa com 9 com "telephone-invalid"', () => {
+    assert.deepEqual(Telephone.parse('15897133502'), { ok: false, error: 'telephone-invalid' });
+  });
+
+  it('nunca lança: entrada sem dígito devolve `Result`', () => {
+    assert.doesNotThrow(() => Telephone.parse('abc-def'));
+    assert.deepEqual(Telephone.parse('!@#'), { ok: false, error: 'telephone-empty' });
+  });
+
+  it.todo(
+    '01 · "telephone-invalid" se divide em "-invalid-length", "-unknown-area-code" e "-invalid-mobile"',
+  );
+  it.todo(
+    '02 · guarda 0: letra, e-mail, dígito de largura cheia e texto extra falham com "telephone-invalid-character"',
+  );
+  it.todo('03 · guarda 0: "+" fora do primeiro caractere falha com "telephone-invalid-character"');
+  it.todo('04 · guarda 1: "", só espaços, só máscara e "+" sozinho falham com "telephone-empty"');
+  it.todo(
+    '06 · guarda 2: "+" com código diferente de 55 falha com "telephone-unsupported-country-code"',
+  );
+  it.todo(
+    '08 · guarda 3: 9, 12 e 14 dígitos falham com "telephone-invalid-length", 10 e 11 passam',
+  );
+  it.todo(
+    '10 · guarda 5: celular começando com 7, 8 ou 9 passa; com 6 ou 1 falha com "telephone-invalid-mobile"',
+  );
+  it.todo(
+    '11 · guarda 6: fixo começando com 2 a 6 passa; com 1, 7 ou 9 falha com "telephone-invalid-landline"',
+  );
+  it.todo('12 · com duas guardas violadas, vence a primeira da ordem');
+  it.todo('13 · nenhuma entrada recusada lança exceção');
+});
+
+describe('DDD — os aceitos são exatamente os 67 códigos nacionais', () => {
+  it.todo(
+    '09 · varrendo 00 a 99, aceita exatamente os 67 DDDs e recusa o resto com "telephone-unknown-area-code"',
+  );
+});
+
+describe('Igualdade por valor', () => {
+  it('dois telefones com os mesmos dígitos são iguais, ainda que digitados com máscaras diferentes', () => {
+    assert.equal(Telephone.equals(parsed(MOBILE_MASKED), parsed(MOBILE_BARE)), true);
+  });
+
+  it('telefones com dígitos diferentes não são iguais', () => {
+    assert.equal(Telephone.equals(parsed(MOBILE_BARE), parsed(FIXED_BARE)), false);
+  });
+
+  it.todo('15 · com e sem "+55" são iguais; fixo e celular com os mesmos dígitos finais não são');
+});
+
+describe('Idempotência — o parse da própria saída devolve o mesmo telefone', () => {
+  it.todo('16 · parse do valor canônico devolve o mesmo valor');
+  it.todo('22 · parse do toE164 é igual ao original por equals');
+});
+
+describe('Especialização — todo Telephone é exatamente um celular ou um fixo', () => {
+  it.todo('17 · 11 dígitos é celular e 10 é fixo: isMobile e isLandline nunca são iguais');
+  it.todo(
+    '18 · MobileTelephone é atribuível a Telephone, o inverso não, e isMobile estreita o tipo (idem fixo)',
+  );
+  it.todo('19 · MobileTelephone e LandlineTelephone não são atribuíveis um ao outro');
+});
+
+describe('Getters — derivados do valor canônico', () => {
+  it.todo('20 · areaCode são os dois primeiros dígitos do valor');
+  it.todo('21 · toE164 é exatamente "+55" seguido do valor');
+});
+
+describe('Superfície e contrato', () => {
+  it('importado com `import * as Telephone`, expõe em runtime só `equals` e `parse`', () => {
+    assert.deepEqual(Object.keys(Telephone), ['equals', 'parse']);
+  });
+
+  it('o namespace do módulo satisfaz `ValueObjectContract<Telephone, TelephoneError>`', () => {
+    const conforming = Telephone satisfies ValueObjectContract<
+      Telephone.Telephone,
+      Telephone.TelephoneError
+    >;
+    assert.equal(conforming, Telephone);
+  });
+
+  it('`Telephone` é string brandada com a marca literal "Telephone"', () => {
+    const brandIsTelephone: Equals<BrandOf<Telephone.Telephone>, 'Telephone'> = true;
+    assert.equal(brandIsTelephone, true);
+    assert.equal(typeof parsed(MOBILE_BARE), 'string');
+  });
+
+  it('string crua não é atribuível a `Telephone`', () => {
+    const rawStringIsTelephone: IsAssignable<string, Telephone.Telephone> = false;
+    assert.equal(rawStringIsTelephone, false);
+  });
+
+  it('`TelephoneError` é exatamente "telephone-empty" | "telephone-invalid"', () => {
+    const errorIsUnion: Equals<Telephone.TelephoneError, 'telephone-empty' | 'telephone-invalid'> =
+      true;
+    assert.equal(errorIsUnion, true);
+  });
+
+  it('`parse` recebe string e devolve `Result<Telephone, TelephoneError>`', () => {
+    const returnsResult: Equals<
+      ReturnType<typeof Telephone.parse>,
+      Result<Telephone.Telephone, Telephone.TelephoneError>
+    > = true;
+    const takesString: Equals<Parameters<typeof Telephone.parse>, [raw: string]> = true;
+    assert.equal(returnsResult && takesString, true);
+  });
+
+  it.todo(
+    '23 · as chaves de runtime são exatamente areaCode, equals, isLandline, isMobile, parse, toE164',
+  );
+});

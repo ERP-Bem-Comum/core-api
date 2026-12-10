@@ -16,6 +16,7 @@ import * as NonZeroMoneyModule from '#src/shared/kernel/non-zero-money.ts';
 import * as CpfModule from '#src/shared/kernel/cpf.ts';
 import * as CnpjModule from '#src/shared/kernel/cnpj.ts';
 import * as PlainDateModule from '#src/shared/kernel/plain-date.ts';
+import * as TelephoneModule from '#src/shared/kernel/telephone.ts';
 
 /** Igualdade de tipos em tempo de compilação. */
 type Equals<A, B> = [A] extends [B] ? ([B] extends [A] ? true : false) : false;
@@ -147,7 +148,15 @@ describe('Shared Kernel — tipos reexportados pelo barrel', () => {
     assert.equal(error, 'invalid-cnpj');
   });
 
-  it('reexporta exatamente doze tipos, sem `PlainDate` nem `PlainDateError`', () => {
+  it('`Telephone` e `TelephoneError` do barrel são idênticos aos de `telephone.ts`', () => {
+    assertType<Equals<Kernel.Telephone, TelephoneModule.Telephone>>(true);
+    assertType<Equals<Kernel.TelephoneError, TelephoneModule.TelephoneError>>(true);
+    const r = TelephoneModule.parse('');
+    const error: Kernel.TelephoneError | undefined = r.ok ? undefined : r.error;
+    assert.equal(error, 'telephone-empty');
+  });
+
+  it('reexporta exatamente catorze tipos, sem `PlainDate` nem `PlainDateError`', () => {
     const names = barrelExportedNames();
     assert.deepEqual(names, [
       'Cnpj',
@@ -160,6 +169,8 @@ describe('Shared Kernel — tipos reexportados pelo barrel', () => {
       'NonZeroMoneyError',
       'Period',
       'PeriodError',
+      'Telephone',
+      'TelephoneError',
       'UserRef',
       'UserRefError',
     ]);
@@ -210,6 +221,10 @@ describe('Shared Kernel — consumo por namespace direto do módulo', () => {
   it('`import * as Cnpj` de `cnpj.ts` expõe `isValidCnpj` e `parse`', () => {
     assert.deepEqual(Object.keys(CnpjModule), ['isValidCnpj', 'parse']);
   });
+
+  it('`import * as Telephone` de `telephone.ts` expõe `equals` e `parse`', () => {
+    assert.deepEqual(Object.keys(TelephoneModule), ['equals', 'parse']);
+  });
 });
 
 describe('Shared Kernel — uso real dos VOs pelos módulos de `src/modules/`', () => {
@@ -223,6 +238,18 @@ describe('Shared Kernel — uso real dos VOs pelos módulos de `src/modules/`', 
   it('`cpf` é importado só por `partners` e `non-zero-money` só por `contracts`', () => {
     assert.deepEqual(modulesImporting('cpf'), ['partners']);
     assert.deepEqual(modulesImporting('non-zero-money'), ['contracts']);
+  });
+
+  it('`telephone` é importado pelo `auth`, que não declara mais um VO de telefone próprio', () => {
+    assert.deepEqual(modulesImporting('telephone'), ['auth']);
+    const ownCopy = spawnSync(
+      'git',
+      ['ls-files', 'src/modules/auth/domain/identity/telephone.ts'],
+      {
+        encoding: 'utf8',
+      },
+    );
+    assert.equal(ownCopy.stdout, '');
   });
 
   it('`plain-date`, fora do barrel, é importado por três módulos', () => {

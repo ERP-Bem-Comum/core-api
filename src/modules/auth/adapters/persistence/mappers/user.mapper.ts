@@ -7,7 +7,7 @@ import * as RoleId from '../../../domain/authorization/role-id.ts';
 import * as Permission from '../../../domain/authorization/permission.ts';
 import * as Role from '../../../domain/authorization/role.ts';
 import * as Cpf from '../../../domain/identity/cpf.ts';
-import * as Telephone from '../../../domain/identity/telephone.ts';
+import * as Telephone from '../../../../../shared/kernel/telephone.ts';
 import * as ProfilePhotoRef from '../../../domain/identity/profile-photo-ref.ts';
 import type { User, ActiveUser, DisabledUser } from '../../../domain/identity/user/types.ts';
 import type { UserRow, NewUserRow, UserRoleRow, RoleRow, PermissionRow } from '../schemas/mysql.ts';
