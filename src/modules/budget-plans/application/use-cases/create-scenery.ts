@@ -33,7 +33,6 @@ export type CreateSceneryError =
 export type CreateSceneryDeps = ClonePlanContentDeps &
   Readonly<{ planRepo: BudgetPlanRepository; clock: Clock }>;
 
-// US4/CA4 — deriva um cenário (filho RASCUNHO nomeado) de um plano não-aprovado e clona o conteúdo inteiro.
 export const createScenery =
   (deps: CreateSceneryDeps) =>
   async (

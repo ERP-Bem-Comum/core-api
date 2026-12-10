@@ -1,9 +1,3 @@
-// Teste de integração e2e: par_outbox (partners) → consumer → fin_supplier_view (financial).
-//
-// Valida a topologia da US2 #47 ponta a ponta contra MySQL real: append no outbox do partners →
-// runOnce do worker genérico com o delivery do composition root → read-model do financial populado.
-// GATE: só com MYSQL_INTEGRATION=1 (ver `package.json §test:integration:financial`).
-
 import { describe, before, after, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 import process from 'node:process';
@@ -39,18 +33,6 @@ if (!process.env['MYSQL_INTEGRATION']) {
     let financial: FinancialMysqlHandle;
 
     before(async () => {
-      // ⚠️ As migrations do `contracts` entram PRIMEIRO, e não por capricho de ordem: o claim por
-      // consumidor consulta `eventos_processados` (ADR-0064), e essa tabela é criada apenas pelo
-      // journal do `contracts` (`0001_motionless_wind_dancer.sql:34`) — ela é cross-módulo por
-      // desenho (ADR-0014 §"Exceção linguística") e não tem dono entre os journals.
-      //
-      // Sem esta linha o teste falha de um jeito que engana: o SELECT do claim estoura com tabela
-      // ausente, `runOnce` devolve erro, e a asserção quebra em `processed.ok` — parecendo defeito
-      // da projeção, quando é o schema do banco de teste que está incompleto. Foi assim que o CI
-      // reprovou este arquivo enquanto o gate local passava (aqui o banco já tinha tudo migrado).
-      //
-      // A dependência sem dono está registrada em #830; enquanto ela existir, todo ambiente que
-      // rode consumidor de outbox precisa do journal do `contracts` aplicado.
       const c = await openMysql({ connectionString, applyMigrations: true });
       if (!c.ok) throw new Error(`[e2e] contracts (eventos_processados): ${c.error}`);
       contracts = c.value;

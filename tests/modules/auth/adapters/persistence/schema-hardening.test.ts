@@ -1,22 +1,11 @@
-/**
- * AUTH-DB-SCHEMA (P0) — W0 (RED) — guards estruturais do schema/migration auth_*.
- *
- * Meta-teste estático (lê SQL da migration + schema.ts; sem Docker) — espelha
- * tests/modules/contracts/adapters/persistence/schema-hardening.test.ts. Valida o blueprint do DBA
- * (001-schema-blueprint.md). DEVE FALHAR em W0 (schema.ts e migration auth ainda não existem).
- *
- * O teste de integração (aplicar migration + INFORMATION_SCHEMA contra MySQL real) é gate do W3.
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 import { readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
 
 import { AUTH_USER_UNIQUE_INDEX } from '#src/modules/auth/adapters/persistence/schemas/mysql.ts';
 
-const HERE = fileURLToPath(new URL('.', import.meta.url));
+const HERE = import.meta.dirname;
 const PROJECT_ROOT = resolve(HERE, '..', '..', '..', '..', '..');
 const PERSISTENCE = resolve(PROJECT_ROOT, 'src', 'modules', 'auth', 'adapters', 'persistence');
 const MIGRATIONS_DIR = resolve(PERSISTENCE, 'migrations', 'mysql');
@@ -24,7 +13,6 @@ const SCHEMA_MYSQL = resolve(PERSISTENCE, 'schemas', 'mysql.ts');
 
 const read = (path: string): string => readFileSync(path, 'utf-8');
 
-// Localiza a primeira migration 0000_*.sql (nome é gerado pelo drizzle-kit).
 const migration0000 = (): string => {
   const files = readdirSync(MIGRATIONS_DIR).filter((f) => /^0000_.*\.sql$/.test(f));
   if (files[0] === undefined) throw new Error('migration 0000_*.sql ausente');
@@ -111,10 +99,6 @@ describe('AUTH-DB-SCHEMA — CA8: schema.ts declara as 6 tabelas', () => {
   });
 });
 
-// F7 (ciclo de QA 05/10): CPF duplicado era aceito — dois usuarios, o mesmo documento, ambos 201.
-// A unicidade de email nasceu na 0000 (CA3); a de cpf veio na 0010, entao este guard varre TODAS
-// as migrations em vez de fixar um arquivo. O nome do arquivo e gerado pelo drizzle-kit e nao e
-// contrato; o UNIQUE no cpf e.
 describe('AUTH-DB-SCHEMA — CA9: unicidade de CPF (F7)', () => {
   const allMigrations = (): string =>
     readdirSync(MIGRATIONS_DIR)
@@ -139,8 +123,6 @@ describe('AUTH-DB-SCHEMA — CA9: unicidade de CPF (F7)', () => {
     );
   });
 
-  // A garantia tem de permitir CPF ausente: `cpf` nullable + multiplos NULL no UNIQUE do InnoDB
-  // e o que deixa register/OIDC criarem usuario sem perfil. Um NOT NULL aqui quebraria isso.
   it('CA9: a coluna cpf permanece nullable (register/OIDC criam sem perfil)', () => {
     const sql = allMigrations();
     assert.doesNotMatch(
@@ -151,22 +133,8 @@ describe('AUTH-DB-SCHEMA — CA9: unicidade de CPF (F7)', () => {
   });
 });
 
-// CA10 — o nome do indice e CONTRATO DE RUNTIME, nao cosmetica.
-//
-// O errno 1062 nao diz qual unicidade quebrou: quem distingue e o nome do indice dentro da
-// `sqlMessage`, e e por ele que os adapters escolhem entre erro nomeado, idempotencia e falha de
-// infra. Enquanto o nome era string escrita a mao em tres arquivos, um `drizzle-kit generate` que
-// o renomeasse passava no gate e quebrava a traducao EM SILENCIO — o 409 do cpf duplicado viraria
-// 500, e a ETL leria dado duplicado como banco indisponivel.
-//
-// Este gate assegura a PROPRIEDADE (fonte unica), nao a contagem: cada valor da constante existe
-// em alguma migration, e nenhum adapter repete o literal. A asserção que de fato fecha e a
-// NEGATIVA — `doesNotMatch` do literal nos adapters —, porque e ela que acusa a volta do defeito.
 describe('AUTH-DB-SCHEMA — CA10: nome de indice UNIQUE vem de fonte unica', () => {
-  const REPOS = [
-    'src/modules/auth/adapters/persistence/repos/user-repository.drizzle.ts',
-    'src/modules/auth/adapters/persistence/repos/provisioned-user-store.drizzle.ts',
-  ] as const;
+  const REPOS = ['src/modules/auth/adapters/persistence/repos/user-repository.drizzle.ts'] as const;
 
   const allMigrations = (): string =>
     readdirSync(MIGRATIONS_DIR)

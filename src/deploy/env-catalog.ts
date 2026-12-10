@@ -1,63 +1,21 @@
-/**
- * Catálogo de variáveis de ambiente — o que cada uma faz, onde é lida e um valor de exemplo.
- *
- * @remarks
- * Complementa `workloads.ts`, que declara QUAIS variáveis cada unidade exige e em que categoria
- * (obrigatória, com default, só produção). O que ele não diz é o que a variável significa — e foi
- * essa lacuna que deixou o `.env.example` incompleto sem nada acusar: ele era escrito à mão,
- * enquanto a lista real vivia no manifesto (#1059).
- *
- * A separação é deliberada. O manifesto é indexado por UNIDADE, e a mesma variável aparece em
- * várias: `LOG_LEVEL` e `CORS_ORIGINS` estão em todas as treze. Pôr a descrição ali obrigaria a
- * repeti-la treze vezes, e divergência entre as cópias seria questão de tempo — é o mesmo motivo
- * pelo qual o repositório proíbe duplicar regra entre rules (anti-padrão 8 do CLAUDE.md). Aqui a
- * chave é a VARIÁVEL, e cada uma é descrita uma vez.
- *
- * `tests/cleanup/env-catalog.test.ts` cobra a bijeção: variável no manifesto sem entrada aqui é
- * vermelho, e entrada aqui que o manifesto não declara também.
- *
- * ⚠️ **`example` vai para arquivo versionado, e os repositórios são públicos.** Só valor de
- * desenvolvimento (`localhost`, `dev`) ou placeholder descritivo. Nunca credencial, endpoint de
- * produção, nome real de bucket, convênio, agência, conta ou documento de parceiro — o mesmo
- * cuidado que `tests/cleanup/bank-fixture-masking.test.ts` cobra para fixture de CNAB.
- */
-
 /** O que uma variável de ambiente é, onde entra e com que valor se parece. */
 export type EnvDoc = Readonly<{
   /** O que a variável controla, em uma frase — e a consequência de errá-la, quando é cara. */
   description: string;
-  /** Arquivo que a lê, relativo a `src/`. É o "onde entra", e o que torna a descrição conferível. */
+  /** Arquivo que a lê, relativo a `src/`. */
   readBy: string;
-  /** Valor de DESENVOLVIMENTO para o `.env.example`. Nunca segredo nem dado real. */
+  /** Valor de DESENVOLVIMENTO para o `.env.example`. */
   example: string;
-  /** O default concreto do código, quando existe. Ausente significa "sem substituto". */
+  /** O default concreto do código, quando existe. */
   defaultValue?: string;
   /**
    * Por que nenhuma unidade do manifesto declara esta variável.
    *
-   * @remarks
-   * Preenchido significa: existe código que a LÊ, e esse código não está no caminho de boot de
-   * unidade alguma nem pertence a um adapter de capacidade — export sem consumidor. Não é o mesmo
-   * que variável opcional: opcional é declarada em `envWithDefault`; isto aqui não é declarado
-   * porque afirmar que a unidade a exige seria falso.
-   *
-   * ⚠️ **Não use isto para variável de adapter.** Se a variável é exigida por um adapter concreto
-   * de uma `Capability` — transporte de e-mail, object storage —, o lugar dela é
-   * `capability-adapters.ts`, e é lá que mora o `notComposed` do ADAPTER quando nada o seleciona.
-   * A distinção importa: adapter não composto é uma peça inteira à espera de ligação; variável com
-   * `notComposed` aqui é resíduo de código que perdeu o chamador.
-   *
-   * A presença deste campo mantém a lacuna VISÍVEL em vez de esquecida, e sai no dia em que o
-   * código for composto — ou sai junto com o código.
    */
   notComposed?: string;
   /**
    * Por que a variável não pertence a um arquivo `.env` compartilhado.
    *
-   * @remarks
-   * Preenchido significa: o valor difere por PROCESSO, não por ambiente. Pôr no `.env` daria o
-   * mesmo valor a todos os processos, que é justamente o erro — `WORKER_GROUP=outbox` no arquivo
-   * faria os quatro workers rodarem o grupo do outbox. O gerador a emite comentada, com o motivo.
    */
   inlinePerProcess?: string;
 }>;
@@ -71,15 +29,8 @@ const LOCAL_S3 = 'http://localhost:9000';
 /**
  * Tipado pelo contrato, não por `as const satisfies`.
  *
- * @remarks
- * `as const satisfies` infere a união literal de cada entrada, e aí os campos OPCIONAIS deixam de
- * existir no tipo das entradas que não os têm: `ENV_CATALOG[name].notComposed` passa a ser erro de
- * compilação em vez de `undefined`. Anotar com o `Record` mantém `EnvDoc` como a forma de toda
- * entrada, que é o que os consumidores precisam. A verificação dos campos obrigatórios não se
- * perde — é o `Record<string, EnvDoc>` que a faz.
  */
 export const ENV_CATALOG: Readonly<Record<string, EnvDoc>> = {
-  // ── Processo e runtime ──────────────────────────────────────────────────────────────────────
   NODE_ENV: {
     description:
       'Ambiente de execução. `production` ativa as exigências de `envProductionOnly` e desliga toda degradação graciosa (ADR-0068).',
@@ -102,7 +53,6 @@ export const ENV_CATALOG: Readonly<Record<string, EnvDoc>> = {
       'o valor é o grupo DAQUELE processo. No `.env` ele valeria para os quatro, e os quatro rodariam o mesmo grupo — o `Procfile` e o `compose.yaml` o passam inline, um por serviço.',
   },
 
-  // ── Borda HTTP ─────────────────────────────────────────────────────────────────────────────
   HOST: {
     description: 'Interface em que a borda HTTP escuta.',
     readBy: 'shared/http/config.ts',
@@ -160,7 +110,6 @@ export const ENV_CATALOG: Readonly<Record<string, EnvDoc>> = {
     example: '15 minutes',
   },
 
-  // ── Drivers de persistência ────────────────────────────────────────────────────────────────
   AUTH_DRIVER: {
     description:
       '`mysql` ou `memory`. ⚠️ `memory` só vale em desenvolvimento — o ADR-0068 revoga o FR-007, e driver em memória declarado não sobe em homologação nem produção.',
@@ -199,7 +148,6 @@ export const ENV_CATALOG: Readonly<Record<string, EnvDoc>> = {
     example: 'mysql',
   },
 
-  // ── Connection strings ─────────────────────────────────────────────────────────────────────
   AUTH_DATABASE_URL: {
     description: 'Conexão de escrita do `auth`.',
     readBy: 'shared/persistence/module-driver-config.ts',
@@ -275,7 +223,6 @@ export const ENV_CATALOG: Readonly<Record<string, EnvDoc>> = {
     example: '',
   },
 
-  // ── Autenticação ───────────────────────────────────────────────────────────────────────────
   AUTH_RBAC_MODE: {
     description:
       '`enforced` ou `bypass`. ⚠️ Hoje NÃO é lida: o modo está fixado em `bypass` por código (`server.ts`, duas linhas marcadas `← religar`), e sob bypass todo autenticado aprova qualquer valor. Religar é a #634; o boot emite banner quando esta variável e o modo fixo divergem.',
@@ -331,7 +278,6 @@ export const ENV_CATALOG: Readonly<Record<string, EnvDoc>> = {
     example: 'false',
   },
 
-  // ── Storage S3 — documentos e foto ─────────────────────────────────────────────────────────
   S3_REGION: {
     description: 'Região do bucket de documentos (fiscal do `financial`, foto do colaborador).',
     readBy: 'modules/contracts/adapters/storage/s3-config-aws.ts',
@@ -366,7 +312,6 @@ export const ENV_CATALOG: Readonly<Record<string, EnvDoc>> = {
     example: 'devpassword',
   },
 
-  // ── Storage S3 — logo de programa ──────────────────────────────────────────────────────────
   PROGRAMS_LOGO_S3_BUCKET: {
     description:
       'Bucket do logo de programa. ⚠️ A ausência deste bloco derrubou o ambiente de homologação por 4h20 em 24/08/2026 (#842): o fail-fast é deliberado, e o que faltava era a declaração.',
@@ -399,7 +344,6 @@ export const ENV_CATALOG: Readonly<Record<string, EnvDoc>> = {
     example: 'devpassword',
   },
 
-  // ── Storage S3 — VAN (transporte da remessa bancária) ──────────────────────────────────────
   VAN_S3_REGION: {
     description:
       'Região do bucket da VAN. ⚠️ Obrigatória para o processo `http`, não só para o grupo `van`: `buildVanStorage` lança no boot e é chamado de forma eager na composição do `financial` sob `FINANCIAL_DRIVER=mysql`. Foi a ausência desta e de `VAN_S3_BUCKET` no `.env.example` que impedia um clone novo de subir (#1059).',
@@ -470,7 +414,6 @@ export const ENV_CATALOG: Readonly<Record<string, EnvDoc>> = {
     example: 'sandbox/',
   },
 
-  // ── Sandbox da VAN (bucket separado, exercício do nosso lado) ──────────────────────────────
   VAN_SANDBOX_S3_REGION: {
     description:
       'Região do bucket de sandbox da VAN, usado para exercitar o nosso lado do contrato.',
@@ -513,7 +456,6 @@ export const ENV_CATALOG: Readonly<Record<string, EnvDoc>> = {
     example: '',
   },
 
-  // ── Storage Magalu Cloud (object storage alternativo, ADR-0021) ────────────────────────────
   MAGALU_REGION: {
     description:
       'Região do object storage da Magalu Cloud. Exigida pelo adapter `magalu-object-storage` da capacidade `s3-compat` — ver `capability-adapters.ts`. ⚠️ O ambiente da Magalu não recebe dado real nem pessoal (ADR-0021): produção e dado pessoal vivem na AWS, com residência no Brasil.',
@@ -536,7 +478,6 @@ export const ENV_CATALOG: Readonly<Record<string, EnvDoc>> = {
     example: '',
   },
 
-  // ── Outbox (relay e projeções) ─────────────────────────────────────────────────────────────
   OUTBOX_POLL_MS: {
     description:
       'Intervalo de polling do outbox. MySQL não tem `LISTEN/NOTIFY`, então a leitura é sempre polling (ADR-0015).',
@@ -571,7 +512,6 @@ export const ENV_CATALOG: Readonly<Record<string, EnvDoc>> = {
     example: '',
   },
 
-  // ── E-mail ─────────────────────────────────────────────────────────────────────────────────
   EMAIL_PROVIDER: {
     description:
       'Provedor de envio: `smtp`, `resend` ou `memory`. ⚠️ Ausente, o worker cai em `memory` e DESCARTA todo e-mail de reset e convite, com boot verde (#1047). ⚠️ E o valor escolhido torna outras variáveis OBRIGATÓRIAS: `smtp` exige `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER` e `SMTP_PASS` não-vazios; `resend` exige `RESEND_API_KEY`. Nenhuma dessas aparece em `env` no manifesto, porque a obrigação depende DESTE valor — e o `worker-email` sai com 78 quando falta alguma.',
@@ -679,7 +619,6 @@ export const ENV_CATALOG: Readonly<Record<string, EnvDoc>> = {
     example: '',
   },
 
-  // ── Jobs agendados ─────────────────────────────────────────────────────────────────────────
   SWEEP_BATCH_SIZE: {
     description: 'Contratos processados por rodada na varredura de ciclo de vida.',
     readBy: 'jobs/contracts/sweeper/config.ts',
@@ -693,9 +632,5 @@ export const CATALOGUED_ENVS: readonly string[] = Object.keys(ENV_CATALOG).sort(
 /**
  * A entrada de uma variável, ou `undefined` se ela não está catalogada.
  *
- * @remarks
- * Existe para que consumidor nenhum precise de cast: sob `noUncheckedIndexedAccess` o acesso
- * indexado a um `Record` devolve `T | undefined`, e espalhar `as` pelos chamadores troca um
- * `undefined` honesto por um erro em runtime no dia em que o nome não existir.
  */
 export const envDoc = (name: string): EnvDoc | undefined => ENV_CATALOG[name];

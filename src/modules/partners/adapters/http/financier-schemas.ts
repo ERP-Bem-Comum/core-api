@@ -1,8 +1,3 @@
-/**
- * Schemas Zod das rotas de Financiadores (ADR-0027). Espelha o schema `Financier`/
- * `PaginatedFinanciers` legado. Mais simples que supplier (sem payment-target/categoria).
- */
-
 import * as z from 'zod/v4';
 
 import { uuidV4 } from '#src/shared/http/uuid-schema.ts';
@@ -21,12 +16,11 @@ export const financierListQuerySchema = z.object({
 
 export type FinancierListQuery = z.infer<typeof financierListQuerySchema>;
 
-/** Param `:id` — UUID do financiador. Formato inválido → 400. */
+/** Param `:id` — UUID do financiador. */
 export const financierIdParamSchema = z.object({
   id: uuidV4().meta({ description: 'UUID do financiador (core-api)' }),
 });
 
-// Payment target (US1 feature 015) — espelha o molde de Supplier/Act. `agency` valida no domínio.
 const bankAccountSchema = z.object({
   bank: z.string(),
   agency: z.string(),
@@ -42,7 +36,6 @@ const pixKeySchema = z.object({
 /** Detalhe — espelha o schema `Financier` legado + payment target (US1). */
 export const financierDetailSchema = z.object({
   id: uuidV4(),
-  legacyId: z.number().int().nullable(),
   name: z.string(),
   corporateName: z.string(),
   legalRepresentative: z.string(),
@@ -81,10 +74,7 @@ export const financierPaginatedSchema = z.object({
 
 export type FinancierPaginatedDto = z.infer<typeof financierPaginatedSchema>;
 
-/**
- * Body do POST /financiers. Espelha `CreateFinancier` legado + payment target (US1).
- * `bankAccount`/`pixKey` são OPCIONAIS (omitidos → null). `agency` (formato) validada no domínio.
- */
+/** Body do POST /financiers. */
 export const createFinancierBodySchema = z.object({
   name: z.string().min(1),
   corporateName: z.string().min(1),
@@ -100,7 +90,7 @@ export const createFinancierBodySchema = z.object({
 
 export type CreateFinancierBody = z.infer<typeof createFinancierBodySchema>;
 
-/** Body do PUT /financiers/:id — substituição total (= create). Espelha `UpdateFinancier` legado. */
+/** Body do PUT /financiers/:id — substituição total (= create). */
 export const updateFinancierBodySchema = createFinancierBodySchema;
 
 export type UpdateFinancierBody = z.infer<typeof updateFinancierBodySchema>;

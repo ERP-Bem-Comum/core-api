@@ -1,11 +1,7 @@
-// Listagem read-only de TODOS os programas (projeção ProgramView), ordenada por programNumber.
-// Consumida cross-módulo pelo financeiro (020 · US3) via public-api (ADR-0006) — complementa o
-// `program-read.drizzle.ts` (batch por ids) sem alterá-lo. Boundary try/catch → Result.
-
 import { asc } from 'drizzle-orm';
-import process from 'node:process';
 
 import { type Result, ok, err } from '../../../../../shared/primitives/result.ts';
+import { recordFailure } from '../../../../../shared/observability/event-log.ts';
 import type { ProgramsMysqlHandle } from '../drivers/mysql-driver.ts';
 import type { ProgramView, ProgramReadError } from '../../../application/ports/program-read.ts';
 
@@ -13,9 +9,9 @@ export type ProgramListReader = Readonly<{
   listAll: () => Promise<Result<readonly ProgramView[], ProgramReadError>>;
 }>;
 
-export const createDrizzleProgramListReader = (
-  handle: ProgramsMysqlHandle, // eslint-disable-line @typescript-eslint/prefer-readonly-parameter-types
-): ProgramListReader => {
+const LOG_SCOPE = 'program-list-read';
+
+export const createDrizzleProgramListReader = (handle: ProgramsMysqlHandle): ProgramListReader => {
   const { db, schema } = handle;
   return {
     listAll: async (): Promise<Result<readonly ProgramView[], ProgramReadError>> => {
@@ -38,7 +34,7 @@ export const createDrizzleProgramListReader = (
           })),
         );
       } catch (cause) {
-        process.stderr.write(`[program-list-read:listAll] ${String(cause)}\n`);
+        recordFailure(LOG_SCOPE, 'listAll', cause);
         return err('program-read-unavailable');
       }
     },

@@ -15,8 +15,6 @@ export type UndoApprovalDeps = Readonly<{
 }>;
 export type UndoApprovalCommand = Readonly<{
   documentId: string;
-  // Optimistic lock (FR-009/ADR-0002 da feature 010): versão do documento lida pelo cliente.
-  // Repassada ao `repo.save` como `expectedVersion` — UPDATE com WHERE version = expectedVersion.
   expectedVersion: number;
 }>;
 export type UndoApprovalError =
@@ -43,7 +41,6 @@ export const undoApproval =
     });
     if (!undone.ok) return err(undone.error);
 
-    // Trilha: marco de desfazer-aprovação. before = estado lido (Approved); after = Open.
     const event = undone.value.events[0];
     if (event === undefined) return err('document-repository-failure');
     const entries = buildTimelineEntries(deps.clock, {

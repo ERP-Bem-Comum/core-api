@@ -1,34 +1,3 @@
-/**
- * ADR-STATUS-CHAIN — ADR aceito não se apoia em ADR proposto.
- *
- * Molde: tests/cleanup/*.test.ts (varrem o fonte e exigem um estado desejado).
- *
- * Norma (`ADR-0051-C6`, promovida a `accepted` em 2026-08-05): um ADR `Accepted` MUST NOT declarar
- * dependência de um ADR que ainda está `Proposed`. Se a construção depende dele, o anterior MUST ser
- * ratificado — ou a seção MUST ser reafirmada por inteiro no novo.
- *
- * O caso que originou o gate: o [ADR-0051](../../handbook/architecture/adr/0051-taxonomy-owner-budget-plan-scoped.md),
- * `Accepted` desde 2026-07-14, declarava no cabeçalho `**Complementa:** ADR-0048 (§D1 segue válido)`.
- * O ADR-0048 seguia `Proposed`, com o texto "aguardando ratificação", TRÊS SEMANAS depois. A cadeia
- * de decisão de taxonomia — que governa `budget-plans` e `financial` — estava apoiada em documento
- * que ninguém tinha sancionado. Resolvido ratificando o 0048 em 2026-08-05.
- *
- * Por que isso é defeito e não formalidade: `Proposed` significa "sujeito a mudar". Quem lê o 0051 e
- * segue para o 0048 encontra uma decisão que pode ser reescrita sem que o 0051 saiba — e o 0051 é
- * imutável, então não teria como acompanhar. É a única forma de um ADR aceito ficar falso sem
- * ninguém editar nada.
- *
- * ESCOPO — o gate olha os campos que declaram DEPENDÊNCIA, não menção:
- *
- *   `**Complementa:**`        "eu construo em cima disto"          → cobrado
- *   `**Conformidade com:**`   "eu respeito estas decisões"         → cobrado
- *   `**Relacionado:**`        ponteiro de leitura, sem dependência → IGNORADO (23 ocorrências)
- *   `**Supersedes:**`         direção oposta — o novo mata o velho → IGNORADO
- *
- * Distinguir os quatro é o ponto. Um gate que casasse qualquer link `[ADR-NNNN]` acusaria as 23
- * menções de `Relacionado:`, que são exatamente a boa prática de apontar leitura adjacente.
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 import { readdirSync } from 'node:fs';
@@ -41,10 +10,10 @@ const ADR_DIR = 'handbook/architecture/adr';
 /** `- **Status:** Accepted` / `Proposed` / `Superseded by …` — o literal do cabeçalho. */
 const STATUS = /^- \*\*Status:\*\*\s*(\w+)/m;
 
-/** Campos que declaram DEPENDÊNCIA. `Relacionado:` e `Supersedes:` ficam de fora, por desenho. */
+/** Campos que declaram DEPENDÊNCIA. */
 const DEPENDENCY_FIELD = /^- \*\*(?:Complementa|Conformidade com)[^:]*:\*\*(.*)$/gm;
 
-/** `(./0048-legacy-…md)` → `0048`. Só link relativo de ADR, nunca texto solto. */
+/** `(./0048-legacy-…md)` → `0048`. */
 const ADR_LINK = /\(\.\/(\d{4})-[^)]*\.md\)/g;
 
 const adrFiles = (): readonly string[] =>

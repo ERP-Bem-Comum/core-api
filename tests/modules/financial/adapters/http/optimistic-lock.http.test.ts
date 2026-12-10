@@ -1,16 +1,6 @@
-/**
- * FIN-LISTAGEM-TIMELINE — W0 RED do optimistic lock (FR-009/ADR-0002).
- *
- * Hoje a borda RECEBE `version` mas o DESCARTA (use cases/repo não comparam) → operações com versão
- * desatualizada passam silenciosamente (last-write-wins). Estes cenários esperam `409
- * document-version-conflict` quando a versão informada está stale → FALHAM hoje (RED).
- *
- * Sequência de versão é lógica: criação → v0; cada mutação bem-sucedida → +1.
- * Auth via hooks FAKE (mesmo padrão das demais suites HTTP).
- */
-
 import { describe, it, before, after } from 'node:test';
 import { strict as assert } from 'node:assert';
+import { randomUUID } from 'node:crypto';
 import type { preHandlerAsyncHookHandler } from 'fastify';
 
 import { buildApp } from '#src/shared/http/app.ts';
@@ -43,7 +33,7 @@ const authorize =
 
 const nfseBody = (): Record<string, unknown> => ({
   type: 'NFS-e',
-  documentNumber: 'NFS-OL',
+  documentNumber: `NFS-OL-${randomUUID()}`,
   supplierRef: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
   paymentMethod: 'PIX',
   grossValueCents: '100000',
@@ -112,34 +102,34 @@ const undo = (id: string, version: number) =>
 
 describe('FIN-LISTAGEM-TIMELINE — optimistic lock (FR-009)', () => {
   it('CT-018: ajustar com versão desatualizada → 409', async () => {
-    const id = await create(); // v0
-    const first = await patch(id, 0); // v0 → v1
+    const id = await create();
+    const first = await patch(id, 0);
     assert.equal(first.statusCode, 200, first.body);
-    const stale = await patch(id, 0); // v0 stale (atual é v1) → conflito
+    const stale = await patch(id, 0);
     assert.equal(stale.statusCode, 409, stale.body);
   });
 
   it('CT-019: aprovar com a versão correta → 200', async () => {
-    const id = await create(); // v0
-    const adjusted = await patch(id, 0); // v0 → v1 (continua Open)
+    const id = await create();
+    const adjusted = await patch(id, 0);
     assert.equal(adjusted.statusCode, 200, adjusted.body);
-    const ok = await approve(id, 1); // versão correta
+    const ok = await approve(id, 1);
     assert.equal(ok.statusCode, 200, ok.body);
   });
 
   it('CT-020: desfazer aprovação com versão desatualizada → 409', async () => {
-    const id = await create(); // v0
-    await patch(id, 0); // v1
-    const approved = await approve(id, 1); // v2 (Approved)
+    const id = await create();
+    await patch(id, 0);
+    const approved = await approve(id, 1);
     assert.equal(approved.statusCode, 200, approved.body);
-    const stale = await undo(id, 0); // v0 stale → conflito
+    const stale = await undo(id, 0);
     assert.equal(stale.statusCode, 409, stale.body);
   });
 
   it('CT-021: aprovar com versão desatualizada (doc ainda Open) → 409', async () => {
-    const id = await create(); // v0
-    await patch(id, 0); // v1 (Open)
-    const stale = await approve(id, 0); // v0 stale → conflito (não state-transition)
+    const id = await create();
+    await patch(id, 0);
+    const stale = await approve(id, 0);
     assert.equal(stale.statusCode, 409, stale.body);
   });
 });

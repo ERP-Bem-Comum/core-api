@@ -1,7 +1,3 @@
-// Download do arquivo que FOI ao banco — o objeto do bucket, nunca uma regeração.
-//
-// ⚠️ Nenhum dado real de cadastro: convênio `000000` (reservado pelo gate de máscara) e UUIDs
-// sintéticos.
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 
@@ -16,14 +12,9 @@ import { create as createRemittance } from '#src/modules/financial/domain/remitt
 const FILE = 'PAG_000000.11082026142605_000001.REM';
 const CONTENT = '0'.repeat(240) + '\r\n' + '1'.repeat(240);
 
-// Hash de mentirinha, mas DETERMINÍSTICO e sensível ao conteúdo — é o que a conferência exige. Usar
-// o `sha256Hex` real aqui não provaria nada a mais e amarraria o teste ao algoritmo.
 const fakeHash = (content: string): string => `h:${String(content.length)}:${content.slice(0, 8)}`;
 
 const setup = async (over: Partial<{ content: string; hash: string }> = {}) => {
-  // A remessa da fixture é criada pelo `save`, que desde o ADR-0065 §2 transiciona os títulos por
-  // CAS — título não declarado aqui seria recusado, e a fixture nunca chegaria a existir. Este
-  // arquivo mede o DOWNLOAD; a remessa é só o pressuposto dele.
   const remittances = createInMemoryRemittanceRepository({
     payableStatuses: { 'pay-a': 'Approved' },
   });
@@ -40,13 +31,17 @@ const setup = async (over: Partial<{ content: string; hash: string }> = {}) => {
     generatedAt: '2026-08-11T14:26:05Z',
   });
   assert.ok(isOk(remittance));
-  await remittances.save(remittance.value);
+  await remittances.createAll([remittance.value]);
 
   return {
     id: String(id),
     storage,
     remittances,
-    run: downloadRemittanceFile({ remittances, storage, hashContent: fakeHash }),
+    run: downloadRemittanceFile({
+      remittances,
+      storage,
+      contentHasher: { sha256HexOfText: fakeHash },
+    }),
   };
 };
 
@@ -63,8 +58,6 @@ describe('downloadRemittanceFile — acha o objeto onde o AGENTE o deixou', () =
     assert.equal(new TextDecoder().decode(r.value.bytes), CONTENT);
   });
 
-  // O caso NORMAL depois de um envio bem-sucedido — e é exatamente o que uma chave persistida na
-  // emissão erraria, porque ela apontaria para `saida/`, de onde o objeto já saiu.
   it('encontra em `processados/` depois de o agente mover', async () => {
     const s = await setup();
     s.storage.seed(`processados/${FILE}`, CONTENT);
@@ -75,8 +68,6 @@ describe('downloadRemittanceFile — acha o objeto onde o AGENTE o deixou', () =
     assert.equal(r.value.key, `processados/${FILE}`);
   });
 
-  // `falhas/` não é erro de download: o arquivo está lá e é justamente o que alguém quer conferir.
-  // A chave devolvida é o que conta a história.
   it('encontra em `falhas/`, e a chave diz que o envio não completou', async () => {
     const s = await setup();
     s.storage.seed(`falhas/${FILE}`, CONTENT);
@@ -87,8 +78,6 @@ describe('downloadRemittanceFile — acha o objeto onde o AGENTE o deixou', () =
     assert.equal(r.value.key, `falhas/${FILE}`);
   });
 
-  // Exercício tem o mesmo nome de envio real. Servir o de sandbox seria indistinguível para quem
-  // baixa — e a pessoa concluiria que o banco recebeu um arquivo que nunca saiu daqui.
   it('NÃO procura em `sandbox/` — exercício não é evidência', async () => {
     const s = await setup();
     s.storage.seed(`sandbox/${FILE}`, CONTENT);
@@ -115,8 +104,6 @@ describe('downloadRemittanceFile — a conferência que torna o arquivo evidênc
     );
   });
 
-  // A garantia é sobre o conteúdo, não sobre o nome: um objeto com o nome certo e bytes de outra
-  // remessa é exatamente o caso que o nome sozinho não pega.
   it('um byte a mais já reprova', async () => {
     const s = await setup();
     s.storage.seed(`saida/${FILE}`, CONTENT + ' ');
@@ -147,8 +134,6 @@ describe('downloadRemittanceFile — o que ele recusa antes de tocar o bucket', 
     assert.equal(r.error, 'remittance-not-found');
   });
 
-  // Remessa existe, objeto não está em nenhum prefixo conhecido. Não é defeito nosso — pode ser de
-  // antes deste bucket — e por isso é 404, não 503.
   it('objeto ausente em todos os prefixos é `remittance-file-not-found`', async () => {
     const s = await setup();
 
@@ -159,13 +144,9 @@ describe('downloadRemittanceFile — o que ele recusa antes de tocar o bucket', 
   });
 });
 
-// #785 — "arquivo antigo" e "o agente mudou de prefixo" saíam pela MESMA porta, e as ações são
-// opostas: no primeiro não há nada a fazer, no segundo a fronteira mudou e alguém precisa olhar. A
-// pergunta que expôs isto veio do van-agent: *"alguém consegue distinguir?"*.
 describe('downloadRemittanceFile — distingue expurgo normal de fronteira quebrada', () => {
   it('prefixo desconhecido no bucket vira erro PRÓPRIO, não "não encontrado"', async () => {
     const s = await setup();
-    // O agente passou a depositar noutro lugar. O objeto existe; o contrato é que mudou.
     s.storage.seed(`enviados/${FILE}`, CONTENT);
 
     const r = await s.run(s.id);
@@ -178,11 +159,8 @@ describe('downloadRemittanceFile — distingue expurgo normal de fronteira quebr
     );
   });
 
-  // A guarda contra consertar demais: ao ganhar o caso novo, o antigo não pode ser absorvido por
-  // ele. Se os dois voltarem a responder a mesma coisa, o defeito da #785 volta invertido.
   it('bucket sem prefixo estranho continua respondendo `remittance-file-not-found`', async () => {
     const s = await setup();
-    // Objetos existem, todos em prefixo do contrato — só não há o arquivo desta remessa.
     s.storage.seed(`processados/OUTRA.REM`, CONTENT);
     s.storage.seed(`status/OUTRA.REM.json`, '{}');
 
@@ -192,8 +170,6 @@ describe('downloadRemittanceFile — distingue expurgo normal de fronteira quebr
     assert.equal(r.error, 'remittance-file-not-found');
   });
 
-  // `sandbox/` é prefixo do contrato: não é procurado para servir o arquivo (exercício não é
-  // evidência), mas a presença dele NÃO é divergência de fronteira.
   it('objeto em `sandbox/` não é achado nem acusado como prefixo estranho', async () => {
     const s = await setup();
     s.storage.seed(`sandbox/${FILE}`, CONTENT);
@@ -215,8 +191,6 @@ describe('downloadRemittanceFile — distingue expurgo normal de fronteira quebr
     assert.equal(r.value.key, `saida/${FILE}`);
   });
 
-  // Inferir divergência a partir de erro de rede inventaria um incidente de fronteira — e mandaria
-  // alguém investigar o agente por causa de um bucket momentaneamente fora do ar.
   it('bucket indisponível NUNCA vira "prefixo mudou"', async () => {
     const s = await setup();
     const storage = {
@@ -227,7 +201,7 @@ describe('downloadRemittanceFile — distingue expurgo normal de fronteira quebr
     const r = await downloadRemittanceFile({
       remittances: s.remittances,
       storage,
-      hashContent: fakeHash,
+      contentHasher: { sha256HexOfText: fakeHash },
     })(s.id);
 
     assert.ok(isErr(r));

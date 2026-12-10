@@ -1,21 +1,3 @@
-/**
- * DASH-F4 (widget "Realizado x Previsto mensal" do Dashboard · parte do #112) — W0 RED · rollup puro.
- *
- * Testa a FUNCAO PURA `foldMonthly(planned, realized, year)` — o coracao do widget. Recebe as DUAS
- * fontes planas (ja lidas via public-api, ADR-0006):
- *   - `planned`  : orcado (subcategoria x mes 1..12) — grade de 12 garantida pelo budget-plans.
- *   - `realized` : realizado/provisionado (subcategoria x mes 'YYYY-MM') — S5 do #502.
- * e devolve EXATAMENTE 12 pontos (mes 1..12 ascendente), cada um com `{ month, expectedCents,
- * realizedCents }`. So `realizedCents` do realized entra (o `provisionedCents` e IGNORADO — decisao
- * da P.O.: Previsto = orcado do budget-plans, nao o provisionado do financial).
- *
- * DEVE FALHAR em W0: `dashboard-realized-read.from-sources.ts` (que exporta `foldMonthly`) ainda NAO
- * existe — o import de topo quebra (ERR_MODULE_NOT_FOUND) e TODO este arquivo fica vermelho. RED pelo
- * motivo certo. Roda no `pnpm test` PURO (funcao pura, zero DB).
- *
- * ASCII puro. Codigo EN, comentarios PT-BR.
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 
@@ -107,7 +89,6 @@ describe('reports/dashboard-realized - foldMonthly (rollup mensal puro)', () => 
     const chart = foldMonthly([], [realized('2026-04', SUB1, 100, 99999)], 2026);
     const apr = chart.find((p) => p.month === 4)!;
     assert.equal(apr.realizedCents, 100);
-    // provisioned nunca entra em lugar nenhum do ponto.
     assert.deepEqual(Object.keys(apr).sort(), ['expectedCents', 'month', 'realizedCents']);
   });
 

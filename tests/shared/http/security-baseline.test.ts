@@ -1,13 +1,3 @@
-/**
- * CORE-HTTP-SECURITY-BASELINE — W0 (RED)
- *
- * Cobre CA1-CA6 da 001-spec. DEVE FALHAR em W0:
- *   - `buildLoggerOptions` ainda nao existe em `#src/shared/http/app.ts`;
- *   - `HttpConfig`/`readHttpConfig` ainda nao expoem trustProxy/requestTimeout/keepAliveTimeout;
- *   - `buildApp` ainda nao seta requestTimeout nem o header cache-control em /api/v2.
- * GREEN quando o W1 entregar o hardening. CA7 (regressao) fica em bootstrap.test.ts. ASCII puro.
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 import type { FastifyPluginAsync } from 'fastify';
@@ -98,8 +88,6 @@ describe('CORE-HTTP-SECURITY-BASELINE — app hardening', () => {
 
   it('CA5: keepAliveTimeout repassado ao Fastify (initialConfig)', async () => {
     const app = await buildApp();
-    // initialConfig expõe keepAliveTimeout; requestTimeout é coberto pelo unit de config acima
-    // (Fastify não publica requestTimeout em initialConfig).
     assert.equal(app.initialConfig.keepAliveTimeout, 72000);
     await app.close();
   });

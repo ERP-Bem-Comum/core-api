@@ -1,7 +1,3 @@
-// Os critérios de aceite da #753 — o que tem direito de ser processado do prefixo de retorno.
-//
-// A triagem é função pura, então estes testes não simulam bucket nenhum: montam envelopes e objetos
-// e afirmam o balde. O que exige storage é a fatia seguinte (listar, ler, hashear).
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 
@@ -56,8 +52,6 @@ describe('van-return-triage — o que tem direito de entrar (#753)', () => {
 
   it('CA4: hash divergente impede o processamento e é reportado', () => {
     const t = triageVanReturns([object(KEY_A, HASH_B)], [reception({ sha256: HASH_A })]);
-    // O hash ESPERADO acompanha o motivo: sem os dois lados, "divergiu" não distingue arquivo
-    // alterado de envelope apontando para outro objeto — e a ação do operador é outra em cada caso.
     assert.deepEqual(t.quarantined, [
       { key: KEY_A, reason: 'hash-mismatch', expectedSha256: HASH_A },
     ]);
@@ -72,7 +66,6 @@ describe('van-return-triage — o que tem direito de entrar (#753)', () => {
     assert.deepEqual(t.quarantined, [{ key: KEY_A, reason: 'origin-not-logged' }]);
   });
 
-  // A correção que o van-agent trouxe no PR #12, e que muda o CA5 escrito na issue.
   describe('quando o log do ciclo NÃO foi lido, o agente não sabe', () => {
     const semLog = reception({ correlated: false, cycleLogRead: false });
 
@@ -90,9 +83,6 @@ describe('van-return-triage — o que tem direito de entrar (#753)', () => {
       assert.deepEqual(t.unlogged, [KEY_A]);
     });
 
-    // O motivo de não quarentenar: o gatilho mais provável é configuração, não arquivo suspeito.
-    // Com o glob errado, TODO retorno sai assim — e represar pagamento confirmado por causa de um
-    // padrão de log é o mais caro dos dois erros.
     it('vale para a fila inteira, que é o caso do glob mal configurado', () => {
       const outra = 'retorno/PAG_000000.20260819120000_0002.RET';
       const t = triageVanReturns(
@@ -105,13 +95,9 @@ describe('van-return-triage — o que tem direito de entrar (#753)', () => {
     });
   });
 
-  // P3 do van-agent: o nome é opaco, colisão gera chave desempatada. Casar por nome perde objeto.
   it('casa por CHAVE, não por nome do arquivo', () => {
     const desempatada = `${KEY_A}.1`;
-    const t = triageVanReturns(
-      [object(desempatada, HASH_A)],
-      [reception({ key: desempatada })], // mesmo fileName, chave diferente
-    );
+    const t = triageVanReturns([object(desempatada, HASH_A)], [reception({ key: desempatada })]);
     assert.deepEqual(
       t.processable.map((p) => p.key),
       [desempatada],
@@ -119,8 +105,6 @@ describe('van-return-triage — o que tem direito de entrar (#753)', () => {
     );
   });
 
-  // Envelope de versão anterior ao PR #12 não traz `recepcao`. Para quem consome, "sem prova de
-  // origem" é o mesmo que não ter envelope — e o default seguro é quarentena, nunca processamento.
   it('envelope sem proveniência não autoriza processamento', () => {
     const antigo: VanStatus = {
       kind: 'reception',
@@ -135,8 +119,6 @@ describe('van-return-triage — o que tem direito de entrar (#753)', () => {
     assert.deepEqual(t.quarantined, [{ key: KEY_A, reason: 'missing-provenance' }]);
   });
 
-  // Envelope de remessa não é prova de recepção — se entrasse no índice, um status de transmissão
-  // autorizaria processar um arquivo de retorno.
   it('ignora envelopes que não são de recepção', () => {
     const remessa: VanStatus = {
       kind: 'remittance',

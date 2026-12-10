@@ -1,19 +1,12 @@
-// Adapter Drizzle de PasswordResetTokenRepository (modulo auth, BE-REC-003). Espelha refresh-token-repository.
-//
-//   1. Sem Clock — o token carrega seus instantes (requested_at/expires_at/used_at).
-//   2. Upsert por id: SELECT FOR UPDATE -> UPDATE (so used_at no consume) ou INSERT. ADR-0020 — sem ODKU.
-//   3. findByTokenHash: WHERE token_hash=? (auth_pr_token_hash_idx UNIQUE, type=const) via safe().
-//   4. findUnusedByUserId: WHERE user_id=? AND used_at IS NULL (and()+isNull()) via safe().
-//
-// ADR-0020: sem ON DUPLICATE KEY. ADR-0014: so auth_*. Boundary: try/catch -> Result.
-
 import { and, eq, isNull } from 'drizzle-orm';
-import process from 'node:process';
 
 import { type Result, ok, err } from '../../../../../shared/primitives/result.ts';
+import { recordEvent, recordFailure } from '../../../../../shared/observability/event-log.ts';
 import type {
+  PasswordResetTokenCreateError,
   PasswordResetTokenRepository,
   PasswordResetTokenRepositoryError,
+  PasswordResetTokenSaveError,
   PasswordResetOutboxMessage,
 } from '../../../domain/session/password-reset-token-repository.ts';
 import type { PasswordResetToken } from '../../../domain/session/password-reset-token.ts';
@@ -24,6 +17,10 @@ import {
   passwordResetTokenToInsert,
 } from '../mappers/password-reset-token.mapper.ts';
 import { appendOutboxInTx } from './outbox-repository.drizzle.ts';
+import { isCollisionOn, matchedRowsOf } from './write-outcome.ts';
+
+const PASSWORD_RESET_PRIMARY_KEY = 'auth_password_reset.PRIMARY';
+const LOG_SCOPE = 'password-reset-repo';
 
 const safe = async <T>(
   ctx: string,
@@ -32,7 +29,7 @@ const safe = async <T>(
   try {
     return ok(await op());
   } catch (cause) {
-    process.stderr.write(`[password-reset-repo:${ctx}] ${String(cause)}\n`);
+    recordFailure(LOG_SCOPE, ctx, cause);
     return err('password-reset-token-repo-unavailable');
   }
 };
@@ -42,14 +39,20 @@ const build = (
 ): Result<PasswordResetToken, PasswordResetTokenRepositoryError> => {
   const r = passwordResetTokenFromRow(row);
   if (!r.ok) {
-    process.stderr.write(`[password-reset-repo:mapper] ${r.error.tag}\n`);
+    recordEvent({
+      level: 'error',
+      scope: LOG_SCOPE,
+      event: 'mapper-rejected-row',
+      message: 'O mapeamento rejeitou a linha lida do banco',
+      fields: { tag: r.error.tag },
+    });
     return err('password-reset-token-repo-unavailable');
   }
   return ok(r.value);
 };
 
 export const createDrizzlePasswordResetTokenStore = (
-  handle: AuthMysqlHandle, // eslint-disable-line @typescript-eslint/prefer-readonly-parameter-types
+  handle: AuthMysqlHandle,
 ): Readonly<{ repository: PasswordResetTokenRepository }> => {
   const { db, schema } = handle;
 
@@ -94,66 +97,60 @@ export const createDrizzlePasswordResetTokenStore = (
       return tokens;
     });
 
-  // Upsert do token DENTRO de uma tx ja aberta (reusado por save e saveWithEvents).
-  // SELECT FOR UPDATE -> UPDATE (so used_at) ou INSERT. ADR-0020 — sem ON DUPLICATE KEY.
-  const upsertTokenInTx = async (
-    // eslint-disable-next-line @typescript-eslint/prefer-readonly-parameter-types
-    tx: Parameters<Parameters<typeof db.transaction>[0]>[0],
+  const create = async (
     token: PasswordResetToken,
-  ): Promise<void> => {
-    const existing = await tx
-      .select({ id: schema.authPasswordReset.id })
-      .from(schema.authPasswordReset)
-      .where(eq(schema.authPasswordReset.id, token.id as unknown as string))
-      .for('update');
+  ): Promise<Result<void, PasswordResetTokenCreateError>> => {
+    try {
+      await db.insert(schema.authPasswordReset).values(passwordResetTokenToInsert(token));
+      return ok(undefined);
+    } catch (cause) {
+      if (isCollisionOn(cause, PASSWORD_RESET_PRIMARY_KEY)) {
+        return err('password-reset-token-already-exists');
+      }
+      recordFailure(LOG_SCOPE, 'create', cause);
+      return err('password-reset-token-repo-unavailable');
+    }
+  };
 
-    if (existing.length > 0) {
-      // UPDATE toca só used_at (único campo do ciclo de vida; o resto é imutável após emissão).
-      await tx
-        .update(schema.authPasswordReset)
-        .set({ usedAt: token.usedAt })
-        .where(eq(schema.authPasswordReset.id, token.id as unknown as string));
-    } else {
-      await tx.insert(schema.authPasswordReset).values(passwordResetTokenToInsert(token));
+  const createWithEvents = async (
+    token: PasswordResetToken,
+    events: readonly PasswordResetOutboxMessage[],
+  ): Promise<Result<void, PasswordResetTokenCreateError>> => {
+    try {
+      await db.transaction(async (tx) => {
+        await tx.insert(schema.authPasswordReset).values(passwordResetTokenToInsert(token));
+        await appendOutboxInTx(tx, schema, events);
+      });
+      return ok(undefined);
+    } catch (cause) {
+      if (isCollisionOn(cause, PASSWORD_RESET_PRIMARY_KEY)) {
+        return err('password-reset-token-already-exists');
+      }
+      recordFailure(LOG_SCOPE, 'createWithEvents', cause);
+      return err('password-reset-token-repo-unavailable');
     }
   };
 
   const save = async (
     token: PasswordResetToken,
-  ): Promise<Result<void, PasswordResetTokenRepositoryError>> => {
+  ): Promise<Result<void, PasswordResetTokenSaveError>> => {
     try {
-      await db.transaction(async (tx) => {
-        await upsertTokenInTx(tx, token);
-      });
+      const result = await db
+        .update(schema.authPasswordReset)
+        .set({ usedAt: token.usedAt })
+        .where(eq(schema.authPasswordReset.id, token.id as unknown as string));
+      if (matchedRowsOf(result) === 0) return err('password-reset-token-not-found');
       return ok(undefined);
     } catch (cause) {
-      process.stderr.write(`[password-reset-repo:save] ${String(cause)}\n`);
-      return err('password-reset-token-repo-unavailable');
-    }
-  };
-
-  // AUTH-DOMAIN-OUTBOX (ADR-0047): salva o token E grava os eventos no auth_outbox na MESMA
-  // transacao (atomicidade — ADR-0015). Se qualquer passo lancar, o Drizzle faz rollback de
-  // tudo — token e evento somem juntos (sem token orfao sem evento, nem evento orfao sem token).
-  const saveWithEvents = async (
-    token: PasswordResetToken,
-    events: readonly PasswordResetOutboxMessage[],
-  ): Promise<Result<void, PasswordResetTokenRepositoryError>> => {
-    try {
-      await db.transaction(async (tx) => {
-        await upsertTokenInTx(tx, token);
-        await appendOutboxInTx(tx, schema, events);
-      });
-      return ok(undefined);
-    } catch (cause) {
-      process.stderr.write(`[password-reset-repo:saveWithEvents] ${String(cause)}\n`);
+      recordFailure(LOG_SCOPE, 'save', cause);
       return err('password-reset-token-repo-unavailable');
     }
   };
 
   const repository: PasswordResetTokenRepository = {
+    create,
+    createWithEvents,
     save,
-    saveWithEvents,
     findByTokenHash,
     findUnusedByUserId,
   };

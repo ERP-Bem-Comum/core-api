@@ -5,10 +5,6 @@ import * as Period from '#src/shared/kernel/period.ts';
 import type { PeriodError } from '#src/shared/kernel/period.ts';
 import * as PlainDate from '#src/shared/kernel/plain-date.ts';
 
-// Parse compartilhado do valor original + período de um contrato (create / create-pending).
-// Extraído para eliminar a duplicação entre os use cases de cadastro — a regra de
-// negócio (valor ≠ 0, cronologia do período) permanece no domínio (`Contract.create*`).
-
 export type ContractInputParseError =
   | 'create-contract-invalid-period-start'
   | 'create-contract-invalid-period-end'

@@ -1,16 +1,3 @@
-/**
- * Use case `issueCollaboratorInvite` (US5 + PARTNERS-INVITE-DOMAIN-EVENT / ADR-0047) — emite o
- * convite de autocadastro.
- *
- * Composto na ROTA após `registerCollaborator` ter sucesso (não dentro do register, p/ não
- * disparar convite em `importCollaborators`). `mint` (CSPRNG) → persiste só o `tokenHash` →
- * emite o evento de dominio `CollaboratorInvited` no `par_email_outbox` na MESMA transacao do save
- * (atomicidade — ADR-0015, via `inviteRepo.saveWithEvents`). O e-mail e enviado pelo CONSUMIDOR
- * (worker email-dispatch), NAO mais por um mailer sincrono aqui (ADR-0047 — atomicidade do disparo).
- * `autocadastroBaseUrl` vem de config confiável do servidor (NUNCA header `Host` — anti
- * Host-Header-Injection). Tempo via `Clock`.
- */
-
 import type { Result } from '#src/shared/index.ts';
 import type { Clock } from '#src/shared/ports/clock.ts';
 import * as InviteToken from '#src/modules/partners/domain/collaborator/invite-token.ts';
@@ -39,7 +26,7 @@ type Deps = Readonly<{
   inviteRepo: CollaboratorInviteTokenRepository;
   minter: CollaboratorInviteTokenMinter;
   clock: Clock;
-  autocadastroBaseUrl: string;
+  inviteUrlFor: (token: string) => string;
   inviteTtlDays: number;
 }>;
 
@@ -61,16 +48,10 @@ export const issueCollaboratorInvite =
     });
     if (!token.ok) return token;
 
-    const url = new URL(deps.autocadastroBaseUrl);
-    url.searchParams.set('token', secret.token);
-
-    // Emite o evento de dominio CollaboratorInvited na MESMA tx do save do invite-token: ambos
-    // persistem ou nenhum (atomicidade — ADR-0015). O envio do e-mail e responsabilidade do
-    // consumidor (worker email-dispatch), nao deste use case.
     const event = collaboratorInvitedMessage({
       collaboratorId: String(cmd.collaboratorId),
       email: cmd.email,
-      autocadastroUrl: url.toString(),
+      autocadastroUrl: deps.inviteUrlFor(secret.token),
       recipientName: cmd.recipientName,
       occurredAt: now,
     });

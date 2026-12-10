@@ -1,10 +1,12 @@
 import { and, asc, desc, eq, like, or, sql, type SQL } from 'drizzle-orm';
 import { type Result, ok, err } from '#src/shared/primitives/result.ts';
-import process from 'node:process';
+import { recordFailure } from '#src/shared/observability/event-log.ts';
+import { isDuplicateEntry } from '#src/shared/persistence/driver-error.ts';
 import type { Program } from '#src/modules/programs/domain/program/types.ts';
 import type {
   ProgramRepository,
   ProgramRepositoryError,
+  ProgramSaveError,
   ListProgramsQuery,
   ProgramPage,
 } from '#src/modules/programs/domain/program/repository.ts';
@@ -13,6 +15,8 @@ import * as schema from '../schemas/mysql.ts';
 import { programToInsert, programFromRow } from '../mappers/program.mapper.ts';
 import { appendOutboxInTx } from './outbox-repository.drizzle.ts';
 
+const LOG_SCOPE = 'program-repo';
+
 const safe = async <T>(
   ctx: string,
   op: () => Promise<T>,
@@ -20,10 +24,20 @@ const safe = async <T>(
   try {
     return ok(await op());
   } catch (cause) {
-    process.stderr.write(`[program-repo:${ctx}] ${String(cause)}\n`);
+    recordFailure(LOG_SCOPE, ctx, cause);
     return err('program-repo-unavailable');
   }
 };
+
+/**
+ * Linhas que o `WHERE` de um `UPDATE` casou, alteradas ou não.
+ *
+ * @param result - o que o driver devolveu para o `UPDATE`.
+ * @returns o `affectedRows` do cabeçalho do resultado.
+ * @see tests/modules/programs/adapters/persistence/drizzle-mysql.test.ts
+ */
+const matchedRowsOf = (result: unknown): number =>
+  (result as [{ affectedRows: number }])[0].affectedRows;
 
 const listWhere = (query: ListProgramsQuery): SQL | undefined => {
   const clauses: SQL[] = [];
@@ -51,7 +65,6 @@ const mapRows = (
   return items;
 };
 
-// eslint-disable-next-line @typescript-eslint/prefer-readonly-parameter-types
 export const createDrizzleProgramRepository = (handle: ProgramsMysqlHandle): ProgramRepository => {
   const db = handle.db;
 
@@ -111,8 +124,6 @@ export const createDrizzleProgramRepository = (handle: ProgramsMysqlHandle): Pro
 
     nextProgramNumber: async () =>
       safe('nextProgramNumber', async () => {
-        // MAX+1 gerado pela aplicação (ADR-0020: sem AUTO_INCREMENT em domínio).
-        // UNIQUE em program_number é a rede de segurança final contra corrida.
         const rows = await db
           .select({ max: sql<number | null>`max(${schema.programs.programNumber})` })
           .from(schema.programs);
@@ -120,24 +131,35 @@ export const createDrizzleProgramRepository = (handle: ProgramsMysqlHandle): Pro
         return max + 1;
       }),
 
-    save: async (program, events) =>
-      safe('save', async () => {
+    create: async (program, events) => {
+      try {
         await db.transaction(async (tx) => {
-          const row = programToInsert(program);
-          const existing = await tx
-            .select({ id: schema.programs.id })
-            .from(schema.programs)
-            .where(eq(schema.programs.id, row.id))
-            .for('update');
-
-          if (existing.length > 0) {
-            await tx.update(schema.programs).set(row).where(eq(schema.programs.id, row.id));
-          } else {
-            await tx.insert(schema.programs).values(row);
-          }
-
+          await tx.insert(schema.programs).values(programToInsert(program));
           await appendOutboxInTx(tx, schema, events);
         });
-      }),
+        return ok(undefined);
+      } catch (cause) {
+        if (isDuplicateEntry(cause)) return err('program-repo-conflict');
+        recordFailure(LOG_SCOPE, 'create', cause);
+        return err('program-repo-unavailable');
+      }
+    },
+
+    save: async (program, events): Promise<Result<void, ProgramSaveError>> => {
+      const updated = await safe('save', async () =>
+        db.transaction(async (tx) => {
+          const row = programToInsert(program);
+          const result = await tx
+            .update(schema.programs)
+            .set(row)
+            .where(eq(schema.programs.id, row.id));
+          if (matchedRowsOf(result) === 0) return false;
+          await appendOutboxInTx(tx, schema, events);
+          return true;
+        }),
+      );
+      if (!updated.ok) return updated;
+      return updated.value ? ok(undefined) : err('program-not-found');
+    },
   };
 };

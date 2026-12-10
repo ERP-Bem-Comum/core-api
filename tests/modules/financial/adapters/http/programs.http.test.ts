@@ -1,9 +1,3 @@
-/**
- * W0 RED (020-fin-categorization-ref · US3) — borda HTTP: GET /api/v2/financial/programs.
- * Passthrough do ProgramReadPort (consumo cross-módulo de programs/public-api). Smoke: rota + RBAC.
- * Com `reference:read` → 200 com [{id,name}]; sem a permissão → 403. (FR-003 / contracts.)
- */
-
 import { describe, it, before, after } from 'node:test';
 import { strict as assert } from 'node:assert';
 import type { preHandlerAsyncHookHandler } from 'fastify';

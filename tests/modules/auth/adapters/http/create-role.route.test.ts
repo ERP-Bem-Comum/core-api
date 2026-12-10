@@ -1,11 +1,3 @@
-/**
- * W0 (RED) - AUTH-CREATE-ROLE: POST /api/v1/roles (US5 spec 006).
- *
- * DEVE FALHAR em W0 - a rota de criacao ainda nao existe. Driver memory; fastify.inject.
- * Permission de hook: role:create. Cobre 201 { id }, 409 (nome duplicado), 422 (permissao fora
- * do catalogo / nome vazio), 403 (sem role:create) e 401 (sem token). ASCII puro.
- */
-
 import { describe, it, before, after } from 'node:test';
 import { strict as assert } from 'node:assert';
 
@@ -117,7 +109,6 @@ describe('AUTH-CREATE-ROLE — POST /api/v1/roles', () => {
     const body = res.json() as { id: string };
     assert.equal(typeof body.id, 'string');
     assert.ok(body.id.length > 0);
-    // HTTP-LOCATION-HEADER-201: 201 traz Location apontando para o recurso criado.
     assert.equal(res.headers.location, `/api/v1/roles/${body.id}`);
   });
 

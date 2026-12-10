@@ -1,15 +1,6 @@
 import { type Result, ok, err } from '#src/shared/primitives/result.ts';
 import type { Brand } from '#src/shared/primitives/brand.ts';
 
-// Padrão D (entrevista 0001 §B DO§8): module-as-namespace.
-// Consumir com `import * as State from '#src/modules/partners/domain/geography/state.ts'`.
-//
-// Catálogo read-only das Unidades Federativas (ADR-0031 §3 + decisão D7: seed estático,
-// não CRUD). As 27 UFs são dado de referência IBGE estável — constante de domínio, sem
-// tabela nem persistência. `StateAbbreviation` só é válida se pertencer ao conjunto.
-//
-// NÃO expõe `generate` — UF não é gerada, é selecionada do catálogo fixo.
-
 export type StateAbbreviation = Brand<string, 'StateAbbreviation'>;
 export type StateError = 'invalid-state';
 
@@ -18,7 +9,6 @@ export type BrazilianState = Readonly<{
   name: string;
 }>;
 
-// 26 estados + Distrito Federal, ordenados por sigla. Nomes em PT (dado real).
 const CATALOG: readonly Readonly<{ abbreviation: string; name: string }>[] = [
   { abbreviation: 'AC', name: 'Acre' },
   { abbreviation: 'AL', name: 'Alagoas' },

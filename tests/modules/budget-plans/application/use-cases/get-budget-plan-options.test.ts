@@ -1,11 +1,3 @@
-/**
- * BGP-PLAN-CRUD — W0 (RED) — use case getBudgetPlanOptions (issue #315, CA5).
- *
- * DECISÃO DE CONTRATO (000-request.md): diverge do legado de propósito — a CA
- * da issue pede programas/anos/redes para a tela de criação (o legado retornava
- * planos APROVADOS). years = anos distintos dos planos ∪ {anoCorrente, anoCorrente+1}.
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 import { isOk } from '#src/shared/index.ts';
@@ -23,7 +15,6 @@ describe('getBudgetPlanOptions', () => {
     const r = await getBudgetPlanOptions(makeDeps())();
     assert.ok(isOk(r));
 
-    // Programas: só os ativos do catálogo (inativo fica de fora do select).
     const abbreviations = r.value.programs.map((p) => p.abbreviation).sort();
     assert.deepEqual(abbreviations, ['ETI', 'PARC']);
     const eti = r.value.programs.find((p) => p.abbreviation === 'ETI');
@@ -31,10 +22,8 @@ describe('getBudgetPlanOptions', () => {
     assert.equal(eti.ref, PROGRAM_ETI_REF);
     assert.equal(eti.name, 'Ensino em Tempo Integral');
 
-    // Anos: clock fixo em 2026 -> ano corrente e seguinte, sem planos ainda.
     assert.deepEqual(r.value.years, [2026, 2027]);
 
-    // Redes: estados e municípios parceiros com discriminador kind.
     const state = r.value.redes.find((n) => n.kind === 'state');
     assert.ok(state);
     assert.equal(state.ref, STATE_CE_REF);

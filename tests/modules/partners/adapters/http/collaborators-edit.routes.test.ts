@@ -1,11 +1,3 @@
-/**
- * COLLABORATORS-HTTP-EDIT — W0 (RED) — PUT /api/v1/collaborators/:id com RBAC elevado.
- *
- * DEVE FALHAR: PUT, `editCollaborator` no composition, `hasPermission` no CollaboratorsHttpHooks e
- * `updateCollaboratorBodySchema` ainda não existem. GREEN no W1. Vital = cpf; email não-vital (único →
- * 409). PUT edita os 7 cadastrais (pessoais preservados). POST→PUT no mesmo writer (memory).
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 
@@ -41,7 +33,6 @@ const body = (over: Record<string, unknown> = {}) => ({
   ...over,
 });
 
-// #1029: port do auth injetado — qualquer usuário autenticado resolve para este nome.
 const EDITOR_NAME = 'Ana Revisora';
 const fakeAuthUserReadPort = {
   getUserName: (id: string) => Promise.resolve(ok({ id, name: EDITOR_NAME })),
@@ -217,7 +208,6 @@ describe('COLLABORATORS-HTTP-EDIT — PUT /api/v1/collaborators/:id', () => {
   });
 });
 
-// #1029 — banco/PIX no PUT. Os migrados do legado vieram sem; incluir e trocar passam por aqui.
 describe('COLLABORATORS-HTTP-EDIT — banco/PIX no PUT (#1029)', () => {
   const BANK = { bank: '237', agency: '1234', accountNumber: '56789', checkDigit: '0' };
   const PIX = { keyType: 'email', key: 'maria@bemcomum.org' };
@@ -280,7 +270,6 @@ describe('COLLABORATORS-HTTP-EDIT — banco/PIX no PUT (#1029)', () => {
     const fields = (await historyOf(partnersDeps, id)).map((e) => e.fieldName);
     assert.deepEqual(fields, ['role']);
 
-    // Prova de que o dado ficou: trocar só o DV agora registra antes = o banco original.
     await put(
       app,
       token,
@@ -314,9 +303,6 @@ describe('COLLABORATORS-HTTP-EDIT — banco/PIX no PUT (#1029)', () => {
   });
 });
 
-// #1053 — Território no PUT. Território pode ser SUBSTITUÍDO, nunca APAGADO (decisão da P.O.).
-// A captura PUT→diff→histórico é inspecionada via `listCollaboratorHistory` (porta compartilhada,
-// escrita pelo PUT). O export CSV é coberto ponta a ponta em `collaborators-history.routes.test.ts`.
 describe('COLLABORATORS-HTTP-EDIT — território no PUT (#1053)', () => {
   const CE = { uf: 'CE', municipality: 'Fortaleza' };
   const SP = { uf: 'SP', municipality: 'Campinas' };
@@ -352,7 +338,7 @@ describe('COLLABORATORS-HTTP-EDIT — território no PUT (#1053)', () => {
   it('CA: sem → com território → 200 e historico_antes vazio (valueBefore null)', async () => {
     const { app, teardown, partnersDeps } = await makeApp();
     const token = await login(app, WRITER_EMAIL);
-    const id = await create(app, token, {}); // criado sem território
+    const id = await create(app, token, {});
     const res = await put(app, token, id, body({ territory: CE }));
     assert.equal(res.statusCode, 200, res.body);
 
@@ -366,11 +352,11 @@ describe('COLLABORATORS-HTTP-EDIT — território no PUT (#1053)', () => {
     const { app, teardown, partnersDeps } = await makeApp();
     const token = await login(app, WRITER_EMAIL);
     const id = await create(app, token, { territory: CE });
-    assert.equal((await put(app, token, id, body({ role: 'Coord.' }))).statusCode, 200); // ausente
+    assert.equal((await put(app, token, id, body({ role: 'Coord.' }))).statusCode, 200);
     assert.equal(
       (await put(app, token, id, body({ role: 'Coord.', territory: null }))).statusCode,
       200,
-    ); // null
+    );
     const fields = (await historyOf(partnersDeps, id)).map((e) => e.fieldName);
     assert.ok(
       !fields.includes('territory'),
@@ -411,7 +397,7 @@ describe('COLLABORATORS-HTTP-EDIT — território no PUT (#1053)', () => {
   it('CA: zerar os dois SEM território gravado → 200 (mantém null), sem linha', async () => {
     const { app, teardown, partnersDeps } = await makeApp();
     const token = await login(app, WRITER_EMAIL);
-    const id = await create(app, token, {}); // criado sem território
+    const id = await create(app, token, {});
     const res = await put(app, token, id, body({ territory: { uf: '', municipality: '' } }));
     assert.equal(res.statusCode, 200, res.body);
     const fields = (await historyOf(partnersDeps, id)).map((e) => e.fieldName);
@@ -463,7 +449,6 @@ describe('COLLABORATORS-HTTP-EDIT — RG, nascimento e raça preenchidos uma vez
     return r.value;
   };
 
-  // Caso real: cadastro completado com os três em branco.
   const createCompleteWithout = async (
     app: Awaited<ReturnType<typeof buildApp>>,
     token: string,
@@ -509,7 +494,6 @@ describe('COLLABORATORS-HTTP-EDIT — RG, nascimento e raça preenchidos uma vez
     assert.equal((await put(app, token, id, body(FILLED))).statusCode, 200);
     const before = (await historyOf(partnersDeps, id)).length;
 
-    // O PUT é total: o front reenvia o que leu — não pode virar recusa nem linha de histórico.
     assert.equal((await put(app, token, id, body(FILLED))).statusCode, 200);
     assert.equal((await historyOf(partnersDeps, id)).length, before);
 
@@ -546,7 +530,6 @@ describe('COLLABORATORS-HTTP-EDIT — RG, nascimento e raça preenchidos uma vez
       body({ role: 'Coordenadora', rg: null, dateOfBirth: null, race: null }),
     );
     assert.equal(res.statusCode, 200, res.body);
-    // Se `null` tivesse apagado, o reenvio do valor original voltaria a gravar (sem 409).
     const swap = await put(app, token, id, body({ race: 'BRANCO' }));
     assert.equal(swap.statusCode, 409, swap.body);
     const fields = (await historyOf(partnersDeps, id)).map((e) => e.fieldName);
@@ -609,7 +592,6 @@ describe('#1072 — dado pessoal normalizado e "preenche uma vez" em todo comand
 
     const completed = await patchComplete(app, token, id, {});
     assert.equal(completed.statusCode, 200, completed.body);
-    // Se o complete tivesse apagado o RG, o PUT abaixo preencheria (200) em vez de recusar.
     const swap = await put(app, token, id, body({ rg: '999' }));
     assert.equal(swap.statusCode, 409, swap.body);
     assert.equal((await put(app, token, id, body({ rg: '123' }))).statusCode, 200);
@@ -655,7 +637,6 @@ describe('#1072 — dado pessoal normalizado e "preenche uma vez" em todo comand
     const blank = await put(app, token, id, body({ dateOfBirth: '' }));
     assert.equal(blank.statusCode, 200, blank.body);
     assert.equal((await historyOf(partnersDeps, id)).length, before);
-    // Se '' tivesse apagado, a troca abaixo preencheria (200) em vez de recusar.
     assert.equal((await put(app, token, id, body({ dateOfBirth: '1991-01-01' }))).statusCode, 409);
     await teardown();
   });
@@ -674,8 +655,6 @@ describe('#1072 — dado pessoal normalizado e "preenche uma vez" em todo comand
       assert.equal(res.statusCode, 400, `${String(dateOfBirth)}: ${res.body}`);
     }
 
-    // Abaixo do piso do DATETIME: o domínio recusa (422), em vez do MySQL recusar e virar 503.
-    // '0050' é o caso traiçoeiro: `Date.UTC(50, …)` vira 1950 — teria passado como data válida.
     for (const dateOfBirth of ['0500-01-01', '0050-01-01']) {
       const ancient = await put(app, token, id, body({ dateOfBirth }));
       assert.equal(ancient.statusCode, 422, `${dateOfBirth}: ${ancient.body}`);

@@ -1,10 +1,3 @@
-/**
- * Use case `editCollaborator` — edição cadastral (PUT total) com RBAC do campo vital (CPF).
- * Espelha `editSupplier`/`editFinancier`. Vital = cpf (exige canEditSensitive). Email é
- * não-vital, mas único: mudança para um já usado → `edit-collaborator-email-duplicate` (409),
- * independente da permissão. Regra no use case (usa o writer).
- */
-
 import { type Result, ok, err } from '#src/shared/index.ts';
 import type { Clock } from '#src/shared/ports/clock.ts';
 import * as CollaboratorId from '#src/modules/partners/domain/collaborator/collaborator-id.ts';
@@ -31,7 +24,7 @@ import type { PwdInput } from '#src/modules/partners/domain/collaborator/pwd.ts'
 export type EditCollaboratorCommand = Readonly<{
   collaboratorId: string;
   canEditSensitive: boolean;
-  /** Usuário autenticado que edita — autor das linhas de histórico (#1029). */
+  /** Usuário autenticado que edita — autor das linhas de histórico. */
   changedByUserId: string;
   name: string;
   email: string;
@@ -40,10 +33,10 @@ export type EditCollaboratorCommand = Readonly<{
   role: string;
   startOfContract: Date;
   employmentRelationship: string;
-  /** #1029: ausente ou `null` mantém o gravado; objeto valida e substitui. */
+  /** Ausente ou `null` mantém o gravado; objeto valida e substitui. */
   bankAccount?: BankAccountInput | null | undefined;
   pixKey?: PixKeyInput | null | undefined;
-  /** #1053: ausente ou `null` mantém o gravado; objeto substitui; esvaziar território gravado recusa. */
+  /** Ausente ou `null` mantém o gravado; objeto substitui; esvaziar território gravado recusa. */
   territory?: TerritoryInput | null | undefined;
   /** RG, nascimento e raça: ausente/`null` mantém; preenche o que está vazio; trocar o gravado recusa. */
   rg?: string | null | undefined;
@@ -112,7 +105,6 @@ export const editCollaborator =
     if (!edited.ok) return edited;
     const next = edited.value.collaborator;
 
-    // CPF (vital): só super-role altera; re-checa unicidade.
     if (String(current.cpf) !== String(next.cpf)) {
       if (!cmd.canEditSensitive) return err('edit-collaborator-sensitive-forbidden');
       const byCpf = await deps.collaboratorRepo.findByCpf(next.cpf);
@@ -122,7 +114,6 @@ export const editCollaborator =
       }
     }
 
-    // Email (não-vital): único — mudança para um já usado por outro → conflito.
     if (current.email !== next.email) {
       const byEmail = await deps.collaboratorRepo.findByEmail(next.email);
       if (!byEmail.ok) return byEmail;
@@ -134,8 +125,6 @@ export const editCollaborator =
     const saved = await deps.collaboratorRepo.save(next);
     if (!saved.ok) return saved;
 
-    // Audit trail (US4) — diff por campo, consistência forte (logo após o save). Autor (#1029): id
-    // sempre; nome no momento da ação, ou null se o auth não responder (não derruba a edição).
     const userName = await deps.userNameReader.getUserName(cmd.changedByUserId);
     const recorded = await deps.historyRepo.record({
       collaboratorId: cmd.collaboratorId,

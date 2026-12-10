@@ -1,13 +1,3 @@
-// Construtores dos eventos de dominio de e-mail do auth (AUTH-DOMAIN-OUTBOX / ADR-0047).
-//
-// PasswordResetRequested / UserInvited sao eventos de e-mail transacional: o consumidor (fatia
-// 02, notifications) os mapeia em template + envio. Payload AUTOCONTIDO com o necessario para o
-// e-mail (destinatario, link/token de uso unico, nome). EN passado; aggregateType 'User';
-// eventId UUID v4 novo; payload JSON.stringify (sem JSON nativo — ADR-0020).
-//
-// SEGURANCA (ADR-0047 §5): o payload carrega link/token (sensivel). Outbox interno (nao cruza
-// public-api publica — ADR-0006), nao logado. Por isso este modulo monta a string e nunca a loga.
-
 import { newUuid } from '#src/shared/utils/id.ts';
 import type { OutboxMessage } from './ports/outbox.ts';
 

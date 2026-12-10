@@ -1,31 +1,9 @@
-/**
- * #462 — config do serviço one-shot `sync-permissions` no compose.
- *
- * O que o teste trava: `migrate` (schema) → `sync-permissions` (RBAC) → `http`. Sem o elo final, o
- * http subiria com catálogo defasado e responderia 403 mudo — o defeito da issue.
- *
- * ⚠️ A ordem travada aqui é a do **compose, que só vale LOCALMENTE** — ele **não gera os taskdefs**
- * (ADR-0068:28 registra que as VARIÁVEIS DE AMBIENTE de homologação e produção são postas à mão na
- * console da AWS, e que os ambientes são operados por terceiro e provisionados por taskdef; quem
- * escreve o taskdef não está dito ali — ver inquiry-0038 §4). **A ordem em produção não é verificada
- * por nada neste repositório** — é o que torna o 403 mudo possível lá apesar deste teste verde.
- *
- * O manifesto declara a mesma cadeia para a unidade `backend` (`src/deploy/workloads.ts:211`,
- * `dependsOn: ['migrate', 'sync-permissions']`), e é ela que vale como declaração do repositório.
- *
- * Sem subir container: só `docker compose config`, que resolve profiles/secrets/depends_on.
- *
- * Skip-guard (FIN-TEST-INFRA-SKIP-GUARD): pulado sem o plugin `docker compose` no PATH — NUNCA
- * falha por ambiente.
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 import { spawnSync } from 'node:child_process';
 import { resolve, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 
-const HERE = fileURLToPath(new URL('.', import.meta.url));
+const HERE = import.meta.dirname;
 const PROJECT_ROOT = resolve(HERE, '..', '..');
 const COMPOSE_YAML = join(PROJECT_ROOT, 'compose.yaml');
 const SERVICE = 'sync-permissions';
@@ -85,7 +63,6 @@ describe('#462 — serviço sync-permissions no compose', { skip }, () => {
     assert.equal(svc()?.read_only, true, 'hardening do x-job-base perdido');
   });
 
-  // O elo que fecha o #462: sem isto o job existe mas não roda no deploy.
   it('roda DEPOIS do migrate — o schema tem que existir (não migra por conta própria)', () => {
     assert.equal(
       svc()?.depends_on?.['migrate']?.condition,

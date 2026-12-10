@@ -1,16 +1,3 @@
-/**
- * BGP-MEMORY-SEED-CATALOG — W0 (RED) — parser de seed do budget-plans via env (#330).
- *
- * DEVE FALHAR: `parseE2eBudgetPlansSeed` ainda não existe em
- * `budget-plans/adapters/http/e2e-seed.ts`. Espelho de `parseE2eAuthSeed`
- * (`auth/adapters/http/e2e-seed.ts`): guarda dupla `CORE_API_E2E === '1'` +
- * `BUDGET_PLANS_SEED_JSON`; JSON malformado ou shape inválido sob a flag → throw
- * (falha de boot, ambiente controlado dev/test); produção (flag ausente) → undefined.
- *
- * Camada unit (entra no `pnpm test`): o parser é puro, sem I/O — recebe um
- * `Record<string, string | undefined>` no lugar de `process.env`.
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 
@@ -69,7 +56,7 @@ describe('parseE2eBudgetPlansSeed — falha explícita de boot em malformado (CA
       () =>
         parseE2eBudgetPlansSeed({
           CORE_API_E2E: '1',
-          BUDGET_PLANS_SEED_JSON: '{ programs: [', // JSON sintaticamente inválido
+          BUDGET_PLANS_SEED_JSON: '{ programs: [',
         }),
       SyntaxError,
     );

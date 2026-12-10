@@ -21,7 +21,6 @@ import type { DocumentStatus } from '#src/modules/financial/domain/document/type
 import type { CedenteAccount } from '#src/modules/financial/domain/cedente/types.ts';
 import type { PaidPayableView } from '#src/modules/financial/application/ports/payable-reconciliation-view.ts';
 
-// W0 RED: use-cases ainda não existem.
 import { confirmReconciliation } from '#src/modules/financial/application/use-cases/confirm-reconciliation.ts';
 import { undoReconciliation } from '#src/modules/financial/application/use-cases/undo-reconciliation.ts';
 import { searchPaidPayables } from '#src/modules/financial/application/use-cases/search-paid-payables.ts';
@@ -105,8 +104,6 @@ const paidViewOf = (valueCents: number): PaidPayableView => ({
   valueCents,
   dueDate: new Date('2024-05-30T00:00:00.000Z'),
   paymentMethod: 'PIX',
-  // #268: taxonomia de volta na leitura. Sem classificação nestes casos — o que se exercita aqui é
-  // a máquina da conciliação, não a M2.
   kind: 'Parent',
   programRef: null,
   budgetPlanRef: null,
@@ -114,8 +111,6 @@ const paidViewOf = (valueCents: number): PaidPayableView => ({
   categoryRef: null,
   subcategoryRef: null,
 });
-// #127: os eventos são encaminhados PARA DENTRO do repo (`confirm`/`undo`), não mais a um outbox
-// separado. O fake captura o que o use-case passa no 3º argumento — prova o threading dos eventos.
 const fakeReconRepo = (cap: Captured) => ({
   confirm: (
     recon: Reconciliation,
@@ -132,15 +127,12 @@ const fakeReconRepo = (cap: Captured) => ({
     if (events !== undefined) cap.events.push(...events);
     return Promise.resolve(ok(undefined));
   },
-  // #269/US3 + #450: não exercitado nestes testes (sem contrapartida) — stubs para o Pick expandido.
   findActiveByTransaction: (): Promise<Result<Reconciliation | null, never>> =>
     Promise.resolve(ok(null)),
   undoCounterpartOrigin: (): Promise<Result<void, never>> => Promise.resolve(ok(undefined)),
   undoCounterpartDestination: (): Promise<Result<void, never>> => Promise.resolve(ok(undefined)),
 });
-// Período nunca fechado nestes testes (guard R18 do #125 é no-op aqui).
 const openPeriods = { isClosed: (): Promise<Result<boolean, never>> => Promise.resolve(ok(false)) };
-// #269/US3 + #450: sem contrapartida nem por origem nem por destino → o undo segue o caminho normal.
 const noCounterpart = {
   findByOriginReconciliation: (): Promise<Result<null, never>> => Promise.resolve(ok(null)),
   findByMatchedTransaction: (): Promise<Result<null, never>> => Promise.resolve(ok(null)),
@@ -158,7 +150,6 @@ const confirmDeps = (
   cedenteStore: fakeCedente(account),
   periods: openPeriods,
   clock,
-  // M2: inertes — nenhum caso desta suíte manda `taxonomy` no input.
   ...m2DepsStub,
 });
 

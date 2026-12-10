@@ -11,9 +11,9 @@ import type {
 } from '../../domain/budget-plan/repository.ts';
 import type {
   BudgetResultRepository,
-  BudgetResultRepositoryError,
+  BudgetResultSumError,
 } from '../../domain/budget-result/repository.ts';
-import { planTotalCents } from '../read-models/plan-total.ts';
+import { planTotal, type PlanTotalError } from '../read-models/plan-total.ts';
 
 export type ApproveBudgetPlanCommand = Readonly<{ planId: string; updatedByRef: string }>;
 
@@ -24,7 +24,8 @@ export type ApproveBudgetPlanError =
   | 'budget-plan-not-found'
   | BudgetPlanError
   | BudgetPlanRepositoryError
-  | BudgetResultRepositoryError
+  | BudgetResultSumError
+  | PlanTotalError
   | UserRef.UserRefError;
 
 export type ApproveBudgetPlanDeps = Readonly<{
@@ -33,10 +34,6 @@ export type ApproveBudgetPlanDeps = Readonly<{
   clock: Clock;
 }>;
 
-// US4/CA2 — aprova o plano (transição → APROVADO; bloqueia edição via guard de status a jusante).
-// PROMOÇÃO (decisão 2026-07-09): semântica limpa — aprovar o filho o torna a versão vigente; o pai
-// permanece como histórico. NÃO replicamos o `copy` do legado (que apaga+reclona o pai e deixa pai
-// e filho ambos APROVADO com conteúdo duplicado — dívida do legado, descartada de propósito).
 export const approveBudgetPlan =
   (deps: ApproveBudgetPlanDeps) =>
   async (
@@ -55,17 +52,15 @@ export const approveBudgetPlan =
     const approved = BudgetPlan.approve(found.value, deps.clock.now(), actor.value);
     if (!approved.ok) return approved;
 
-    const saved = await deps.planRepo.save(approved.value.plan, []);
-    if (!saved.ok) return saved;
-
-    // #458 — o plano aprovado preserva os orçamentos; o total da response é a soma dos lançamentos.
     const sums = await deps.budgetResultRepo.sumByBudgetIds(
       approved.value.plan.budgets.map((b) => b.id),
     );
     if (!sums.ok) return sums;
+    const total = planTotal(approved.value.plan, sums.value);
+    if (!total.ok) return total;
 
-    return ok({
-      plan: approved.value.plan,
-      totalInCents: planTotalCents(approved.value.plan, sums.value),
-    });
+    const saved = await deps.planRepo.save(approved.value.plan, []);
+    if (!saved.ok) return saved;
+
+    return ok({ plan: approved.value.plan, totalInCents: total.value.cents });
   };

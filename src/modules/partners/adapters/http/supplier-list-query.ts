@@ -1,9 +1,3 @@
-/**
- * Composição de leitura da lista de fornecedores na borda (ADR-0032, transitório).
- * Mapeia a query → `SupplierListFilter`, filtra (reusa `supplierMatchesFilter`), ordena por
- * `name` e pagina. Funções puras. Espelha `collaborator-list-query.ts`.
- */
-
 import type { SupplierReadRecord } from '#src/modules/partners/application/ports/supplier-reader.ts';
 import type { Supplier } from '#src/modules/partners/domain/supplier/types.ts';
 import {
@@ -12,7 +6,6 @@ import {
 } from '#src/modules/partners/application/use-cases/list-suppliers.ts';
 import type { SupplierListQuery } from './supplier-schemas.ts';
 
-// Aceita qualquer query que carregue os 3 campos de filtro (lista e export).
 export const queryToFilter = (
   q: Pick<SupplierListQuery, 'search' | 'active' | 'categories'>,
 ): SupplierListFilter => ({
@@ -21,7 +14,7 @@ export const queryToFilter = (
   ...(q.categories !== undefined ? { categories: q.categories } : {}),
 });
 
-/** Export (US-003): filtra (sem paginar) e ordena por nome; devolve os agregados p/ `suppliersToCsv`. */
+/** Export: filtra (sem paginar) e ordena por nome; devolve os agregados p/ `suppliersToCsv`. */
 export const suppliersForExport = (
   records: readonly SupplierReadRecord[],
   filter: SupplierListFilter,

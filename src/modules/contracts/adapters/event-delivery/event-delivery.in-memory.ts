@@ -1,20 +1,7 @@
 import { ok } from '../../../../shared/primitives/result.ts';
 import type { EventDelivery, ProcessedEvent } from '../../application/ports/event-delivery.ts';
 
-// ─── InMemoryEventDelivery ────────────────────────────────────────────────────
-
-/**
- * Adapter InMemory do EventDelivery.
- *
- * Usado em:
- * - Testes unitários e contratuais (adapter de referência para a suite).
- * - CLI da P.O. com driver `memory`.
- *
- * Acumula todos os eventos entregues em `deliveredEvents()` para inspeção
- * nos testes sem efeitos colaterais externos.
- *
- * Sempre retorna `ok(undefined)` — o InMemory não pode estar indisponível.
- */
+/** Adapter InMemory do EventDelivery. */
 export const InMemoryEventDelivery = (
   consumerId: string,
 ): EventDelivery & { deliveredEvents: () => readonly ProcessedEvent[] } => {

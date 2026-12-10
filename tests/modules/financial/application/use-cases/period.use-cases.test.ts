@@ -1,11 +1,9 @@
-// CA close/export + guard CA4 (#125) — closeReconciliationPeriod, exportReconciliation e o guard
-// period-closed (via recordManualEntry). Adapters in-memory reais.
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 
 import { ok } from '#src/shared/index.ts';
 import { ClockReal } from '#src/shared/adapters/clock-real.ts';
+import { ContentHasherNode } from '#src/shared/adapters/content-hasher-node.ts';
 import * as CedenteAccountId from '#src/modules/financial/domain/cedente/cedente-account-id.ts';
 import { create as createCedente } from '#src/modules/financial/domain/cedente/cedente-account.ts';
 import * as Fitid from '#src/modules/financial/domain/statement/fitid.ts';
@@ -78,7 +76,7 @@ const tx = (raw: string): ParsedTransaction => ({
 
 describe('financial/application/use-cases/close-reconciliation-period', () => {
   it('CA1: período sem pendências → Closed', async () => {
-    const { repo } = statementRepoWith([]); // período vazio → sem pendência
+    const { repo } = statementRepoWith([]);
     const r = await closeReconciliationPeriod({
       periodStore: createInMemoryReconciliationPeriodStore(),
       statements: repo,
@@ -89,7 +87,7 @@ describe('financial/application/use-cases/close-reconciliation-period', () => {
   });
 
   it('CA2: período com transação Pending → period-has-pending-transactions', async () => {
-    const { repo } = statementRepoWith([tx('f0')]); // tx Pending no período
+    const { repo } = statementRepoWith([tx('f0')]);
     const r = await closeReconciliationPeriod({
       periodStore: createInMemoryReconciliationPeriodStore(),
       statements: repo,
@@ -144,10 +142,9 @@ describe('financial — guard period-closed (CA4)', () => {
   it('lançamento manual em período fechado → period-closed', async () => {
     const { repo, store } = statementRepoWith([tx('f0')]);
     const periodStore = createInMemoryReconciliationPeriodStore();
-    // Fecha o período cobrindo a data da transação.
     const closed = await closeReconciliationPeriod({
       periodStore,
-      statements: createInMemoryBankStatementRepository(new Map()), // período "vazio" p/ poder fechar
+      statements: createInMemoryBankStatementRepository(new Map()),
       clock: ClockReal(),
     })({ debitAccountRef: ACCOUNT, periodStart: START, periodEnd: END, closedBy: 'u1' });
     assert.equal(closed.ok, true);
@@ -165,7 +162,7 @@ describe('financial — guard period-closed (CA4)', () => {
     });
     if (!account.ok) throw new Error('setup: cedente');
     const cedenteStore = createInMemoryCedenteAccountStore();
-    await cedenteStore.save(account.value);
+    await cedenteStore.create(account.value);
 
     const txId = [...store.values()][0]?.transactions[0]?.id;
     if (txId === undefined) throw new Error('setup: txId');
@@ -185,7 +182,6 @@ describe('financial — guard period-closed (CA4)', () => {
     if (!r.ok) assert.equal(r.error, 'period-closed');
   });
 
-  // Fecha o período de maio (vazio) e devolve o store já com o período Closed.
   const closedMayStore = async () => {
     const store = createInMemoryReconciliationPeriodStore();
     const r = await closeReconciliationPeriod({
@@ -211,7 +207,7 @@ describe('financial — guard period-closed (CA4)', () => {
     });
     if (!account.ok) throw new Error('setup: cedente');
     const store = createInMemoryCedenteAccountStore();
-    await store.save(account.value);
+    await store.create(account.value);
     return store;
   };
 
@@ -221,7 +217,6 @@ describe('financial — guard period-closed (CA4)', () => {
       'data;tipo;valor;nome;descricao;saldo',
       '2024-05-18;DEBITO;10.00;X;pag;500.00',
     ].join('\n');
-    // Guard de integridade (#160): ACCOUNT deve referenciar um cedente existente p/ chegar ao guard de período.
     const accId = CedenteAccountId.rehydrate(ACCOUNT);
     if (!accId.ok) throw new Error('setup: account id');
     const acc = createCedente({
@@ -235,13 +230,14 @@ describe('financial — guard period-closed (CA4)', () => {
     });
     if (!acc.ok) throw new Error('setup: cedente');
     const cedenteStore = createInMemoryCedenteAccountStore();
-    await cedenteStore.save(acc.value);
+    await cedenteStore.create(acc.value);
     const r = await importBankStatement({
       parser: bankStatementParser,
       repo: createInMemoryBankStatementRepository(),
       periods: periodStore,
       cedenteStore,
       clock: ClockReal(),
+      contentHasher: ContentHasherNode(),
     })({ debitAccountRef: ACCOUNT, format: 'CSV', content: csv });
     assert.equal(r.ok, false);
     if (!r.ok) assert.equal(r.error, 'period-closed');
@@ -264,7 +260,6 @@ describe('financial — guard period-closed (CA4)', () => {
       cedenteStore,
       periods: periodStore,
       clock: ClockReal(),
-      // M2: inertes — este caso prova o guard de período fechado, sem reclassificação.
       ...m2DepsStub,
     })({
       transactionId: String(txId),

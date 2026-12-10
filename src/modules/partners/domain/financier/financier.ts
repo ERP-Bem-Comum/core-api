@@ -1,17 +1,3 @@
-/**
- * Operações do agregado `Financier` (Financiador).
- *
- * Agregado exportado como funções soltas, consumidas via
- * `import * as Financier from './financier.ts'` (pattern de `payable.ts`).
- * Transições constroem novo subtipo refinado via `immutable(...)`. IDs e
- * instantes são injetados pelo caller (sem `new Date()`/geração no domínio).
- *
- * Operações:
- *   - `register` — smart constructor: nasce `Active`.
- *   - `deactivate` — Active → Inactive (soft-delete do módulo partners).
- *   - `reactivate` — Inactive → Active.
- */
-
 import { type Result, ok, err } from '#src/shared/primitives/result.ts';
 import { immutable } from '#src/shared/primitives/immutable.ts';
 import * as Cnpj from '#src/shared/kernel/cnpj.ts';
@@ -36,7 +22,6 @@ import type { FinancierError } from './errors.ts';
 
 const isBlank = (s: string): boolean => s.trim().length === 0;
 
-// Banco/PIX opcionais (sem invariante "ao menos um"). Parseia os blocos presentes; null permanece null.
 const parsePaymentTargets = (
   bankAccount: BankAccountInput | null,
   pixKey: PixKeyInput | null,
@@ -95,9 +80,8 @@ export const register = (
 };
 
 /**
- * Edição cadastral (PUT total): revalida os 6 campos + CNPJ e reconstrói o agregado,
- * preservando `id` e o estado de soft-delete (Active/Inactive + deactivatedAt). RBAC do
- * campo vital (CNPJ) é decidido fora (use case/borda). Emite `FinancierEdited`.
+ * Edição cadastral (PUT total): revalida os 6 campos + CNPJ e reconstrói o agregado, preservando
+ * `id` e o estado de soft-delete (Active/Inactive + deactivatedAt).
  */
 export const edit = (
   financier: Financier,
@@ -172,10 +156,7 @@ export const reactivate = (
   });
 };
 
-/**
- * Reidrata o agregado a partir de dados persistidos (sem emitir evento). VOs já
- * reconstruídos pela borda; valida apenas a coerência do estado.
- */
+/** Reidrata o agregado a partir de dados persistidos (sem emitir evento). */
 export const rehydrate = (input: RehydrateFinancierInput): Result<Financier, FinancierError> => {
   const core = {
     id: input.id,

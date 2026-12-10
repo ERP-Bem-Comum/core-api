@@ -1,15 +1,3 @@
-/**
- * Error handler central do servidor HTTP.
- *
- * Envelope de erro (contrato publico):
- *   { error: { code: string; message: string; requestId: string } }
- *
- * Regras:
- * - ZodError (validacao de shape) → 400, code 'validation'
- * - 404 (rota inexistente) → 404, code 'not-found'
- * - default → 500, code 'internal'; stack e mensagem interna NUNCA vazam no body
- */
-
 import type { FastifyError, FastifyReply, FastifyRequest } from 'fastify';
 import { ZodError } from 'zod/v4';
 import { RequestValidationError } from 'fastify-zod-openapi';
@@ -48,9 +36,6 @@ export const installErrorHandlers = (
   app.setErrorHandler(async (error, req, reply) => {
     const requestId = resolveRequestId(req);
 
-    // FST_ERR_VALIDATION: Fastify empacota erros de validacao Zod neste codigo.
-    // FastifyError.code e FastifyError.validation sao propriedades tipadas (fastify.d.ts).
-    // Tambem cobre ZodError direto e RequestValidationError.
     const isFastifyValidation =
       error.code === 'FST_ERR_VALIDATION' || error.validation !== undefined;
     const isZodDirect = error instanceof ZodError;
@@ -63,8 +48,6 @@ export const installErrorHandlers = (
       return;
     }
 
-    // Outros erros Fastify com statusCode < 500 (rate-limit, cors, etc.)
-    // FastifyError.statusCode e propriedade tipada opcional.
     const fastifyStatusCode = error.statusCode;
     if (fastifyStatusCode !== undefined && fastifyStatusCode < 500) {
       await reply
@@ -73,7 +56,6 @@ export const installErrorHandlers = (
       return;
     }
 
-    // Erro interno — loga completo no servidor, nunca vaza no body
     app.log.error({ err: error }, 'unhandled-error');
     await reply
       .code(500)

@@ -1,4 +1,5 @@
-import { ok } from '../../../../../shared/primitives/result.ts';
+import { ok, err } from '../../../../../shared/primitives/result.ts';
+import * as Money from '../../../../../shared/kernel/money.ts';
 import type { BudgetId } from '../../../domain/shared/budget-id.ts';
 import type { BudgetResult } from '../../../domain/budget-result/budget-result.ts';
 import type { BudgetResultRepository } from '../../../domain/budget-result/repository.ts';
@@ -11,23 +12,18 @@ export type InMemoryBudgetResultRepositoryHandle = Readonly<{
 export const InMemoryBudgetResultRepository = (): InMemoryBudgetResultRepositoryHandle => {
   let store: BudgetResult[] = [];
 
-  // Paridade com o drizzle (ON DUPLICATE KEY UPDATE sobre a UNIQUE): a chave natural é
-  // (budgetId, subcategoryId, month) — #413.
   const sameTarget = (a: BudgetResult, b: BudgetResult): boolean =>
     String(a.budgetId) === String(b.budgetId) &&
     String(a.subcategoryId) === String(b.subcategoryId) &&
     a.month === b.month;
 
   const repo: BudgetResultRepository = {
-    // Devolve o PERSISTIDO (não a entrada): no recálculo o id do chamador é descartado — mesma
-    // semântica do ON DUPLICATE KEY UPDATE no drizzle (paridade).
     save: async (result: BudgetResult) => {
       const existing = store.findIndex((r) => sameTarget(r, result));
       if (existing === -1) {
         store.push(result);
         return ok(result);
       }
-      // Recálculo: sobrescreve valor/modelo e PRESERVA o id da linha existente.
       const previous = store[existing];
       if (previous === undefined) return ok(result);
       const merged: BudgetResult = { ...result, id: previous.id };
@@ -43,15 +39,19 @@ export const InMemoryBudgetResultRepository = (): InMemoryBudgetResultRepository
       return ok(store.filter((r) => wanted.has(String(r.budgetId))));
     },
 
-    // #458 — soma por orçamento (paridade do GROUP BY do drizzle). Só entra no mapa quem tem
-    // lançamento; ids sem resultado ficam ausentes (o caller trata como 0). Lista vazia → mapa vazio.
     sumByBudgetIds: async (budgetIds: readonly BudgetId[]) => {
       const wanted = new Set(budgetIds.map((id) => String(id)));
-      const sums = new Map<string, number>();
+      const valuesByBudget = new Map<string, Money.Money[]>();
       for (const r of store) {
         const key = String(r.budgetId);
         if (!wanted.has(key)) continue;
-        sums.set(key, (sums.get(key) ?? 0) + r.value.cents);
+        valuesByBudget.getOrInsert(key, []).push(r.value);
+      }
+      const sums = new Map<string, Money.Money>();
+      for (const [key, values] of valuesByBudget) {
+        const total = Money.sum(values);
+        if (!total.ok) return err('budget-result-sum-exceeds-safe-integer');
+        sums.set(key, total.value);
       }
       return ok(sums);
     },

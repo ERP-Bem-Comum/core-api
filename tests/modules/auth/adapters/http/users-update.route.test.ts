@@ -1,11 +1,3 @@
-/**
- * W0 (RED) - AUTH-HTTP-UPDATE-USER: PUT /api/v1/users/:id (editar perfil + RBAC).
- *
- * DEVE FALHAR em W0 - a rota PUT /api/v1/users/:id ainda nao existe (deps.updateUserProfile).
- * Driver memory. Cria usuarios via POST /users (user:create) e edita via PUT. fastify.inject.
- * ASCII puro.
- */
-
 import { describe, it, before, after } from 'node:test';
 import { strict as assert } from 'node:assert';
 
@@ -78,9 +70,6 @@ const login = async (app: AppHandle, email: string): Promise<string> => {
   return (res.json() as { accessToken: string }).accessToken;
 };
 
-// cpf UNICO por chamada: `auth_user_cpf_idx` (migration 0010) recusa documento repetido, e este
-// arquivo cria varios usuarios. Quem precisa do VALOR do cpf para assertar passa o seu por
-// `overrides` (ver CA3), em vez de depender do que o default gerou.
 let cpfSeq = 8000;
 const createUser = async (
   app: AppHandle,
@@ -141,8 +130,6 @@ describe('AUTH-HTTP-UPDATE-USER — PUT /api/v1/users/:id', () => {
   });
 
   it('CA3: 200 edita nome/telefone; detalhe reflete; demais preservados', async () => {
-    // cpf explicito: o assert adiante prova que ele PERMANECE depois do PUT, e para isso o teste
-    // precisa saber qual valor foi criado.
     const cpf = syntheticCpf(8901);
     const id = await createUser(app, adminToken, { email: 'ca3.upd@example.com', cpf });
     const res = await app.inject({
@@ -155,7 +142,7 @@ describe('AUTH-HTTP-UPDATE-USER — PUT /api/v1/users/:id', () => {
     const body = res.json() as { name: string; telephone: string; cpf: string; email: string };
     assert.equal(body.name, 'Amanda Souza');
     assert.equal(body.telephone, '15991111111');
-    assert.equal(body.cpf, cpf); // nao tocado pelo PUT
+    assert.equal(body.cpf, cpf);
     assert.equal(body.email, 'ca3.upd@example.com');
   });
 
@@ -172,8 +159,6 @@ describe('AUTH-HTTP-UPDATE-USER — PUT /api/v1/users/:id', () => {
     assert.equal(res.statusCode, 409);
   });
 
-  // F7: o PUT tambem alcanca o cpf, e o mesmo UNIQUE vale na edicao — nao so na criacao.
-  // Sem o mapeamento de `cpf-already-registered` na borda isto cairia no default 500.
   it('CA4b: 409 ao trocar cpf para o de outro usuario', async () => {
     const ocupado = syntheticCpf(8902);
     await createUser(app, adminToken, { email: 'cpf.ocupado.upd@example.com', cpf: ocupado });
@@ -208,12 +193,6 @@ describe('AUTH-HTTP-UPDATE-USER — PUT /api/v1/users/:id', () => {
     assert.equal(res.statusCode, 404);
   });
 });
-
-// ---------------------------------------------------------------------------
-// AUTH-MASS-APPROVE-SETTABLE - flag massApprovalPermission no PUT /users/:id.
-// ADMIN_MA tem user:create + user:update + user:assign-role + user:read.
-// WEAK_MA tem user:create + user:update + user:read (sem user:assign-role).
-// ---------------------------------------------------------------------------
 
 const ADMIN_MA = 'admin.ma.update@example.com';
 const WEAK_MA = 'weak.ma.update@example.com';
@@ -305,7 +284,6 @@ describe('AUTH-MASS-APPROVE-SETTABLE — PUT /api/v1/users/:id (massApprovalPerm
 
   it('CA4: PUT com false revoga a role; detalhe reflete false', async () => {
     const id = await createUser(app, adminToken, { email: 'ma4.upd@example.com' });
-    // primeiro concede
     await app.inject({
       method: 'PUT',
       url: `/api/v1/users/${id}`,
@@ -335,7 +313,6 @@ describe('AUTH-MASS-APPROVE-SETTABLE — PUT /api/v1/users/:id (massApprovalPerm
     });
     assert.equal(await massApproveOf(id), true);
 
-    // patch parcial sem a flag: so muda o nome.
     const res = await app.inject({
       method: 'PUT',
       url: `/api/v1/users/${id}`,

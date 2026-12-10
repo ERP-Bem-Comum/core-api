@@ -1,7 +1,3 @@
-// Achado 3 — dois POST simultâneos para o mesmo ano + programa: o perdedor deveria receber 409
-// `budget-plan-already-exists`, e o achado diz que recebe 503 `plan-clone-write-unavailable`.
-// Mede também o mesmo par SEM importação, para separar o que é herdado do que é novo.
-// GATE: MYSQL_INTEGRATION=1.
 import { describe, it, before, after } from 'node:test';
 import { strict as assert } from 'node:assert';
 import { openBudgetPlansMysql } from '#src/modules/budget-plans/adapters/persistence/drivers/mysql-driver.ts';
@@ -20,7 +16,6 @@ import {
   type Repos,
 } from './_world.ts';
 
-// Apaga os planos de 2026 (o par do teste) e mantém a origem de 2025.
 const remove2026 = async (repos: Repos): Promise<void> => {
   const page = must(
     await repos.planRepo.listPaged({ page: 1, limit: 100, year: 2026 }),
@@ -50,7 +45,6 @@ if (mysqlEnabled()) {
     if (!r.ok) throw new Error(`fixture: ${r.error}`);
     handle = r.value;
     await truncateBudgetPlans(handle);
-    // origem: 2025 aprovado, 3 redes × 5 subcategorias × 12 meses = 180 lançamentos
     await seedPlan(useCases(mysqlRepos(handle)), {
       year: 2025,
       programRef: PROGRAM_ETI,
@@ -107,7 +101,6 @@ if (mysqlEnabled()) {
         },
         () => ({ outcomes }),
       );
-      // Sem o ramo de importação o resultado também tem de ser 409.
       assert.equal(m.occurred, 0, `503 em ${m.occurred}/${m.runs}`);
     });
   });

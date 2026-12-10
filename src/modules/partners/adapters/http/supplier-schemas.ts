@@ -1,11 +1,3 @@
-/**
- * Schemas Zod das rotas de Fornecedores (ADR-0027). Zod só na borda. Espelha o schema
- * `Supplier`/`PaginatedSuppliers` do legado (handbook/legacy_docs/openapi.yaml:2549).
- *
- * S1 (reads): query da lista (search/active/categories) + detalhe + envelope paginado + id param.
- * `serviceCategory`/`categories` como `z.string()` (39 categorias legadas; o domínio valida o valor).
- */
-
 import * as z from 'zod/v4';
 
 import { uuidV4 } from '#src/shared/http/uuid-schema.ts';
@@ -47,7 +39,7 @@ export const serviceRatingsSchema = z
   .array(z.string())
   .meta({ description: 'Níveis de avaliação canônicos (RUIM/REGULAR/BOM/OTIMO)' });
 
-/** Param `:id` — UUID do fornecedor (core-api). Formato inválido → 400. */
+/** Param `:id` — UUID do fornecedor (core-api). */
 export const supplierIdParamSchema = z.object({
   id: uuidV4().meta({ description: 'UUID do fornecedor (core-api)' }),
 });
@@ -64,17 +56,9 @@ const pixKeySchema = z.object({
   key: z.string(),
 });
 
-/**
- * Detalhe — espelha o schema `Supplier` legado. `id` UUID do core; `legacyId` int antigo.
- *
- * Fornecedor pessoa física (#1022): `document` + `personType` são os campos novos (aditivos).
- * `cnpj` segue na resposta como alias DEPRECATED de `document` por um ciclo, para o front atual
- * não quebrar enquanto migra. Na PF, `corporateName`/`fantasyName` vêm `null` — o campo não
- * existe para pessoa física, e `null` é como o JSON diz "ausente" (nunca sentinela).
- */
+/** Detalhe — espelha o schema `Supplier` legado. */
 export const supplierDetailSchema = z.object({
   id: uuidV4(),
-  legacyId: z.number().int().nullable(),
   name: z.string(),
   email: z.string(),
   document: z.string().meta({
@@ -124,8 +108,6 @@ export const supplierPaginatedSchema = z.object({
 
 export type SupplierPaginatedDto = z.infer<typeof supplierPaginatedSchema>;
 
-// ─── S2 — escrita ────────────────────────────────────────────────────────────
-
 const bankAccountInputSchema = z.object({
   bank: z.string(),
   agency: z.string(),
@@ -138,11 +120,6 @@ const pixKeyInputSchema = z.object({
   key: z.string(),
 });
 
-// Shape do documento na borda: 11 (CPF) ou 14 (CNPJ) caracteres alfanuméricos — SEM máscara. O
-// alfanumérico não é enfeite: só com o tamanho, um CPF mascarado (`123.456.789-09`, 14 caracteres)
-// passava como se fosse CNPJ sem máscara, enquanto um CNPJ mascarado (18) caía em 400 — máscara
-// aceita para um documento e recusada para o outro. O DV e a escolha CPF × CNPJ são do domínio
-// (`SupplierDocument.parse` → 422 `invalid-supplier-document`).
 const supplierDocumentInputSchema = z
   .string()
   .refine(
@@ -152,16 +129,7 @@ const supplierDocumentInputSchema = z
     { message: 'documento deve ter 11 (CPF) ou 14 (CNPJ) caracteres alfanuméricos, sem máscara' },
   );
 
-/**
- * Body do POST /suppliers. Espelha `CreateSupplier` legado. A invariante "ao menos um
- * payment target" é do domínio (ausência de ambos → 422), não do Zod. `serviceCategory`
- * e `pixKey.keyType` como string (validados no domínio).
- *
- * Fornecedor pessoa física (#1022): `document` aceita CPF ou CNPJ. `cnpj` continua aceito como
- * alias DEPRECATED por um ciclo, para o backend subir antes do front sem quebrar a tela atual —
- * exige-se um dos dois, e iguais se vierem ambos. `corporateName`/`fantasyName` deixam de ser
- * obrigatórios no shape: quem decide é o documento, no domínio (PF preenchido → 422; PJ sem → 422).
- */
+/** Body do POST /suppliers. */
 export const createSupplierBodySchema = z
   .object({
     name: z.string().min(1),
@@ -179,7 +147,6 @@ export const createSupplierBodySchema = z
     serviceCategory: z.string().min(1),
     bankAccount: bankAccountInputSchema.nullable().default(null),
     pixKey: pixKeyInputSchema.nullable().default(null),
-    // Avaliação opcional. Domínio é autoridade do conjunto (rating inválido → 422).
     serviceRating: z.string().nullable().default(null),
     ratingComment: z.string().nullable().default(null),
   })
@@ -202,34 +169,23 @@ export const createSupplierBodySchema = z
       });
     }
   })
-  // Resolve o alias: daqui para dentro só existe `document`. O `?? ''` é inalcançável (o
-  // superRefine acima exige um dos dois) e, se um dia não for, o domínio o recusa com 422.
   .transform(({ cnpj, document, ...rest }) => ({ ...rest, document: document ?? cnpj ?? '' }));
 
 export type CreateSupplierBody = z.infer<typeof createSupplierBodySchema>;
 
-/** Body do PUT /suppliers/:id — substituição total (= create). Espelha `UpdateSupplier` legado. */
+/** Body do PUT /suppliers/:id — substituição total (= create). */
 export const updateSupplierBodySchema = createSupplierBodySchema;
 
 export type UpdateSupplierBody = z.infer<typeof updateSupplierBodySchema>;
 
-// ─── #356 — resolução em lote (BFF batch-by-id, ADR-0049 §3 / #350) ───────────
-
-/**
- * Body do POST /partners/suppliers:batch. Teto 200 refs/chamada (< 500 do batch de
- * escrita — deliberado, anti-DoS). Fundamento: OWASP AI Exchange, l.3735.
- */
+/** Body do POST /partners/suppliers:batch. */
 export const suppliersBatchBodySchema = z.object({
   refs: z.array(uuidV4()).min(1).max(200),
 });
 
 export type SuppliersBatchBody = z.infer<typeof suppliersBatchBodySchema>;
 
-/**
- * Item da resposta do batch — identidade MÍNIMA (nome/CNPJ/categoria). NUNCA inclui
- * `bankAccount`/`pixKey` (minimização, CA5 do #356) — o schema de resposta é a
- * segunda linha de defesa: o serializer Zod descarta qualquer campo fora daqui.
- */
+/** Item da resposta do batch — identidade MÍNIMA (nome/CNPJ/categoria). */
 const supplierBatchItemSchema = z.object({
   ref: uuidV4(),
   name: z.string(),

@@ -1,15 +1,3 @@
-/**
- * Mapper row <-> domain para ContractDocument.
- *
- * Ticket: CTR-DOCUMENT-AGGREGATE-PERSISTENCE (W1).
- *
- * Forward: domain -> row (`documentToInsert`).
- * Backward: row -> domain (`documentFromRow`) com validacao via smart
- * constructors (rejeita estado invalido vindo do banco).
- *
- * ASCII puro.
- */
-
 import { type Result, ok, err } from '../../../../../shared/primitives/result.ts';
 import type { ContractDocument, DocumentCategory } from '../../../domain/document/types.ts';
 import * as DocumentId from '../../../domain/shared/document-id.ts';
@@ -77,7 +65,6 @@ export const documentFromRow = (
   const uploadedByR = UserRef.rehydrate(row.uploadedBy);
   if (!uploadedByR.ok) return err(fail('uploadedBy', uploadedByR.error));
 
-  // Core comum a todos os estados. parentType narrowed via guard acima.
   const parentType: 'Contract' | 'Amendment' = row.parentType;
   const core = {
     id: idR.value,

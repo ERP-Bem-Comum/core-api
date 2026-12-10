@@ -13,8 +13,6 @@ import {
 const VALID_V4 = '7f3a1234-5678-4abc-9def-fedcba987654';
 const V1_UUID = '123e4567-e89b-12d3-a456-426614174000';
 
-// As refs do public-api são os tipos que Contratos/Financeiro guardam para
-// referenciar um parceiro por ID (ADR-0031 §7). Rehydrate-only, padrão UserRef.
 interface AnyRef {
   rehydrate: (raw: string) => Result<unknown, PartnerRefError>;
 }

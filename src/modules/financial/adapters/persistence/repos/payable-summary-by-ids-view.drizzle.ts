@@ -1,17 +1,3 @@
-// Adapter Drizzle do PayableSummaryByIdsView (#357): SELECT ... FROM fin_payables
-// INNER JOIN fin_documents (documento dono) LEFT JOIN fin_supplier_view (fornecedor local).
-//
-// Precedente de JOIN: payable-list-view.drizzle.ts — mesmo `finPayables INNER JOIN finDocuments`.
-// Precedente de LEFT JOIN + fin_supplier_view: suggestion-view.drizzle.ts (join por `supplierRef`,
-// projeção nullable automática do Drizzle em colunas do lado LEFT).
-// Precedente de busca por conjunto de ids: payable-document-view.drizzle.ts — `inArray` + ids vazio
-// → ok([]) sem ir ao banco.
-//
-// ADR-0020 §"Features permitidas": JOIN (INNER e LEFT) é explicitamente permitido; `inArray` (IN) também.
-// ADR-0014: FK intra-módulo (finPayables.documentId → finDocuments.id) — JOIN físico ok. fin_supplier_view
-// não tem FK física (read-model cross-módulo via outbox — ADR-0043).
-// Boundary: try/catch → Result (.claude/rules/adapters.md).
-
 import { inArray, eq } from 'drizzle-orm';
 import process from 'node:process';
 
@@ -40,12 +26,9 @@ type SelectedRow = Readonly<{
   supplierRef: string | null;
   supplierName: string | null;
   supplierDocument: string | null;
+  retentionType: string | null;
 }>;
 
-// Mapper row → Result (estilo payable-list.mapper.ts). A projeção já casa 1:1 com PayableSummaryRow —
-// não há enum de domínio a revalidar aqui (status/documentType trafegam como string crua no contrato,
-// diferente de PayableListItem). Guarda mínima: `dueDate` sempre presente (coluna NOT NULL no schema),
-// defesa contra drift de tipo do driver mysql2 (datas cruas de MySQL).
 const toPayableSummaryRow = (
   row: SelectedRow,
 ): Result<PayableSummaryRow, PayableSummaryByIdsViewError> => {
@@ -63,11 +46,12 @@ const toPayableSummaryRow = (
     supplierRef: row.supplierRef,
     supplierName: row.supplierName,
     supplierDocument: row.supplierDocument,
+    retentionType: row.retentionType,
   });
 };
 
 export const createDrizzlePayableSummaryByIdsView = (
-  handle: FinancialMysqlHandle, // eslint-disable-line @typescript-eslint/prefer-readonly-parameter-types
+  handle: FinancialMysqlHandle,
 ): PayableSummaryByIdsView => {
   const { db } = handle;
 
@@ -75,7 +59,6 @@ export const createDrizzlePayableSummaryByIdsView = (
     getPayablesSummaryByIds: async (
       refs: readonly string[],
     ): Promise<Result<readonly PayableSummaryRow[], PayableSummaryByIdsViewError>> => {
-      // refs vazio → ok([]) sem ir ao banco (padrão: payable-document-view.drizzle.ts:38).
       if (refs.length === 0) return ok([]);
 
       try {
@@ -92,6 +75,7 @@ export const createDrizzlePayableSummaryByIdsView = (
             supplierRef: finDocuments.supplierRef,
             supplierName: finSupplierView.name,
             supplierDocument: finSupplierView.document,
+            retentionType: finPayables.retentionType,
           })
           .from(finPayables)
           .innerJoin(finDocuments, eq(finPayables.documentId, finDocuments.id))

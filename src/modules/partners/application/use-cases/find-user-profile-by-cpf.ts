@@ -1,8 +1,3 @@
-/**
- * Query `findUserProfileByCpf` — busca single por CPF. Valida o CPF na borda
- * (`Cpf.parse`); `null` é o "não encontrado" canônico (não-erro).
- */
-
 import type { Result } from '#src/shared/index.ts';
 import * as Cpf from '#src/shared/kernel/cpf.ts';
 import type { CpfError } from '#src/shared/kernel/cpf.ts';

@@ -1,12 +1,3 @@
-/**
- * Integração (REP-4 · #243) — openPaymentPositionReader (financial public-api).
- * Agrega `fin_payable_view` por Fornecedor × Centro de Custo × Categoria em 3 baldes
- * (PENDENTE/PAGO/ATRASADO), com nomes via JOIN. Valida contra MySQL real (OrbStack).
- *
- * GATE: só roda com MYSQL_INTEGRATION=1 (suíte `financial`).
- * W0 RED: `openPaymentPositionReader` ainda não existe.
- */
-
 import { describe, it, before, after, beforeEach } from 'node:test';
 import { strict as assert } from 'node:assert';
 import process from 'node:process';
@@ -26,7 +17,7 @@ const connectionString =
 const S1 = 'aa000000-0000-4000-8000-0000000000a1';
 const CC1 = 'cc000000-0000-4000-8000-0000000000c1';
 const CAT1 = 'ca000000-0000-4000-8000-0000000000d1';
-const NOW = new Date('2026-07-14T12:00:00.000Z'); // hoje = 2026-07-14
+const NOW = new Date('2026-07-14T12:00:00.000Z');
 const clock = ClockFixed(NOW);
 
 if (!process.env['MYSQL_INTEGRATION']) {
@@ -48,13 +39,9 @@ if (!process.env['MYSQL_INTEGRATION']) {
     });
 
     beforeEach(async () => {
-      // Read-models sem seed de migration → o teste é dono da tabela inteira.
       await handle.db.delete(handle.schema.finPayableView);
       await handle.db.delete(handle.schema.finSupplierView);
-      // #588: o filtro de status faz JOIN em fin_documents — dono da tabela inteira na entrada.
       await handle.db.delete(handle.schema.finDocuments);
-      // `fin_cost_centers`/`fin_categories` TÊM seed (migrations 0013/0012) do qual outros testes da
-      // suíte dependem — limpar só os ids deste teste, nunca a tabela.
       await handle.db
         .delete(handle.schema.finCostCenters)
         .where(inArray(handle.schema.finCostCenters.id, [CC1]));
@@ -103,7 +90,6 @@ if (!process.env['MYSQL_INTEGRATION']) {
         .values({ id: CAT1, name: 'Aluguel', group: 'despesa', active: true });
 
       await handle.db.insert(handle.schema.finPayableView).values([
-        // grupo S1/CC1/CAT1: PENDENTE(Open, futuro) + PENDENTE&ATRASADO(Approved, passado) + PAGO
         payable({
           payableId: '11000000-0000-4000-8000-000000000011',
           supplierRef: S1,
@@ -132,7 +118,6 @@ if (!process.env['MYSQL_INTEGRATION']) {
           dueDate: '2026-06-01',
           paidAt: '2026-06-15',
         }),
-        // vence HOJE (Open) → PENDENTE, mas NÃO ATRASADO (predicado é `< hoje`, estrito)
         payable({
           payableId: '61000000-0000-4000-8000-000000000061',
           supplierRef: S1,
@@ -142,7 +127,6 @@ if (!process.env['MYSQL_INTEGRATION']) {
           status: 'Open',
           dueDate: '2026-07-14',
         }),
-        // Cancelled → excluído
         payable({
           payableId: '41000000-0000-4000-8000-000000000041',
           supplierRef: S1,
@@ -152,7 +136,6 @@ if (!process.env['MYSQL_INTEGRATION']) {
           status: 'Cancelled',
           dueDate: '2026-01-01',
         }),
-        // grupo (null,null,null): Open, passado → pending+overdue
         payable({
           payableId: '51000000-0000-4000-8000-000000000051',
           supplierRef: null,
@@ -199,9 +182,7 @@ if (!process.env['MYSQL_INTEGRATION']) {
       assert.equal(g2.overdueCents, 5000);
     });
 
-    // #588 — cada filtro restringe a população (AND); `status` discrimina via JOIN em fin_documents.
     it('CA5: cada um dos 8 filtros restringe; combinação é AND; status granular via fin_documents', async () => {
-      // Eixos: A = "casa o filtro positivo"; B = distrator (difere em UM eixo).
       const A = {
         sup: 'aa000000-0000-4000-8000-00000000a0a1',
         cc: 'cc000000-0000-4000-8000-0000000cc0a1',
@@ -218,9 +199,9 @@ if (!process.env['MYSQL_INTEGRATION']) {
         plan: 'b0000000-0000-4000-8000-00000000b0b1',
         ced: 'ce000000-0000-4000-8000-0000000ce0b1',
       };
-      const DOC_RECON = 'd0000000-0000-4000-8000-00000000dc01'; // status vivo Reconciled
-      const DOC_PAID = 'd0000000-0000-4000-8000-00000000dc02'; // status vivo Paid
-      const DUE = '2026-03-15'; // dentro da janela [2026-01-01, 2026-07-01)
+      const DOC_RECON = 'd0000000-0000-4000-8000-00000000dc01';
+      const DOC_PAID = 'd0000000-0000-4000-8000-00000000dc02';
+      const DUE = '2026-03-15';
       const DUE_BEFORE = '2025-12-01';
       const DUE_AFTER = '2026-08-01';
 
@@ -229,8 +210,6 @@ if (!process.env['MYSQL_INTEGRATION']) {
         { id: DOC_PAID, status: 'Paid', createdAt: NOW },
       ]);
 
-      // Builder: todas as medidas caem no balde PENDENTE (view status 'Open'), value 100000 —
-      // somar pendingCents das rows devolvidas conta quantos payables o filtro deixou passar.
       let seq = 0;
       const pv = (
         over: Partial<{
@@ -265,18 +244,20 @@ if (!process.env['MYSQL_INTEGRATION']) {
         };
       };
 
-      await handle.db.insert(handle.schema.finPayableView).values([
-        pv({}), // P_MATCH — casa todos os filtros positivos
-        pv({ supplierRef: B.sup }), // distrator de supplier
-        pv({ costCenterRef: B.cc }), // distrator de cost center
-        pv({ categoryRef: B.cat }), // distrator de category
-        pv({ subcategoryRef: B.sub }), // distrator de subcategory
-        pv({ budgetPlanRef: B.plan }), // distrator de budget plan
-        pv({ debitAccountRef: B.ced }), // distrator de cedente (debit_account_ref)
-        pv({ documentId: DOC_PAID }), // distrator de status (doc Paid, não Reconciled)
-        pv({ dueDate: DUE_BEFORE }), // antes da janela
-        pv({ dueDate: DUE_AFTER }), // depois da janela (half-open exclui o próprio dueTo)
-      ]);
+      await handle.db
+        .insert(handle.schema.finPayableView)
+        .values([
+          pv({}),
+          pv({ supplierRef: B.sup }),
+          pv({ costCenterRef: B.cc }),
+          pv({ categoryRef: B.cat }),
+          pv({ subcategoryRef: B.sub }),
+          pv({ budgetPlanRef: B.plan }),
+          pv({ debitAccountRef: B.ced }),
+          pv({ documentId: DOC_PAID }),
+          pv({ dueDate: DUE_BEFORE }),
+          pv({ dueDate: DUE_AFTER }),
+        ]);
 
       const readerR = await openPaymentPositionReader({ connectionString, clock });
       assert.equal(readerR.ok, true, JSON.stringify(readerR));
@@ -290,10 +271,8 @@ if (!process.env['MYSQL_INTEGRATION']) {
         return r.value.reduce((acc, x) => acc + x.pendingCents, 0);
       };
 
-      // Baseline: 10 payables × 100000.
       assert.equal(await sumPending(), 1_000_000, 'sem filtro: 10 payables');
 
-      // Cada filtro positivo exclui exatamente o seu distrator → 9 payables.
       assert.equal(await sumPending({ supplierRef: A.sup }), 900_000, 'supplierRef restringe');
       assert.equal(await sumPending({ costCenterRef: A.cc }), 900_000, 'costCenterRef restringe');
       assert.equal(await sumPending({ categoryRef: A.cat }), 900_000, 'categoryRef restringe');
@@ -309,7 +288,6 @@ if (!process.env['MYSQL_INTEGRATION']) {
         'cedenteAccountRef → debit_account_ref restringe',
       );
 
-      // status granular via JOIN em fin_documents: Reconciled (9 docs) vs Paid (1 doc) discrimina.
       assert.equal(
         await sumPending({ status: 'Reconciled' }),
         900_000,
@@ -326,14 +304,12 @@ if (!process.env['MYSQL_INTEGRATION']) {
         'status=Transmitted: nenhum documento com esse status vivo',
       );
 
-      // Janela half-open [dueFrom, dueTo): exclui o de antes e o de depois → 8 payables.
       assert.equal(
         await sumPending({ dueFrom: '2026-01-01', dueTo: '2026-07-01' }),
         800_000,
         'janela de vencimento half-open restringe',
       );
 
-      // Combinação = AND: todos os filtros positivos juntos → só P_MATCH sobrevive.
       assert.equal(
         await sumPending({
           supplierRef: A.sup,

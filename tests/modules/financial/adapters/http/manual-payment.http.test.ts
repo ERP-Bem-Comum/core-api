@@ -1,10 +1,6 @@
-/**
- * #224 — borda HTTP da baixa manual de título (POST /documents/:id/payables/:payableId/manual-payment).
- * Aprovado → Pago por título. RBAC payable:approve. Driver memory; auth FAKE. W0 RED: rota inexistente.
- */
-
 import { describe, it, before, after } from 'node:test';
 import { strict as assert } from 'node:assert';
+import { randomUUID } from 'node:crypto';
 import type { preHandlerAsyncHookHandler } from 'fastify';
 
 import { buildApp } from '#src/shared/http/app.ts';
@@ -38,7 +34,7 @@ const authorize =
 
 const openNfseBody = () => ({
   type: 'NFS-e',
-  documentNumber: 'NFS-PAY-1',
+  documentNumber: `NFS-PAY-${randomUUID()}`,
   supplierRef: SUP,
   paymentMethod: 'PIX',
   grossValueCents: '1000000',
@@ -138,7 +134,6 @@ describe('financial/http — baixa manual de título (#224)', () => {
     assert.equal(res.statusCode, 403, res.body);
   });
 
-  // #231: o paidAt informado na baixa é persistido e exposto no grid por título (âncora do match).
   it('#231: paidAt da baixa aparece no GET /payable-titles; título não-pago → null', async () => {
     const { id, parentId, version } = await approveNewDocument();
     const paid = await handle.app.inject({
@@ -160,6 +155,6 @@ describe('financial/http — baixa manual de título (#224)', () => {
     assert.ok(parent, 'título pai na listagem');
     assert.equal(parent['paidAt'], '2026-06-10');
     const child = body.items.find((i) => i['documentId'] === id && i['kind'] === 'Child');
-    assert.equal(child?.['paidAt'], null); // filho segue Aprovado → sem data de pagamento
+    assert.equal(child?.['paidAt'], null);
   });
 });

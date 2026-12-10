@@ -1,9 +1,3 @@
-/**
- * CTR-AUTH-MYSQL-INTEGRATION-VALIDATE — integração MySQL dos repos Drizzle novos (BE-REC-001/003).
- * Gated por MYSQL_INTEGRATION=1. Exercita save/find reais de password reset token + account lockout
- * (schema auth_password_reset / auth_login_lockout + migrations 0001/0002). ASCII puro.
- */
-
 import { describe, it, before, after } from 'node:test';
 import { strict as assert } from 'node:assert';
 
@@ -58,13 +52,13 @@ if (integrationEnabled()) {
       NOW,
     );
     const { repository } = createDrizzleUserStore(h, ClockFixed(NOW));
-    const saved = await repository.save(user);
-    if (!saved.ok) throw new Error('seed user save');
+    const saved = await repository.create(user);
+    if (!saved.ok) throw new Error('seed user create');
     return user.id;
   };
 
   describe('Integração MySQL — password reset token + account lockout', () => {
-    it('reset token: save -> findByTokenHash + findUnusedByUserId', async () => {
+    it('reset token: create -> findByTokenHash + findUnusedByUserId', async () => {
       if (handle === null) throw new Error('handle');
       const userId = await seedUser(handle);
       const { repository } = createDrizzlePasswordResetTokenStore(handle);
@@ -78,7 +72,7 @@ if (integrationEnabled()) {
       });
       if (!tok.ok) throw new Error('issue');
 
-      assert.equal((await repository.save(tok.value)).ok, true);
+      assert.equal((await repository.create(tok.value)).ok, true);
 
       const found = await repository.findByTokenHash('sha256:integration-A');
       assert.equal(found.ok, true);
@@ -89,25 +83,46 @@ if (integrationEnabled()) {
       if (unused.ok) assert.equal(unused.value.length, 1);
     });
 
-    it('lockout: save (upsert por user_id) -> findByUserId', async () => {
+    it('lockout: update parte do estado inicial e acumula entre chamadas', async () => {
+      if (handle === null) throw new Error('handle');
+      const userId = await seedUser(handle);
+      const { repository } = createDrizzleLoginLockoutStore(handle);
+      const fail = (current: AccountLockout.AccountLockout) =>
+        AccountLockout.registerFailure(current, NOW, POLICY);
+
+      const first = await repository.update(userId, fail);
+      assert.ok(first.ok);
+      assert.equal(first.value.failedAttempts, 1);
+
+      const got = await repository.findByUserId(userId);
+      assert.ok(got.ok && got.value !== null);
+      assert.equal(got.value.failedAttempts, 1);
+
+      const second = await repository.update(userId, fail);
+      assert.ok(second.ok);
+      assert.equal(second.value.failedAttempts, 2);
+
+      const got2 = await repository.findByUserId(userId);
+      assert.ok(got2.ok && got2.value !== null);
+      assert.equal(got2.value.failedAttempts, 2);
+    });
+
+    it('lockout: update com reset zera o contador persistido', async () => {
       if (handle === null) throw new Error('handle');
       const userId = await seedUser(handle);
       const { repository } = createDrizzleLoginLockoutStore(handle);
 
-      const first = AccountLockout.registerFailure(AccountLockout.initial(userId), NOW, POLICY);
-      assert.equal((await repository.save(first)).ok, true);
+      await repository.update(userId, (current) =>
+        AccountLockout.registerFailure(current, NOW, POLICY),
+      );
+      const reset = await repository.update(userId, AccountLockout.reset);
+      assert.ok(reset.ok);
+      assert.equal(reset.value.failedAttempts, 0);
 
       const got = await repository.findByUserId(userId);
-      assert.equal(got.ok, true);
-      if (got.ok && got.value !== null) assert.equal(got.value.failedAttempts, 1);
-
-      // upsert: nova falha sobrescreve a mesma linha (PK = user_id)
-      const second = AccountLockout.registerFailure(first, NOW, POLICY);
-      assert.equal((await repository.save(second)).ok, true);
-
-      const got2 = await repository.findByUserId(userId);
-      assert.equal(got2.ok, true);
-      if (got2.ok && got2.value !== null) assert.equal(got2.value.failedAttempts, 2);
+      assert.ok(got.ok && got.value !== null);
+      assert.equal(got.value.failedAttempts, 0);
+      assert.equal(got.value.lockedUntil, null);
     });
   });
 }

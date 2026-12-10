@@ -1,18 +1,3 @@
-/**
- * CTR-HTTP-DOCUMENT-DELETE — W0 (RED) — exclusão LÓGICA de documento via HTTP.
- *
- * DEVE FALHAR: a rota `DELETE /contracts/:id/documents/:documentId` não existe; o body Zod
- * `{ reason }` e o wiring de `deleteDocument` no composition ainda não foram feitos. GREEN quando o
- * W1 entregar o schema do body + o wiring + a rota.
- *
- * Princípio #14 / RN-11: exclusão é SEMPRE lógica — nunca apaga fisicamente. Após o DELETE, o
- * documento permanece visível no detalhe do contrato com `status: 'LogicallyDeleted'` (trilha de
- * auditoria preservada). Permissão `contract:write` (mesma das demais escritas de documento, D3).
- *
- * Mapeamento (SPEC C2 §3): 204 sucesso · 404 documento inexistente/já-excluído · 400 reason inválido
- * (Zod) · 401 sem token · 403 sem permissão.
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 
@@ -39,12 +24,12 @@ import {
 import { buildContract } from '../persistence/fixtures.ts';
 
 const STRONG = 'Str0ng-Passphrase-2026!';
-const WRITER_EMAIL = 'writer@example.com'; // seed RBAC: contract:write
-const PLAIN_EMAIL = 'plain@example.com'; // register normal: roles:[]
+const WRITER_EMAIL = 'writer@example.com';
+const PLAIN_EMAIL = 'plain@example.com';
 const USER_UUID = '44444444-4444-4444-8444-444444444444';
 
 const ACTIVE_ID = '11111111-1111-4111-8111-111111111111';
-const DOC_TARGET_ID = 'dddddddd-dddd-4ddd-8ddd-dddddddddddd'; // Active, alvo da exclusão
+const DOC_TARGET_ID = 'dddddddd-dddd-4ddd-8ddd-dddddddddddd';
 const MISSING_CONTRACT_ID = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 const MISSING_DOC_ID = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
 
@@ -55,7 +40,6 @@ const fromOk = <T>(r: { ok: true; value: T } | { ok: false; error: unknown }, la
   return r.value;
 };
 
-// Documento Active com id fixo (seed + asserts de exclusão lógica).
 const buildDoc = (id: string, parentId: string) =>
   fromOk(
     Document.create({
@@ -81,8 +65,6 @@ const buildDoc = (id: string, parentId: string) =>
 const makeApp = async () => {
   const authDeps = await buildAuthHttpDeps({
     driver: 'memory',
-    // `contract:read` além de `:write` para o helper `docStatusInDetail` ler o GET de detalhe
-    // (a rota DELETE em si exige apenas `contract:write`).
     seed: {
       users: [
         { email: WRITER_EMAIL, password: STRONG, permissions: ['contract:read', 'contract:write'] },
@@ -152,8 +134,6 @@ const docStatusInDetail = async (
   return body.documents.find((d) => d.id === documentId)?.status;
 };
 
-// ─── AuthN/AuthZ ──────────────────────────────────────────────────────────────
-
 describe('CTR-HTTP-DOCUMENT-DELETE — DELETE /contracts/:id/documents/:documentId — auth', () => {
   it('sem token -> 401', async () => {
     const { app, teardown } = await makeApp();
@@ -180,46 +160,36 @@ describe('CTR-HTTP-DOCUMENT-DELETE — DELETE /contracts/:id/documents/:document
   });
 });
 
-// ─── CA1/CA4: sucesso — 204 + exclusão LÓGICA (trilha preservada) ─────────────
-
 describe('CTR-HTTP-DOCUMENT-DELETE — sucesso (204 + LogicallyDeleted)', () => {
   it('CA1: reason válido -> 204 sem corpo', async () => {
-    // Arrange
     const { app, teardown } = await makeApp();
     const token = await loginSeeded(app, WRITER_EMAIL);
-    // Act
     const res = await app.inject({
       method: 'DELETE',
       url: url(ACTIVE_ID, DOC_TARGET_ID),
       headers: bearer(token),
       payload: { reason: 'documento enviado por engano' },
     });
-    // Assert
     assert.equal(res.statusCode, 204);
     assert.equal(res.body, '');
     await teardown();
   });
 
   it('CA1/CA4: documento permanece no detalhe com status LogicallyDeleted (nunca apaga fisicamente)', async () => {
-    // Arrange
     const { app, teardown } = await makeApp();
     const token = await loginSeeded(app, WRITER_EMAIL);
     assert.equal(await docStatusInDetail(app, token, ACTIVE_ID, DOC_TARGET_ID), 'Active');
-    // Act
     const res = await app.inject({
       method: 'DELETE',
       url: url(ACTIVE_ID, DOC_TARGET_ID),
       headers: bearer(token),
       payload: { reason: 'substituído por versão correta' },
     });
-    // Assert
     assert.equal(res.statusCode, 204);
     assert.equal(await docStatusInDetail(app, token, ACTIVE_ID, DOC_TARGET_ID), 'LogicallyDeleted');
     await teardown();
   });
 });
-
-// ─── CA2: reason inválido -> 400 (Zod) ───────────────────────────────────────
 
 describe('CTR-HTTP-DOCUMENT-DELETE — reason inválido (400)', () => {
   it('CA2: reason vazio -> 400', async () => {
@@ -261,8 +231,6 @@ describe('CTR-HTTP-DOCUMENT-DELETE — reason inválido (400)', () => {
     await teardown();
   });
 });
-
-// ─── CA3: inexistente / já-excluído -> 404 ───────────────────────────────────
 
 describe('CTR-HTTP-DOCUMENT-DELETE — inexistente / já-excluído (404)', () => {
   it('CA3: documento inexistente -> 404', async () => {
@@ -311,8 +279,6 @@ describe('CTR-HTTP-DOCUMENT-DELETE — inexistente / já-excluído (404)', () =>
     await teardown();
   });
 });
-
-// ─── CA6: OpenAPI documenta a rota ───────────────────────────────────────────
 
 describe('CTR-HTTP-DOCUMENT-DELETE — OpenAPI', () => {
   it('CA6: /docs/json contém DELETE /contracts/{id}/documents/{documentId}', async () => {

@@ -1,16 +1,3 @@
-/**
- * BDG-BUDGET-CALC (#317) — contrato HTTP dos lançamentos calculados (US3).
- *
- * 4 rotas POST /budget-plans/budget-results/{ipca,caed,personal-expenses,logistics-expenses}:
- *   write -> 201 { id, budgetId, subcategoryId, model, valueInCents }
- *
- * Mapa erro->HTTP (plugin):
- *   calc-model-mismatch     -> 400 (modelo ≠ launchType da subcategoria — CA2)
- *   budget-not-found        -> 404
- *   subcategory-not-found   -> 404
- *   body malformado (Zod)   -> 400
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 
@@ -98,7 +85,6 @@ const registerAndLogin = async (app: App, email: string): Promise<string> => {
 const ipcaPayload = (over: Record<string, unknown> = {}): Record<string, unknown> => ({
   budgetId: BUDGET_ID,
   subcategoryId: SUB_IPCA,
-  // #413 — o alvo do lançamento inclui o mês do exercício.
   month: 1,
   baseValueInCents: 100000,
   ipca: 4.5,
@@ -146,7 +132,6 @@ describe('POST /budget-plans/budget-results/ipca', () => {
   it('CA2: modelo ≠ launchType da subcategoria -> 400 (calc-model-mismatch)', async () => {
     const { app, teardown } = await makeApp();
     const token = await login(app, WRITER_EMAIL);
-    // SUB_IPCA tem launchType IPCA; postar como CAED diverge.
     const res = await app.inject({
       method: 'POST',
       url: CAED_URL,
@@ -268,8 +253,6 @@ describe('GET /budget-plans/budget-results/by-budget/:budgetId', () => {
     await teardown();
   });
 
-  // ─── #413 · US2: o mês na leitura ─────────────────────────────────────────
-
   it('CA1: o item da lista traz o mês do lançamento', async () => {
     const { app, teardown } = await makeApp();
     const token = await login(app, WRITER_EMAIL);
@@ -368,6 +351,110 @@ describe('GET /budget-plans/budget-results/by-budget/:budgetId', () => {
     assert.equal(body.totalInCents, 4405104, 'anual = soma dos 12 meses (prova da P.O., #454)');
     const meses = body.items.map((i) => i.month).sort((a, b) => a - b);
     assert.deepEqual(meses, [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]);
+    await teardown();
+  });
+
+  const logisticsAirfare = (month: number, people: number, trips: number, airfare: number) => ({
+    budgetId: BUDGET_ID,
+    subcategoryId: SUB_LOG,
+    month,
+    numberOfPeople: people,
+    totalTrips: trips,
+    airfareInCents: airfare,
+    dailyAccommodation: 0,
+    accommodationInCents: 0,
+    dailyFood: 0,
+    foodInCents: 0,
+    dailyTransport: 0,
+    transportInCents: 0,
+    dailyCarAndFuel: 0,
+    carAndFuelInCents: 0,
+  });
+
+  it('regressão: leitura realista devolve exatamente o mesmo 200 e corpo de antes da mudança', async () => {
+    const { app, teardown } = await makeApp();
+    const token = await login(app, WRITER_EMAIL);
+    const ids: string[] = [];
+    for (const month of [1, 2]) {
+      const post = await app.inject({
+        method: 'POST',
+        url: LOG_URL,
+        headers: { authorization: `Bearer ${token}` },
+        payload: logisticsAirfare(month, 2, 3, 50000),
+      });
+      assert.equal(post.statusCode, 201, post.body);
+      ids.push((post.json() as { id: string }).id);
+    }
+    const res = await app.inject({
+      method: 'GET',
+      url: byBudgetUrl(BUDGET_ID),
+      headers: { authorization: `Bearer ${token}` },
+    });
+    assert.equal(res.statusCode, 200, res.body);
+    assert.deepEqual(res.json(), {
+      items: [1, 2].map((month, i) => ({
+        id: ids[i],
+        budgetId: BUDGET_ID,
+        subcategoryId: SUB_LOG,
+        month,
+        model: 'DESPESAS_LOGISTICAS',
+        valueInCents: 300000,
+      })),
+      totalInCents: 600000,
+    });
+    await teardown();
+  });
+
+  it('dois lançamentos cuja soma passa de MAX_SAFE -> 422 com mensagem PT-BR (antes: 500)', async () => {
+    const { app, teardown } = await makeApp();
+    const token = await login(app, WRITER_EMAIL);
+    for (const month of [1, 2]) {
+      const post = await app.inject({
+        method: 'POST',
+        url: LOG_URL,
+        headers: { authorization: `Bearer ${token}` },
+        payload: logisticsAirfare(month, 100_000, 5, 10_000_000_000),
+      });
+      assert.equal(post.statusCode, 201, post.body);
+      assert.equal((post.json() as { valueInCents: number }).valueInCents, 5_000_000_000_000_000);
+    }
+    const res = await app.inject({
+      method: 'GET',
+      url: byBudgetUrl(BUDGET_ID),
+      headers: { authorization: `Bearer ${token}` },
+    });
+    assert.equal(res.statusCode, 422, res.body);
+    const body = res.json() as { error: { code: string; message: string; requestId: string } };
+    assert.equal(body.error.code, 'budget-results-total-exceeds-safe-integer');
+    assert.equal(
+      body.error.message,
+      'A soma dos lançamentos deste orçamento excede o limite monetário permitido.',
+    );
+    assert.equal(typeof body.error.requestId, 'string');
+
+    const oneMonth = await app.inject({
+      method: 'GET',
+      url: `${byBudgetUrl(BUDGET_ID)}?month=1`,
+      headers: { authorization: `Bearer ${token}` },
+    });
+    assert.equal(oneMonth.statusCode, 200, 'o recorte de um mês continua dentro do limite');
+    assert.equal((oneMonth.json() as { totalInCents: number }).totalInCents, 5_000_000_000_000_000);
+    await teardown();
+  });
+
+  it('o 422 de lançamento individual acima do limite mantém o código e mostra mensagem PT-BR', async () => {
+    const { app, teardown } = await makeApp();
+    const token = await login(app, WRITER_EMAIL);
+    const res = await app.inject({
+      method: 'POST',
+      url: LOG_URL,
+      headers: { authorization: `Bearer ${token}` },
+      payload: logisticsAirfare(1, 100_000, 100_000, 10_000_000_000),
+    });
+    assert.equal(res.statusCode, 422, res.body);
+    const body = res.json() as { error: { code: string; message: string } };
+    assert.equal(body.error.code, 'money-exceeds-safe-integer');
+    assert.equal(body.error.message, 'Valor monetário excede o limite permitido.');
     await teardown();
   });
 

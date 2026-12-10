@@ -1,12 +1,3 @@
-/**
- * `runOutboxSweep` — o laço em lotes do sweep de outbox (ADR-0064 §3).
- *
- * O que este arquivo protege não é a performance (isso é EXPLAIN, e vive na validação em MySQL
- * real): é a **propriedade de segurança** do job. O sweep marca `processed_at`, e essa marca
- * REMOVE a linha do claim de todos os consumidores. Marcar cedo demais é perda silenciosa de
- * evento — o defeito que o ADR-0064 fecha. Por isso o caso mais importante aqui é o mais
- * chato: com lista de consumidores vazia, não marcar NADA.
- */
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 
@@ -37,8 +28,6 @@ const portReturning = (
 
 describe('OUTBOX-SWEEP — marca só o que todos resolveram', () => {
   it('sem consumidor registrado, NÃO marca nada e nem chama o port', async () => {
-    // O caso que evita a perda: marcar sem saber quem consome declararia entregue o que ninguém
-    // consumiu. Não marcar apenas mantém o claim lento — o lado seguro da assimetria.
     const port = portReturning([500]);
     const result = await runOutboxSweep({ sweeper: port, clock }, CONFIG, []);
 
@@ -60,8 +49,6 @@ describe('OUTBOX-SWEEP — marca só o que todos resolveram', () => {
   });
 
   it('para no teto de lotes e sinaliza que sobrou trabalho', async () => {
-    // `reachedLimit` existe para o operador distinguir "acabou" de "o job foi interrompido pelo
-    // teto" — sem isso, um outbox que cresce mais rápido que o sweep some do radar.
     const port = portReturning(Array.from({ length: 30 }, () => 500));
     const result = await runOutboxSweep(
       { sweeper: port, clock },
@@ -84,8 +71,6 @@ describe('OUTBOX-SWEEP — marca só o que todos resolveram', () => {
   });
 
   it('repassa a lista de consumidores e o tamanho de lote ao port', async () => {
-    // O port traduz a lista em `COUNT(DISTINCT consumer_id) = N`; se ela chegar truncada, o
-    // "todos" vira "alguns" e a marca sai cedo.
     const port = portReturning([0]);
     await runOutboxSweep({ sweeper: port, clock }, CONFIG, CONSUMERS);
 

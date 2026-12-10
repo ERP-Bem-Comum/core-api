@@ -1,8 +1,3 @@
-/**
- * Query `findFinancierByCnpj` — busca single por CNPJ. Valida o CNPJ na borda
- * (`Cnpj.parse`); `null` é o "não encontrado" canônico (não-erro).
- */
-
 import type { Result } from '#src/shared/index.ts';
 import * as Cnpj from '#src/shared/kernel/cnpj.ts';
 import type { CnpjError } from '#src/shared/kernel/cnpj.ts';

@@ -5,9 +5,6 @@ import { isErr, isOk } from '#src/shared/index.ts';
 import * as Period from '#src/shared/kernel/period.ts';
 import * as PlainDate from '#src/shared/kernel/plain-date.ts';
 
-// Após CTR-PERIOD-PLAIN-DATE, `Period` opera sobre `PlainDate` (data-calendário).
-// Validade da data e range de ano são responsabilidade do VO `PlainDate`
-// (ver tests/shared/kernel/plain-date.test.ts) — aqui só testamos ordem + semântica.
 const pd = (iso: string): PlainDate.PlainDate => {
   const r = PlainDate.from(iso);
   if (!r.ok) throw new Error(`test fixture broken: ${r.error}`);
@@ -48,14 +45,12 @@ describe('Period — create (Fixed)', () => {
     }
   });
 
-  // DO B§10 — objeto retornado pelo smart constructor deve estar congelado
   it('returns a frozen Period object on success (Object.isFrozen === true)', () => {
     const r = Period.create(pd('2026-01-01'), pd('2026-12-31'));
     assert.equal(isOk(r), true);
     if (r.ok) assert.equal(Object.isFrozen(r.value), true);
   });
 
-  // Defeito #7 — período de 0 dias deixou de ser aceito.
   it('rejects start === end (zero duration is noop)', () => {
     const r = Period.create(pd('2026-06-15'), pd('2026-06-15'));
     assert.equal(isErr(r), true);

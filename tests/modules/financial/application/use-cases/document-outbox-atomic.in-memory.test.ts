@@ -14,19 +14,15 @@ import type {
   OutboxAppendError,
 } from '#src/modules/financial/application/ports/outbox.ts';
 import { saveDocument } from '#src/modules/financial/application/use-cases/save-document.ts';
+import { noDuplicateDocuments } from '#tests/support/no-duplicate-documents.ts';
 import { createInMemoryCedenteAccountStore } from '#src/modules/financial/adapters/persistence/repos/cedente-account-store.in-memory.ts';
 import { cancelDocument } from '#src/modules/financial/application/use-cases/cancel-document.ts';
 import { createInMemoryContractCategorizationReadStore } from '#src/modules/contracts/public-api/index.ts';
-
-// CA1/CA3 (#127) — paridade in-memory da atomicidade estado+evento provada no Drizzle (Docker).
-// O use-case agora encaminha os eventos PARA DENTRO do `repo.save`/`repo.delete`; uma falha no
-// append do outbox (dentro da tx) reverte TUDO: estado anterior preservado, COUNT == baseline.
 
 const SUP = '11111111-1111-4111-8111-111111111111';
 const CLOCK = ClockFixed(new Date('2026-06-15T12:00:00Z'));
 const emptyReader = createInMemoryContractCategorizationReadStore();
 
-// Outbox que sempre falha — injetada no repo para forçar o rollback dentro da tx do save/delete.
 const failingOutbox: FinancialOutbox = {
   append: (): Promise<Result<void, OutboxAppendError>> =>
     Promise.resolve(err('outbox-append-failed')),
@@ -88,6 +84,7 @@ describe('financial/application — atomicidade documento+outbox (in-memory)', (
     const result = await saveDocument({
       repo,
       clock: CLOCK,
+      documentIdentityReader: noDuplicateDocuments,
       contractCategorizationReader: emptyReader,
       cedenteAccountStore: createInMemoryCedenteAccountStore(),
     })(nfseCommand());
@@ -95,7 +92,6 @@ describe('financial/application — atomicidade documento+outbox (in-memory)', (
     assert.equal(isErr(result), true);
     if (!result.ok) assert.equal(result.error, 'document-repository-failure');
 
-    // Nada persistido — o INSERT do estado foi revertido junto com o append do outbox.
     const page = await repo.findPaged({}, 1, 50);
     assert.equal(page.ok, true);
     if (page.ok) assert.equal(page.value.total, 0);
@@ -103,7 +99,6 @@ describe('financial/application — atomicidade documento+outbox (in-memory)', (
 
   it('CA3: falha no outbox durante cancelDocument (delete) preserva o documento', async () => {
     const repo = createInMemoryDocumentRepository(undefined, undefined, failingOutbox);
-    // Seed sem eventos (outbox não é tocada) → documento Open persistido (baseline = 1).
     const c = createdNfse();
     const seeded = await repo.save({ document: c.document, payables: c.payables }, []);
     assert.equal(seeded.ok, true);
@@ -116,7 +111,6 @@ describe('financial/application — atomicidade documento+outbox (in-memory)', (
     assert.equal(isErr(result), true);
     if (!result.ok) assert.equal(result.error, 'document-repository-failure');
 
-    // Documento NÃO removido — o DELETE foi revertido com a falha do append.
     const found = await repo.findById(c.document.id);
     assert.equal(found.ok, true);
   });

@@ -1,27 +1,3 @@
-/**
- * W0 (RED) - Tests para o catalogo fixo de permissoes do modulo auth.
- *
- * Ticket: AUTH-PERMISSION-CATALOG (spec 006-gestao-acessos, Phase 2 Foundational, T003).
- *
- * Catalogo deploy-time, imutavel em runtime (FR-011). Fonte unica de:
- *   - list-permissions (US2 - catalogo completo do sistema);
- *   - validacao Role.setPermissions ⊆ catalogo (US5/US6);
- *   - seed de auth_permission (T010).
- *
- * Destrava o T048 da 005: as permissions user:* exibidas/consumidas pela 005 saem daqui.
- *
- * Cobre CA1..CA5 do 000-request:
- *   - CA1: exporta Permission[] (branded), nao strings cruas
- *   - CA2: nao-vazio e sem duplicatas
- *   - CA3: todas no formato canonico resource:action
- *   - CA4: predicado isInCatalog para validacao de setPermissions
- *   - CA5: contem as permissions ancora conhecidas (role:*, user:*, contract:mass-approve)
- *
- * Estes tests DEVEM FALHAR em W0 - permission-catalog.ts ainda nao existe.
- *
- * ASCII puro (precaucao Node 24 strip-types).
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 
@@ -118,28 +94,20 @@ describe('PermissionCatalog.all', () => {
   });
 
   it('CA5: contem exatamente o conjunto conhecido do sistema (integridade - sem entrada perdida por typo)', () => {
-    // build() filtra entradas invalidas em vez de lancar (rule domain.md: sem throw).
-    // Esta verificacao garante que nenhuma permission auditada foi descartada silenciosamente.
     const expected = [
       'act:read',
       'act:write',
       'bank-account:read',
       'bank-account:write',
-      // budget-plan:* — modulo budget-plans (#315, US1 CRUD de Plano Orcamentario)
       'budget-plan:read',
       'budget-plan:write',
       'collaborator:read',
-      // collaborator:read-sensitive — gate do relatorio demografico (REPORTS-TEAM-DEMOGRAPHICS):
-      // raca/identidade de genero/faixa etaria agregadas (dado sensivel LGPD, Art. 5o II).
       'collaborator:read-sensitive',
       'collaborator:write',
       'contract:delete',
       'contract:mass-approve',
       'contract:read',
       'contract:write',
-      'etl:mass-approver',
-      // fiscal-document:* e payable:* — modulo financial (FIN-DOCUMENTO-TITULOS)
-      // payable:read e payable:undo-approval removidas (FR-010/ADR-0004 010 — permissoes inertes, sem rota).
       'fiscal-document:cancel',
       'fiscal-document:read',
       'fiscal-document:write',
@@ -151,14 +119,11 @@ describe('PermissionCatalog.all', () => {
       'program:deactivate',
       'program:read',
       'program:write',
-      // reference:* — modulo financial (dados de referencia de categorizacao, #200)
       'reference:read',
       'reconciliation:close',
       'reconciliation:import',
       'reconciliation:read',
       'reconciliation:write',
-      // remittance:* — modulo financial (remessa bancaria pela VAN, #720). Separadas de
-      // payable:approve: aprovar titulo e mandar dinheiro ao banco sao alcadas distintas.
       'remittance:generate',
       'remittance:read',
       'role:assign',

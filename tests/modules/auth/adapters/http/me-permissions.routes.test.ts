@@ -1,11 +1,3 @@
-/**
- * AUTH-ME-PERMISSIONS — W0 (RED) — GET /api/v2/auth/me expõe as permissões do usuário.
- *
- * Pedido P1 do front: o `can()` precisa das permissões; hoje /me = { userId } só. DEVE FALHAR:
- * o /me ainda não retorna `permissions`. GREEN quando o W1 listar as permissões do ActiveUser
- * (achata roles→permissions, dedup) e o schema/handler as exporem.
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 
@@ -73,7 +65,6 @@ describe('AUTH-ME-PERMISSIONS — GET /api/v2/auth/me', () => {
 
   it('usuário sem permissões → 200 { permissions: [] } (degradação graciosa do front)', async () => {
     const { app, teardown } = await makeApp();
-    // registra um user "pelado" (sem roles/permissions) e loga
     await app.inject({
       method: 'POST',
       url: '/api/v2/auth/register',

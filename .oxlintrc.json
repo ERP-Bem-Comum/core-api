@@ -391,7 +391,27 @@
       {
         "checkParameterProperties": false,
         "ignoreInferredTypes": true,
-        "treatMethodsAsReadonly": true
+        "treatMethodsAsReadonly": true,
+        "allow": [
+          { "from": "lib", "name": ["Uint8Array", "RegExp"] },
+          { "from": "package", "package": "node", "name": ["CryptoKey"] },
+          {
+            "from": "package",
+            "package": "mysql2",
+            "name": ["Pool", "PoolConnection", "Connection"]
+          },
+          {
+            "from": "package",
+            "package": "drizzle-orm",
+            "name": [
+              "MySql2Database",
+              "MySqlTransaction",
+              "MySqlTable",
+              "SQL",
+              "MySqlTableWithColumns"
+            ]
+          }
+        ]
       }
     ]
   },
@@ -417,6 +437,13 @@
         "typescript/no-non-null-assertion": "off",
         "typescript/no-unnecessary-condition": "off",
         "eslint/no-unused-expressions": "off",
+        "typescript/ban-ts-comment": [
+          "error",
+          {
+            "ts-expect-error": false,
+            "minimumDescriptionLength": 10
+          }
+        ],
         "typescript/unbound-method": "off",
         "typescript/strict-boolean-expressions": "off",
         "typescript/promise-function-async": "off",

@@ -12,11 +12,6 @@ import type {
   ExpectedCounterpartStoreError,
 } from '#src/modules/financial/application/ports/expected-counterpart-store.ts';
 
-// Adapter in-memory do ExpectedCounterpartStore (#269, testes / boot sem DB). Paridade da atomicidade
-// do Drizzle: publica os eventos no outbox ANTES de mutar o store; falha no outbox → nada muda (espelha
-// reconciliation-repository.in-memory §appendOrFail). Default: outbox interno (acumula, nunca falha).
-// `store` é injetável (Map) para COMPARTILHAR com o reconciliation-repo in-memory — a US2 (`match`) muta
-// a contrapartida na mesma unit-of-work que a perna de B (paridade da tx atômica do Drizzle).
 export const createInMemoryExpectedCounterpartStore = (
   store = new Map<string, ExpectedCounterpart>(),
   outbox: FinancialOutbox = createInMemoryOutbox().port,
@@ -59,12 +54,10 @@ export const createInMemoryExpectedCounterpartStore = (
       return Promise.resolve(ok(null));
     },
 
-    // #450: espelha o `WHERE matched_transaction_ref = ?` do Drizzle — filtra pela transação casada.
     findByMatchedTransaction: async (
       transactionRef: StatementTransactionId,
     ): Promise<Result<ExpectedCounterpart | null, ExpectedCounterpartStoreError>> => {
       for (const c of store.values()) {
-        // `matchedTransactionRef` null (nunca casada) nunca iguala uma transação → sem null-guard extra.
         if (c.matchedTransactionRef === String(transactionRef)) {
           return Promise.resolve(ok(c));
         }

@@ -1,10 +1,3 @@
-/**
- * Adapter InMemory do `PartnerGeographyRepository` (módulo partners). Para teste/CLI.
- *
- * `Map<string, PartnerState>` e `Map<string, PartnerMunicipality>`.
- * `saveState`/`saveMunicipality` fazem upsert por chave natural (uf / ibgeCode).
- */
-
 import { ok } from '#src/shared/primitives/result.ts';
 import type { PartnerGeographyRepository } from '#src/modules/partners/application/ports/partner-geography-repository.ts';
 import type { PartnerState } from '#src/modules/partners/domain/geography/partner-state.ts';

@@ -1,13 +1,3 @@
-// Mapper para parcerias territoriais: row MySQL ↔ domain entities.
-//
-//   - stateToInsert(state, now): NewStateRow
-//   - stateFromRow(row): Result<PartnerState, GeographyMapperError>
-//   - municipalityToInsert(municipality, now): NewMunicipalityRow
-//   - municipalityFromRow(row): Result<PartnerMunicipality, GeographyMapperError>
-//
-// Reidrata branded types via `State.parse` / `Municipality.parse`.
-// Zero throw — tudo em Result. ADR-0020 / ADR-0014.
-
 import { type Result, ok, err } from '#src/shared/primitives/result.ts';
 import { immutable } from '#src/shared/primitives/immutable.ts';
 import * as State from '#src/modules/partners/domain/geography/state.ts';
@@ -25,8 +15,6 @@ export type GeographyMapperError =
   | 'geography-mapper-invalid-uf'
   | 'geography-mapper-invalid-ibge-code'
   | 'geography-mapper-invalid-state';
-
-// ─── par_states ──────────────────────────────────────────────────────────────
 
 export const stateToInsert = (state: PartnerState, now: Date): NewStateRow => ({
   uf: state.uf as unknown as string,
@@ -58,8 +46,6 @@ export const stateFromRow = (
     }) as PartnerState,
   );
 };
-
-// ─── par_municipalities ───────────────────────────────────────────────────────
 
 export const municipalityToInsert = (
   municipality: PartnerMunicipality,

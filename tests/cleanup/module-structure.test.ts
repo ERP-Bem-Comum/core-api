@@ -1,25 +1,3 @@
-/**
- * MODULE-STRUCTURE — onde módulo, transversal e composition root vivem.
- *
- * Molde: tests/cleanup/*.test.ts (varrem o fonte e exigem um estado desejado).
- *
- * Norma (`ADR-0006-C2`, promovida a `accepted` em 2026-08-05): módulo vive em
- * `src/modules/<nome-en>/` com nome em inglês e kebab-case; código transversal em `src/shared/`; o
- * composition root da borda é `src/server.ts`.
- *
- * Este gate existe porque a alegação original do ADR-0006 descrevia uma ÁRVORE DE DIRETÓRIOS —
- * `apps/core-api/src/contexts/{documentos,titulos,banco,ocr}/` — escrita em abril, antes de existir
- * código. Nenhuma parte dela sobreviveu: não há `apps/` nem `packages/`, `contexts/` virou `modules/`,
- * o vocabulário passou de PT para EN e os 4 BCs projetados viraram 8 módulos. A estrutura real é
- * seguida por todos os 8 sem exceção, ou seja, já era norma de fato — só não era cobrada por nada.
- *
- * A lição que o gate embute: descrição de estrutura em prosa apodrece em silêncio. O que impede a
- * reincidência não é reescrever o texto com os nomes certos, é a árvore passar a ser verificada.
- *
- * O gate assere PROPRIEDADE, nunca contagem: um módulo novo legítimo não pode reprová-lo. Por isso
- * não há assert de "8 módulos" nem lista fechada de nomes.
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 import { existsSync, readdirSync, statSync } from 'node:fs';
@@ -27,14 +5,10 @@ import { join } from 'node:path';
 
 import { PROJECT_ROOT } from '../support/source-scan.ts';
 
-/** kebab-case ASCII minúsculo: `auth`, `budget-plans`. Rejeita camelCase, `_`, acento, maiúscula. */
+/** kebab-case ASCII minúsculo: `auth`, `budget-plans`. */
 const KEBAB_EN = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/;
 
-/**
- * A projeção inicial do ADR, que nunca existiu — e que um monorepo mal-copiado reintroduziria.
- * `packages/` e `apps/` aparecem em TRÊS alegações do acervo (ADR-0006-C2, ADR-0010-C6, ADR-0056),
- * o que mostra que a projeção foi copiada entre documentos sem ninguém conferir a árvore.
- */
+/** Diretórios de uma projeção que nunca existiu e que um monorepo mal-copiado reintroduziria. */
 const FOSSIL_DIRS = ['apps', 'packages', join('src', 'contexts')];
 
 const moduleNames = (): readonly string[] =>

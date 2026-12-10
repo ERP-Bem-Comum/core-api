@@ -1,4 +1,3 @@
-// BDG-COST-STRUCTURE (#316) — W0 RED. VO CostDirection: direcionamento do Centro de Custo (legado CostCenterType).
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 

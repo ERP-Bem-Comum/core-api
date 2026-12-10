@@ -23,7 +23,7 @@ Subir "de verdade" = **driver `mysql` + MinIO ligados via env vars**. Sem isso, 
 
 | Dependência                     | Papel                                   | Como sobe                    | ADR                |
 | ------------------------------- | --------------------------------------- | ---------------------------- | ------------------ |
-| **Node.js 24 + pnpm**           | Runtime do `core-api`                   | local (nvm + corepack)       | ADR-0009, ADR-0012 |
+| **Node.js 26 + pnpm 12**        | Runtime do `core-api`                   | local (nvm, pnpm avulso)     | ADR-0009, ADR-0076 |
 | **Docker + Compose**            | Orquestra a infra local                 | Docker Desktop               | —                  |
 | **MySQL 8.4**                   | Persistência relacional (dados)         | `docker compose up -d mysql` | ADR-0013, ADR-0020 |
 | **MinIO**                       | Object storage S3-compatível (arquivos) | `docker compose up -d minio` | ADR-0019           |
@@ -35,8 +35,10 @@ Subir "de verdade" = **driver `mysql` + MinIO ligados via env vars**. Sem isso, 
 ## 1. Pré-requisitos (verificar antes)
 
 ```bash
-node --version      # deve ser v24.x
-pnpm --version      # deve ser 11.x (via corepack); se faltar: corepack enable
+node --version      # deve ser v26.x (.nvmrc)
+pnpm --version      # deve ser 12.x — o pnpm troca sozinho para a versão de packageManager.
+                    # Se faltar: instale o pnpm avulso (https://pnpm.io/installation). Sem corepack:
+                    # ele saiu do Node a partir do 25 (ADR-0076).
 docker version      # daemon precisa estar rodando
 pnpm install --frozen-lockfile   # instala deps respeitando o lockfile
 ```
@@ -237,7 +239,6 @@ próprio perfil mas leva 403 em `GET /api/v1/users`.
 | `act` (partners / atos)             | `read`, `write`                                                                         |
 | `collaborator` (partners)           | `read`, `write`                                                                         |
 | `contract`                          | `read`, `write`, `delete`, `mass-approve`                                               |
-| `etl` (ingestão)                    | `mass-approver`                                                                         |
 | `financier` (partners)              | `read`, `write`                                                                         |
 | `geography` (partners / território) | `read`, `write`                                                                         |
 | `program`                           | `read`, `write`, `deactivate`                                                           |
@@ -262,7 +263,7 @@ o seed jamais é lido. Cada usuário semeado recebe um **Role inline** com exata
 { "users": [{ "email": "...", "password": "...", "permissions": ["resource:action", "..."] }] }
 ```
 
-**Exemplo real** (de `scripts/e2e/contracts.sh`) — um operador só com contratos:
+**Exemplo real** (do env que `scripts/e2e/contracts.pl` passa ao servidor) — um operador só com contratos:
 
 ```bash
 CORE_API_E2E=1 \
@@ -278,7 +279,7 @@ inteiro. Isso cobre o gap do `admin@bemcomum.dev` que hoje leva 403 em `/users` 
 APP_PASS="$(cat secrets/mysql_app_password.txt)"
 export CORE_API_E2E=1
 export AUTH_DRIVER=mysql AUTH_DATABASE_URL="mysql://core_app:${APP_PASS}@127.0.0.1:3306/core"
-export AUTH_SEED_JSON='{"users":[{"email":"admin@bemcomum.dev","password":"Str0ng-Passphrase-2026!","permissions":["user:list","user:read","user:create","user:register","user:update","user:activate","user:deactivate","user:assign-role","program:read","program:write","program:deactivate","contract:read","contract:write","contract:delete","contract:mass-approve","collaborator:read","collaborator:write","supplier:read","supplier:write","financier:read","financier:write","act:read","act:write","geography:read","geography:write","role:read","role:create","role:update","role:assign","role:revoke","etl:mass-approver"]}]}'
+export AUTH_SEED_JSON='{"users":[{"email":"admin@bemcomum.dev","password":"Str0ng-Passphrase-2026!","permissions":["user:list","user:read","user:create","user:register","user:update","user:activate","user:deactivate","user:assign-role","program:read","program:write","program:deactivate","contract:read","contract:write","contract:delete","contract:mass-approve","collaborator:read","collaborator:write","supplier:read","supplier:write","financier:read","financier:write","act:read","act:write","geography:read","geography:write","role:read","role:create","role:update","role:assign","role:revoke"]}]}'
 pnpm run serve
 ```
 
@@ -335,7 +336,7 @@ docker compose --profile app up -d --build      # sobe mysql + minio + app já c
 - `src/modules/auth/domain/authorization/permission-catalog.ts` — catálogo fixo de permissões.
 - `src/modules/auth/adapters/http/e2e-seed.ts` — parser do seed (guarda `CORE_API_E2E` + `AUTH_SEED_JSON`).
 - `src/modules/auth/adapters/http/composition.ts` — bootstrap RBAC (Role inline por usuário semeado).
-- `scripts/e2e/contracts.sh` — exemplo real de `AUTH_SEED_JSON` em uso.
+- `scripts/e2e/contracts.pl` — exemplo real de `AUTH_SEED_JSON` em uso.
 - `handbook/tickets/todo/USR-SEED-PERMISSIONS.md` — gap do admin de dev (`user:*`/`program:*`).
 - `compose.yaml` — serviços minio/mysql, volumes, bootstrap do bucket.
 - `scripts/setup/secrets.ts` — gera os secrets.

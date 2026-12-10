@@ -1,14 +1,3 @@
-/**
- * CON-ACT-CONTRACTOR-RAZAO-SOCIAL — W0 (RED) — GET /api/v1/partners identifica ACT pela razão social.
- *
- * O agregador de seleção (`GET /api/v1/partners`) deve projetar o item de **act** com
- * `name = corporateName` (razão social) — para a inclusão de contrato selecionar o ACT pela
- * razão social. RED até o W1: `actItem` em `partner-aggregate-query.ts` ainda usa `act.name`
- * (objeto do acordo).
- *
- * Driver memory; o seed cria um ACT com `name` (objeto) ≠ `corporateName` (razão social).
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 
@@ -41,7 +30,6 @@ const ALL_READS = [
   ACT_PERMISSION.read,
 ];
 
-// Identificação do ACT: razão social (corporateName) ≠ objeto do acordo (name).
 const ACT_CORPORATE_NAME = 'Instituição Parceira LTDA';
 const ACT_OBJECT_NAME = 'Acordo de Cooperação Técnica 2026';
 
@@ -74,7 +62,7 @@ const seed = () => {
     suppliers: [],
     financiers: [],
     collaborators: [],
-    acts: [{ act, legacyId: null, createdAt: NOW, updatedAt: NOW }],
+    acts: [{ act, createdAt: NOW, updatedAt: NOW }],
   };
 };
 

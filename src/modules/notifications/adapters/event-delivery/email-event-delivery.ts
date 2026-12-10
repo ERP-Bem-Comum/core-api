@@ -1,19 +1,5 @@
-// Consumidor de eventos de e-mail transacional (NOTIF-EMAIL-EVENT-CONSUMER / ADR-0047 fatia 02).
-//
-// `EventDelivery<OutboxRow>`: recebe a row lida do `auth_outbox`, decodifica via auth/public-api
-// (ADR-0006 — cross-modulo so via public-api), mapeia eventType -> TEMPLATE (texto/HTML, migrados
-// dos mailers atuais incl. escapeHtml — ADR-0010 §"templates na application layer") -> EmailMessage
-// -> EmailSender.send. Falha de envio / payload corrupto -> DeliveryError; o worker generico
-// (`#src/shared/outbox`) decide retry/DLQ pelos attempts (at-least-once — ADR-0015).
-//
-// SEGURANCA: o link/token vem pronto do produtor (origem confiavel); o nome do convite e escapado
-// no HTML (anti-XSS). NAO logar o link nem o corpo.
-//
-// ADR-0006 (Result na borda), ADR-0010 (Email Port/Adapter), ADR-0047 (consumidor do evento).
-
-import process from 'node:process';
-
 import { ok, err } from '#src/shared/primitives/result.ts';
+import { recordEvent } from '#src/shared/observability/event-log.ts';
 import type { Result } from '#src/shared/primitives/result.ts';
 import type { EventDelivery, DeliveryError, OutboxRow } from '#src/shared/outbox/index.ts';
 import { deliveryUnavailable } from '#src/shared/outbox/index.ts';
@@ -32,9 +18,6 @@ import type { EmailSender } from '../../application/ports/email-sender.ts';
 
 const CONSUMER_ID = 'notifications-email-dispatch';
 
-// Escapa para texto E para atributo: o retorno alimenta `href="..."`/conteudo de tag, entao a aspa
-// tambem precisa virar entidade — sem ela um valor com `"` fecha o atributo e injeta o proximo.
-// So o htmlBody usa isto; o textBody e montado a parte (entidade nao vaza no texto puro).
 const escapeHtml = (raw: string): string =>
   raw
     .replace(/&/g, '&amp;')
@@ -43,13 +26,6 @@ const escapeHtml = (raw: string): string =>
     .replace(/"/g, '&quot;')
     .replace(/'/g, '&#39;');
 
-// ─── templates de e-mail transacional (layout de marca compartilhado, definido abaixo) ──────────
-
-// ─── layout de marca compartilhado (HTML RESTRITO: tabelas + CSS inline — diretriz do tech lead) ──
-
-// Logo hospedado no web-app (mesma origem do link do e-mail). E-mail nao embute imagem (base64 e
-// bloqueado no Gmail) -> URL publica derivada do proprio link (zero config); URL malformada -> null
-// (fallback textual). Asset: web-app public/images/logo-bem-comum-email.png.
 const EMAIL_LOGO_PATH = '/images/logo-bem-comum-email.png';
 const emailLogoUrl = (linkUrl: string): string | null => {
   try {
@@ -62,22 +38,16 @@ const emailLogoUrl = (linkUrl: string): string | null => {
 const BRAND_BLUE = '#33609C';
 const FONT_STACK = "'Nunito','Helvetica Neue',Helvetica,Arial,sans-serif";
 
-// Paragrafo do corpo (estilo unico; o ultimo antes do botao ganha folga maior).
 const bodyP = (innerHtml: string, last = false): string =>
   `<p style="margin:0 0 ${last ? '26' : '16'}px 0;font-size:15px;line-height:1.65;` +
   `color:#4B5563;">${innerHtml}</p>`;
 
-// Realce de termo-chave no azul da marca (dentro do corpo).
 const hl = (text: string): string => `<strong style="color:${BRAND_BLUE};">${text}</strong>`;
 
-// Saudacao "Ola, <nome>!" (nome ja escapado). Nota de rodape dos CONVITES (colaborador/usuario).
 const greetName = (safeName: string): string => `Ol&aacute;, ${safeName}!`;
 const INVITE_FOOTNOTE =
   'Se voc&ecirc; n&atilde;o esperava este convite, pode ignorar este e-mail com seguran&ccedil;a.';
 
-// Layout de marca compartilhado por todos os e-mails transacionais: faixa + logo, saudacao, corpo,
-// botao CTA table-based (Outlook-safe), nota + rodape. `safeName`/`ctaUrl` ja escapados pelo chamador
-// (anti-XSS); `bodyHtml` e conteudo CONFIAVEL (montado pelo template, acentos como entidades).
 const brandedEmailHtml = (
   parts: Readonly<{
     logoUrl: string | null;
@@ -133,8 +103,6 @@ const brandedEmailHtml = (
   );
 };
 
-// UserInvited — conta criada; define a senha do 1o acesso. Novo layout de marca + copy do modelo
-// antigo ("Bem-vindo ao ERP! ... criar uma senha para o primeiro acesso").
 const inviteTemplate = (
   event: Readonly<{ activationUrl: string; recipientName: string }>,
 ): Readonly<{ subject: string; textBody: string; htmlBody: string }> => {
@@ -167,7 +135,6 @@ const inviteTemplate = (
   return { subject: 'Bem Comum - Seja Bem-vindo ao ERP!', textBody, htmlBody };
 };
 
-// CollaboratorInvited (partners) — convite de autocadastro de colaborador (mesmo layout de marca).
 const collaboratorInviteTemplate = (
   event: Readonly<{ autocadastroUrl: string; recipientName: string }>,
 ): Readonly<{ subject: string; textBody: string; htmlBody: string }> => {
@@ -198,8 +165,6 @@ const collaboratorInviteTemplate = (
   return { subject: 'Bem Comum - Complete seu Cadastro de Colaborador', textBody, htmlBody };
 };
 
-// PasswordResetRequested — pedido de recuperacao de senha (mesmo layout de marca). O evento NAO carrega
-// nome -> saudacao sem nome; a nota e "nao solicitou" (nao "nao esperava convite").
 const resetTemplate = (
   event: Readonly<{ resetUrl: string }>,
 ): Readonly<{ subject: string; textBody: string; htmlBody: string }> => {
@@ -229,14 +194,9 @@ const resetTemplate = (
   return { subject: 'Bem Comum - Recuperar Senha', textBody, htmlBody };
 };
 
-// ─── union multi-fonte (auth + partners) ──────────────────────────────────────
-
 /** Evento de e-mail transacional de qualquer modulo produtor (decodificado via public-api). */
 type EmailEvent = AuthEmailEvent | PartnersEmailEvent;
 
-// ─── event -> EmailMessage ──────────────────────────────────────────────────────
-
-// Reusa o smart constructor de EmailAddress do proprio modulo (public-api).
 const parseEmailRecipient = (raw: string): Result<EmailAddress, DeliveryError> => {
   const parsed = parseEmailAddress(raw);
   if (!parsed.ok) return err(deliveryUnavailable(`invalid-recipient:${parsed.error}`));
@@ -294,7 +254,6 @@ const buildMessage = (
       });
     }
     default: {
-      // exhaustive — nenhum outro caso possivel nos contratos v1 (auth + partners).
       const _exhaustive: never = event;
       void _exhaustive;
       return err(deliveryUnavailable('unreachable-event-type'));
@@ -302,12 +261,6 @@ const buildMessage = (
   }
 };
 
-// ─── decode multi-fonte ─────────────────────────────────────────────────────────
-//
-// O worker email-dispatch le auth_outbox + par_email_outbox e entrega ambas as rows a ESTA mesma
-// delivery. O eventType da row seleciona o decoder do modulo produtor correto (ambos via
-// public-api — ADR-0006). UnknownEventType de um decoder NAO e um envelope corrompido se o outro
-// reconhece o tipo; por isso roteamos por eventType antes de decodificar.
 const PARTNERS_EVENT_TYPES = new Set<string>(['CollaboratorInvited']);
 
 const decodeEmailEvent = (row: OutboxRow): Result<EmailEvent, DeliveryError> => {
@@ -318,15 +271,7 @@ const decodeEmailEvent = (row: OutboxRow): Result<EmailEvent, DeliveryError> => 
   return ok(decoded.value);
 };
 
-// ─── EmailEventDelivery ───────────────────────────────────────────────────────
-
-/**
- * createEmailEventDelivery — EventDelivery<OutboxRow> do consumidor de e-mail.
- *
- * Decodifica a row (auth/public-api), monta a EmailMessage do template e envia via EmailSender.
- * Erro de decode (payload corrupto / eventType desconhecido / versao) -> err -> worker -> DLQ.
- * Erro de envio (EmailError) -> err -> worker -> retry/DLQ pelos attempts.
- */
+/** createEmailEventDelivery — EventDelivery<OutboxRow> do consumidor de e-mail. */
 export const createEmailEventDelivery = (
   deps: Readonly<{ emailSender: EmailSender; from: EmailAddress }>,
 ): EventDelivery<OutboxRow> => ({
@@ -340,13 +285,14 @@ export const createEmailEventDelivery = (
 
     const sent = await deps.emailSender.send(message.value);
     if (sent.ok) return ok(undefined);
-    // rate-limited (#133): descarte anti-flood — a row e PROCESSADA (nao retry, nao DLQ). O e-mail
-    // excedente e intencionalmente suprimido; nao ha o que reentregar (a janela precisa passar).
-    // M4: sinal observavel do descarte (sem endereco — anti-vazamento), distinto do "delivered" do worker.
     if (sent.error.tag === 'rate-limited') {
-      process.stderr.write(
-        `[email-event-delivery] rate-limited: e-mail suprimido eventId=${row.eventId} type=${row.eventType}\n`,
-      );
+      recordEvent({
+        level: 'warn',
+        scope: 'email-event-delivery',
+        event: 'email-rate-limited',
+        message: 'e-mail suprimido pelo limite de envio',
+        fields: { eventId: row.eventId, eventType: row.eventType },
+      });
       return ok(undefined);
     }
     return err(deliveryUnavailable(`email-send-failed:${sent.error.tag}:${sent.error.reason}`));

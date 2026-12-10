@@ -1,12 +1,3 @@
-/**
- * W0 (RED) - AUTH-CREATE-ROLE: use case createRole (US5 da spec 006).
- *
- * DEVE FALHAR em W0 - o use case create-role.ts ainda nao existe.
- * Cria um papel novo: valida permissions (catalogo) + nome (RoleName) via dominio, checa
- * unicidade de nome via repo.list() (sem estender o port - YAGNI) e persiste. Usa o adapter
- * InMemory real de RoleRepository. ASCII puro.
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 
@@ -56,9 +47,7 @@ describe('AUTH-CREATE-ROLE — createRole', () => {
 
   it('nome duplicado (apos normalizacao do RoleName: trim + colapso de espacos) -> role-name-duplicate (sem save)', async () => {
     const store = makeInMemoryRoleStore();
-    // RoleName normaliza trim + colapsa espacos, mas e CASE-SENSITIVE. Para garantir o match,
-    // o existente e o novo tem o mesmo nome canonico apos normalizacao (espacos extras colapsam).
-    await store.repository.save(makeRole('gerente', ['role:read']));
+    await store.repository.create(makeRole('gerente', ['role:read']));
 
     const result = await createRole({ roleRepository: store.repository })({
       name: '  gerente  ',
@@ -68,7 +57,6 @@ describe('AUTH-CREATE-ROLE — createRole', () => {
     if (result.ok) return;
     assert.equal(result.error, 'role-name-duplicate');
 
-    // Nao persistiu o duplicado: continua so o original.
     const persisted = await store.repository.list();
     assert.equal(persisted.ok, true);
     if (!persisted.ok) return;
@@ -110,7 +98,8 @@ describe('AUTH-CREATE-ROLE — createRole', () => {
 
   it('propaga o erro do repositorio (list)', async () => {
     const failing: RoleRepository = {
-      save: () => Promise.resolve(ok(undefined)),
+      create: () => Promise.resolve(ok(undefined)),
+      save: () => Promise.reject(new Error('save fora do escopo do teste')),
       findById: () => Promise.resolve(err('role-repo-unavailable')),
       list: () => Promise.resolve(err('role-repo-unavailable')),
       isInUse: () => Promise.resolve(err('role-repo-unavailable')),
@@ -124,9 +113,27 @@ describe('AUTH-CREATE-ROLE — createRole', () => {
     assert.equal(result.error, 'role-repo-unavailable');
   });
 
-  it('propaga o erro do repositorio (save)', async () => {
+  it('colisão de criação simultânea (role-already-exists) vira role-name-duplicate', async () => {
+    const racing: RoleRepository = {
+      create: () => Promise.resolve(err('role-already-exists')),
+      save: () => Promise.reject(new Error('save fora do escopo do teste')),
+      findById: () => Promise.resolve(err('role-repo-unavailable')),
+      list: () => Promise.resolve(ok([])),
+      isInUse: () => Promise.resolve(err('role-repo-unavailable')),
+    };
+    const result = await createRole({ roleRepository: racing })({
+      name: 'gerente',
+      permissions: ['role:read'],
+    });
+    assert.equal(result.ok, false);
+    if (result.ok) return;
+    assert.equal(result.error, 'role-name-duplicate');
+  });
+
+  it('propaga o erro do repositorio (create)', async () => {
     const failing: RoleRepository = {
-      save: () => Promise.resolve(err('role-repo-unavailable')),
+      create: () => Promise.resolve(err('role-repo-unavailable')),
+      save: () => Promise.reject(new Error('save fora do escopo do teste')),
       findById: () => Promise.resolve(err('role-repo-unavailable')),
       list: () => Promise.resolve(ok([])),
       isInUse: () => Promise.resolve(err('role-repo-unavailable')),

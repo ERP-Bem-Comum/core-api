@@ -1,22 +1,3 @@
-/**
- * W0 (RED) - Tests para buildEmailSender (fabrica unica provider + sandbox).
- *
- * Ticket: NOTIF-EMAIL-DEPLOY-CONFIG. Exposta na public-api. Materializa ADR-0010
- * ("trocar provider = 1 env no deploy").
- *
- * Cobre CA1-CA5 + CA9 (integracao da fabrica):
- *   - CA1: memory -> EmailSender que nao envia externamente (observavel: InMemory entrega ok)
- *   - CA2: smtp completo -> EmailSender (Nodemailer); incompleto -> err
- *   - CA3: resend com key -> EmailSender; sem key -> err
- *   - CA4: provider invalido -> err
- *   - CA5: ausente compat
- *   - CA9: EMAIL_SANDBOX_TO -> sender decorado redireciona; sem -> destinatario original
- *
- * Estes tests DEVEM FALHAR em W0 - build-email-sender.ts e a re-exportacao na public-api ainda nao existem.
- *
- * ASCII puro.
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 
@@ -103,12 +84,10 @@ describe('buildEmailSender - provider', () => {
 
 describe('buildEmailSender - sandbox (CA9)', () => {
   it('CA9: com EMAIL_SANDBOX_TO o sender redireciona to para a caixa de sandbox', async () => {
-    // Arrange: memory para observar a mensagem entregue ao sender subjacente.
     const r = buildEmailSender({ EMAIL_PROVIDER: 'memory', EMAIL_SANDBOX_TO: 'qa@example.com' });
     assert.equal(r.ok, true);
     if (!r.ok) return;
 
-    // Act
     const sent = await r.value.send({
       from: addr('no-reply@example.com'),
       to: [addr('user@destino.com')],
@@ -116,8 +95,6 @@ describe('buildEmailSender - sandbox (CA9)', () => {
       textBody: 'corpo',
     });
 
-    // Assert: nao ha como observar o InMemory interno aqui; o teste unitario do decorator
-    // (sandbox-redirect.test.ts) cobre a reescrita. Aqui validamos que o envio segue ok.
     assert.equal(sent.ok, true);
   });
 

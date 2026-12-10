@@ -1,9 +1,3 @@
-/**
- * PasswordResetTokenId - branded id + generate/rehydrate (BE-REC-003).
- *
- * Module-as-namespace (Padrao D). Espelha refresh-token-id.ts (UUID v4). ASCII puro.
- */
-
 import { type Result, ok, err } from '../../../../shared/primitives/result.ts';
 import { newUuid, isUuidV4 } from '../../../../shared/utils/id.ts';
 import type { Brand } from '../../../../shared/primitives/brand.ts';

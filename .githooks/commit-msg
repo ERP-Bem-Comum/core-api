@@ -1,9 +1,10 @@
-#!/usr/bin/env bash
-# Git commit-msg hook — ponto de entrada exigido pelo git (nome exato, sem extensão).
+#!/usr/bin/env perl
+# Git commit-msg hook — ponto de entrada exigido pelo git (nome exato, sem extensão: o git só
+# executa `commit-msg`, então este arquivo é Perl apesar de não terminar em `.pl`).
 #
 # Instalação: a mesma do pre-commit — `git config core.hooksPath .githooks`.
 #
-# Existe porque o gate de trailer do CI (`check-commit-trailers.ts`) só roda depois que a história
+# Existe porque o gate de trailer do CI (`check-commit-trailers`) só roda depois que a história
 # já foi escrita: quando ele acusa, o conserto é rebase. Este pega no momento do commit.
 #
 # Só delega. A lógica vive em scripts/ci/check-commit-message.ts, que importa o regex canônico do
@@ -11,27 +12,46 @@
 #
 # Exit 0 = commit segue. Exit != 0 = commit recusado. Escape: git commit --no-verify.
 
-set -uo pipefail
+use strict;
+use warnings;
 
-MSG_FILE="${1:-}"
-[ -z "${MSG_FILE}" ] && exit 0
+my $msg_file = $ARGV[0] // '';
+exit 0 unless length $msg_file;
 
-REPO_ROOT="$(git rev-parse --show-toplevel 2>/dev/null || true)"
-[ -z "${REPO_ROOT}" ] && exit 0
+(my $REPO_ROOT = `git rev-parse --show-toplevel 2>/dev/null` // '') =~ s/\s+\z//;
+exit 0 unless length $REPO_ROOT;
 
-GATE="${REPO_ROOT}/scripts/ci/check-commit-message.ts"
+my $GATE = "${REPO_ROOT}/scripts/ci/check-commit-message.ts";
 
 # Ausente, segue. Diferente do pre-commit, que é fail-closed: lá o gate de qualidade é a defesa
 # principal e sua ausência indica checkout corrompido. Aqui a ausência do arquivo é o próprio
 # sinal de que a árvore não tem o gate — travar o commit não o traria de volta.
-[ -f "${GATE}" ] || exit 0
+exit 0 unless -f $GATE;
 
-# Node via fnm não está no PATH de shell não-interativa; resolve como o pre-commit-typecheck.sh faz.
-NODE_BIN="$(command -v node || true)"
-if [ -z "${NODE_BIN}" ]; then
-  FNM_NODE="$(ls -d "${HOME}"/.local/share/fnm/node-versions/*/installation/bin 2>/dev/null | tail -1)"
-  [ -n "${FNM_NODE}" ] && NODE_BIN="${FNM_NODE}/node"
-fi
-[ -x "${NODE_BIN}" ] || exit 0
+# Node via fnm não está no PATH de processo não-interativo; procura também na instalação do fnm.
+my $node = '';
+for my $dir (split /:/, ($ENV{PATH} // '')) {
+  if (length $dir && -f "$dir/node" && -x _) { $node = "$dir/node"; last }
+}
+sub by_version {
+  my @a = @{ $a->[0] };
+  my @b = @{ $b->[0] };
+  while (@a || @b) {
+    my $cmp = (shift(@a) // 0) <=> (shift(@b) // 0);
+    return $cmp if $cmp;
+  }
+  return $a->[2] <=> $b->[2];
+}
 
-exec "${NODE_BIN}" "${GATE}" "${MSG_FILE}"
+unless ($node) {
+  my @all = glob("$ENV{HOME}/.local/share/fnm/node-versions/*/installation/bin");
+  my @fnm = map { $_->[1] }
+    sort by_version
+    map { m{/node-versions/v?(\d+(?:\.\d+)*)([-+][^/]*)?/installation/bin\z} ? [[split /\./, $1], $_, ($2 // '') eq '' ? 1 : 0] : () }
+    @all;
+  my @pick = @fnm ? @fnm : @all;
+  $node = "$pick[-1]/node" if @pick;
+}
+exit 0 unless length $node && -x $node;
+
+exec { $node } $node, $GATE, $msg_file;

@@ -1,23 +1,8 @@
-/**
- * NOTIF-EMAIL-EVENT-CONSUMER — W0 (RED) — CA3/CA4/CA6/CA8: consumidor de eventos de e-mail.
- *
- * O `notifications` consome (via auth/public-api, ADR-0006) o evento decodificado e:
- *   - CA3: PasswordResetRequested -> template de reset (link) -> EmailSender.send
- *   - CA4: UserInvited -> template de convite (link + nome) -> EmailSender.send
- *   - CA8: conteudo equivalente ao mailer atual; escapeHtml no nome (anti-XSS)
- *   - CA6: falha do EmailSender -> err (DeliveryError) -> worker faz retry/DLQ
- *
- * O delivery e `EventDelivery<OutboxRow>`: recebe a row crua, decodifica via auth/public-api,
- * mapeia para EmailMessage e envia. Payload corrupto / eventType fora do contrato -> err
- * (o worker generico roteia para DLQ).
- *
- * DEVE FALHAR em W0: `email-event-delivery.ts` ainda nao existe. ASCII puro.
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 
 import { err } from '#src/shared/primitives/result.ts';
+import { captureEvents } from '#tests/support/event-log-capture.ts';
 import { isOk } from '#src/shared/index.ts';
 import type { OutboxRow } from '#src/shared/outbox/index.ts';
 import { createInMemoryEmailSender } from '#src/modules/notifications/adapters/email/in-memory.ts';
@@ -80,97 +65,102 @@ describe('notifications EmailEventDelivery (CA3/CA4/CA6/CA8)', () => {
     );
   });
 
+  it('rate-limited registra o evento de aviso email-rate-limited, com o id e o tipo do evento', async () => {
+    const sender: EmailSender = {
+      send: () => Promise.resolve(err({ tag: 'rate-limited', reason: 'over per-window limit' })),
+    };
+    const suppressed = row();
+    const { events } = await captureEvents(() => makeDelivery(sender).deliver(suppressed));
+    assert.deepEqual(
+      events.map((event) => [
+        event['level'],
+        event['scope'],
+        event['event'],
+        event['eventId'],
+        event['eventType'],
+      ]),
+      [
+        [
+          40,
+          'email-event-delivery',
+          'email-rate-limited',
+          suppressed.eventId,
+          suppressed.eventType,
+        ],
+      ],
+    );
+  });
+
   it('CA3 — PasswordResetRequested -> envia e-mail de reset com o link e marca ok', async () => {
-    // Arrange
     const sender = createInMemoryEmailSender();
     const delivery = makeDelivery(sender);
-    // Act
     const r = await delivery.deliver(row());
-    // Assert
     assert.equal(isOk(r), true);
     const sent = sender.getSent();
     assert.equal(sent.length, 1);
     assert.equal(String(sent[0]?.to[0]), 'user@example.com');
     assert.ok(sent[0]?.textBody.includes('https://app.local/reset?token=abc'));
-    // agora tambem HTML de marca (mesmo layout dos convites), sem nome + nota "nao solicitou"
     assert.equal(sent[0]?.subject, 'Bem Comum - Recuperar Senha');
     const html = sent[0]?.htmlBody ?? '';
     assert.ok(html.includes('<table'));
     assert.ok(html.includes('#33609C'));
     assert.ok(html.includes('https://app.local/images/logo-bem-comum-email.png'));
-    assert.ok(html.includes('Redefinir senha')); // CTA
-    assert.ok(html.includes('Ol&aacute;,')); // saudacao sem nome
-    assert.ok(html.includes('n&atilde;o solicitou')); // nota especifica do reset
+    assert.ok(html.includes('Redefinir senha'));
+    assert.ok(html.includes('Ol&aacute;,'));
+    assert.ok(html.includes('n&atilde;o solicitou'));
     assert.ok(html.includes('href="https://app.local/reset?token=abc"'));
   });
 
   it('CA4 — UserInvited -> envia e-mail de convite com link + nome', async () => {
-    // Arrange
     const sender = createInMemoryEmailSender();
     const delivery = makeDelivery(sender);
-    // Act
     const r = await delivery.deliver(inviteRow());
-    // Assert
     assert.equal(isOk(r), true);
     const sent = sender.getSent();
     assert.equal(sent.length, 1);
     assert.equal(String(sent[0]?.to[0]), 'joana@example.com');
     assert.ok(sent[0]?.textBody.includes('https://app.local/activate?token=xyz'));
-    // assunto (copy do modelo antigo, novo layout)
     assert.equal(sent[0]?.subject, 'Bem Comum - Seja Bem-vindo ao ERP!');
     const html = sent[0]?.htmlBody ?? '';
-    // layout de marca RESTRITO (tabelas + inline) — mesmo do Cadastro de Colaborador
     assert.ok(html.includes('<table'));
-    assert.ok(html.includes('#33609C')); // azul da marca
-    assert.ok(html.includes('https://app.local/images/logo-bem-comum-email.png')); // logo derivado
-    assert.ok(html.includes('Criar senha')); // CTA
-    assert.ok(html.includes('Ol&aacute;')); // acento como entidade
-    assert.ok(html.includes('Seja bem-vindo ao ERP')); // copy do modelo antigo
-    assert.ok(html.includes('href="https://app.local/activate?token=xyz"')); // botao -> ativacao
+    assert.ok(html.includes('#33609C'));
+    assert.ok(html.includes('https://app.local/images/logo-bem-comum-email.png'));
+    assert.ok(html.includes('Criar senha'));
+    assert.ok(html.includes('Ol&aacute;'));
+    assert.ok(html.includes('Seja bem-vindo ao ERP'));
+    assert.ok(html.includes('href="https://app.local/activate?token=xyz"'));
   });
 
   it('CA8 — convite: nome escapado no HTML (anti-XSS) e link presente', async () => {
-    // Arrange
     const sender = createInMemoryEmailSender();
     const delivery = makeDelivery(sender);
-    // Act
     await delivery.deliver(inviteRow());
-    // Assert
     const html = sender.getSent()[0]?.htmlBody ?? '';
     assert.ok(html.includes('&lt;b&gt;Joana&lt;/b&gt; Silva'), `html sem escape: ${html}`);
-    assert.equal(html.includes('<b>Joana</b>'), false); // tag bruta nunca aparece
+    assert.equal(html.includes('<b>Joana</b>'), false);
   });
 
   it('CA6 — falha do EmailSender -> err (DeliveryError -> worker faz retry/DLQ)', async () => {
-    // Arrange: sender que sempre falha (transport-failed).
     const failing: EmailSender = {
       send: () => Promise.resolve(err({ tag: 'transport-failed', reason: 'smtp-down' })),
     };
     const delivery = makeDelivery(failing);
-    // Act
     const r = await delivery.deliver(row());
-    // Assert
     assert.equal(r.ok, false);
   });
 
   it('payload corrupto -> err (worker roteia para DLQ)', async () => {
-    // Arrange
     const sender = createInMemoryEmailSender();
     const delivery = makeDelivery(sender);
-    // Act
     const r = await delivery.deliver(row({ payload: '{ not json' }));
-    // Assert
     assert.equal(r.ok, false);
     assert.equal(sender.getSent().length, 0);
   });
 
   it('eventType fora do contrato -> err, sem envio', async () => {
-    // Arrange
     const sender = createInMemoryEmailSender();
     const delivery = makeDelivery(sender);
-    // Act
     const r = await delivery.deliver(row({ eventType: 'UserDeleted' }));
-    // Assert
     assert.equal(r.ok, false);
     assert.equal(sender.getSent().length, 0);
   });

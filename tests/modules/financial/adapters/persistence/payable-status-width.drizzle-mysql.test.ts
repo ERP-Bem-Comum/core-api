@@ -1,28 +1,3 @@
-// FIN-STATUS-VARCHAR-WIDTH (#519) — W0 RED contra MySQL real (Drizzle + mysql2, migrations aplicadas).
-//
-// O QUE COBRE (CA1/CA2 do 000-request):
-//   - `fin_payables.status` e `fin_documents.status` DEVEM comportar 'PartiallyReconciled' (19 chars).
-//   - Cada caso: insere uma linha com status válido curto ('Paid'/'Open', cabe em varchar(16)), faz
-//     UPDATE ... SET status='PartiallyReconciled' e verifica o read-back íntegro.
-//
-// POR QUE É RED HOJE (o defeito exato — a LARGURA da coluna):
-//   Ambas as colunas são `varchar(16)` (schemas/mysql.ts:116 e :249) mas o CHECK `*_status_chk`
-//   (:186/:274) admite 'PartiallyReconciled' = 19 chars. Sob `sql_mode=STRICT_ALL_TABLES` (ADR-0020) o
-//   UPDATE aborta com **errno 1406 / SQLSTATE 22001** ("Data too long for column 'status'"). Logo o passo
-//   de UPDATE lança e o teste FALHA (RED). Após o W1 (widen p/ varchar(24) nas DUAS colunas) o UPDATE
-//   sucede e o read-back devolve 'PartiallyReconciled' → GREEN.
-//
-// POR QUE UPDATE DIRETO NO ADAPTER, E NÃO VIA `reconciliation-repository.drizzle.ts`:
-//   O repo real embrulha tudo em try/catch e devolve `err('reconciliation-repository-failure')` —
-//   ENGOLE o errno 1406 num Result genérico. Um teste no repo só conseguiria uma asserção frouxa
-//   ("deu erro"). O UPDATE direto no nível do adapter SURFACE o 1406 cru e pina a largura como causa
-//   (SOL-519 §5). Complementa — não substitui — o CA11 de `reconciliation-repository.drizzle-mysql.test.ts`,
-//   que só exercita a conciliação TOTAL (grava 'Reconciled' = 10 chars, cabe em 16, por isso nunca pegou o bug).
-//
-// GATE: só roda com `MYSQL_INTEGRATION=1` (ver `package.json §test:integration:financial`). Fora do gate,
-//   pula limpo — não quebra o `pnpm test` puro (sem DB). Isolamento (#535): ids únicos por caso +
-//   limpeza em `finally` (DELETE do documento → CASCADE nos títulos); sem resíduo, sem dependência de ordem.
-
 import { describe, it, before, after } from 'node:test';
 import { strict as assert } from 'node:assert';
 import process from 'node:process';
@@ -37,11 +12,8 @@ import {
 import { newUuid } from '#src/shared/utils/id.ts';
 import { mysqlTestConnectionString } from '#tests/support/mysql-conn.ts';
 
-// Status derivado da conciliação PARCIAL (#141/#247) — 19 chars. É o valor que estoura varchar(16).
 const PARTIALLY_RECONCILED = 'PartiallyReconciled';
 
-// mysql2 expõe errno/sqlState no erro cru; o Drizzle o embrulha em DrizzleQueryError com o original em
-// `.cause` (memória `drizzle-execute-error-cause-errno`). Percorre a cadeia `.cause` p/ achar o errno real.
 const mysqlErrnoOf = (thrown: unknown): number | undefined => {
   let current: unknown = thrown;
   for (let depth = 0; depth < 5 && current !== null && typeof current === 'object'; depth += 1) {
@@ -75,7 +47,6 @@ if (!process.env['MYSQL_INTEGRATION']) {
       await handle?.close();
     });
 
-    // Insere um fin_documents mínimo válido ('Open' — 4 chars, cabe em varchar(16)). Devolve o id.
     const seedDocument = async (): Promise<string> => {
       const id = newUuid();
       await handle.db.insert(finDocuments).values({
@@ -86,7 +57,6 @@ if (!process.env['MYSQL_INTEGRATION']) {
       return id;
     };
 
-    // Insere um fin_payables Pai 'Paid' (cabe em varchar(16); paid_at obrigatório — CHECK fin_payables_paid_at_chk).
     const seedPaidPayable = async (documentId: string): Promise<string> => {
       const id = newUuid();
       await handle.db.insert(finPayables).values({
@@ -108,7 +78,6 @@ if (!process.env['MYSQL_INTEGRATION']) {
       try {
         const payableId = await seedPaidPayable(documentId);
 
-        // Passo que HOJE estoura 1406 (varchar(16) curta) e, após widen p/ varchar(24), deve suceder.
         let thrown: unknown = null;
         try {
           await handle.db
@@ -127,7 +96,6 @@ if (!process.env['MYSQL_INTEGRATION']) {
           );
         }
 
-        // Read-back íntegro (GREEN após o widen).
         const rows = await handle.db
           .select({ status: finPayables.status })
           .from(finPayables)
@@ -135,7 +103,6 @@ if (!process.env['MYSQL_INTEGRATION']) {
           .limit(1);
         assert.equal(rows[0]?.status, PARTIALLY_RECONCILED);
       } finally {
-        // CASCADE (fin_payables_document_id_fk ON DELETE CASCADE) remove o título junto.
         await handle.db.delete(finDocuments).where(eq(finDocuments.id, documentId));
       }
     });
@@ -143,7 +110,6 @@ if (!process.env['MYSQL_INTEGRATION']) {
     it("CA2: fin_documents.status comporta 'PartiallyReconciled' (19 chars) sem estourar 1406", async () => {
       const documentId = await seedDocument();
       try {
-        // Passo que HOJE estoura 1406 (varchar(16) curta) e, após widen p/ varchar(24), deve suceder.
         let thrown: unknown = null;
         try {
           await handle.db
@@ -162,7 +128,6 @@ if (!process.env['MYSQL_INTEGRATION']) {
           );
         }
 
-        // Read-back íntegro (GREEN após o widen).
         const rows = await handle.db
           .select({ status: finDocuments.status })
           .from(finDocuments)

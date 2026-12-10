@@ -1,16 +1,3 @@
-// Concorrência da escrita por título (Fatia 1) — Drizzle + MySQL real.
-//
-// Estes três casos são a razão de o `PayableRepository` existir. Nenhum deles é verificável contra
-// fake: o que se prova aqui é o comportamento do InnoDB sob escrita simultânea, e um double em
-// memória responderia o que o autor do double achou que aconteceria.
-//
-//   CA1 — duas baixas no MESMO título: o CAS deixa exatamente UMA passar.
-//   CA2 — duas baixas em títulos IRMÃOS: AMBAS passam. É o caso que o caminho antigo (`save` do
-//         documento) reprovava com `document-version-conflict` sem que houvesse conflito algum.
-//   CA3 — a baixa NÃO escreve `fin_documents`: a `version` do documento fica onde estava.
-//
-// GATE: MYSQL_INTEGRATION=1 (lista do runner `financial`).
-
 import { describe, before, after, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 import process from 'node:process';
@@ -47,8 +34,6 @@ if (!process.env['MYSQL_INTEGRATION']) {
   describe('Fatia 1 — escrita por titulo sob concorrencia (Drizzle + MySQL)', () => {
     let handle: FinancialMysqlHandle;
 
-    // Pool folgado de propósito: com `poolLimit: 1` as duas chamadas concorrentes seriam
-    // serializadas pelo POOL, não pelo InnoDB, e o teste passaria sem provar nada.
     before(async () => {
       const r = await openMysqlFinancial({ connectionString, applyMigrations: true, poolLimit: 6 });
       if (!r.ok) throw new Error(`[payable-cas] conexao: ${r.error}`);
@@ -58,7 +43,6 @@ if (!process.env['MYSQL_INTEGRATION']) {
       await handle?.close();
     });
 
-    // Semeia um NFS-e aprovado com uma retenção — pai + um filho, os dois `Approved`.
     const seedApproved = async (): Promise<{
       documentId: ReturnType<typeof DocumentId.generate>;
       parentId: string;
@@ -150,11 +134,6 @@ if (!process.env['MYSQL_INTEGRATION']) {
       const winners = results.filter((r) => r.ok);
       assert.equal(winners.length, 1, `esperava 1 vencedor, veio ${JSON.stringify(results)}`);
 
-      // Quantas perderam E com que erro, num assert só. A forma anterior lia o slug dentro de um
-      // `if (loser !== undefined && !loser.ok)`: correta hoje — o assert de contagem logo acima
-      // torna o guard inalcançável —, mas um assert sob condição é um assert que PODE não
-      // executar, e quem lê o teste depois não tem como saber que esse não é o caso. Comparar o
-      // array inteiro afirma as duas propriedades sem guard nenhum.
       const loserErrors = results.filter((r) => !r.ok).map((r) => (r.ok ? null : r.error));
       assert.deepEqual(
         loserErrors,
@@ -162,7 +141,6 @@ if (!process.env['MYSQL_INTEGRATION']) {
         'a perdedora do CAS e conflito de estado, nao falha de infra',
       );
 
-      // E o efeito no banco é UMA baixa: o título está Paid, o irmão intocado.
       const docRepo = createDrizzleDocumentRepository(handle);
       const found = await docRepo.findById(seed.documentId);
       assert.equal(found.ok, true);
@@ -178,8 +156,6 @@ if (!process.env['MYSQL_INTEGRATION']) {
       const seed = await seedApproved();
       const repo = createDrizzlePayableRepository(handle);
 
-      // No caminho antigo (`DocumentRepository.save` com `expectedVersion`) uma destas duas
-      // receberia `document-version-conflict` — sem que houvesse conflito de negócio nenhum.
       const results = await Promise.all([
         markPaid(repo, seed.parentId),
         markPaid(repo, seed.childId),
@@ -223,13 +199,6 @@ if (!process.env['MYSQL_INTEGRATION']) {
       }
     });
 
-    // ─── Fatia 2: CAS por VALOR (reagendamento, #270) ─────────────────────────────────────────
-    //
-    // A pré-condição aqui é o `due_date` anterior, não um estado. Contra MySQL real isso mede duas
-    // coisas que em memória são invisíveis: a corrida entre duas transações, e a igualdade sobre a
-    // coluna DATE — o `Date` sai de um `YYYY-MM-DD` do cliente e precisa casar o dia civil gravado.
-
-    /** Dia civil em UTC — a granularidade real da coluna `due_date` (DATE, sem hora). */
     const civilDay = (d: Date): string => d.toISOString().slice(0, 10);
 
     const SEEDED_DUE = new Date('2026-07-01T00:00:00.000Z');
@@ -240,8 +209,6 @@ if (!process.env['MYSQL_INTEGRATION']) {
       const seed = await seedApproved();
       const repo = createDrizzlePayableRepository(handle);
 
-      // As duas partem do MESMO `expectedDueDate` — é o cenário de dois operadores com a mesma
-      // tela aberta. Uma casa a linha; a outra encontra o `due_date` já trocado.
       const results = await Promise.all([
         reschedule(repo, seed.parentId, DUE_A, SEEDED_DUE),
         reschedule(repo, seed.parentId, DUE_B, SEEDED_DUE),
@@ -253,11 +220,8 @@ if (!process.env['MYSQL_INTEGRATION']) {
         `esperava 1 vencedor, veio ${JSON.stringify(results)}`,
       );
       const loserErrors = results.filter((r) => !r.ok).map((r) => (r.ok ? null : r.error));
-      // O slug é o do REAGENDAMENTO, não o da baixa — é o que garante que o operador leia a
-      // mensagem da operação que ele tentou fazer.
       assert.deepEqual(loserErrors, ['payable-reschedule-conflict']);
 
-      // O vencimento gravado é o de UM dos dois, nunca uma mistura nem o valor semeado.
       const docRepo = createDrizzleDocumentRepository(handle);
       const found = await docRepo.findById(seed.documentId);
       if (found.ok && found.value.payables !== null) {
@@ -275,10 +239,6 @@ if (!process.env['MYSQL_INTEGRATION']) {
       const seed = await seedApproved();
       const repo = createDrizzlePayableRepository(handle);
 
-      // Sem este caso, CA4 passaria mesmo que o `WHERE` só filtrasse por `id`: a primeira gravação
-      // venceria e a segunda... também venceria, e o teste veria 2 vencedores — ou seja, CA4 pega
-      // o WHERE ausente, mas não pega um WHERE que compare a coluna ERRADA. Aqui a data enviada
-      // está simplesmente errada, e a única resposta correta é não gravar nada.
       const r = await reschedule(repo, seed.parentId, DUE_A, new Date('2020-01-01T00:00:00.000Z'));
 
       assert.equal(r.ok, false, 'reagendar com vencimento anterior errado nao pode gravar');
@@ -301,9 +261,6 @@ if (!process.env['MYSQL_INTEGRATION']) {
       const seed = await seedApproved();
       const repo = createDrizzlePayableRepository(handle);
 
-      // O complemento de CA5: prova que a igualdade FUNCIONA quando deve. Os dois juntos separam
-      // "o CAS discrimina" de "o CAS recusa tudo" — um WHERE com fuso mordido passaria em CA5 e
-      // falharia aqui, e é exatamente esse o modo de falha que só o MySQL real revela.
       const r = await reschedule(repo, seed.parentId, DUE_A, SEEDED_DUE);
       assert.equal(r.ok, true, JSON.stringify(r));
 
@@ -311,8 +268,6 @@ if (!process.env['MYSQL_INTEGRATION']) {
       const found = await docRepo.findById(seed.documentId);
       if (found.ok && found.value.payables !== null) {
         assert.equal(civilDay(found.value.payables.parent.dueDate), '2026-09-10');
-        // O irmão não foi reagendado junto — comparar a LISTA inteira, e não um `every`, para que
-        // a falha mostre qual data cada filho ficou em vez de só "false".
         assert.deepEqual(
           found.value.payables.children.map((c) => civilDay(c.dueDate)),
           found.value.payables.children.map(() => '2026-07-01'),

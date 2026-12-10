@@ -1,7 +1,3 @@
-// Integração e2e do backfill (#236): fin_payables (fonte) → readPayableBackfillRecords →
-// backfillPayableViews → fin_payable_view. Valida o SELECT/JOIN + mapeamento de status contra MySQL
-// real. GATE: só com MYSQL_INTEGRATION=1.
-
 import { describe, before, after, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 import process from 'node:process';
@@ -19,7 +15,6 @@ import { readPayableBackfillRecords } from '#src/jobs/financial/payable-view-bac
 import { backfillPayableViews } from '#src/jobs/financial/payable-view-backfill/backfill.ts';
 import { mysqlTestConnectionString } from '#tests/support/mysql-conn.ts';
 
-// #894: recência que o backfill carimba. Fixo, porque estes casos não exercitam ordenação.
 const BACKFILL_AT = new Date('2026-01-01T00:00:00.000Z');
 
 if (!process.env['MYSQL_INTEGRATION']) {
@@ -85,7 +80,6 @@ if (!process.env['MYSQL_INTEGRATION']) {
       const result = await backfillPayableViews(source.value.records, store, BACKFILL_AT);
       assert.equal(result.ok, true);
 
-      // idempotência no banco: rerodar não duplica.
       await backfillPayableViews(source.value.records, store, BACKFILL_AT);
 
       const list = await store.list();

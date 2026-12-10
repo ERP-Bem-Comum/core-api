@@ -1,45 +1,19 @@
-/**
- * Worker de outbox genérico (CORE-OUTBOX-WORKER-GENERIC).
- *
- * `runOnce<P>`/`runLoop<P>` — antes duplicados em contracts/partners (lógica idêntica).
- * O único ponto de variação é `rowToProcessed` (desserializar vs payload opaco), injetado
- * via `SharedWorkerDeps`. Claim com `FOR UPDATE SKIP LOCKED` (via `withPendingBatch`),
- * delivery + marcação na MESMA transação, retry com `attempts`, DLQ ao atingir `maxAttempts`,
- * backoff inteligente, graceful shutdown via `AbortSignal`. (ADR-0015, ADR-0041.)
- */
-import process from 'node:process';
-
 import { type Result, err } from '#src/shared/primitives/result.ts';
-import { withNewCorrelation, currentCorrelationId } from '#src/shared/observability/correlation.ts';
+import { withNewCorrelation } from '#src/shared/observability/correlation.ts';
+import { causeFieldsOf, describeCause, recordEvent } from '#src/shared/observability/event-log.ts';
 import { sleep } from '#src/shared/runtime/sleep.ts';
 import { deliveryUnavailable } from './types.ts';
 import type { SharedWorkerDeps, WorkerConfig, WorkerStats, OutboxQueryError } from './types.ts';
 
-// ─── log tag (anexa correlation-id quando há escopo ativo) ─────────────────────
+const scopeOf = (tag: string): string => tag.replace(/[[\]\s]/gu, '');
 
-const taggedLog = (baseTag: string): string => {
-  const id = currentCorrelationId();
-  return id === undefined ? baseTag : `${baseTag}(${id}) `;
-};
-
-// ─── runOnce ──────────────────────────────────────────────────────────────────
-
-/**
- * runOnce — uma iteração: claim batch (SKIP LOCKED) → para cada row:
- *   1. `rowToProcessed(row)`. err → `moveToDeadLetter` direto (payload corrupto, sem attempt).
- *   2. `delivery.deliver(processed)` (throw é convertido em err — não aborta o batch).
- *      ok  → `markProcessed`.
- *      err → `attempts+1`: `>= maxAttempts` → DLQ; senão `markFailed`.
- * Erros de marcação são best-effort (logados). Erro crítico de I/O na leitura → `err`.
- */
+/** Uma iteração do worker: reivindica um lote (SKIP LOCKED) e entrega cada linha. */
 export const runOnce = async <P>(
-  // eslint-disable-next-line @typescript-eslint/prefer-readonly-parameter-types
   deps: SharedWorkerDeps<P>,
   config: WorkerConfig,
 ): Promise<Result<WorkerStats, OutboxQueryError>> => {
-  // O consumidor do claim é quem entrega — `EventDelivery.consumerId` já existia e já vinha
-  // preenchido corretamente por cada delivery ('financial-supplier-view', 'partners-contract-count'
-  // …), mas só era usado em log. É ele que separa fanout de fila (#800, #824).
+  const scope = scopeOf(deps.tag);
+
   return deps.outbox.withPendingBatch(
     deps.delivery.consumerId,
     config.batchSize,
@@ -57,57 +31,110 @@ export const runOnce = async <P>(
             `mapper-error: ${mapped.error.tag}`,
           );
           if (!dlqResult.ok) {
-            process.stderr.write(
-              `${taggedLog(deps.tag)}moveToDeadLetter(corrupt) failed for ${row.eventId}: ${dlqResult.error.tag}\n`,
-            );
+            recordEvent({
+              level: 'error',
+              scope,
+              event: 'outbox-dead-letter-failed',
+              message: 'falha ao mover evento corrompido para a dead letter',
+              fields: { eventId: row.eventId, reason: dlqResult.error.tag, stage: 'mapper-error' },
+            });
           }
           dlqMoved += 1;
           continue;
         }
 
-        const deliveryResult = await deps.delivery.deliver(mapped.value).catch((cause: unknown) => {
-          process.stderr.write(
-            `${taggedLog(deps.tag)}delivery threw for ${row.eventId}: ${String(cause)}\n`,
+        const attempt = row.attempts + 1;
+        const { result: deliveryResult, threw } = await Promise.resolve(mapped.value)
+          .then(async (processed) => deps.delivery.deliver(processed))
+          .then(
+            (result) => ({ result, threw: false }),
+            (cause: unknown) => {
+              const failure = deliveryUnavailable(`deliver-threw: ${describeCause(cause)}`);
+              recordEvent({
+                level: 'error',
+                scope,
+                event: 'outbox-delivery-threw',
+                message: 'a entrega lançou exceção',
+                fields: {
+                  eventId: row.eventId,
+                  reason: failure.tag,
+                  attempt,
+                  maxAttempts: config.maxAttempts,
+                  ...causeFieldsOf(cause),
+                },
+              });
+              return { result: err(failure), threw: true };
+            },
           );
-          return err(deliveryUnavailable(`deliver-threw: ${String(cause)}`));
-        });
 
         if (deliveryResult.ok) {
-          // Observabilidade: 1 linha por evento entregue (o resto do worker só loga erros).
-          process.stderr.write(
-            `${taggedLog(deps.tag)}delivered eventId=${row.eventId} (${row.eventType})\n`,
-          );
+          recordEvent({
+            level: 'info',
+            scope,
+            event: 'outbox-delivered',
+            message: 'evento entregue',
+            fields: { eventId: row.eventId, eventType: row.eventType },
+          });
           const markResult = await ops.markProcessed(row.eventId, deps.clock.now());
           if (!markResult.ok) {
-            process.stderr.write(
-              `${taggedLog(deps.tag)}markProcessed failed for ${row.eventId}: ${markResult.error.tag}\n`,
-            );
+            recordEvent({
+              level: 'error',
+              scope,
+              event: 'outbox-mark-processed-failed',
+              message: 'falha ao marcar o evento como processado',
+              fields: { eventId: row.eventId, reason: markResult.error.tag },
+            });
           }
           delivered += 1;
         } else {
-          const newAttempt = row.attempts + 1;
-          if (newAttempt >= config.maxAttempts) {
+          if (!threw) {
+            recordEvent({
+              level: 'warn',
+              scope,
+              event: 'outbox-delivery-failed',
+              message: 'a entrega do evento falhou',
+              fields: {
+                eventId: row.eventId,
+                reason: deliveryResult.error.tag,
+                attempt,
+                maxAttempts: config.maxAttempts,
+              },
+            });
+          }
+          if (attempt >= config.maxAttempts) {
             const dlqResult = await ops.moveToDeadLetter(
               row.eventId,
               deps.clock.now(),
               `delivery-error: ${deliveryResult.error.tag}`,
             );
             if (!dlqResult.ok) {
-              process.stderr.write(
-                `${taggedLog(deps.tag)}moveToDeadLetter failed for ${row.eventId}: ${dlqResult.error.tag}\n`,
-              );
+              recordEvent({
+                level: 'error',
+                scope,
+                event: 'outbox-dead-letter-failed',
+                message: 'falha ao mover o evento para a dead letter',
+                fields: {
+                  eventId: row.eventId,
+                  reason: dlqResult.error.tag,
+                  stage: 'max-attempts',
+                },
+              });
             }
             dlqMoved += 1;
           } else {
             const failResult = await ops.markFailed(row.eventId, {
               now: deps.clock.now(),
               errorTag: deliveryResult.error.tag,
-              attempt: newAttempt,
+              attempt,
             });
             if (!failResult.ok) {
-              process.stderr.write(
-                `${taggedLog(deps.tag)}markFailed failed for ${row.eventId}: ${failResult.error.tag}\n`,
-              );
+              recordEvent({
+                level: 'error',
+                scope,
+                event: 'outbox-mark-failed-failed',
+                message: 'falha ao registrar a tentativa de entrega que falhou',
+                fields: { eventId: row.eventId, reason: failResult.error.tag },
+              });
             }
             failed += 1;
           }
@@ -119,14 +146,8 @@ export const runOnce = async <P>(
   );
 };
 
-// ─── runLoop ──────────────────────────────────────────────────────────────────
-
-/**
- * runLoop — chama `runOnce` até `abortSignal.aborted`. Backoff: idle → `idleSleepMs`;
- * com trabalho → `pollIntervalMs`. Erro crítico → log + sleep + continua. Acumula `WorkerStats`.
- */
+/** runLoop — chama `runOnce` até `abortSignal.aborted`. */
 export const runLoop = async <P>(
-  // eslint-disable-next-line @typescript-eslint/prefer-readonly-parameter-types
   deps: SharedWorkerDeps<P>,
   config: WorkerConfig,
 ): Promise<WorkerStats> => {
@@ -136,7 +157,13 @@ export const runLoop = async <P>(
     const round = await withNewCorrelation(async () => {
       const r = await runOnce(deps, config);
       if (!r.ok) {
-        process.stderr.write(`${taggedLog(deps.tag)}runOnce failed: ${r.error.tag}\n`);
+        recordEvent({
+          level: 'error',
+          scope: scopeOf(deps.tag),
+          event: 'outbox-run-failed',
+          message: 'a iteração do worker falhou',
+          fields: { reason: r.error.tag },
+        });
       }
       return r;
     });

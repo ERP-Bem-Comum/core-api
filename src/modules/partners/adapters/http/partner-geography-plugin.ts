@@ -1,21 +1,3 @@
-/**
- * Plugin HTTP do recurso Parceria Territorial (US-002 — geography).
- *
- * Expõe as rotas de parceria de UF e município sob `/partner-states` e
- * `/partner-municipalities`; o root registra sob `/api/v1`.
- * Permissões: `geography:read` (leitura) e `geography:write` (escrita/toggle).
- *
- * Rotas:
- *   GET    /partner-states                  → lista 27 UFs com flag isPartner
- *   POST   /partner-states/:uf              → ativa parceria (idempotente)
- *   DELETE /partner-states/:uf              → desativa parceria (idempotente); UF inválida → 400
- *   GET    /partner-municipalities?uf=      → lista municípios da UF com flag isPartner
- *   POST   /partner-municipalities/:ibgeCode → ativa parceria do município (idempotente)
- *   DELETE /partner-municipalities/:ibgeCode → desativa parceria; código inválido → 400
- *
- * Sem auth → 401. Sem permissão → 403. UF/ibgeCode inválido (catálogo) → 400.
- */
-
 import type { FastifyPluginAsync, preHandlerAsyncHookHandler } from 'fastify';
 import type {
   FastifyPluginAsyncZodOpenApi,
@@ -51,7 +33,6 @@ export type PartnerGeographyHttpHooks = Readonly<{
   authorize: (permissionName: string) => preHandlerAsyncHookHandler;
 }>;
 
-// UF inválida (catálogo) → 400; repo indisponível → 503; demais são 422.
 const GEO_STATE_WRITE_STATUS: Readonly<Record<string, number>> = {
   'invalid-state': 400,
   'geography-repo-unavailable': 503,
@@ -65,7 +46,6 @@ const GEO_MUN_WRITE_STATUS: Readonly<Record<string, number>> = {
 const geoWriteStatus = (code: string, map: Readonly<Record<string, number>>): number =>
   map[code] ?? 422;
 
-// Erro de escrita no envelope canônico { error: { code, message, requestId } } (FR-007).
 const sendGeoWriteError = (
   reply: FastifyReply,
   code: string,
@@ -77,8 +57,6 @@ const sendGeoWriteError = (
     .send(toErrorEnvelope(code, code, requestId)) as unknown as Promise<void>;
 };
 
-// Enriquece a view do toggle de município com o `name` do catálogo (read-only). O ibgeCode já foi
-// validado pelo use-case; se não constar (não deveria), name vazio.
 const municipalityToggleDto = (view: {
   ibgeCode: string;
   uf: string;
@@ -96,9 +74,6 @@ const municipalityToggleDto = (view: {
 const partnerGeographyRoutes =
   (deps: PartnersHttpDeps, hooks: PartnerGeographyHttpHooks): FastifyPluginAsyncZodOpenApi =>
   async (scope) => {
-    // ── States ────────────────────────────────────────────────────────────────
-
-    // GET /partner-states — lista as 27 UFs com flag isPartner
     scope.route({
       method: 'GET',
       url: '/partner-states',
@@ -121,7 +96,6 @@ const partnerGeographyRoutes =
       },
     });
 
-    // POST /partner-states/:uf — ativa parceria (idempotente)
     scope.route({
       method: 'POST',
       url: '/partner-states/:uf',
@@ -141,7 +115,6 @@ const partnerGeographyRoutes =
       },
     });
 
-    // DELETE /partner-states/:uf — desativa parceria (idempotente); UF inválida → 400
     scope.route({
       method: 'DELETE',
       url: '/partner-states/:uf',
@@ -164,10 +137,6 @@ const partnerGeographyRoutes =
       },
     });
 
-    // ── Municipalities ────────────────────────────────────────────────────────
-
-    // GET /partner-municipalities/added — municípios parceiros de TODAS as UFs (cross-state).
-    // Path estático: precede a rota raiz no roteador. Busca por nome + paginação na borda.
     scope.route({
       method: 'GET',
       url: '/partner-municipalities/added',
@@ -214,7 +183,6 @@ const partnerGeographyRoutes =
       },
     });
 
-    // GET /partner-municipalities?uf= — lista municípios da UF com flag isPartner
     scope.route({
       method: 'GET',
       url: '/partner-municipalities',
@@ -243,7 +211,6 @@ const partnerGeographyRoutes =
       },
     });
 
-    // POST /partner-municipalities/:ibgeCode — ativa parceria (idempotente)
     scope.route({
       method: 'POST',
       url: '/partner-municipalities/:ibgeCode',
@@ -272,7 +239,6 @@ const partnerGeographyRoutes =
       },
     });
 
-    // DELETE /partner-municipalities/:ibgeCode — desativa parceria; código inválido → 400
     scope.route({
       method: 'DELETE',
       url: '/partner-municipalities/:ibgeCode',

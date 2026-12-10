@@ -1,9 +1,3 @@
-// Config do job one-shot de auto-expire lida do AMBIENTE (12-factor) — sem CLI flags.
-// Espelha o estilo de `src/modules/contracts/worker/config.ts` (`readWorkerConfig`):
-// função pura que recebe `env` como argumento → testável sem tocar `process.env`.
-//
-// ADR-0041: entrypoint one-shot — config → conexão → executa → fecha pool → exit.
-
 import { readFileSync } from 'node:fs';
 
 import { type Result, ok, err } from '#src/shared/primitives/result.ts';
@@ -11,7 +5,7 @@ import { type Result, ok, err } from '#src/shared/primitives/result.ts';
 export type JobConfig = Readonly<{
   /** Connection string MySQL (writer) — lê/escreve `ctr_contracts` + `ctr_outbox`. */
   connectionString: string;
-  /** Teto do lote por disparo (pré-fetch). O adapter usa `SELECT … LIMIT` simples (sem `FOR UPDATE` — ADR-0041). */
+  /** Teto do lote por disparo (pré-fetch). */
   batchSize: number;
 }>;
 
@@ -23,10 +17,6 @@ export type JobConfigError =
 
 const DEFAULT_BATCH_SIZE = 500;
 
-// CTR-SWEEPER-DBURL-FILE (decisão CA5 #50): a connection string pode vir de um Docker
-// secret via `CONTRACTS_DATABASE_URL_FILE`. A leitura é injetada como dependência para
-// `readJobConfig` continuar pura/testável; o default real lê com `readFileSync` (síncrono
-// no boot one-shot é idiomático) e remove o trailing `\n` que ferramentas de secret deixam.
 export type ConnectionFileReader = (path: string) => Result<string, 'unreadable'>;
 
 export const defaultConnectionFileReader: ConnectionFileReader = (path) => {
@@ -45,8 +35,6 @@ const positiveIntOr = (raw: string | undefined, fallback: number): number | null
   return Number.isInteger(n) && n > 0 ? n : null;
 };
 
-// Resolve a connection string de UMA das duas fontes mutuamente exclusivas
-// (`CONTRACTS_DATABASE_URL` direta XOR `CONTRACTS_DATABASE_URL_FILE`).
 const resolveConnectionString = (
   env: Readonly<Record<string, string | undefined>>,
   readFile: ConnectionFileReader,
@@ -65,15 +53,7 @@ const resolveConnectionString = (
   return err('sweeper-missing-connection-string');
 };
 
-/**
- * Lê a configuração do job do ambiente.
- *
- * Connection string (mutuamente exclusivo — ADR-0026 / decisão CA5 #50):
- *   `CONTRACTS_DATABASE_URL`      — string de conexão direta; OU
- *   `CONTRACTS_DATABASE_URL_FILE` — path de Docker secret com a string completa.
- *   Ambos setados → `sweeper-ambiguous-connection-config`; nenhum → `sweeper-missing-connection-string`.
- * `SWEEP_BATCH_SIZE` — opcional; inteiro positivo; default 500.
- */
+/** Lê a configuração do job do ambiente. */
 export const readJobConfig = (
   env: Readonly<Record<string, string | undefined>>,
   readFile: ConnectionFileReader = defaultConnectionFileReader,

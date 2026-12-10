@@ -1,9 +1,3 @@
-/**
- * W0 RED (020-fin-categorization-ref · US1) — borda HTTP: GET /api/v2/financial/categories.
- * Smoke: rota existe + RBAC. Com `reference:read` → 200 com [{id,name,group}] agrupado;
- * sem a permissão → 403. (contracts/categorization-read.md · FR-001/005, slug T005 = reference:read.)
- */
-
 import { describe, it, before, after } from 'node:test';
 import { strict as assert } from 'node:assert';
 import type { preHandlerAsyncHookHandler } from 'fastify';
@@ -99,7 +93,6 @@ describe('financial/http — GET /categories (020 · US1)', () => {
       );
       assert.ok(item.parentId === null || typeof item.parentId === 'string');
     }
-    // Sem taxonomia semeada ainda → todas top-level (parentId null).
     assert.ok(body.every((c) => c.parentId === null));
   });
 

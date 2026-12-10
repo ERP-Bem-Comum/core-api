@@ -1,18 +1,3 @@
-/**
- * FIN-REALIZED-PROVISIONED-READ · fronteira ADR-0006/0014 (W0 RED) — estrutural PURO.
- *
- * Lê o source como TEXTO (readFile/access — NÃO importa o reader, para rodar mesmo com o
- * `public-api/realized-provisioned-projection.ts` ainda ausente). Prova três invariantes:
- *   (a) o SEAM existe: o reader vive na `public-api/` do financial. RED em W0 — o arquivo ainda
- *       não existe (o W1 o cria).
- *   (b) ADR-0006: o reader não importa `domain/` nem `application/` de OUTRO módulo (refs opacos).
- *   (c) ADR-0014: só toca `fin_*` — nenhuma tabela `bgp_`/`ctr_`/`par_` resolvida aqui
- *       (budgetPlanRef e categoryRef são refs opacos; nenhum nome resolvido).
- *
- * Raiz do repo = 4 níveis acima de tests/modules/financial/public-api/.
- * ASCII puro. Código EN, comentários PT-BR.
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 import { access, readFile } from 'node:fs/promises';
@@ -31,7 +16,6 @@ const exists = async (rel: string): Promise<boolean> => {
 
 const readSource = async (rel: string): Promise<string> => readFile(new URL(rel, rootUrl), 'utf8');
 
-// Imports cross-módulo proibidos (ADR-0006): domain/application de módulos que NÃO são o financial.
 const FORBIDDEN_IMPORTS = [
   'contracts/domain/',
   'contracts/application/',
@@ -45,7 +29,6 @@ const FORBIDDEN_IMPORTS = [
   'auth/application/',
 ];
 
-// Tabelas de outros módulos (ADR-0014): o reader só pode tocar fin_*.
 const FORBIDDEN_TABLES = ['bgp_', 'ctr_', 'par_', 'auth_', 'prg_'];
 
 describe('FIN-REALIZED-PROVISIONED-READ · fronteira (estrutural, sem import)', () => {

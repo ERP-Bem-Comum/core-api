@@ -1,21 +1,3 @@
-/**
- * mapS3Error - traduz Error cru do @aws-sdk/client-s3 (ou rede Node.js) em
- * DocumentStorageError tagged.
- *
- * Ticket: CTR-STORAGE-S3-ADAPTER (W1).
- *
- * Heuristica:
- *   1. Inspeciona `error.name` (S3ServiceException expoe via name, AWS XML/JSON
- *      error code casa com `name` no SDK v3).
- *   2. Inspeciona `error.code` (NodeJS.ErrnoException, ex.: ECONNREFUSED).
- *   3. Catch-all retorna storage-upload-failed.
- *
- * Funcao pura - sem dependencia do SDK em runtime. Opera por inspecao de
- * `unknown`, robusta contra mudancas de major do SDK.
- *
- * ASCII puro.
- */
-
 import type { DocumentStorageError } from '../../application/ports/document-storage.ts';
 
 const NOT_FOUND_NAMES = new Set(['NoSuchKey', 'NotFound']);

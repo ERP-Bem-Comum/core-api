@@ -7,14 +7,14 @@
 > recorte de _o que ainda falta responder_. Para contexto, fundamentação e alternativas pesadas, sempre
 > voltar à inquiry-fonte linkada em cada bloco.
 
-- **Última revisão da prosa:** 2026-11-04 — revisão dos 90 dias das sete inquiries paradas desde 06/08: 0011, 0014, 0027 e 0028 viraram `decided`, 0012 `superseded`, 0015 e 0019 `deferred` com gatilho; os sete blocos saíram daqui (revisões anteriores em 2026-09-01, 2026-08-17 e 2026-08-07)
+- **Última revisão da prosa:** 2026-12-08 — a 0041 abriu, com o plano de pôr bibliotecas e runtime do Node atrás de abstrações nossas e sete perguntas ao dono do repo. Revisão anterior em 2026-12-07 — a 0040 abriu em 04/12 e virou `decided` em 07/12, com o [ADR-0079](../architecture/adr/0079-aggregate-creation-by-direct-insert.md) e o conserto aplicado; não chegou a ter bloco versionado aqui. Revisão anterior em 2026-12-02 — revisão dos 90 dias de três inquiries: a 0026 virou `deferred`, por decisão do dono do repo (perguntas 3 e 4 respondidas, o resto preso a gatilho), e o bloco saiu daqui; a 0035 segue `open`, e a premissa de (b1) e (b2) caiu; a 0036 segue `open`, com o inventário feito pelo MCP `biblioteca` no lugar do `acdg-skills` (revisão anterior em 2026-11-23: a 0031 virou `decided`, porque o gatilho estava cumprido desde 24/08; a 0032 segue `open`, com a resposta da P.O. de 23/11 sobre título Transmitido)
 
 <!-- BEGIN:generated -->
 
-- **Inquiries cobertas:** 7 de 38 — [0026](./0026-async-human-in-the-loop-and-drizzle-1-0.md) · [0030](./0030-deadman-switch-nunca-vigiou.md) · [0031](./0031-deadlock-na-reserva-atomica-de-remessa.md) · [0032](./0032-titulo-remetido-fronteira-do-agregado.md) · [0035](./0035-norma-de-migration-e-proibicao-de-odku.md) · [0036](./0036-onde-a-documentacao-deve-viver.md) · [0038](./0038-fim-do-compose-como-modelo-de-execucao.md)
-- **Total de perguntas em aberto:** **18**
+- **Inquiries cobertas:** 6 de 41 — [0032](./0032-titulo-remetido-fronteira-do-agregado.md) · [0035](./0035-norma-de-migration-e-proibicao-de-odku.md) · [0036](./0036-onde-a-documentacao-deve-viver.md) · [0038](./0038-fim-do-compose-como-modelo-de-execucao.md) · [0039](./0039-postgresql-no-lugar-do-mysql.md) · [0041](./0041-bibliotecas-e-runtime-atras-de-abstracao.md)
+- **Total de perguntas em aberto:** **15**
 
-As demais 31 estão `decided` (23), `deferred` (5, com gatilho declarado) ou `superseded` (3) — nenhuma
+As demais 35 estão `decided` (26), `deferred` (6, com gatilho declarado) ou `superseded` (3) — nenhuma
 espera resposta de alguém. Ver [`INDEX.md`](./INDEX.md).
 
 <!-- END:generated -->
@@ -25,127 +25,12 @@ espera resposta de alguém. Ver [`INDEX.md`](./INDEX.md).
 
 | Inquiry | Estado | Aguardando | Bloqueia | # |
 | :--- | :--- | :--- | :--- | ---: |
-| [0026](#inquiry-0026--assíncrono-human-in-the-loop-drizzle-10-e-bruno--ts) | `open` | Gatilho declarado — só (c) é medível hoje | Épico de aprovação por e-mail; major do ORM; possível supersede do ADR-0038 | 4 |
-| [0030](#inquiry-0030--o-dead-mans-switch-que-nunca-vigiou) | `open` | Ninguém — falta desenho, não decisão | Supersede do [ADR-0042](../architecture/adr/0042-deadman-switch-redundant.md); detecção de job morto segue descoberta | 2 |
-| [0031](#inquiry-0031--deadlock-na-reserva-atômica-de-remessa) | `open` | **Nada — o gatilho de fechamento está cumprido.** Falta decidir se vira `decided` | PR [#814](https://github.com/ERP-Bem-Comum/core-api/pull/814); a proteção contra dupla emissão da [#789](https://github.com/ERP-Bem-Comum/core-api/issues/789) não entra em produção; piloto VAN (#756) | 0 |
-| [0032](#inquiry-0032--título-remetido-pertence-ao-documento) | `open` | ✅ P.O. respondeu a forma da recusa na tela em 02/09; restam as 4 saídas, que são execução | ADR novo sobre a fronteira `Document`↔`Payable`; a Fatia B do ajuste de nota, cuja decisão de base era esperar o merge do PR [#814](https://github.com/ERP-Bem-Comum/core-api/pull/814) — premissa vencida, ele já está integrado; a `.claude/rules/domain.md`, que passa a mentir sobre o código assim que a S1 entrar | 4 |
+| [0032](#inquiry-0032--título-remetido-pertence-ao-documento) | `open` | ✅ P.O. respondeu em 02/09 e revisou em 23/11 (nada se edita em Transmitido; saída futura = "destransmitir"); restam as 4 saídas, que são execução, e o desenho do "destransmitir" com a P.O. | ADR novo sobre a fronteira `Document`↔`Payable`; a Fatia B do ajuste de nota, cuja decisão de base era esperar o merge do PR [#814](https://github.com/ERP-Bem-Comum/core-api/pull/814) — premissa vencida, ele já está integrado; a `.claude/rules/domain.md`, que passa a mentir sobre o código assim que a S1 entrar | 5 |
 | [0035](#inquiry-0035--duas-normas-que-a-medição-contradiz) | `open` | Dono do repo — as duas saídas mexem em norma, não em código | Anti-padrão nº 4 do `CLAUDE.md`; §"Padrão de upsert" do [ADR-0020](../architecture/adr/0020-mysql-only-supersedes-dual-dialect.md) — nenhuma bloqueia código hoje | 4 |
-| [0036](#inquiry-0036--onde-a-documentação-deve-viver) | `open` | Dono do repo + o MCP `acdg-skills` de volta ao ar, para inventariar o que já indexa | Nada de código — decide o layout do repositório: 1.442 arquivos (84 % do volume) e 707 citações do harness | 2 |
+| [0036](#inquiry-0036--onde-a-documentação-deve-viver) | `open` | Dono do repo, entre A e B. Revisada em 02/12: o inventário pelo MCP `biblioteca`, no lugar do `acdg-skills`, cobre a teoria e zero da doc de fornecedor | Nada de código — decide o layout do repositório: 1.442 arquivos (84 % do volume) e 649 citações do harness | 2 |
 | [0038](#inquiry-0038--o-fim-do-composeyaml-como-modelo-de-execução) | `open` | Dono do repo em (a); em (b), olhar o `ERP-INFRA` | Remoção dos serviços do `compose.yaml` — hoje o único caminho local de integração, usado pelos 4 scripts de e2e; e a direção `compose → taskdef` que três artefatos afirmam e o [ADR-0068](../architecture/adr/0068-env-fail-fast-every-environment.md) nega | 2 |
-
----
-
-## Inquiry-0026 — Assíncrono human-in-the-loop, Drizzle 1.0 e Bruno × TS
-
-> **Origem:** [`0026-async-human-in-the-loop-and-drizzle-1-0.md`](./0026-async-human-in-the-loop-and-drizzle-1-0.md) §2 e §3
-> **Aberta em:** 2026-08-05 · **Destinatário:** investigação interna medida — sem consulta externa
-> **Por que importa:** o [ADR-0058](../architecture/adr/0058-runtime-tracks-recommended-lts.md) §3 exige que troca
-> estrutural seja justificada por inquiry que **meça**, não que argumente. Esta é o instrumento que ele nomeia.
-
-- [ ] **1.** O outbox + polling atual sustenta um fluxo **human-in-the-loop** (solicitação → e-mail → callback externo → transição de estado), ou o desenho pede fila/workflow engine? _Falta medir: latência do `runLoop`; se o callback é entrada HTTP comum e já cabe; retry e dead-letter; agendamento futuro ("reenviar em 3 dias"); coordenação multi-instância do worker de outbox._
-- [ ] **2.** Quais limitações do outbox são reais **neste** volume e quais são teóricas?
-- [ ] **3.** O `drizzle-orm@1.0.0` muda alguma premissa de (1), e o que custa em 8 módulos? **Medido em 2026-09-01 — 3 dos 4 itens fechados:** o custo **não** é "8 módulos"; **6 dos 7 breaking changes obrigatórios são inertes** aqui, `relations-v2` não obriga reescrever **nada** (o repo nunca adotou o RQB v1 — zero `relations()`/`db.query.*`), e o `drizzle-kit` **não tem `1.0`**, o que torna o major inexecutável hoje. O que resta é o formato v3 da pasta de migração — 123 `.sql`, 123 snapshots, 7 journals já aplicados em produção. _Falta medir: se collation ganhou suporte de primeira classe (aposentando o `customType`), que cruza com a [0015](./0015-charset-drizzle-roadmap.md)._
-- [ ] **4.** Os 242 `.bru` cobrem algo que os 179 `inject` não cobrem, ou são camada duplicada com supply-chain próprio? _Falta medir: quanto é duplicata; o que só o servidor real pega (rede, CORS, helmet, rate-limit); o que se perde sem o app do Bruno; se as 2 exceções de supply-chain saem junto; o custo dos 17 ponteiros históricos._
-
-**Gatilhos declarados — o que destrava cada uma:**
-
-| Troca | Gatilho | Medível hoje? |
-| :--- | :--- | :--- |
-| (a) assíncrono | o épico de aprovação entrar no roadmap | não — seria especular sobre requisito inexistente |
-| (b) Drizzle 1.0 | **duplo (refinado em 2026-09-01):** `drizzle-orm@1.0.0` **e** `drizzle-kit@1.x` ambos em `latest`, ambos cumprida a quarentena de 24h (`minimumReleaseAge`) | não — `drizzle-orm` em `1.0.0-rc.5` (2026-08-12) e **`drizzle-kit` sem `1.0`**; sem o kit, o formato v3 de migração não existe |
-| (c) Bruno × TS | nenhum evento externo | **sim, e barato** — cruzar as rotas dos 242 `.bru` com as dos 179 `inject` responde em uma sessão |
-
-⚠️ **A armadilha que (c) precisa evitar:** o ADR-0038 nasceu de 24 de 26 falhas serem `.bru` desalinhados com o
-servidor, porque a coleção não tinha runner e apodreceu sem ninguém ver. Trocar Bruno por TS resolve isso **se e
-somente se as coleções morrerem junto** — se sobreviverem como documentação, o problema volta com os papéis invertidos.
-
----
-
-## Inquiry-0030 — O dead-man's switch que nunca vigiou
-
-> **Origem:** [`0030-deadman-switch-nunca-vigiou.md`](./0030-deadman-switch-nunca-vigiou.md) §5 e §7
-> **Aberta em:** 2026-08-17 · **Destinatário:** ninguém — não espera resposta de terceiro, espera **desenho**
-> **Por que importa:** o mecanismo do ADR-0042 foi construído inteiro (emissor Go com HMAC, dois planos de
-> ingestão, dois workflows, contratos de dados) e **nunca recebeu um único ping** — `deadman/history.jsonl`
-> ficou em 0 linhas do início ao fim, porque o emissor jamais foi implantado. O auditor rodou 23 vezes e
-> escreveu 22 vereditos, todos em bootstrap. Em 2026-07-24 parou até de rodar, quando a proteção da `main`
-> passou a recusar o `git push` do keep-alive — e ficou **24 dias vermelho sem ninguém notar**, porque o
-> único canal por onde ele se manifestava era justamente esse push. Código removido em 2026-08-17.
-
-**Bloqueador para fechar:** não há pergunta a responder nem terceiro a consultar — falta **desenhar a
-substituição**. O ADR-0042 segue `Accepted` e **não superado**: não decidimos parar de detectar job morto,
-decidimos parar de manter um mecanismo que nunca detectou. O ponto cego fica descoberto até lá.
-
-- [ ] **D1.** Desenhar a substituição atendendo aos cinco requisitos da §5 — com destaque para os dois que
-      mataram a tentativa anterior: **o vigia precisa de quem o vigie** (silêncio não pode ser
-      indistinguível de "tudo bem") e **custo de operação compatível com o valor** (o desenho antigo pedia
-      emissor compilado, deploy próprio, Object Storage e dois workflows para vigiar **um** job — foi caro
-      demais para ser terminado). Vira ADR novo com `supersedes: [ADR-0042]`, e esta inquiry fecha nele.
-- [ ] **D2.** Decidir o destino das issues abertas do épico #67 que descrevem o mecanismo removido
-      (#70, #71, #72 e a #368 dos 14 falsos positivos).
-
-> _(A §5 da inquiry pede explicitamente para reabrir a rejeição de SaaS de heartbeat: o ADR-0042 a
-> descartou pesando controle, custo e privacidade contra um custo de construção que se assumiu pagável — e
-> que, medido agora, nunca foi pago.)_
-
----
-
-## Inquiry-0031 — Deadlock na reserva atômica de remessa
-
-> **Origem:** [`0031-deadlock-na-reserva-atomica-de-remessa.md`](./0031-deadlock-na-reserva-atomica-de-remessa.md) §4 e §6
-> **Aberta em:** 2026-08-21 · **Destinatário:** Gabriel — não espera resposta de terceiro, espera **escolha** entre quatro alternativas já medidas
-> **Por que importa:** a reserva do PR #814 fecha a janela TOCTOU da #789 (mesmo título em duas remessas =
-> pagamento em dobro), mas duas emissões concorrentes entram em **deadlock 1213** — medido em **20/20
-> rodadas** contra MySQL 8.4.11 real. A causa é o `SELECT … FROM fin_remittances WHERE id = ? FOR UPDATE`
-> do ramo de criação, que busca uma linha **inexistente** e por isso trava o **vão** (gap lock) em vez do
-> registro; o `INSERT` da concorrente precisa de _insert-intention_, que conflita com esse vão. O código do
-> gap lock é **pré-existente** — o PR só alongou a espera entre pegá-lo e chegar ao INSERT. Comportamento é
-> **fail-safe** (nenhuma gravação dupla em 35 rodadas), mas o operador recebe "banco indisponível" em vez de
-> "o título já está em outra remessa", e emissão legítima morre por ruído de concorrência.
-
-**Bloqueador para fechar: nenhum.** O gatilho declarado no cabeçalho da inquiry era *"existir decisão
-sobre qual das quatro alternativas adotar, com o efeito colateral do braço escolhido medido"* — e as duas
-partes estão cumpridas desde 24/08: braço **A** decidido e aplicado, verificado com contrafactual (40
-rodadas, 0 deadlocks), efeito colateral medido no ramo de update (sem ciclo novo; custo só de cauda) e a
-rota contra o hard replace refutada. **Todas as caixas fechadas.**
-
-⚠️ **Uma inquiry `open` com zero perguntas é uma contradição a resolver, não um estado.** O que falta é a
-decisão editorial de promovê-la a `decided` — e as duas lacunas que restam pertencem a outros lugares: o
-`delete()` com `CASCADE` (não medido, rota distinta) e a classificação do `1451`, que já é a `S3` da
-[0032](#inquiry-0032--título-remetido-pertence-ao-documento).
-
-- [x] **D1.** ~~Escolher entre as quatro alternativas da §4.3~~ — **braço A** (inverter a ordem de
-      aquisição), decidido e aplicado em 2026-08-23 na branch `chore/integra-frentes-abertas`: o
-      `FOR UPDATE` sobre `fin_payables` subiu para o topo da transação do `save`, antes da busca em
-      `fin_remittances`. **Verificado em 2026-08-24** contra MySQL 8.4.11 real: 40 rodadas, **0
-      deadlocks**, 40/40 perdedoras com o erro de negócio — e o contrafactual (só a ordem desfeita)
-      deadlockando no mesmo instrumento, que é o que autoriza ler o zero como correção.
-- [x] **D2.** ~~Medir o efeito colateral do braço (A)/(B)~~ — **medido em 2026-08-24**. O ramo de
-      **update** travando `fin_payables` não cria deadlock novo, não gera lock-wait e não bloqueia o
-      INSERT de um título novo (20/20 passaram). O custo é de **cauda**: mediana igual (119ms vs
-      103ms), pior caso ~3× (428ms vs 140ms) — com N=20, ordem de grandeza, não número fino. A razão
-      é o modo do lock: `X,REC_NOT_GAP` sobre os registros pedidos, sem gap com que a
-      insert-intention da concorrente pudesse conflitar.
-- [x] **D5.** ~~Medir o `save` de update × hard replace do documento~~ — **medido em 24/08 e
-      REFUTADO**. 0 deadlocks em 20 rodadas, controle positivo em 6/6 na mesma bancada, e o
-      contrafactual `pre` (sem lock algum em `fin_payables` no update) dando resultado idêntico: o
-      braço A não mudou nada neste caminho. O ramo de update só faz `UPDATE fin_remittances` e nunca
-      insere em `fin_remittance_payables`, logo nunca pede lock em `fin_documents` — sem essa aresta
-      não há ciclo. **O ciclo é privativo do ramo de criação**, e o efeito colateral do braço A está
-      medido até o fim.
-- [x] **D3.** ~~Reforçar o teste `a emissão que perde a corrida não deixa rastro algum`~~ — a cegueira
-      foi **confirmada** (verde em 8 de 8 rodadas com deadlock acontecendo), mas o remédio já existia:
-      o irmão `duas emissões do mesmo título: exatamente uma grava, a outra perde com nome próprio`
-      exige o erro nominal e ficou **vermelho nas mesmas 8**. Em vez de teste novo, os dois ganharam
-      a anotação de que **não são duplicata** — um fixa atomicidade, o outro fixa o desfecho.
-- [x] **D4.** ~~Corrigir as duas afirmações falsas no comentário de `remittance-repository.drizzle.ts`~~ —
-      **feito em 2026-08-23**, na branch `chore/integra-frentes-abertas`. O comentário agora diz que a
-      citação do Refman §17.7.3 só vale porque **aqui** o registro é encontrado, atribui o deadlock ao gap
-      do passo 1 (id inexistente) e troca a promessa sobre o plano de execução pelo que foi medido:
-      `fin_payables_status_idx`, `supremum + 3 registros` com next-key.
-
-> _(As duas afirmações erradas citavam o Refman **corretamente**. O erro foi aplicar a passagem certa ao
-> ramo errado — e ambas foram "verificadas" por leitura, nunca por medição. Ver §3.6 e §3.8.)_
+| [0039](#inquiry-0039--postgresql-no-lugar-do-mysql-84) | `open` | Quem trabalha nela — P1 a P5 respondidas em 23/11 (premissas do ADR-0013 caíram; PG 18.7 em todos os ambientes; stack provada por spike; deadlocks e linha de base medidos); balanço mudar × não mudar favorece mudar; resta escrever o ADR | Supersede do [ADR-0013](../architecture/adr/0013-mysql-database-engine.md) e do [ADR-0020](../architecture/adr/0020-mysql-only-supersedes-dual-dialect.md); a reescrita do SQL, que deve nascer já no engine escolhido | 1 |
+| [0041](#inquiry-0041--bibliotecas-e-runtime-do-node-atrás-de-abstrações-nossas) | `open` | Quem trabalha nela — as sete perguntas foram respondidas pelo Gabriel em 08/12; resta escrever o ADR da regra geral, depois que o número 0080 entrar na `dev` | A rule em `.claude/rules/` com a regra de desenho. As ondas de refatoração **não** estão bloqueadas: seguem as decisões da §5 da inquiry | 1 |
 
 ---
 
@@ -162,8 +47,13 @@ decisão editorial de promovê-la a `decided` — e as duas lacunas que restam p
 **Bloqueador para fechar:** as quatro saídas abaixo já estão **decididas** e esperam execução, não decisão.
 ~~O que ainda espera terceiro é a forma da recusa na tela.~~ ✅ **[02/09] A forma da recusa na tela foi
 respondida pela P.O.** — recusa antecipada por `FieldLocks` (campos financeiros somente-consulta, motivo
-visível), mensagem nomeando **qual título e em qual remessa**, e **sim** ao caminho de escape para campos
-não-financeiros (o `editMetadata` já os preserva). Texto integral em `0032-…md` §3 e na discussion #956.
+visível), mensagem nomeando **qual título e em qual remessa**, e ~~**sim** ao caminho de escape para
+campos não-financeiros~~. Texto integral em `0032-…md` §3 e na discussion #956.
+
+✅ **[23/11] A P.O. revisou o caminho de escape:** por enquanto **nada se edita** em documento com título
+Transmitido, nem campo não-financeiro. O status segue Transmitido → Pago, como existe. A saída futura é
+**"destransmitir", nunca "retransmitir"**, num fluxo que a P.O. vai desenhar. **Sem mensagem de recusa:** o
+status e os campos travados bastam (supera a mensagem nomeando título e remessa de 02/09). Texto em `0032-…md` §3.
 O encanamento de erro nomeado no front entrou em 02/09 (web-app#396). A decisão de base de 23/08 — a Fatia B esperar o
 merge do PR #814, para não resolver conflito à mão na região onde a ordem dos locks se decide — **deixa de
 valer nesta branch**, onde o #814 já está integrado.
@@ -185,14 +75,14 @@ valer nesta branch**, onde o #814 já está integrado.
       nunca o dado.**
 - [ ] **S4.** `withDeadlockRetry` no `remittance-repository` — rede, não correção. ⚠️ A política atual é
       `maxAttempts: 3` **sem jitter**: duas transações que colidiram no mesmo instante voltam juntas.
+- [ ] **S5.** Desenhar o fluxo **"destransmitir"** (nunca "retransmitir") — **P.O.** (decisão de 23/11).
 
 ---
 
 ## O que bloqueia o quê
 
 ```
-0026 (a),(b) ──(gatilho)──► nada hoje             0026 (c) ──► medível agora, decide o ADR-0038
-0026 (b) ──(quando disparar)──► reabre a 0015 (deferred, mesmo gatilho)
+0026 (b) ──(quando disparar)──► reabre a 0015      (as duas deferred, mesmo gatilho)
 ```
 
 **As duas cadeias que esperavam a banca interna fecharam em 2026-11-04:** a fiscal (0014 → 0011 → ADR-0017)
@@ -226,6 +116,12 @@ real. Das inquiries que restam aqui, nenhuma espera terceiro: ou dependem do don
 - [ ] **(b1)** A proibição global de `ON DUPLICATE KEY UPDATE` na camada de agregado se sustenta **por uniformidade de padrão**, mesmo sem o risco do manual? _Medido: **0 dos 47 call sites** reúnem a condição do Refman ("tables with multiple unique indexes"); 44 são sobre tabela só-PK._ Se sim, o motivo escrito em `document-repository.drizzle.ts:8-12` precisa ser corrigido — hoje ele cita o manual, e o manual não sustenta o absoluto.
 - [ ] **(b2)** Se (b1) for não: ADR novo que `supersede` a §"Padrão de upsert" do [ADR-0020](../architecture/adr/0020-mysql-only-supersedes-dual-dialect.md), declarando a condição real (tabela com ≥ 2 uniques colidíveis no mesmo caminho de escrita). _ADR aceito não se edita._
 
+⚠️ **[02/12] A premissa de (b1) e (b2) caiu na revisão dos 90 dias.** O ADR-0020 não tem §"Padrão de upsert"
+e **lista ODKU entre as features permitidas** (`0020-…md:89-93`). A proibição só existe em dois comentários de
+adapter (`document-repository.drizzle.ts:8-12` e `remittance-repository.drizzle.ts:187-192`), então a (b2) não
+tem o que `supersede`. E o "0 de 47" não vale para `fin_cedente_accounts`: PK mais `natural_key_uq`, e a edição
+(`edit-cedente-account.ts:189`) pode colidir nas duas. Detalhes em `0035-…md` §3, "Revisão de 2026-12-02".
+
 ⚠️ **Correção de citação, independente da decisão:** o docblock de `document-repository.drizzle.ts` usa a numeração do Refman **8.0** — cita "§13.2.6.2" e "§15.7" (na 8.4: §15.2.7.2 e §17.7) e, em `:20`, "§15.7.2.4", que **na 8.4 é "SET RESOURCE GROUP Statement"**. O texto invocado sobrevive; a paráfrase é que omite a condição.
 
 **O que NÃO se decide aqui:** o custo do substituto de ODKU em contenção — não medido, e exige banco com dado.
@@ -235,14 +131,14 @@ real. Das inquiries que restam aqui, nenhuma espera terceiro: ou dependem do don
 ## Inquiry-0036 — Onde a documentação deve viver
 
 > **Origem:** [`0036-onde-a-documentacao-deve-viver.md`](./0036-onde-a-documentacao-deve-viver.md) §4 e §5
-> **Aberta em:** 2026-09-02 · **Destinatário:** dono do repo — move 84 % do volume documental e reescreve 707 citações do harness
+> **Aberta em:** 2026-09-02 · **Destinatário:** dono do repo — move 84 % do volume documental e reescreve 707 citações do harness (649 na revisão de 2026-12-02)
 > **Por que importa:** o critério que decide o destino de cada pasta não é "isso é documentação?", e sim **"algum
 > agente precisa `grep`ar isso?"** — Discussions e Issues são invisíveis para busca local. `handbook/reference/` é o
 > caso extremo dos dois lados: quase imóvel (6 commits em 90 dias) e o mais acoplado de todos (707 citações em
 > `.claude/`). Tirá-lo limpa toda busca no repositório; tirá-lo errado cega 12 agentes de uma vez.
 
-- [ ] **(a)** Destino do `handbook/reference/` — 1.061 arquivos, 30 MB. Repo separado + submodule (o `grep` sobrevive, o clone emagrece, custa reescrever 707 caminhos) **ou** migrar para o MCP `acdg-skills`? _Bloqueado: o servidor está fora do ar (`ENOTFOUND mcp-server.tailf5e6ca.ts.net`), e decidir sem inventariar o que ele já indexa é escolher no escuro._
-- [ ] **(b)** Destino do `handbook/specs/` — 381 arquivos, 2 citações, 4 commits/90d. Provável mesmo caminho de (a), mas o acoplamento é 350× menor: pode sair antes, e sozinho.
+- [ ] **(a)** Destino do `handbook/reference/` — 1.061 arquivos, 31 MB, 0 commits nos 90 dias até 02/12. Repo separado + submodule (o `grep` sobrevive, o clone emagrece, custa reescrever 649 ocorrências em `.claude/` mais 18 em `src/`, `tests/`, `scripts/` e `README.md`) **ou** migrar para o MCP `acdg-skills`? _Revisão de 02/12: o `acdg-skills` não está configurado (`.mcp.json:2`), e o dono do repo indicou o MCP `biblioteca` no lugar dele, por enquanto. O inventário por ele cobre as 7 áreas de teoria e **zero** da doc de fornecedor (busca lexical por `drizzle`, `pnpm` e `fastify`: 0). Uma pasta pessoal e local também não chega ao clone de outro contribuidor nem ao CI. C não serve ao `reference/`, e a escolha fica entre A e B._
+- [ ] **(b)** Destino do `handbook/specs/` — 381 arquivos, 2 commits nos 90 dias até 02/12. Fora de `handbook/`, é citado em 3 linhas de `.claude/`, 6 de `scripts/` e 9 de `tests/`: quatro scripts de `scripts/handbook/` apontam a spec 041 como origem. O acoplamento continua pequeno, então ainda pode sair antes de (a) e sozinho.
 
 **O que NÃO se decide aqui:** o que já foi executado em 02/09 — `context/` removido com lápide declarada, `decisions/` promovido a `handbook/decisions/`, e o datado/episódico destinado a Discussions.
 
@@ -261,6 +157,54 @@ real. Das inquiries que restam aqui, nenhuma espera terceiro: ou dependem do don
 - [ ] **(b)** Existe gerador `compose → taskdef` no `ERP-INFRA`? Fecha a divergência de **direção** da §4: três artefatos (`tests/infra/module-driver-matrix-compose.test.ts:4-5`, `tests/infra/sync-permissions-compose.test.ts:4-5`, `.claude/rules/jobs-and-workers.md:33`) afirmam `compose.yaml → taskdef`; o [ADR-0068](../architecture/adr/0068-env-fail-fast-every-environment.md):28 afirma `console AWS → taskdef`, com o compose restrito ao local. _`grep -i taskdef` fora do `handbook/` devolve só prosa — não há gerador nesta árvore, o que inclina a favor do ADR-0068 mas não fecha: ele poderia viver no `ERP-INFRA`, que não está neste repositório._
 
 **O que NÃO se decide aqui:** o que já está entregue e verde no gate (§8) — o manifesto declara as unidades executáveis e o que cada uma exige. A §7 lista as propriedades de `tests/infra/` que sobrevivem ao fim do compose e precisam ser **reapontadas ao manifesto antes** de remover os serviços, não depois.
+
+---
+
+## Inquiry-0039 — PostgreSQL no lugar do MySQL 8.4
+
+> **Origem:** [`0039-postgresql-no-lugar-do-mysql.md`](./0039-postgresql-no-lugar-do-mysql.md) §4 e §6
+> **Aberta em:** 2026-11-23 · **Destinatário:** quem trabalha nela — P1 e P2 foram respondidas pelo Gabriel em 23/11, e P3 a P5 foram medidas no mesmo dia; a P7 (dados de produção) também foi respondida, e o que resta é o ADR
+> **Por que importa:** o [ADR-0013](../architecture/adr/0013-mysql-database-engine.md) ficou com MySQL por continuidade
+> com o legado, e **nenhuma das três premissas se sustenta mais**: o ETL será desligado, não há ligação com a Magalu e
+> a reescrita do SQL já está decidida. Como esse SQL vai ser reescrito de qualquer forma, o custo de trocar o engine
+> coincide com um trabalho que vai acontecer. A versão é o **PostgreSQL 18.7** em todos os ambientes: é a primeira em
+> que a busca por nome sem diferenciar caixa e acento (`utf8mb4_unicode_ci` + `like`) tem equivalente direto.
+
+- [x] ~~**P1.** As premissas do ADR-0013 ainda valem?~~ — **Não** (Gabriel, 23/11).
+- [x] ~~**P2.** Onde fica a homologação?~~ — fora da Magalu, que saiu do projeto; PG 18.7 em todos os ambientes.
+- [x] ~~**P3.** Deadlocks da [0031](./0031-deadlock-na-reserva-atomica-de-remessa.md) e da [0032](#inquiry-0032--título-remetido-pertence-ao-documento) no PG 18~~:
+  - 0031: 0/20 deadlocks.
+  - 0032: 20/20 com `FOR UPDATE` e 0/20 com `FOR NO KEY UPDATE`, que passa a ser condição de adoção.
+  - A recusa por `RESTRICT` sai como `23001`.
+- [x] ~~**P4.** Stack SQL-first para PostgreSQL~~ — dbmate + psqldef + PgTyped + pg + squawk + pgTAP, com spike 7/7 verde contra o PG 18.7.
+- [x] ~~**P5.** Linha de base do SQL atual~~:
+  - 9 casos acima de 100 ms, de 0,25 s a 4,0 s, no MySQL 8.4.13 com 200 mil títulos fictícios.
+  - O padrão dominante é agregação sobre a tabela inteira (`recon`) para servir uma página.
+- [ ] **P6.** Escrever o ADR que substitui o [ADR-0013](../architecture/adr/0013-mysql-database-engine.md) e o [ADR-0020](../architecture/adr/0020-mysql-only-supersedes-dual-dialect.md), com a versão, a stack, as condições de adoção (P3/P4) e a linha de base da P5.
+- [x] ~~**P7.** Há dado de produção a migrar?~~ — Sim, desatualizado, e precisa ser carregado de qualquer forma; fica um dump de reserva (Gabriel, 23/11). Deixa de ser impedimento e vira condição: um script de conversão verificado contra o dump.
+
+---
+
+## Inquiry-0041 — Bibliotecas e runtime do Node atrás de abstrações nossas
+
+> **Origem:** [`0041-bibliotecas-e-runtime-atras-de-abstracao.md`](./0041-bibliotecas-e-runtime-atras-de-abstracao.md) §4 e §5
+> **Aberta em:** 2026-12-08 · **Destinatário:** dono do repo — o plano está escrito, e as sete respostas decidem o escopo e a ordem
+> **Por que importa:** a troca de API do `fast-xml-parser` exigiu mexer no código que mapeia a nota, porque ele
+> chamava a biblioteca direto. O inventário mostra onde isso se repete: 119 arquivos escrevem log direto no
+> `stderr`, 5 adapters criam cada um o seu cliente S3, e 5 pontos da aplicação usam API do runtime.
+
+- [x] ~~**1.** Escopo: frameworks da camada (Drizzle, mysql2, Fastify, Zod) ficam confinados e não embrulhados?~~ — **Sim**, confinar sem embrulhar; arquivos, caminho e timers, ao contrário, **serão** abstraídos (Gabriel, 08/12).
+- [x] ~~**2.** Log: o formato passa a ser evento estruturado em JSON?~~ — **Sim**, `EventLog` em JSON.
+- [x] ~~**3.** S3: `ObjectStore` sobre o SDK oficial primeiro, ou já em casa?~~ — `ObjectStore` sobre o SDK; o protocolo direto não foi aprovado agora.
+- [x] ~~**4.** XML em casa?~~ — experimento com régua: só troca em produção se passar no contrato, no diferencial e em entrada gerada.
+- [x] ~~**5.** `resend` por `fetch`?~~ — **Sim**.
+- [x] ~~**6.** Senha: esperar o `crypto.argon2` nativo?~~ — **Sim**; `jose` concentrado num adapter, as duas bibliotecas ficam.
+- [x] ~~**7.** Ordem?~~ — começar pela onda 1 e seguir a tabela da §4.
+- [ ] **8.** Escrever o ADR da regra geral (biblioteca e runtime atrás de abstração, com a lista do que fica só confinado). Espera o número 0080 entrar na `dev` pelo PR [#1133](https://github.com/ERP-Bem-Comum/core-api/pull/1133), para não repetir a colisão de numeração.
+
+**O que NÃO se decide aqui:** a troca do MySQL pelo PostgreSQL e do Drizzle por SQL escrito à mão, que é da [0039](#inquiry-0039--postgresql-no-lugar-do-mysql-84). O plano só garante que o Drizzle fique atrás dos repositórios, que é o que protege essa troca.
+
+**O que NÃO se decide aqui:** a tradução em si (97 upserts, 136 migrations, mapeamento de errno), que só começa depois de um ADR que substitua o 0013 e o 0020.
 
 ---
 

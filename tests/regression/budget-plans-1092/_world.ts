@@ -1,9 +1,3 @@
-// Suporte dos testes de regressão dos 10 achados do /code-review da #1092.
-//
-// Cada teste FORÇA o cenário do achado e o repete `REGRESSION_REPEAT` vezes (default 1, para o gate
-// ficar rápido; a medição roda com 1000). A asserção é a do comportamento CORRETO: ocorrências = 0.
-// A linha `MEASURE {...}` vai para o stdout com a contagem, para a taxa ser lida sem parsear o TAP.
-
 import process from 'node:process';
 import { isNotNull } from 'drizzle-orm';
 import { ClockFixed } from '#src/shared/adapters/clock-fixed.ts';
@@ -98,7 +92,6 @@ export type Repos = Readonly<{
   budgetReader: BudgetExistsReader;
 }>;
 
-// Espelha `buildMemoryPools` da composition (os readers ligados aos stores reais).
 export const memoryRepos = (): Repos => {
   const budgetResultRepo = InMemoryBudgetResultRepository().repo;
   const plans = InMemoryBudgetPlanRepository(undefined, budgetResultRepo);
@@ -121,8 +114,6 @@ export const memoryRepos = (): Repos => {
   };
 };
 
-// Espelha `buildMysqlPools` (sem os read ports de programs/partners: catálogo em memória).
-// eslint-disable-next-line @typescript-eslint/prefer-readonly-parameter-types
 export const mysqlRepos = (handle: BudgetPlansMysqlHandle): Repos => ({
   planRepo: createDrizzleBudgetPlanRepository(handle),
   costStructureRepo: createDrizzleCostStructureRepository(handle),
@@ -132,7 +123,6 @@ export const mysqlRepos = (handle: BudgetPlansMysqlHandle): Repos => ({
   budgetReader: createDrizzleBudgetExistsReader(handle),
 });
 
-// Os casos de uso REAIS, ligados como na composition.
 export const useCases = (repos: Repos) => {
   const clock = ClockFixed(new Date('2026-11-03T12:00:00.000Z'));
   const programCatalog = InMemoryProgramCatalog([
@@ -188,9 +178,6 @@ export type SeededPlan = Readonly<{
   subcategoryIds: readonly string[];
 }>;
 
-// Plano montado SÓ pelos casos de uso reais: `budgets` redes, 1 centro → 1 categoria →
-// `subcategories` subcategorias IPCA e `months` meses de lançamento (100 centavos) em cada par
-// rede × subcategoria. Aprovado quando `approve`.
 export const seedPlan = async (
   uc: UseCases,
   opts: Readonly<{
@@ -268,8 +255,6 @@ export const seedPlan = async (
   return { planId, budgetIds, categoryId, subcategoryIds };
 };
 
-// Limpa na ENTRADA, por tabela (rule testing.md). FK auto-ref: filhos antes dos pais.
-// eslint-disable-next-line @typescript-eslint/prefer-readonly-parameter-types
 export const truncateBudgetPlans = async (h: BudgetPlansMysqlHandle): Promise<void> => {
   await h.db.delete(h.schema.budgetResults);
   await h.db.delete(h.schema.subcategories);
@@ -280,8 +265,6 @@ export const truncateBudgetPlans = async (h: BudgetPlansMysqlHandle): Promise<vo
   await h.db.delete(h.schema.budgetPlans);
 };
 
-// Conteúdo de cópia montado direto pelo domínio: plano novo com 1 rede, árvore vazia e `results`
-// lançamentos de chaves DISTINTAS (uma subcategoria por lançamento, mês 1).
 export const buildCloneContent = (results: number, year = 2026, programRef = PROGRAM_ETI) => {
   const now = new Date('2026-11-03T12:00:00.000Z');
   const actor = must(UserRef.rehydrate(ACTOR_REF), 'actor');
@@ -338,7 +321,6 @@ export type Measurement = Readonly<{
   extra?: Readonly<Record<string, unknown>>;
 }>;
 
-// Roda o cenário `REPEAT` vezes. `scenario` devolve true quando o achado SE MANIFESTOU.
 export const measure = async (
   id: string,
   scenario: string,

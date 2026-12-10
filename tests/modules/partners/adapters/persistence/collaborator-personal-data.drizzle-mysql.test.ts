@@ -1,17 +1,3 @@
-/**
- * #1072 CA7 — dado pessoal do colaborador contra MySQL real (gated `MYSQL_INTEGRATION=1`).
- *
- * Os dois casos que o fake em memória NÃO reproduz, porque só existem no banco:
- *   - CA2: `rg = ''` gravado (o ETL do legado gravava assim) tem de contar como vazio — o PUT
- *     preenche, em vez de devolver 409 para sempre;
- *   - CA5: `date_of_birth` é DATETIME(3), não DATE. Data com fuso (`-03:00`) grava o DIA CIVIL
- *     escrito; reenviar a data pura não é troca; e um nascimento legado gravado com hora
- *     diferente de meia-noite também não vira 409.
- *
- * O caminho é o da produção: schema Zod da borda → domínio → repositório Drizzle → MySQL.
- * Fixtures sintéticas: nenhum RG, CPF ou nascimento de pessoa real.
- */
-
 import { describe, it, before, after, beforeEach } from 'node:test';
 import { strict as assert } from 'node:assert';
 import { eq } from 'drizzle-orm';
@@ -42,7 +28,6 @@ const CADASTRAIS = {
   employmentRelationship: 'CLT',
 } as const;
 
-// Body do PUT passado pelo MESMO schema Zod da rota — a conversão de data é parte do que se prova.
 const putInput = (over: Record<string, unknown>) => {
   const parsed = updateCollaboratorBodySchema.safeParse({ ...CADASTRAIS, ...over });
   if (!parsed.success) throw new Error(`body inválido: ${parsed.error.message}`);
@@ -100,7 +85,6 @@ if (integrationEnabled()) {
     if (handle !== null) await handle.close();
   });
 
-  // Limpa na ENTRADA e por TABELA (rules/testing.md): a UNIQUE de CPF/e-mail colide com resíduo.
   beforeEach(async () => {
     if (handle !== null) await handle.db.delete(handle.schema.parCollaborators);
   });

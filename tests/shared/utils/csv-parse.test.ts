@@ -1,8 +1,6 @@
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 
-// W0/RED — `parseCsv`/`tokenizeCsv` ainda NÃO existem em #src/shared/utils/csv.ts
-// (CORE-CSV-PARSE-UTIL — ADR-0002: promover o parser hoje privado em contracts/cli).
 import { parseCsv, tokenizeCsv, type Table } from '#src/shared/utils/csv.ts';
 
 describe('tokenizeCsv — RFC 4180', () => {

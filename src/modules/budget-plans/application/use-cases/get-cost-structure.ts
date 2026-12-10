@@ -21,8 +21,6 @@ export type GetCostStructureDeps = Readonly<{
   planRepo: BudgetPlanRepository;
 }>;
 
-// Estratégia α (early return): valida id -> confere existência do plano -> reconstrói a árvore.
-// Plano sem nós devolve árvore VAZIA (o repo já resolve isso — não é erro).
 export const getCostStructure =
   (deps: GetCostStructureDeps) =>
   async (rawId: string): Promise<Result<CostStructure, GetCostStructureError>> => {

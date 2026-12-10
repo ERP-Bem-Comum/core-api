@@ -1,15 +1,3 @@
-/**
- * Mapeamento da borda HTTP: corpo CSV (text/csv) → `RegisterCollaboratorCommand[]` para o use-case
- * `importCollaborators`. Consome o util compartilhado `parseCsv` (CORE-CSV-PARSE-UTIL / ADR-0002).
- *
- * Separa dois tipos de falha de linha:
- *  - **mapeamento** (coluna obrigatória vazia, data inválida) → detectada aqui (`mappingFailures`);
- *  - **domínio** (CPF/email inválido ou duplicado) → detectada pelo use-case, reconciliada na rota
- *    via `lineOf` (índice no array de commands → nº da linha no arquivo).
- *
- * Não há `Date`-coercion mágica: `startOfContract` é parseado explicitamente; data inválida é falha.
- */
-
 import { type Result, ok } from '#src/shared/primitives/result.ts';
 import { parseCsv, type CsvParseError } from '#src/shared/utils/csv.ts';
 import type { RegisterCollaboratorCommand } from '../../application/use-cases/register-collaborator.ts';
@@ -46,7 +34,7 @@ export const parseCollaboratorImportCsv = (
   const mappingFailures: ImportLineFailure[] = [];
 
   rows.forEach((row, i) => {
-    const line = i + 2; // header ocupa a linha 1
+    const line = i + 2;
     const rec: Record<string, string> = {};
     headers.forEach((h, idx) => {
       rec[h] = row[idx] ?? '';

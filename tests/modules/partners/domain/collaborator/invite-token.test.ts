@@ -1,7 +1,3 @@
-/**
- * PAR-COLLABORATOR-SELF-REGISTRATION (US5). Domínio do token de convite (uso-único + TTL).
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 
@@ -10,7 +6,7 @@ import * as InviteTokenId from '#src/modules/partners/domain/collaborator/invite
 import * as CollaboratorId from '#src/modules/partners/domain/collaborator/collaborator-id.ts';
 
 const ISSUED = new Date('2026-01-10T08:00:00.000Z');
-const EXPIRES = new Date('2026-01-17T08:00:00.000Z'); // +7 dias
+const EXPIRES = new Date('2026-01-17T08:00:00.000Z');
 const AFTER = new Date('2026-01-18T08:00:00.000Z');
 
 const issued = () => {

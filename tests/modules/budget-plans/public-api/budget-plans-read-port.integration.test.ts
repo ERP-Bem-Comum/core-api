@@ -1,26 +1,3 @@
-/**
- * BGP-READ-PORT (fatia 1/3 de REPORTS-REALIZED-VS-PLANNED) — W0 RED.
- *
- * Read port (Open Host Service) do modulo budget-plans: `buildBudgetPlansReadPort`. Molde direto
- * de `programs/public-api/read.ts` e `partners/public-api/read.ts` (boot-scoped: pool aberto 1x,
- * close() encerra). DEVE FALHAR em W0: o modulo `#src/modules/budget-plans/public-api/read.ts`
- * ainda NAO existe — o import de topo quebra (ERR_MODULE_NOT_FOUND) e TODO este arquivo fica
- * vermelho. Esse E' o RED pelo motivo certo.
- *
- * Estrutura (molde budget-plans-etl-port.integration.test.ts):
- *   1. Bloco ESTRUTURAL — superficie do port + CA5 sem DB (conn malformada) + CA6 (fronteira
- *      ADR-0006 lida do fonte). Roda SEMPRE, sem Docker.
- *   2. Bloco INTEGRACAO (opt-in MYSQL_INTEGRATION=1) — CA1/CA2/CA3/CA4/CA6 contra MySQL real.
- *
- * DECISAO DE CONTRATO TRAVADA AQUI (recomendacao do 000-request, aceita):
- *   a saida e' PLANA — uma linha por (subcategoria, mes), carregando os 3 niveis desnormalizados
- *   (`costCenterId/Name`, `categoryId/Name`, `subcategoryId/Name`) + `month` + `plannedCents`.
- *   Motivo: o `reports` costura orcado x realizado ANTES de montar a arvore; devolver arvore
- *   pronta obrigaria a desmonta-la (ver REPORT do W0, secao "Forma da saida").
- *
- * ASCII puro. Codigo EN, comentarios PT-BR.
- */
-
 import { describe, it, before, after, beforeEach } from 'node:test';
 import { strict as assert } from 'node:assert';
 import { randomUUID } from 'node:crypto';
@@ -39,9 +16,7 @@ import {
   type BudgetPlansMysqlHandle,
 } from '#src/modules/budget-plans/adapters/persistence/drivers/mysql-driver.ts';
 
-// A request fixa esta connection-string literal (mesma das fatias do ETL).
 const VALID_CONN = mysqlTestConnectionString();
-// String malformada: reprovada na validacao de formato do driver, SEM tocar o MySQL (CA5 sem DB).
 const MALFORMED_CONN = 'not-a-mysql-url';
 
 const integrationEnabled = (): boolean => process.env['MYSQL_INTEGRATION'] === '1';
@@ -53,9 +28,6 @@ const READ_PORT_SOURCE = new URL(
 
 const ALL_MONTHS: readonly number[] = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
 
-// ─────────────────────────────────────────────────────────────────────────────
-// 1) ESTRUTURAL — RED via import (o modulo public-api/read.ts nao existe).
-// ─────────────────────────────────────────────────────────────────────────────
 describe('BGP-READ-PORT — superficie do port (estrutural)', () => {
   it('exporta buildBudgetPlansReadPort como funcao', () => {
     assert.equal(typeof buildBudgetPlansReadPort, 'function');
@@ -78,9 +50,6 @@ describe('BGP-READ-PORT — superficie do port (estrutural)', () => {
   });
 });
 
-// ─────────────────────────────────────────────────────────────────────────────
-// 2) INTEGRACAO (opt-in MYSQL_INTEGRATION=1) — CA1/CA2/CA3/CA4/CA6 contra MySQL real.
-// ─────────────────────────────────────────────────────────────────────────────
 if (integrationEnabled()) {
   let handle: BudgetPlansMysqlHandle | null = null;
 
@@ -89,7 +58,6 @@ if (integrationEnabled()) {
     return handle;
   };
 
-  // Limpeza FK-segura (filhos antes dos pais).
   const cleanAll = async (): Promise<void> => {
     const db = h().db;
     await db.execute(sql`DELETE FROM bgp_budget_results`);
@@ -100,9 +68,6 @@ if (integrationEnabled()) {
     await db.execute(sql`DELETE FROM bgp_budget_plans`);
   };
 
-  // ── Fixture: um plano completo (1 centro -> 1 categoria -> 2 subcategorias) com 2 Redes
-  //    (1 estado + 1 municipio). Escrita direta via Drizzle (o W0 nao depende do port sob teste
-  //    para semear — so para LER). Datas fixas: nada de Date.now() no arranjo. ──────────────
   type PlanFixture = Readonly<{
     planId: string;
     programRef: string;
@@ -154,7 +119,6 @@ if (integrationEnabled()) {
       createdAt: at,
       updatedAt: at,
       updatedBy: null,
-      legacyId: null,
     });
     await db.insert(s.costCenters).values({
       id: fx.costCenterId,
@@ -162,14 +126,12 @@ if (integrationEnabled()) {
       name: fx.costCenterName,
       direction: 'A PAGAR',
       active: true,
-      legacyId: null,
     });
     await db.insert(s.categories).values({
       id: fx.categoryId,
       costCenterId: fx.costCenterId,
       name: fx.categoryName,
       active: true,
-      legacyId: null,
     });
     await db.insert(s.subcategories).values([
       {
@@ -178,7 +140,6 @@ if (integrationEnabled()) {
         name: fx.subA.name,
         launchType: 'IPCA',
         active: true,
-        legacyId: null,
       },
       {
         id: fx.subB.id,
@@ -186,7 +147,6 @@ if (integrationEnabled()) {
         name: fx.subB.name,
         launchType: 'CAED',
         active: true,
-        legacyId: null,
       },
     ]);
     await db.insert(s.budgets).values([
@@ -195,14 +155,12 @@ if (integrationEnabled()) {
         budgetPlanId: fx.planId,
         partnerKind: 'state',
         partnerRef: fx.stateRef,
-        legacyId: null,
       },
       {
         id: fx.municipalityBudgetId,
         budgetPlanId: fx.planId,
         partnerKind: 'municipality',
         partnerRef: fx.municipalityRef,
-        legacyId: null,
       },
     ]);
     return fx;
@@ -223,15 +181,11 @@ if (integrationEnabled()) {
       month: args.month,
       model: 'IPCA',
       valueCents: args.valueCents,
-      legacyId: null,
     });
   };
 
   const openPort = async (): Promise<BudgetPlansReadPort> => {
     const built = await buildBudgetPlansReadPort({ connectionString: VALID_CONN });
-    // O guard vem ANTES do assert: `assert.equal` (strict) e' assertion signature
-    // (`asserts actual is T`), entao apos ele o ramo `!built.ok` seria `never` e `built.error`
-    // nao compilaria. Mesma intencao, mesma falha em runtime.
     if (!built.ok) throw new Error(`fixture: build falhou — ${built.error}`);
     assert.equal(built.ok, true, 'buildBudgetPlansReadPort deve suceder com conn valida');
     return built.value;
@@ -242,7 +196,6 @@ if (integrationEnabled()) {
     filter: Parameters<BudgetPlansReadPort['listPlannedAmounts']>[0],
   ): Promise<readonly PlannedAmountRow[]> => {
     const r = await port.listPlannedAmounts(filter);
-    // Mesma razao do guard-antes-do-assert em openPort().
     if (!r.ok) throw new Error(`listPlannedAmounts falhou — ${r.error}`);
     assert.equal(r.ok, true, 'listPlannedAmounts deve suceder');
     return r.value;
@@ -269,7 +222,6 @@ if (integrationEnabled()) {
     await cleanAll();
   });
 
-  // ── CA1 — pool boot-scoped: aberto 1x, close() encerra. ────────────────────
   describe('BGP-READ-PORT · CA1 — pool boot-scoped (1x) + close() encerra', () => {
     it('1 port = 1 pool: varias leituras reusam o MESMO pool e ha 1 close()', async () => {
       const fx = await seedPlan({ year: 2031, label: 'CA1' });
@@ -283,8 +235,6 @@ if (integrationEnabled()) {
       const port = await openPort();
       assert.equal(typeof port.close, 'function', 'port deve expor close()');
 
-      // 3 leituras seguidas pelo MESMO port — se abrisse pool por operacao, o close() unico
-      // abaixo nao derrubaria as leituras seguintes (a prova negativa vem no proximo teste).
       const a = await rowsOf(port, { budgetPlanId: fx.planId });
       const b = await rowsOf(port, { budgetPlanId: fx.planId });
       const c = await rowsOf(port, { year: 2031 });
@@ -300,15 +250,12 @@ if (integrationEnabled()) {
       const port = await openPort();
       await port.close();
 
-      // Prova de que o pool e' boot-scoped e unico: apos close(), o pool esta morto e a leitura
-      // devolve Result err (nunca abre um pool novo por requisicao — causa do Incident-0001).
       const afterClose = await port.listPlannedAmounts({ budgetPlanId: fx.planId });
       assert.equal(afterClose.ok, false, 'apos close() a leitura deve falhar (pool encerrado)');
       if (!afterClose.ok) assert.match(afterClose.error, /^budget-plans-[a-z-]+$/);
     });
   });
 
-  // ── CA2 — os 3 niveis da arvore com id/name, escopados pelo plano. ─────────
   describe('BGP-READ-PORT · CA2 — nos da arvore (centro -> categoria -> subcategoria) com id/name', () => {
     it('cada linha carrega os 3 niveis desnormalizados com id e name', async () => {
       const fx = await seedPlan({ year: 2033, label: 'CA2' });
@@ -372,7 +319,6 @@ if (integrationEnabled()) {
 
     it('subcategoria sem NENHUM lancamento ainda aparece (a arvore vem do plano, nao do lancamento)', async () => {
       const fx = await seedPlan({ year: 2036, label: 'CA2-vazia' });
-      // So a subcategoria A recebe lancamento; a B fica sem nenhum.
       await seedResult({
         budgetId: fx.stateBudgetId,
         subcategoryId: fx.subA.id,
@@ -395,7 +341,6 @@ if (integrationEnabled()) {
     });
   });
 
-  // ── CA3 — plannedCents por (subcategoria, mes): OS 12 MESES, incluindo zerados. ──
   describe('BGP-READ-PORT · CA3 — grade de 12 meses por subcategoria (zerados inclusos)', () => {
     it('subcategoria com lancamento em 2 meses devolve 12 linhas; os outros 10 vem com 0', async () => {
       const fx = await seedPlan({ year: 2037, label: 'CA3' });
@@ -436,7 +381,6 @@ if (integrationEnabled()) {
 
     it('plannedCents SOMA as Redes quando nenhum filtro de Rede e aplicado', async () => {
       const fx = await seedPlan({ year: 2038, label: 'CA3-soma' });
-      // Mesma (subcategoria, mes) em DUAS Redes: o total do no e' a soma.
       await seedResult({
         budgetId: fx.stateBudgetId,
         subcategoryId: fx.subA.id,
@@ -481,14 +425,12 @@ if (integrationEnabled()) {
 
       const keys = rows.map((r) => `${r.subcategoryId}:${String(r.month)}`);
       assert.equal(new Set(keys).size, keys.length, '(subcategoria, mes) e chave unica da saida');
-      // 2 subcategorias x 12 meses = 24 linhas.
       assert.equal(rows.length, 24);
 
       await port.close();
     });
   });
 
-  // ── CA4 — filtros combinaveis: programa, plano, ano, estado/municipio. ─────
   describe('BGP-READ-PORT · CA4 — filtros (programa, plano, ano, estado/municipio) combinaveis', () => {
     it('filtro por ano isola o plano do ano pedido', async () => {
       const y40 = await seedPlan({ year: 2040, label: 'CA4-40' });
@@ -617,7 +559,6 @@ if (integrationEnabled()) {
       const row = hit.find((r) => r.subcategoryId === fx.subA.id && r.month === 11);
       assert.equal(row?.plannedCents, 111_00, 'combinacao coerente traz so a Rede estadual');
 
-      // Combinacao contraditoria (plano de 2046 + ano 2047) nao pode "cair no OR" e trazer linha.
       const miss = await rowsOf(port, { budgetPlanId: fx.planId, year: 2047 });
       assert.equal(miss.length, 0, 'filtros sao AND, nunca OR');
 
@@ -637,7 +578,6 @@ if (integrationEnabled()) {
       const port = await openPort();
       const rows = await rowsOf(port, {});
 
-      // 2 planos x 2 subcategorias x 12 meses = 48.
       assert.equal(rows.length, 48);
       assert.equal(
         rows.some((r) => r.budgetPlanId === a.planId) &&
@@ -650,7 +590,6 @@ if (integrationEnabled()) {
     });
   });
 
-  // ── CA6 — plain rows, nunca agregado de dominio (ADR-0006). ────────────────
   describe('BGP-READ-PORT · CA6 — a saida e plain row (ADR-0006)', () => {
     it('linha e objeto plano: prototipo Object, zero metodos, so string|number', async () => {
       const fx = await seedPlan({ year: 2050, label: 'CA6' });

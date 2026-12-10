@@ -10,14 +10,11 @@ import {
 import { createInMemoryOutbox } from '#src/modules/financial/adapters/outbox/outbox.in-memory.ts';
 import type { FinancialTimelineEntry } from '#src/modules/financial/domain/timeline/types.ts';
 import { saveDocument } from '#src/modules/financial/application/use-cases/save-document.ts';
+import { noDuplicateDocuments } from '#tests/support/no-duplicate-documents.ts';
 import { createInMemoryCedenteAccountStore } from '#src/modules/financial/adapters/persistence/repos/cedente-account-store.in-memory.ts';
 import { createInMemoryContractCategorizationReadStore } from '#src/modules/contracts/public-api/index.ts';
 import { approveDocument } from '#src/modules/financial/application/use-cases/approve-document.ts';
 import { getDocumentTimeline } from '#src/modules/financial/application/use-cases/get-document-timeline.ts';
-
-// Recording da trilha (Time Travel) — wiring application + in-memory:
-//   document-repo e timeline-repo compartilham o MESMO store (atomicidade em memória,
-//   espelha a tx única do MySQL). ClockFixed dá `occurredAt` determinístico.
 
 const SUP = '11111111-1111-4111-8111-111111111111';
 const USER = '22222222-2222-4222-8222-222222222222';
@@ -46,6 +43,7 @@ const wire = () => {
   const deps = {
     repo,
     clock: CLOCK,
+    documentIdentityReader: noDuplicateDocuments,
     contractCategorizationReader: createInMemoryContractCategorizationReadStore(),
     cedenteAccountStore: createInMemoryCedenteAccountStore(),
   };

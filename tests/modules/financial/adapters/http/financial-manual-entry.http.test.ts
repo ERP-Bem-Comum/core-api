@@ -1,8 +1,3 @@
-/**
- * CA5 (#124) — borda /statement-transactions/:id/manual-entry + /reconciliations/batch (US5).
- * Driver memory com stores SEMEADOS (extrato Pending + conta Active). Auth via hooks FAKE.
- */
-
 import { describe, it, before, after } from 'node:test';
 import { strict as assert } from 'node:assert';
 import type { preHandlerAsyncHookHandler } from 'fastify';
@@ -109,7 +104,7 @@ before(async () => {
   const statementStore: BankStatementStore = new Map([[statement.id, statement]]);
   const statementRepo = createInMemoryBankStatementRepository(statementStore);
   const cedenteStore = createInMemoryCedenteAccountStore();
-  await cedenteStore.save(account.value);
+  await cedenteStore.create(account.value);
   const reconRepo = createInMemoryReconciliationRepository({
     payables: new Map(),
     statements: statementStore,

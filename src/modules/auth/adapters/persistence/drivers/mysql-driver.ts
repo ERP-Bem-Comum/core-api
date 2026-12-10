@@ -1,22 +1,10 @@
-// Driver runtime MySQL para o modulo auth — espelha contracts/adapters/persistence/drivers/mysql-driver.ts.
-//
-// Responsabilidade: abrir pool mysql2, instanciar drizzle-orm/mysql2 sobre o schema auth_*,
-// opcionalmente aplicar migrations (idempotente via journal do drizzle-kit), e devolver
-// um AuthMysqlHandle com { db, schema, close }.
-//
-// Boundary: toda excecao do mysql2 ou migrator e capturada e convertida em Result.
-// Nenhum throw cruza a borda. ADR-0020 (MySQL unico dialeto). ADR-0014 (auth_* isolado).
-//
-// Tuning: mesmo padrao de pool do contracts (idleTimeout 270s, timezone 'Z').
-
 import { createPool, type Pool, type PoolOptions } from 'mysql2/promise';
 import { drizzle, type MySql2Database } from 'drizzle-orm/mysql2';
 import { migrate } from 'drizzle-orm/mysql2/migrator';
 import { resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
-import process from 'node:process';
 
 import { type Result, ok, err } from '../../../../../shared/primitives/result.ts';
+import { recordFailure } from '../../../../../shared/observability/event-log.ts';
 import {
   buildPoolOptions as buildSharedPoolOptions,
   type PoolConfigError,
@@ -25,12 +13,9 @@ import * as schema from '../schemas/mysql.ts';
 
 export type AuthMysqlConnectOptions = Readonly<{
   connectionString: string;
-  // prod-safe default. Omitido = false (NAO aplica). Dev/CI passam true.
   applyMigrations?: boolean;
   poolLimit?: number;
-  // Override do idleTimeout (ms). Default no builder compartilhado.
   idleTimeoutMs?: number;
-  // Override do teto de conexões ociosas mantidas. Default derivado (< connectionLimit).
   maxIdle?: number;
 }>;
 
@@ -48,11 +33,10 @@ export type AuthMysqlDriverError =
 
 const CONNECTION_STRING_RE = /^mysql:\/\/[^/@\s]+(?::[^/@\s]*)?@[^/\s]+\/[^/?\s]+/;
 
-const HERE = fileURLToPath(new URL('.', import.meta.url));
+const HERE = import.meta.dirname;
 const MIGRATIONS_FOLDER = resolve(HERE, '..', 'migrations', 'mysql');
+const LOG_SCOPE = 'auth-mysql-driver';
 
-// Delega ao builder compartilhado (src/shared/persistence/mysql-pool-config.ts), que garante
-// `maxIdle < connectionLimit` por construção — sem isso o `idleTimeout` é inerte (Incident-0001).
 export const buildAuthPoolOptions = (
   opts: AuthMysqlConnectOptions,
 ): Result<PoolOptions, PoolConfigError> =>
@@ -68,30 +52,27 @@ const validateConnectionString = (s: string): Result<true, AuthMysqlDriverError>
   return ok(true);
 };
 
-// eslint-disable-next-line @typescript-eslint/prefer-readonly-parameter-types
 const smokeCheck = async (pool: Pool): Promise<Result<true, AuthMysqlDriverError>> => {
   try {
     await pool.query('SELECT 1');
     return ok(true);
   } catch (cause) {
-    process.stderr.write(`[auth-mysql-driver:smoke] ${String(cause)}\n`);
+    recordFailure(LOG_SCOPE, 'smoke', cause);
     return err('auth-mysql-driver-connect-failed');
   }
 };
 
 const applyMigrationsTo = async (
-  db: MySql2Database<typeof schema>, // eslint-disable-line @typescript-eslint/prefer-readonly-parameter-types
+  db: MySql2Database<typeof schema>,
 ): Promise<Result<true, AuthMysqlDriverError>> => {
   try {
-    // `migrationsTable` por módulo (ADR-0014 isolamento): auth e contracts compartilham o DB `core`;
-    // journal próprio evita que o migrator de um módulo pule as migrations do outro (timestamp shared).
     await migrate(db, {
       migrationsFolder: MIGRATIONS_FOLDER,
       migrationsTable: '__drizzle_migrations_auth',
     });
     return ok(true);
   } catch (cause) {
-    process.stderr.write(`[auth-mysql-driver:migrate] ${String(cause)}\n`);
+    recordFailure(LOG_SCOPE, 'migrate', cause);
     return err('auth-mysql-driver-migrate-failed');
   }
 };
@@ -99,27 +80,21 @@ const applyMigrationsTo = async (
 const createPoolSafe = (opts: AuthMysqlConnectOptions): Result<Pool, AuthMysqlDriverError> => {
   const cfg = buildAuthPoolOptions(opts);
   if (!cfg.ok) {
-    process.stderr.write(`[auth-mysql-driver:pool-config] ${cfg.error}\n`);
+    recordFailure(LOG_SCOPE, 'pool-config', cfg.error);
     return err('auth-mysql-driver-pool-config-invalid');
   }
   try {
     return ok(createPool(cfg.value));
   } catch (cause) {
-    process.stderr.write(`[auth-mysql-driver:createPool] ${String(cause)}\n`);
+    recordFailure(LOG_SCOPE, 'createPool', cause);
     return err('auth-mysql-driver-connect-failed');
   }
 };
 
-// Handle sobre um pool EXTERNO (PoolRegistry) — NÃO é dono do pool: `close` é no-op (o registry
-// faz o `end`). Usado pelo worker-runner p/ compartilhar 1 pool entre workers do mesmo RDS (#407).
-export const openAuthMysqlOnPool = (
-  // eslint-disable-next-line @typescript-eslint/prefer-readonly-parameter-types
-  pool: Pool,
-): AuthMysqlHandle => ({
+export const openAuthMysqlOnPool = (pool: Pool): AuthMysqlHandle => ({
   db: drizzle(pool, { schema, mode: 'default' }),
   schema,
-  // eslint-disable-next-line @typescript-eslint/promise-function-async
-  close: () => Promise.resolve(),
+  close: async () => undefined,
 });
 
 export const openAuthMysql = async (
@@ -140,7 +115,6 @@ export const openAuthMysql = async (
 
   const db = drizzle(pool, { schema, mode: 'default' });
 
-  // prod-safe: so migra se caller pediu EXPLICITAMENTE true.
   if (opts.applyMigrations === true) {
     const migR = await applyMigrationsTo(db);
     if (!migR.ok) {

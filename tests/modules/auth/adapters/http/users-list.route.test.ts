@@ -1,15 +1,3 @@
-/**
- * W0 (RED) - AUTH-HTTP-LIST-USERS: GET /api/v1/users (paginado + filtros + RBAC).
- *
- * DEVE FALHAR em W0 - usersHttpPlugin / a rota /api/v1/users ainda nao existem.
- *
- * Driver memory; sem Docker. fastify.inject exercita a pilha HTTP em memoria
- * (handbook/reference/fastify Testing). Seed: admin com user:list + usuario sem permissao;
- * usuarios extras registrados via /api/v2/auth/register (entram no mesmo store in-memory que
- * o UserQuery le via snapshot). Todos nascem 'active' com name=null (registro sem perfil).
- * ASCII puro.
- */
-
 import { describe, it, before, after } from 'node:test';
 import { strict as assert } from 'node:assert';
 
@@ -73,7 +61,6 @@ const makeApp = async (): Promise<{ app: AppHandle; teardown: () => Promise<void
     ],
   });
 
-  // +3 usuarios ativos -> total 5 no store (admin + sem-perm + 3 extras).
   for (const email of ['alice@example.com', 'bob@example.com', 'carol@example.com']) {
     await app.inject({
       method: 'POST',

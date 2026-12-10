@@ -104,8 +104,6 @@ export const budgetPlanFromRow = (
     budgets.push(mapped.value);
   }
 
-  // Autoria da última escrita (BGP-UPDATED-BY-AUDIT/#373) — molde `financial.approvedBy`.
-  // Nullable: linhas legadas não têm autor conhecido; presente exige UserRef válido (UUID v4).
   let updatedByRef = null;
   if (row.updatedBy !== null) {
     const rehydrated = UserRef.rehydrate(row.updatedBy);

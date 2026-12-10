@@ -1,17 +1,6 @@
-/**
- * Composition root do módulo partners para a borda HTTP (ADR-0006/0026/0028/0033).
- *
- * Monta os adapters por driver (memory|mysql) com RW split (ADR-0026): abre um pool
- * writer e um reader; `readerUrl` ausente reusa o writer (single-node). Reads
- * (`listCollaborators`, `getCollaboratorById`) roteiam ao reader. `PartnersHttpDeps` expõe
- * os use cases/readers prontos — o plugin só os invoca. Espelha `contracts/adapters/http/composition.ts`.
- *
- * P1a: read-model enriquecido (`CollaboratorReader`) para o detalhe (agregado + legacyId +
- * timestamps). `seed` (memory, dev/test) popula o reader.
- */
-
 import { ok, type Result } from '#src/shared/primitives/result.ts';
 import { ClockReal } from '#src/shared/adapters/clock-real.ts';
+import { isAbsoluteHttpUrl, withQueryParam } from '#src/shared/utils/url.ts';
 import * as CollaboratorId from '#src/modules/partners/domain/collaborator/collaborator-id.ts';
 import * as SupplierId from '#src/modules/partners/domain/supplier/supplier-id.ts';
 import * as FinancierId from '#src/modules/partners/domain/financier/financier-id.ts';
@@ -126,14 +115,14 @@ import type {
 
 export type PartnersDriver = 'memory' | 'mysql';
 
-/** Seed dev/test (driver memory). Popula os readers com read-records. Ignorado em mysql. */
+/** Seed dev/test (driver memory). */
 export type PartnersSeed = Readonly<{
   collaborators?: readonly CollaboratorReadRecord[];
   collaboratorHistory?: readonly CollaboratorHistoryEntry[];
   suppliers?: readonly SupplierReadRecord[];
   financiers?: readonly FinancierReadRecord[];
   acts?: readonly ActReadRecord[];
-  /** Contagem de contratos por contraparte (read-model US6b) — popula o `ContractCountStore` (#105). */
+  /** Contagem de contratos por contraparte (read-model US6b) — popula o `ContractCountStore`. */
   contractCounts?: readonly { contractorRef: string; activeCount: number }[];
 }>;
 
@@ -141,32 +130,24 @@ export type PartnersCompositionConfig = Readonly<{
   driver: PartnersDriver;
   /** Pool writer (obrigatório p/ driver mysql). */
   writerUrl?: string;
-  /** Pool reader (réplica). Ausente/igual ao writer → reusa o writer (single-node). */
+  /** Pool reader (réplica). */
   readerUrl?: string;
-  /** Seed dev/test (memory). Ignorado em mysql. */
+  /** Seed dev/test (memory). */
   seed?: PartnersSeed;
   /** Autocadastro (US5): URL base do link de convite — origem confiável (anti Host-Header-Injection). */
   autocadastroBaseUrl?: string;
   /** TTL do convite em dias (default 7 — clarify). */
   inviteTtlDays?: number;
-  /**
-   * Nome do autor no histórico do colaborador (#1029). Aberto e fechado pelo composition root
-   * (`server.ts`, com a connection string do auth) e injetado aqui; ausente, o histórico grava o
-   * id do autor sem o nome.
-   */
+  /** Nome do autor no histórico do colaborador. */
   authUserReadPort?: AuthUserReadPort;
 }>;
 
 const DEFAULT_AUTOCADASTRO_BASE_URL = 'http://localhost/api/v1/collaborators/autocadastro';
 const DEFAULT_INVITE_TTL_DAYS = 7;
 
-// ADR-0047 (fatia 02b — NOTIF-EMAIL-OUTBOX-RETIRE): o builder sincrono de mailer de convite foi
-// REMOVIDO. O envio e do consumidor (worker `email-dispatch`); o produtor (partners) apenas EMITE
-// o evento na tx (par_email_outbox via InMemoryParEmailOutbox).
-
 export type PartnersHttpDeps = Readonly<{
   listCollaborators: ReturnType<typeof listCollaborators>;
-  /** Detalhe enriquecido por UUID (read-model: agregado + legacyId + timestamps). */
+  /** Detalhe enriquecido por UUID (read-model: agregado + timestamps). */
   getCollaboratorById: (
     id: string,
   ) => Promise<Result<CollaboratorReadRecord | null, CollaboratorReaderError>>;
@@ -176,7 +157,7 @@ export type PartnersHttpDeps = Readonly<{
   >;
   /** Escrita (writer pool, P2): cadastro e complementação. */
   registerCollaborator: ReturnType<typeof registerCollaborator>;
-  /** Import em lote (writer pool, US-001): reusa registerCollaborator por linha. */
+  /** Import em lote: reusa registerCollaborator por linha. */
   importCollaborators: ReturnType<typeof importCollaborators>;
   completeCollaboratorRegistration: ReturnType<typeof completeCollaboratorRegistration>;
   /** Autocadastro público (US5): emite convite (chamado após register na rota), view (CPF mascarado) e complete via token. */
@@ -185,7 +166,7 @@ export type PartnersHttpDeps = Readonly<{
   completeCollaboratorRegistrationViaInvite: ReturnType<
     typeof completeCollaboratorRegistrationViaInvite
   >;
-  /** Convites capturados do par_email_outbox (driver memory/test). Ausente em mysql. */
+  /** Convites capturados do par_email_outbox (driver memory/test). */
   sentInvites?: readonly SentInviteCapture[];
   /** Soft-delete (writer pool, P3). */
   deactivateCollaborator: ReturnType<typeof deactivateCollaborator>;
@@ -198,8 +179,7 @@ export type PartnersHttpDeps = Readonly<{
   /** Fornecedores — leitura (reader pool, S1). */
   getSupplierById: (id: string) => Promise<Result<SupplierReadRecord | null, SupplierReaderError>>;
   listSupplierRecords: () => Promise<Result<readonly SupplierReadRecord[], SupplierReaderError>>;
-  /** Fornecedores — resolução em lote por ref (BFF batch-by-id, ADR-0049/#350, #356).
-   * Identidade mínima (nome/CNPJ/categoria) — NUNCA dado bancário. */
+  /** Fornecedores — resolução em lote por ref. */
   getSuppliersView: (
     refs: readonly string[],
   ) => Promise<Result<SupplierBatchResult, SuppliersBatchReadError>>;
@@ -208,7 +188,7 @@ export type PartnersHttpDeps = Readonly<{
   deactivateSupplier: ReturnType<typeof deactivateSupplier>;
   reactivateSupplier: ReturnType<typeof reactivateSupplier>;
   editSupplier: ReturnType<typeof editSupplier>;
-  /** Financiadores — leitura + escrita (FINANCIERS-HTTP-V1). */
+  /** Financiadores — leitura + escrita. */
   getFinancierById: (
     id: string,
   ) => Promise<Result<FinancierReadRecord | null, FinancierReaderError>>;
@@ -217,7 +197,7 @@ export type PartnersHttpDeps = Readonly<{
   deactivateFinancier: ReturnType<typeof deactivateFinancier>;
   reactivateFinancier: ReturnType<typeof reactivateFinancier>;
   editFinancier: ReturnType<typeof editFinancier>;
-  /** Parceria territorial — leitura + toggle (US-002). */
+  /** Parceria territorial — leitura + toggle. */
   listPartnerStates: ReturnType<typeof listPartnerStates>;
   listPartnerMunicipalities: ReturnType<typeof listPartnerMunicipalities>;
   /** Municípios parceiros de TODAS as UFs (painel "Adicionados", cross-state). */
@@ -232,7 +212,7 @@ export type PartnersHttpDeps = Readonly<{
   deactivateAct: ReturnType<typeof deactivateAct>;
   reactivateAct: ReturnType<typeof reactivateAct>;
   editAct: ReturnType<typeof editAct>;
-  /** Contagem de contratos por contraparte (read-model US6b) — enriquece os grids (#105). */
+  /** Contagem de contratos por contraparte (read-model US6b) — enriquece os grids. */
   getContractCounts: (
     contractorRefs: readonly string[],
   ) => Promise<Result<ReadonlyMap<string, number>, ContractCountStoreError>>;
@@ -246,13 +226,10 @@ type Pools = Readonly<{
   collaboratorHistory: CollaboratorHistoryRepository;
   userNameReader: UserNameReader;
   inviteRepo: CollaboratorInviteTokenRepository;
-  // PARTNERS-INVITE-DOMAIN-EVENT (ADR-0047): o convite vira evento no par_email_outbox; nao ha mais
-  // mailer sincrono no fluxo. `getSentInvites` (driver memory/test) le os eventos emitidos e extrai
-  // `{ to, token }` do payload para os seams de teste. Ausente em mysql.
   getSentInvites?: () => readonly SentInviteCapture[];
   supplierReader: SupplierReader;
   supplierWriterRepo: SupplierRepository;
-  /** Resolução em lote por ref (#356) — 1 query (mysql) / filtro em memória. */
+  /** Resolução em lote por ref — 1 query (mysql) / filtro em memória. */
   suppliersBatchReader: SuppliersBatchReadPort;
   financierReader: FinancierReader;
   financierWriterRepo: FinancierRepository;
@@ -267,11 +244,8 @@ type Pools = Readonly<{
 export type SentInviteCapture = Readonly<{ to: string; token: string }>;
 
 const buildMemoryPools = (config: PartnersCompositionConfig): Pools => {
-  // RW split sem efeito físico em memory: reader = writer = mesmo store de agregados.
   const { repository } = makeInMemoryCollaboratorStore();
   const { repository: actRepository } = makeInMemoryActStore();
-  // PARTNERS-INVITE-DOMAIN-EVENT (ADR-0047): o invite-token store emite CollaboratorInvited no
-  // outbox de e-mail InMemory (injetado). `getSentInvites` deriva `{ to, token }` do payload.
   const emailOutbox = InMemoryParEmailOutbox();
   const inviteStore = makeInMemoryCollaboratorInviteTokenStore(emailOutbox.port);
   const getSentInvites = (): readonly SentInviteCapture[] =>
@@ -283,8 +257,6 @@ const buildMemoryPools = (config: PartnersCompositionConfig): Pools => {
         const url = new URL(payload.autocadastroUrl ?? 'http://invalid/');
         return { to: payload.email ?? '', token: url.searchParams.get('token') ?? '' };
       });
-  // ActReader in-memory: usa seed explícito se fornecido, caso contrário deriva do repositório
-  // writer (RW split em memória — sem reader pool separado, conforme padrão do colaborador).
   const actReader =
     config.seed?.acts !== undefined && config.seed.acts.length > 0
       ? makeInMemoryActReader(config.seed.acts)
@@ -299,7 +271,6 @@ const buildMemoryPools = (config: PartnersCompositionConfig): Pools => {
     getSentInvites,
     supplierReader: makeInMemorySupplierReader(config.seed?.suppliers ?? []),
     supplierWriterRepo: makeInMemorySupplierStore().repository,
-    // #356 — resolução em lote (memory driver, testes/dev): filtra o mesmo seed de suppliers.
     suppliersBatchReader: makeInMemorySuppliersBatchReader(config.seed?.suppliers ?? []),
     financierReader: makeInMemoryFinancierReader(config.seed?.financiers ?? []),
     financierWriterRepo: makeInMemoryFinancierStore().repository,
@@ -314,7 +285,6 @@ const buildMemoryPools = (config: PartnersCompositionConfig): Pools => {
 const buildMysqlPools = async (config: PartnersCompositionConfig): Promise<Pools> => {
   const writerUrl = config.writerUrl ?? '';
   const clock = ClockReal();
-  // Boot NÃO migra (CORE-MIGRATE-BOOT-INVERT): schema vem do job `migrate` (deploy-safe, M5).
   const writerR = await openPartnersMysql({ connectionString: writerUrl, applyMigrations: false });
   if (!writerR.ok) {
     throw new Error(`partners-composition: falha ao abrir writer (${writerR.error})`);
@@ -342,21 +312,15 @@ const buildMysqlPools = async (config: PartnersCompositionConfig): Promise<Pools
     collaboratorReader: createDrizzleCollaboratorReader(readerHandle),
     collaboratorHistory: createDrizzleCollaboratorHistory(writerHandle),
     userNameReader: makeAuthUserNameReader(config.authUserReadPort ?? null),
-    // Invite (PARTNERS-INVITE-DOMAIN-EVENT / ADR-0047): repo Drizzle no writer pool; o saveWithEvents
-    // emite CollaboratorInvited no par_email_outbox na MESMA tx. O e-mail e enviado pelo worker
-    // email-dispatch (multi-fonte). Nao ha mais mailer sincrono no fluxo.
     inviteRepo: createDrizzleCollaboratorInviteTokenStore(writerHandle).repository,
     supplierReader: createDrizzleSupplierReader(readerHandle),
     supplierWriterRepo: createDrizzleSupplierStore(writerHandle, clock),
-    // #356 — resolução em lote (reader pool, 1 query anti-N+1) — port dedicado.
     suppliersBatchReader: createDrizzleSuppliersBatchReader(readerHandle),
     financierReader: createDrizzleFinancierReader(readerHandle),
     financierWriterRepo: createDrizzleFinancierStore(writerHandle, clock),
-    // Geography usa writer para writes; reads são leves (catálogo estático + par_states/par_municipalities).
     geographyRepo: createDrizzlePartnerGeographyStore(writerHandle, clock),
     actWriterRepo: createDrizzleActStore(writerHandle, clock),
     actReader: createDrizzleActReader(readerHandle),
-    // Read-model de contagem (US6b): lê do reader pool (par_contract_count_view).
     contractCountStore: createDrizzleContractCountStore(readerHandle),
     shutdown: async () => {
       await writerHandle.close();
@@ -373,7 +337,6 @@ const makeDeps = (pools: Pools, config: PartnersCompositionConfig): PartnersHttp
   const deps: PartnersHttpDeps = {
     listCollaborators: listCollaborators({ collaboratorRepo: pools.collaboratorReaderRepo }),
     getCollaboratorById: async (rawId) => {
-      // Zod já valida o formato UUID na rota; rehydrate defensivo → id desconhecido = ok(null).
       const idR = CollaboratorId.rehydrate(rawId);
       if (!idR.ok) return ok(null);
       return pools.collaboratorReader.getById(idR.value);
@@ -393,7 +356,7 @@ const makeDeps = (pools: Pools, config: PartnersCompositionConfig): PartnersHttp
       inviteRepo: pools.inviteRepo,
       minter: inviteMinter,
       clock,
-      autocadastroBaseUrl,
+      inviteUrlFor: (token) => withQueryParam(autocadastroBaseUrl, 'token', token),
       inviteTtlDays,
     }),
     viewCollaboratorInvite: viewCollaboratorInvite({
@@ -475,8 +438,6 @@ const makeDeps = (pools: Pools, config: PartnersCompositionConfig): PartnersHttp
     shutdown: pools.shutdown,
   };
 
-  // `sentInvites` (driver memory/test): getter LIVE sobre o par_email_outbox InMemory — reflete os
-  // convites emitidos ate o momento da leitura (apos o POST /collaborators). Ausente em mysql.
   const { getSentInvites } = pools;
   if (getSentInvites !== undefined) {
     Object.defineProperty(deps, 'sentInvites', {
@@ -488,9 +449,17 @@ const makeDeps = (pools: Pools, config: PartnersCompositionConfig): PartnersHttp
   return deps;
 };
 
+/**
+ * Monta as deps HTTP do partners e recusa, antes de abrir pool, a base de autocadastro que não é URL absoluta http(s).
+ *
+ * @see tests/modules/partners/adapters/http/composition.test.ts
+ */
 export const buildPartnersHttpDeps = async (
   config: PartnersCompositionConfig,
 ): Promise<PartnersHttpDeps> => {
+  if (config.autocadastroBaseUrl !== undefined && !isAbsoluteHttpUrl(config.autocadastroBaseUrl)) {
+    throw new Error('partners-composition: autocadastroBaseUrl deve ser URL absoluta http(s)');
+  }
   if (config.driver === 'memory') {
     return makeDeps(buildMemoryPools(config), config);
   }

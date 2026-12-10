@@ -1,8 +1,3 @@
-// Achado 1 — o lançamento órfão, agora erro, trava calibração e cenário (não só a importação).
-//
-// Força o cenário só pela porta pública: `addBudgetResult` recebe o budget do plano B e a
-// subcategoria do plano A. Se a validação da API aceitar, o órfão existe; aprova-se B e tenta-se
-// calibrá-lo. Ocorrência = a calibração de B é recusada por causa do órfão.
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 import {
@@ -45,7 +40,7 @@ describe('F1 — órfão criado pela API trava a calibração', () => {
           month: 2,
           input: { kind: 'IPCA', baseValueInCents: 100, ipca: 0 },
         });
-        if (!crossed.ok) return false; // a porta está fechada: não há órfão
+        if (!crossed.ok) return false;
         apiAccepted += 1;
         const approved = await uc.approve({ planId: b.planId, updatedByRef: ACTOR_REF });
         assert.ok(approved.ok, JSON.stringify(approved));

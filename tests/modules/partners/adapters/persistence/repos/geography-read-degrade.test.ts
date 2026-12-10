@@ -1,17 +1,3 @@
-/**
- * PARTNERS-GEO-READ-DEGRADE — W0 (RED) — mapeamento degrada por linha, não aborta a lista.
- *
- * Alvo: `geography-read.drizzle.ts`. Hoje uma linha órfã (uf/ibgeCode fora do catálogo IBGE)
- * faz `stateToView`/`municipalityToView` devolverem `err` e o loop **abortar a lista inteira**
- * → 503 em `/budget-plans/options` → dropdowns de Estado/Município vazios no modal.
- *
- * RED-by-inexistence: os mappers puros `mapStateRows`/`mapMunicipalityRows` ainda não existem
- * (a lógica está acoplada ao store, intestável sem banco). O import estático falha até o W1.
- *
- * Cobertura: CA1 (estado órfão → fallback sigla, lista intacta), CA2 (município órfão → omitido,
- * lista intacta), CA3 (caminho feliz).
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 
@@ -43,7 +29,6 @@ const municipalityRow = (ibgeCode: string, uf: string): MunicipalityRow => ({
   updatedAt: NOW,
 });
 
-// ─── CA1 — estado órfão não derruba a lista (fallback de sigla) ──────────────
 describe('mapStateRows — CA1 (órfã não aborta; fallback sigla)', () => {
   it('[CE válido, XX órfão] → ambos aparecem; XX cai no fallback name=uf', () => {
     const views = mapStateRows([stateRow('CE'), stateRow('XX')]);
@@ -61,7 +46,6 @@ describe('mapStateRows — CA1 (órfã não aborta; fallback sigla)', () => {
   });
 });
 
-// ─── CA2 — município órfão é omitido, não aborta a lista ─────────────────────
 describe('mapMunicipalityRows — CA2 (órfã omitida; lista intacta)', () => {
   it('[2304400 Fortaleza válido, 9999999 órfão] → só o válido; órfão omitido', () => {
     const views = mapMunicipalityRows([
@@ -80,7 +64,6 @@ describe('mapMunicipalityRows — CA2 (órfã omitida; lista intacta)', () => {
   });
 });
 
-// ─── CA3 — caminho feliz (sem regressão) ────────────────────────────────────
 describe('geography mappers — CA3 (caminho feliz)', () => {
   it('todos os estados válidos aparecem com nome do catálogo', () => {
     const views = mapStateRows([stateRow('CE'), stateRow('RN')]);

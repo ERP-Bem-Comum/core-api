@@ -1,8 +1,3 @@
-/**
- * #1029 — `makeAuthUserNameReader`: o nome do autor degrada para `null` em toda falha, sem segurar
- * o PUT (a leitura roda depois do save).
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 

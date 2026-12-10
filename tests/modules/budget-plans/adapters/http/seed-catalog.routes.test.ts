@@ -1,19 +1,3 @@
-/**
- * BGP-MEMORY-SEED-CATALOG — W0 (RED→GREEN) — caminho feliz local do budget-plans no
- * driver memory destravado por seed de catálogo (#330).
- *
- * Este teste NÃO depende do parser `parseE2eBudgetPlansSeed` — injeta o `seed` direto na
- * composition (`buildBudgetPlansHttpDeps({ driver: 'memory', seed })`). A composition JÁ
- * aceita o seed, então estas asserções tendem a JÁ passar. O valor aqui é fixar o comportamento
- * de referência do #330:
- *   - COM seed  → POST /budget-plans com o programRef semeado devolve 201 RASCUNHO (CA1);
- *                 GET /budget-plans/options mostra o programa e as redes (CA2).
- *   - SEM seed  → catálogo memory nasce VAZIO → POST devolve 404 program-not-found. Este é o
- *                 sintoma exato do #330 (o `server.ts` não passava `seed` no ramo memory).
- *
- * O RED do ticket vive no unit `e2e-seed.test.ts` (símbolo `parseE2eBudgetPlansSeed` inexistente).
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 
@@ -33,7 +17,6 @@ const STRONG = 'Str0ng-Passphrase-2026!';
 const WRITER_EMAIL = 'seed.writer@example.com';
 
 const PROGRAM_ETI_REF = '11111111-1111-4111-8111-111111111111';
-// Chave natural do partners (ADR-0006 ACL): estado = UF, município = código IBGE.
 const STATE_CE_REF = 'CE';
 const MUN_FORTALEZA_REF = '2304400';
 
@@ -47,7 +30,6 @@ const SEED = {
 
 const VALID_BODY = { year: 2026, programRef: PROGRAM_ETI_REF };
 
-// `seed` opcional: ausente reproduz o driver memory "cru" do #330 (catálogo vazio).
 const makeApp = async (seed?: typeof SEED) => {
   const authDeps = await buildAuthHttpDeps({
     driver: 'memory',
@@ -98,7 +80,7 @@ const create = async (app: Awaited<ReturnType<typeof buildApp>>, token: string) 
 
 describe('BGP-MEMORY-SEED-CATALOG — memory sem seed (sintoma do #330)', () => {
   it('SEM seed: catálogo memory vazio → POST /budget-plans → 404 program-not-found', async () => {
-    const { app, teardown } = await makeApp(); // sem seed
+    const { app, teardown } = await makeApp();
     const token = await login(app);
     const res = await create(app, token);
     assert.equal(res.statusCode, 404);

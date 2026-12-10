@@ -1,28 +1,3 @@
-/**
- * MODULE-BOUNDARY — a fronteira do modular monolith (ADR-0006) é mecânica, não confiança.
- *
- * Molde: tests/cleanup/*.test.ts (varrem o fonte e exigem um estado desejado).
- *
- * Norma: um módulo consome outro EXCLUSIVAMENTE por `<outro>/public-api/`. Nunca por `domain/`,
- * `application/`, `adapters/` ou `worker/`. É o que sustenta a promessa do ADR-0006 — extrair um
- * módulo como serviço sem refactor traumático — porque o que atravessa a fronteira é a superfície
- * declarada, não o interior.
- *
- * Por que este gate existe: o inventário de decisões (`context/decisions/ADR-0006.yaml`) registrou
- * que esta é a alegação com 100% de adesão e ZERO proteção mecânica de todo o acervo. Adesão
- * perfeita por disciplina é exatamente o estado que se perde em silêncio no primeiro import
- * apressado — e o `no-cross-context-import` que o ADR nomeia nunca existiu no `eslint.config.js`
- * (verificado: grep vazio).
- *
- * ESCOPO — a fronteira vale ENTRE MÓDULOS. O composition root (`src/server.ts`, `src/workers/`,
- * `src/jobs/`) fica FORA dela por desenho: é ele quem monta as peças concretas, e alcançar
- * `adapters/` ali é a própria função do papel — o `workers/runner/specs.ts` liga repositórios
- * Drizzle de quatro módulos. Incluir o composition root reprovaria a arquitetura em vez do desvio.
- *
- * O parser lê o SPECIFIER do import (`from '...'`), não o texto solto: um caminho citado em
- * comentário não é violação. Essa distinção já custou um falso achado nesta série de fatias.
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 import { readdirSync, statSync } from 'node:fs';
@@ -75,7 +50,6 @@ describe('MODULE-BOUNDARY — módulo só consome outro pela public-api (ADR-000
   });
 
   it('a varredura enxerga os módulos e seus imports (guarda contra verde por vacuidade)', () => {
-    // Sem esta guarda, um erro no walk ou na regex tornaria o teste acima verde sem ter lido nada.
     const mods = moduleNames();
     assert.ok(mods.length >= 2, `esperado 2+ módulos em src/modules/, encontrado ${mods.length}`);
     const anyCrossModuleImport = mods.some((m) =>

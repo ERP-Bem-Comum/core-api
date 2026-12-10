@@ -1,7 +1,3 @@
-// Suite de contrato compartilhada para AmendmentRepository.
-// Toda implementação passa pelos MESMOS cenários — InMemory hoje,
-// Drizzle/SQLite no W1, Drizzle/MySQL no futuro.
-
 import { describe, it, beforeEach } from 'node:test';
 import { strict as assert } from 'node:assert';
 
@@ -15,9 +11,6 @@ import { buildAmendment, buildHomologatedAmendment } from './fixtures.ts';
 export interface AmendmentRepoFactory {
   make: () => Promise<{
     repo: AmendmentRepository;
-    // Insere um contrato mínimo para satisfazer FK (no-op no InMemory).
-    // Adapters relacionais usam isso para semear o contrato pai antes do
-    // teste salvar aditivos — mantém a suite focada em Amendments.
     seedContract: (contractId: string) => Promise<void>;
     teardown?: () => Promise<void>;
   }>;
@@ -86,8 +79,7 @@ export const runAmendmentRepositoryContract = (
           impactValueCents: 500_000,
         });
         await seedFor(a);
-        // CA2 — save aceita events como 2º argumento (W0: repo ainda não tem a assinatura nova)
-        await repo.save(a, []);
+        await repo.create(a, []);
         const got = await expectAmendment(repo, a.id, 'Addition round-trip');
         assert.equal(got.kind, 'Addition');
         if (got.kind === 'Addition') {
@@ -113,8 +105,7 @@ export const runAmendmentRepositoryContract = (
           impactValueCents: 250_000,
         });
         await seedFor(a);
-        // CA2 — save aceita events como 2º argumento (W0: repo ainda não tem a assinatura nova)
-        await repo.save(a, []);
+        await repo.create(a, []);
         const got = await expectAmendment(repo, a.id, 'Suppression');
         assert.equal(got.kind, 'Suppression');
         if (got.kind === 'Suppression') {
@@ -133,8 +124,7 @@ export const runAmendmentRepositoryContract = (
           newEndDateISO: '2027-12-31T23:59:59.000Z',
         });
         await seedFor(a);
-        // CA2 — save aceita events como 2º argumento (W0: repo ainda não tem a assinatura nova)
-        await repo.save(a, []);
+        await repo.create(a, []);
         const got = await expectAmendment(repo, a.id, 'TermChange');
         assert.equal(got.kind, 'TermChange');
         if (got.kind === 'TermChange') {
@@ -152,8 +142,7 @@ export const runAmendmentRepositoryContract = (
           kind: 'Misc',
         });
         await seedFor(a);
-        // CA2 — save aceita events como 2º argumento (W0: repo ainda não tem a assinatura nova)
-        await repo.save(a, []);
+        await repo.create(a, []);
         const got = await expectAmendment(repo, a.id, 'Misc');
         assert.equal(got.kind, 'Misc');
       } finally {
@@ -171,8 +160,7 @@ export const runAmendmentRepositoryContract = (
           userRef: '99998888-7777-4666-8555-444433332222',
         });
         await seedFor(a);
-        // CA2 — save aceita events como 2º argumento (W0: repo ainda não tem a assinatura nova)
-        await repo.save(a, []);
+        await repo.create(a, []);
         const got = await expectAmendment(repo, a.id, 'Homologated');
         assert.equal(got.status, 'Homologated');
         assert.equal(
@@ -192,13 +180,45 @@ export const runAmendmentRepositoryContract = (
       }
     });
 
+    it('create com id já gravado é recusado e não altera o aditivo existente', async () => {
+      try {
+        const id = 'f1f1f1f1-6666-4666-8666-ffffffffffff';
+        const original = buildAmendment({ id, description: 'original' });
+        const again = buildAmendment({ id, description: 'repetido' });
+        await seedFor(original);
+        assert.deepEqual(await repo.create(original, []), { ok: true, value: undefined });
+        assert.deepEqual(await repo.create(again, []), {
+          ok: false,
+          error: 'amendment-repo-duplicate',
+        });
+        const got = await expectAmendment(repo, original.id, 'create duplicado');
+        assert.equal(got.description, 'original');
+      } finally {
+        await cleanup();
+      }
+    });
+
+    it('save de id nunca criado devolve amendment-repo-not-found e não grava', async () => {
+      try {
+        const ghost = buildAmendment({ id: 'f2f2f2f2-6666-4666-8666-ffffffffffff' });
+        await seedFor(ghost);
+        assert.deepEqual(await repo.save(ghost, []), {
+          ok: false,
+          error: 'amendment-repo-not-found',
+        });
+        assert.deepEqual(await repo.findById(ghost.id), { ok: true, value: null });
+      } finally {
+        await cleanup();
+      }
+    });
+
     it('save é idempotente (upsert): mesmo ID substitui em vez de duplicar', async () => {
       try {
         const id = 'ffffffff-6666-4666-8666-ffffffffffff';
         const v1 = buildAmendment({ id, description: 'V1' });
         const v2 = buildAmendment({ id, description: 'V2 atualizado' });
         await seedFor(v1);
-        await repo.save(v1, []);
+        await repo.create(v1, []);
         await repo.save(v2, []);
         const got = await expectAmendment(repo, v1.id, 'idempotent');
         assert.equal(got.description, 'V2 atualizado');
@@ -211,7 +231,7 @@ export const runAmendmentRepositoryContract = (
       try {
         const present = buildAmendment({ id: '12345678-1234-4234-8234-123456789012' });
         await seedFor(present);
-        await repo.save(present, []);
+        await repo.create(present, []);
 
         const absent = await repo.findById(unwrapId('00000000-0000-4000-8000-000000000000'));
         assert.equal(absent.ok, true);

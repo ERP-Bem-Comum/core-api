@@ -11,16 +11,6 @@ import { Contract } from '#src/modules/contracts/domain/contract/contract.ts';
 import type { CreateContractInput } from '#src/modules/contracts/domain/contract/types.ts';
 import type { ContractRepository } from '#src/modules/contracts/domain/contract/repository.ts';
 
-// CTR-AUTO-EXPIRE (issue #39) — W0 RED. O job ainda NÃO existe (W1 cria
-// `src/jobs/contracts/sweeper/sweeper.ts`). Contrato de API esperado:
-//
-//   runSweep(
-//     deps: { contractRepo: ContractRepository /* + findExpirable (W1) */, clock: Clock },
-//     config: { batchSize: number },
-//   ): Promise<Result<{ expired: number; scanned: number }, SweepError>>
-//
-// O W1 também adiciona ao port: findExpirable(cutoff: PlainDate, limit: number)
-//   => Promise<Result<readonly ActiveContract[], ContractRepositoryError>>  (FOR UPDATE SKIP LOCKED).
 import { runSweep } from '#src/jobs/contracts/sweeper/sweeper.ts';
 
 const D = (iso: string): Date => new Date(iso);
@@ -61,13 +51,11 @@ const createActive = (o: Partial<CreateContractInput> = {}) => {
   return r.value.contract;
 };
 
-// Clock fake: hoje = dia seguinte ao fim; now() em 03h UTC = 00h America/Sao_Paulo (UTC-3).
 const clockAt = (todayISO: string) => ({
   now: (): Date => D(`${todayISO}T03:00:00.000Z`),
   today: () => pd(todayISO),
 });
 
-// Repo fake: o sweep usa apenas findExpirable + save; o resto lança se tocado.
 const makeRepo = (expirable: readonly unknown[]) => {
   const saved: { contract: unknown; events: readonly unknown[] }[] = [];
   const stub = () => {
@@ -79,7 +67,8 @@ const makeRepo = (expirable: readonly unknown[]) => {
     nextSequentialNumber: stub,
     list: stub,
     listPaged: stub,
-    findExpirable: (_cutoff: PlainDate.PlainDate, _limit: number) => Promise.resolve(ok(expirable)),
+    findExpirable: (_cutoff: PlainDate.PlainDate, _limit: number) =>
+      Promise.resolve(ok({ contracts: expirable, unreadable: [] })),
     save: (contract: unknown, events: readonly unknown[]) => {
       saved.push({ contract, events });
       return Promise.resolve(ok(undefined));
@@ -123,7 +112,7 @@ describe('runSweep — auto-expire one-shot (CTR-AUTO-EXPIRE / issue #39)', () =
       listPaged: stub,
       findExpirable: (_cutoff: PlainDate.PlainDate, limit: number) => {
         limitSeen = limit;
-        return Promise.resolve(ok([]));
+        return Promise.resolve(ok({ contracts: [], unreadable: [] }));
       },
       save: () => Promise.resolve(ok(undefined)),
     } as unknown as ContractRepository;

@@ -1,14 +1,3 @@
-/**
- * AUTH-DOMAIN-OUTBOX — W0 (RED) — emissao atomica de PasswordResetRequested (CA2/CA4/CA5).
- *
- * O save do reset-token e o append do evento PasswordResetRequested ocorrem na MESMA
- * transacao (atomicidade — ADR-0015). Anti-enumeracao preservada (CA4): conta inexistente/
- * malformada/inativa NAO emite evento. Rollback (CA5): falha no save => nenhum evento.
- *
- * DEVE FALHAR em W0: requestPasswordReset ainda nao recebe outbox nem grava o evento na tx.
- * ASCII puro.
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 
@@ -34,8 +23,6 @@ const makeCtx = (over?: {
 }) => {
   const userStore = makeInMemoryUserStore();
   const outbox = over?.outbox ?? InMemoryAuthOutbox();
-  // O outbox e INJETADO no store: a atomicidade (save token + append evento) e coordenada
-  // pelo adapter de persistencia (saveWithEvents), nao pelo use case (ports-and-adapters).
   const resetStore = over?.resetStore ?? makeInMemoryPasswordResetTokenStore(outbox.port);
   const passwordHasher = makeFakePasswordHasher();
   const register = registerUser({
@@ -54,8 +41,6 @@ const makeCtx = (over?: {
     hash: (raw) => `${raw}-h`,
   };
 
-  // NOTIF-EMAIL-EVENT-CONSUMER (fatia 02): o use case nao chama mais mailer; mantemos `mailerSent`
-  // (sempre vazio) para os asserts de anti-enumeracao que so checam ausencia de side-effect.
   const mailerSent: { email: string; resetUrl: string }[] = [];
 
   const request = requestPasswordReset({
@@ -72,12 +57,9 @@ const makeCtx = (over?: {
 
 describe('requestPasswordReset emite PasswordResetRequested na tx (CA2/CA4/CA5)', () => {
   it('CA2 — conta ativa: grava o evento PasswordResetRequested no outbox', async () => {
-    // Arrange
     const { register, request, outbox } = makeCtx();
     await register({ email: EMAIL, password: PASSWORD });
-    // Act
     const r = await request({ email: EMAIL });
-    // Assert
     assert.equal(r.ok, true);
     const rows = outbox.all();
     assert.equal(rows.length, 1);
@@ -86,52 +68,39 @@ describe('requestPasswordReset emite PasswordResetRequested na tx (CA2/CA4/CA5)'
   });
 
   it('CA7 — o evento carrega destinatario + link do reset (payload autocontido)', async () => {
-    // Arrange
     const { register, request, outbox } = makeCtx();
     await register({ email: EMAIL, password: PASSWORD });
-    // Act
     await request({ email: EMAIL });
-    // Assert
     const payload = JSON.parse(outbox.all()[0]?.payload ?? '{}') as Record<string, unknown>;
     assert.equal(payload['email'], EMAIL);
     assert.equal(payload['resetUrl'], `${BASE}?token=plain-1`);
   });
 
   it('CA4 — conta inexistente: nenhum evento e gravado (anti-enumeracao)', async () => {
-    // Arrange
     const { request, outbox, mailerSent } = makeCtx();
-    // Act
     const r = await request({ email: 'ghost@example.com' });
-    // Assert
     assert.equal(r.ok, true);
     assert.equal(outbox.all().length, 0);
     assert.equal(mailerSent.length, 0);
   });
 
   it('CA4 — email malformado: nenhum evento (anti-enumeracao)', async () => {
-    // Arrange
     const { request, outbox } = makeCtx();
-    // Act
     const r = await request({ email: 'not-an-email' });
-    // Assert
     assert.equal(r.ok, true);
     assert.equal(outbox.all().length, 0);
   });
 
   it('CA5 — falha no save do token: rollback total, nenhum evento orfao', async () => {
-    // Arrange: store cujo saveWithEvents falha => nem token nem evento devem persistir.
     const failingStore = makeInMemoryPasswordResetTokenStore();
-    const inner = failingStore.repository.saveWithEvents;
-    assert.equal(typeof inner, 'function', 'saveWithEvents deve existir no port');
-    // Substitui por uma versao que sempre falha (simula erro de infra na tx).
-    (failingStore.repository as { saveWithEvents: unknown }).saveWithEvents = () =>
+    const inner = failingStore.repository.createWithEvents;
+    assert.equal(typeof inner, 'function', 'createWithEvents deve existir no port');
+    (failingStore.repository as { createWithEvents: unknown }).createWithEvents = () =>
       Promise.resolve(err('password-reset-token-repo-unavailable'));
 
     const { register, request, outbox } = makeCtx({ resetStore: failingStore });
     await register({ email: EMAIL, password: PASSWORD });
-    // Act
     const r = await request({ email: EMAIL });
-    // Assert: o use case propaga o erro e NENHUM evento foi gravado (atomicidade).
     assert.equal(r.ok, false);
     assert.equal(outbox.all().length, 0);
   });

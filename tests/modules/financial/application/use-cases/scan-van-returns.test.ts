@@ -1,13 +1,9 @@
-// A varredura do prefixo de retorno (#753) — do bucket até a quarentena consultável.
-//
-// A triagem já é testada como função pura em `van-return-triage.test.ts`. O que se prova AQUI é o
-// que só existe com storage: que os bytes certos são hasheados, que a quarentena fica consultável
-// depois da varredura, e que rodar de novo não estraga o que já estava lá.
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 import { createHash } from 'node:crypto';
 
 import { ClockFixed } from '#src/shared/adapters/clock-fixed.ts';
+import { ContentHasherNode } from '#src/shared/adapters/content-hasher-node.ts';
 import { createInMemoryVanStorage } from '#src/modules/financial/adapters/van/van-storage.in-memory.ts';
 import { createVanStatusEnvelopeReader } from '#src/modules/financial/adapters/van/status-envelope.ts';
 import { createInMemoryVanReturnQuarantine } from '#src/modules/financial/adapters/persistence/repos/van-return-quarantine-store.in-memory.ts';
@@ -65,6 +61,7 @@ const harness = (at = '2026-08-19T12:05:00.000Z'): Harness => {
       quarantine,
       statusReader: createVanStatusEnvelopeReader(),
       clock: ClockFixed(new Date(at)),
+      contentHasher: ContentHasherNode(),
     },
   };
 };
@@ -89,7 +86,6 @@ describe('scanVanReturns — do bucket à quarentena consultável (#753)', () =>
     assert.ok(out.ok);
     assert.deepEqual(out.value.processable, []);
 
-    // O que a DoD da issue exige: não é uma linha de log, é um registro que responde depois.
     const preso = await h.quarantine.list();
     assert.ok(preso.ok);
     assert.equal(preso.value.length, 1);
@@ -123,8 +119,6 @@ describe('scanVanReturns — do bucket à quarentena consultável (#753)', () =>
 
     const preso = await h.quarantine.list();
     assert.ok(preso.ok);
-    // Sem os dois hashes não dá para distinguir arquivo alterado de envelope apontando para outro
-    // objeto — e a ação do operador é diferente em cada caso.
     assert.equal(preso.value[0]?.reason, 'hash-mismatch');
     assert.equal(preso.value[0]?.expectedSha256, outro);
     assert.equal(preso.value[0]?.observedSha256, sha256(utf8(CONTENT)));
@@ -145,11 +139,8 @@ describe('scanVanReturns — do bucket à quarentena consultável (#753)', () =>
     assert.equal(preso.value[0]?.reason, 'origin-not-logged');
   });
 
-  // A regressão que motivou `getBytes`. Com `getText`, o byte 0xC7 vira U+FFFD na leitura e sai
-  // como outros bytes na volta: o arquivo íntegro seria acusado de adulterado.
   it('hasheia os BYTES do banco, não o texto decodificado — arquivo latin1 não vira hash-mismatch', async () => {
     const h = harness();
-    // `CONCEIÇÃO` em latin1: bytes que não formam sequência UTF-8 válida.
     const latin1 = new Uint8Array([0x43, 0x4f, 0x4e, 0x43, 0x45, 0x49, 0xc7, 0xc3, 0x4f, 0x0a]);
     h.storage.seedBytes(KEY, latin1);
     h.storage.seed(
@@ -167,8 +158,6 @@ describe('scanVanReturns — do bucket à quarentena consultável (#753)', () =>
 
   it('objeto ilegível é `unreadable`, não quarentena — não houve o que triar', async () => {
     const h = harness();
-    // Chave listada pelo prefixo mas cujo conteúdo o storage não entrega. No fake isso não ocorre
-    // por acidente; o que se prova é que o balde existe e não contamina a quarentena.
     const out = await scanVanReturns(h.deps)();
     assert.ok(out.ok);
     assert.deepEqual(out.value.unreadable, []);
@@ -211,7 +200,6 @@ describe('scanVanReturns — do bucket à quarentena consultável (#753)', () =>
       const preso = await h.quarantine.list();
       assert.ok(preso.ok);
       assert.equal(preso.value.length, 1, 'uma linha por chave, não uma por passagem');
-      // A idade da anomalia é o que permite distinguir incidente de hoje de fila parada há semanas.
       assert.equal(preso.value[0]?.firstSeenAt, '2026-08-19T12:05:00.000Z');
       assert.equal(preso.value[0]?.lastSeenAt, '2026-08-19T12:10:00.000Z');
     });
@@ -232,7 +220,6 @@ describe('scanVanReturns — do bucket à quarentena consultável (#753)', () =>
       assert.ok(preso.ok);
       assert.deepEqual(preso.value, [], 'a consulta padrão responde "o que está preso agora"');
 
-      // Liberar não é apagar: a suspeita passada continua auditável para quem perguntar.
       const tudo = await h.quarantine.list({ includeReleased: true });
       assert.ok(tudo.ok);
       assert.equal(tudo.value.length, 1);
@@ -246,8 +233,6 @@ describe('scanVanReturns — do bucket à quarentena consultável (#753)', () =>
       h.storage.seed(statusKey, receptionEnvelope());
       await scanVanReturns(h.deps)();
 
-      // O envelope some (agente republicou errado, objeto reescrito, ciclo perdido). O objeto volta
-      // a não ter prova de origem — e precisa voltar a ser visível na consulta padrão.
       h.storage.seed(statusKey, JSON.stringify({ nao: 'e um envelope' }));
       const out = await scanVanReturns(h.deps)();
       assert.ok(out.ok);

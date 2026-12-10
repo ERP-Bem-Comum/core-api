@@ -1,18 +1,3 @@
-// FIN-DOC-PAYMENT-DETAIL (feature 027 / #273) — W0 RED da persistência (Drizzle + MySQL real).
-//
-// Prova que a coluna nova `payment_detail varchar(255) NULL` em `fin_documents`:
-//   - faz round-trip insert→select preservando o valor (CA1);
-//   - lê `null` para uma linha que nunca setou a coluna (CA4 — back-compat por nullable).
-//
-// GATEAMENTO (test-pyramid-engineer SKILL.md + .claude/rules/testing.md):
-//   SÓ roda com `MYSQL_INTEGRATION=1` no ambiente. `pnpm test` puro NÃO sobe MySQL → o
-//   describe() não é registrado (sem falso negativo nem skip). Comando canônico:
-//   `pnpm run test:integration:financial`. Mesmo opt-in de `document-repository.drizzle-mysql.test.ts`.
-//
-// RED esperado: o domínio/mapper/schema ainda não conhecem `paymentDetail`/`payment_detail`
-//   - tsc: excess-property no `Document.create({ ..., paymentDetail })` + acesso a `.paymentDetail`.
-//   - runtime (sob Docker): a coluna não existe → save/findById não preservam o valor.
-
 import { describe, before, after, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 
@@ -31,7 +16,6 @@ if (!process.env['MYSQL_INTEGRATION']) {
     '[financial:payment-detail] MYSQL_INTEGRATION não definido — pulando testes de integração.\n',
   );
 } else {
-  // Migrations exigem DDL → conecta como root (mesmo padrão de document-repository.drizzle-mysql.test.ts).
   const connectionString =
     process.env['FINANCIAL_DATABASE_URL'] ??
     process.env['CONTRACTS_DATABASE_URL'] ??
@@ -50,7 +34,6 @@ if (!process.env['MYSQL_INTEGRATION']) {
     return r.value;
   };
 
-  // Cria um documento Open. `paymentDetail` é opcional: passado quando o teste exige (W0 RED — excess-property).
   const build = (documentNumber: string, paymentDetail?: string): Document.CreateDocumentOutput => {
     const r = Document.create({
       id: DocumentId.generate(),
@@ -113,7 +96,6 @@ if (!process.env['MYSQL_INTEGRATION']) {
 
     it('CA4: linha sem paymentDetail (coluna nova nullable) lê null, sem erro de mapper', async () => {
       const repo = createDrizzleDocumentRepository(handle);
-      // Documento criado SEM paymentDetail → a coluna nunca é setada (NULL) → leitura back-compat.
       const created = build('NFS-PD-LEGACY');
 
       const saved = await repo.save({ document: created.document, payables: created.payables }, []);

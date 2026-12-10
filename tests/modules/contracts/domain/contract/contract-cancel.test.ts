@@ -1,13 +1,3 @@
-/**
- * CTR-HTTP-CANCEL-PENDING — W0 (RED) — domínio do cancelamento (ADR-0039).
- *
- * DEVE FALHAR: `Contract.cancel` e `Contract.parsePending` ainda não existem; o subtipo
- * `CancelledContract` e o evento `ContractCancelled` ainda não foram modelados. GREEN no W1.
- *
- * Regra (ADR-0039): só `PendingContract` é cancelável → `CancelledContract` (terminal, com
- * `endedAt`, SEM vigência efetiva). Demais estados não são canceláveis.
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 
@@ -30,10 +20,8 @@ describe('Contract.cancel — Pending → Cancelled (ADR-0039)', () => {
 
     assert.equal(r.value.contract.status, 'Cancelled');
     assert.equal(r.value.contract.endedAt.getTime(), at.getTime());
-    // Preserva os dados de cadastro.
     assert.equal(r.value.contract.sequentialNumber, pending.sequentialNumber);
     assert.equal(r.value.contract.id, pending.id);
-    // Evento de domínio (CA-4).
     assert.equal(r.value.event.type, 'ContractCancelled');
     assert.equal(r.value.event.occurredAt.getTime(), at.getTime());
   });

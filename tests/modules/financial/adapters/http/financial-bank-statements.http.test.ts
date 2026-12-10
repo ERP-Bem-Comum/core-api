@@ -1,10 +1,3 @@
-/**
- * CA6 (#120) — testes HTTP da borda /api/v2/financial/bank-statements (US1 conciliação).
- *
- * Driver: memory (sem Docker), parser real (OFX/CSV) injetado pela composição. Auth via hooks FAKE
- * (o "token" Bearer carrega as permissões separadas por vírgula). Fastify.inject por cenário.
- */
-
 import { describe, it, before, after } from 'node:test';
 import { strict as assert } from 'node:assert';
 import type { preHandlerAsyncHookHandler } from 'fastify';
@@ -18,13 +11,10 @@ import {
 
 const IMPORTER = 'reconciliation:import,reconciliation:read';
 const READER = 'reconciliation:read';
-const PLAIN = 'none'; // token válido, sem permissões de conciliação → 403
+const PLAIN = 'none';
 
 const TEST_USER_ID = '99999999-9999-4999-8999-999999999999';
-const CREATOR = 'bank-account:write'; // cria as contas-cedente (guard de integridade #160)
-// Conta-débito distinta por cenário: o dedup é por (conta, fitid) e o FITID sintético do CSV é
-// determinístico — reimportar o mesmo CSV na mesma conta descartaria tudo (comportamento esperado).
-// Ids reais atribuídos no before() (o import exige cedente existente — #160).
+const CREATOR = 'bank-account:write';
 let ACCOUNT_POST = '';
 let ACCOUNT_GET = '';
 let ACCOUNT_MISC = '';
@@ -48,7 +38,6 @@ const authorize =
     return undefined;
   };
 
-// CSV de banco BR: `data;tipo;valor;nome;descricao;saldo`. Sem FITID nativo → sintetizado no domínio.
 const CSV = [
   'data;tipo;valor;nome;descricao;saldo',
   '2024-05-18;DEBITO;10.00;FORNECEDOR X;pagamento;500.00',
@@ -77,8 +66,6 @@ before(async () => {
     },
   };
 
-  // #160: o import exige que `debitAccountRef` referencie um cedente existente. Cria 3 via API
-  // (cada uma com chave natural distinta) e usa os ids reais retornados nos cenários.
   const createAccount = async (accountNumber: string): Promise<string> => {
     const res = await app.inject({
       method: 'POST',

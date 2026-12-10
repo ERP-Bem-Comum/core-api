@@ -5,12 +5,6 @@ import { isOk } from '#src/shared/index.ts';
 import type { SupplierViewStore } from '#src/modules/financial/application/ports/supplier-view-store.ts';
 import type { SupplierView } from '#src/modules/financial/domain/supplier-view/types.ts';
 
-// Suíte de CONTRATO (test-pyramid-engineer): qualquer adapter de SupplierViewStore (in-memory,
-// drizzle) consome esta função e deve passar. NÃO é executada direto (sufixo .suite.ts).
-//
-// FIN-SUPPLIER-VIEW-SCHEMA · W0 — read-model de fornecedor no financial (US2 #47). Cada caso usa um
-// `supplierRef` único (nextRef) → isolamento mesmo num backend compartilhado (MySQL real).
-
 const T0 = new Date('2026-06-16T12:00:00.000Z');
 const T1 = new Date('2026-06-16T13:00:00.000Z');
 

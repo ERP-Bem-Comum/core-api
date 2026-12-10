@@ -1,25 +1,3 @@
-// W0 RED (FIN-MANUAL-ENTRY-TAXONOMY · S2 do épico Taxonomia Planejável Unificada, #502) —
-// o título MANUAL (ManualEntry) passa a carregar Plano Orçamentário + Subcategoria, ao lado dos
-// refs irmãos (categoria/centro/programa). Espelha a S1 (documento), aplicada à conciliação.
-//
-// Camada: application/use-case (`recordManualEntry`) com adapters in-memory reais. Prova, sem HTTP:
-//   - CA2/CA3: registrar com budgetPlanRef+subcategoryRef → o `ManualEntry` persistido (lido de volta
-//     via `reconRepo.findById`) carrega OS DOIS refs novos convivendo com os TRÊS existentes.
-//   - CA4: sem os refs → nascem `null` (back-compat).
-//   - CA5: o use-case rehidrata via os VOs (BudgetPlanRef/SubcategoryRef) e REJEITA formato inválido
-//     com `financial-ref-invalid` (defense-in-depth, além do Zod da borda).
-//   - CA6: vale para `type='Payment'` E `type='Receipt'` — a classificação é agnóstica de direção.
-//
-// DEVE FALHAR em W0 (pelo motivo certo):
-//   - o domínio `ManualEntry` ainda NÃO tem os campos `budgetPlanRef`/`subcategoryRef` (undefined no
-//     read-back) e o use-case ainda NÃO rehidrata os refs novos (input.budgetPlanRef é ignorado →
-//     `record` devolve `ok` mesmo com ref malformado). RED por inexistência de campo/rehidratação.
-//
-// Roda em `pnpm test` puro (sem MySQL). Regressão zero (CA8): NÃO edita `manual-entry.use-cases.test.ts`.
-// Reusa os VOs da S1 — NÃO recria `SubcategoryRef`/`BudgetPlanRef`.
-//
-// Código EN, comentários PT-BR.
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 
@@ -40,8 +18,6 @@ import { createInMemoryReconciliationPeriodStore } from '#src/modules/financial/
 import { createInMemoryOutbox } from '#src/modules/financial/adapters/outbox/outbox.in-memory.ts';
 import { recordManualEntry } from '#src/modules/financial/application/use-cases/record-manual-entry.ts';
 
-// Fixtures — UUID v4 VÁLIDOS (grupo 3 começa com '4', grupo 4 com 8/9/a/b). NÃO usar caractere
-// não-hexadecimal (a S1 teve um `u` que travou os CAs — não repetir).
 const BUDGET = 'b1b1b1b1-b1b1-4b1b-8b1b-b1b1b1b1b1b1';
 const SUBCATEGORY = '5abca7e9-0000-4000-8000-000000000001';
 const CATEGORY = 'c1c1c1c1-c1c1-4c1c-8c1c-c1c1c1c1c1c1';
@@ -66,7 +42,6 @@ const txOf = (raw: string, valueCents: number): ParsedTransaction => ({
   balanceAfterCents: 0,
 });
 
-// Monta o mundo e EXPÕE o reconRepo (findById) p/ ler o ManualEntry persistido de volta.
 const buildWorld = (txs: readonly ParsedTransaction[]) => {
   const cedenteId = CedenteAccountId.generate();
   const account = createCedente({
@@ -120,8 +95,6 @@ const buildWorld = (txs: readonly ParsedTransaction[]) => {
   };
 };
 
-// Forma esperada do ManualEntry APÓS o W1 (os 2 refs novos + os 3 irmãos). O cast força o RED por
-// inexistência de campo: hoje `budgetPlanRef`/`subcategoryRef` não existem no domínio → undefined.
 type ManualEntryRefs = Readonly<{
   budgetPlanRef: string | null;
   subcategoryRef: string | null;
@@ -146,7 +119,7 @@ const persistedRefs = async (
 describe('financial/use-cases/record-manual-entry — taxonomia planejável (#502 · S2)', () => {
   it('CA2/CA3: Payment com os 2 refs novos → persistem convivendo com os 3 irmãos', async () => {
     const w = buildWorld([txOf('f0', 2500)]);
-    await w.cedenteStore.save(w.account);
+    await w.cedenteStore.create(w.account);
     const txId = w.transactionIds[0];
     if (txId === undefined) throw new Error('setup');
 
@@ -166,7 +139,6 @@ describe('financial/use-cases/record-manual-entry — taxonomia planejável (#50
     const refs = await persistedRefs(w, r.value.reconciliationId);
     assert.equal(refs.budgetPlanRef, BUDGET);
     assert.equal(refs.subcategoryRef, SUBCATEGORY);
-    // Coexistência (CA3): os três irmãos continuam gravados.
     assert.equal(refs.categoryRef, CATEGORY);
     assert.equal(refs.costCenterRef, COSTCENTER);
     assert.equal(refs.programRef, PROGRAM);
@@ -174,7 +146,7 @@ describe('financial/use-cases/record-manual-entry — taxonomia planejável (#50
 
   it('CA6: Receipt (recebimento) com os 2 refs novos → persistem (agnóstico de direção)', async () => {
     const w = buildWorld([txOf('f0', 2500)]);
-    await w.cedenteStore.save(w.account);
+    await w.cedenteStore.create(w.account);
     const txId = w.transactionIds[0];
     if (txId === undefined) throw new Error('setup');
 
@@ -197,12 +169,10 @@ describe('financial/use-cases/record-manual-entry — taxonomia planejável (#50
 
   it('CA4: sem os refs de PLANO (budgetPlan/subcategory) → nascem null; categoria/centro seguem obrigatórios', async () => {
     const w = buildWorld([txOf('f0', 2500)]);
-    await w.cedenteStore.save(w.account);
+    await w.cedenteStore.create(w.account);
     const txId = w.transactionIds[0];
     if (txId === undefined) throw new Error('setup');
 
-    // Categoria + centro de custo são obrigatórios ao conciliar (regra P.O.); os refs de PLANO
-    // (budgetPlanRef/subcategoryRef) continuam opcionais → nascem null quando não informados.
     const r = await w.record({
       transactionId: txId,
       type: 'Payment',
@@ -220,7 +190,7 @@ describe('financial/use-cases/record-manual-entry — taxonomia planejável (#50
 
   it('CA5: budgetPlanRef malformado → o use-case rehidrata e devolve financial-ref-invalid', async () => {
     const w = buildWorld([txOf('f0', 2500)]);
-    await w.cedenteStore.save(w.account);
+    await w.cedenteStore.create(w.account);
     const txId = w.transactionIds[0];
     if (txId === undefined) throw new Error('setup');
 
@@ -236,7 +206,7 @@ describe('financial/use-cases/record-manual-entry — taxonomia planejável (#50
 
   it('CA5: subcategoryRef malformado → o use-case rehidrata e devolve financial-ref-invalid', async () => {
     const w = buildWorld([txOf('f0', 2500)]);
-    await w.cedenteStore.save(w.account);
+    await w.cedenteStore.create(w.account);
     const txId = w.transactionIds[0];
     if (txId === undefined) throw new Error('setup');
 

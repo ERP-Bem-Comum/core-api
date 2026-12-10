@@ -1,14 +1,3 @@
-/**
- * Operações do agregado `Act` — **Acordo de Cooperação Técnica** (instituição parceira).
- * Consumir via `import * as Act from './act.ts'`. IDs/instantes injetados.
- *
- *   - `register` — smart constructor: nasce Active. Invariante de **repasse condicional**
- *     (hasFinancialTransfer ⇒ bankAccount OU pixKey). Emite `ActRegistered`.
- *   - `edit` — reedita os campos do acordo; preserva `id` e estado. Emite `ActEdited`.
- *   - `deactivate`/`reactivate` — ciclo de vida (soft-delete). Emitem evento.
- *   - `rehydrate` — reconstrói estado persistido, sem evento.
- */
-
 import { type Result, ok, err } from '#src/shared/primitives/result.ts';
 import { immutable } from '#src/shared/primitives/immutable.ts';
 import * as Cnpj from '#src/shared/kernel/cnpj.ts';
@@ -30,12 +19,10 @@ import type {
   RehydrateActInput,
 } from './types.ts';
 
-// Formato pragmático (não RFC 5322 completo): algo@algo.tld. Igual ao Supplier.
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 const isBlank = (s: string): boolean => s.trim().length === 0;
 
-// Campos cadastrais validados, partilhados por register/edit. `id`/estado/eventos ficam fora.
 type ActFields = Readonly<{
   actNumber: ActNumber.ActNumber;
   name: string;
@@ -59,7 +46,6 @@ const parseValidity = (start: string, end: string): Result<PeriodValue, ActError
   return Period.create(startDate.value, endDate.value);
 };
 
-// Valida e monta os campos do acordo + a invariante de repasse condicional.
 const buildFields = (input: RegisterActInput | EditActInput): Result<ActFields, ActError> => {
   if (isBlank(input.name)) return err('act-name-required');
   if (isBlank(input.email)) return err('act-email-required');
@@ -94,7 +80,6 @@ const buildFields = (input: RegisterActInput | EditActInput): Result<ActFields, 
     pixKey = r.value;
   }
 
-  // Repasse condicional: só exige destino quando há transferência financeira.
   if (input.hasFinancialTransfer && bankAccount === null && pixKey === null) {
     return err('act-payment-target-required');
   }
@@ -172,8 +157,6 @@ export const reactivate = (
   return ok({ act: active, event: { type: 'ActReactivated', actId: act.id, occurredAt: at } });
 };
 
-// Reconstrói o agregado a partir de dados persistidos (sem emitir evento). Reaplica
-// a invariante de repasse; Inactive exige deactivatedAt.
 export const rehydrate = (input: RehydrateActInput): Result<Act, ActError> => {
   if (input.hasFinancialTransfer && input.bankAccount === null && input.pixKey === null) {
     return err('act-payment-target-required');

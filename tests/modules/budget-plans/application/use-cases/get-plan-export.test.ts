@@ -1,8 +1,3 @@
-// BDG-CONSOLIDATED-CSV (US5) — W0 RED — loader da seção de export (base do CSV, CA2 + CA3).
-// getPlanExport resolve, para um plano, os dados achatados que o projetor CSV consome: rótulo do
-// plano (ano + nome do programa + versão), orçamentos com nome do parceiro (Rede), subcategorias da
-// árvore de custos (com centro de custo/categoria/tipo) e os valores por (orçamento × subcategoria).
-// getConsolidatedExport faz o mesmo para todas as raízes aprovadas do ano (CA2).
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 
@@ -39,14 +34,12 @@ import {
   STATE_CE_REF,
 } from './_support.ts';
 
-// Ator padrão dos testes (BGP-UPDATED-BY-AUDIT/#373).
 const ACTOR = (() => {
   const r = UserRef.rehydrate('00000000-0000-4000-8000-000000000001');
   assert.ok(isOk(r));
   return r.value;
 })();
 
-// #413 — mês do exercício nas fixtures (o VO tem suíte própria; aqui mês inválido é erro de teste).
 const FIXTURE_MONTH = (() => {
   const m = ExerciseMonth.parse(1);
   assert.ok(isOk(m));
@@ -74,10 +67,9 @@ const makeExportDeps = () => {
 
 type ExportDeps = ReturnType<typeof makeExportDeps>;
 
-// Semeia um plano aprovado com 1 orçamento (estado CE), árvore 1×1×2 subcategorias e 1 budget_result.
 const seedPlanWithTree = async (
   deps: ExportDeps,
-  spec: Readonly<{ approve: boolean; programRef?: string }>,
+  spec: Readonly<{ approve: boolean; programRef?: string; minor?: number }>,
 ): Promise<
   Readonly<{ plan: BudgetPlanEntity; subcategoryIds: readonly string[]; budgetId: string }>
 > => {
@@ -103,13 +95,13 @@ const seedPlanWithTree = async (
     ACTOR,
   );
   assert.ok(isOk(withBudget));
-  let plan = withBudget.value.plan;
+  let plan = { ...withBudget.value.plan, version: { major: 1, minor: spec.minor ?? 0 } };
   if (spec.approve) {
     const approved = BudgetPlan.approve(plan, NOW, ACTOR);
     assert.ok(isOk(approved));
     plan = approved.value.plan;
   }
-  assert.ok(isOk(await deps.planRepo.save(plan, [])));
+  assert.ok(isOk(await deps.planRepo.create(plan, [])));
 
   const sub1 = SubcategoryId.generate();
   const sub2 = SubcategoryId.generate();
@@ -168,7 +160,6 @@ describe('getPlanExport — achata plano aprovado em seção de CSV', () => {
     assert.equal(salarios.costCenterName, 'Operacional');
     assert.equal(salarios.categoryName, 'Pessoal');
     assert.equal(salarios.launchType, 'DESPESAS_PESSOAIS');
-    // Valor só para (budget × sub1); sub2 ausente (vira R$ 0,00 no CSV).
     assert.equal(section.values.length, 1);
     assert.equal(section.values[0]?.budgetId, budgetId);
     assert.equal(section.values[0]?.subcategoryId, subcategoryIds[0]);
@@ -184,7 +175,7 @@ describe('getPlanExport — achata plano aprovado em seção de CSV', () => {
 
   it('plano não aprovado → plan-not-approved-for-consolidation', async () => {
     const deps = makeExportDeps();
-    const { plan } = await seedPlanWithTree(deps, { approve: false }); // RASCUNHO
+    const { plan } = await seedPlanWithTree(deps, { approve: false });
     const r = await getPlanExport(deps)({ planId: String(plan.id) });
     assert.ok(!r.ok);
     assert.equal(r.error, 'plan-not-approved-for-consolidation');
@@ -196,7 +187,7 @@ describe('getConsolidatedExport — seções da vigente de cada família aprovad
     const deps = makeExportDeps();
     await seedPlanWithTree(deps, { approve: true, programRef: PROGRAM_ETI_REF });
     await seedPlanWithTree(deps, { approve: true, programRef: PROGRAM_PARC_REF });
-    await seedPlanWithTree(deps, { approve: false, programRef: PROGRAM_ETI_REF }); // RASCUNHO — excluído
+    await seedPlanWithTree(deps, { approve: false, programRef: PROGRAM_ETI_REF, minor: 1 });
 
     const r = await getConsolidatedExport(deps)({ year: 2026 });
     assert.ok(isOk(r));

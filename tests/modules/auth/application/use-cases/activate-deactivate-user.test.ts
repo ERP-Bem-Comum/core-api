@@ -1,17 +1,3 @@
-/**
- * W0 (RED) - activateUser / deactivateUser (modulo auth, US5 da spec 005).
- *
- * Ticket: AUTH-USECASE-ACTIVATE-DEACTIVATE. Cobre CA1..CA6:
- *   CA1: deactivate de ativo -> save disabled + disabledAt; evento UserDisabled
- *   CA2: activate de inativo -> save active; evento UserEnabled
- *   CA3: deactivate de ja-inativo -> idempotente (event null, save nao chamado)
- *   CA4: activate de ja-ativo -> idempotente (event null, save nao chamado)
- *   CA5: deactivate com actorId === targetId -> cannot-deactivate-self; save nao chamado
- *   CA6: id inexistente -> user-not-found
- *
- * DEVE FALHAR em W0 - activate-deactivate-user.ts ainda nao existe. ASCII puro.
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 
@@ -55,6 +41,7 @@ const makeDeps = (users: readonly User[]) => {
     findByEmail: () => Promise.resolve(ok(null)),
   };
   const userRepo: UserRepository = {
+    create: () => Promise.reject(new Error('create fora do escopo do teste')),
     save: (user) => {
       captured.saved = user;
       return Promise.resolve(ok(undefined));

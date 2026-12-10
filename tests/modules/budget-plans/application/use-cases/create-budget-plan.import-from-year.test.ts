@@ -1,12 +1,3 @@
-/**
- * #1092 — createBudgetPlan com `importFromYear` ("Criar a partir do ano de").
- *
- * Decisão da P.O. (28/10/2026): a origem é a ÚLTIMA VERSÃO APROVADA do plano daquele ano + programa.
- * Critérios de aceite: copia árvore (ativo/inativo), redes e valores mensais; total igual ao da
- * origem; nasce RASCUNHO v1.0 independente; falha no meio não deixa plano parcial; nenhum
- * lançamento descartado em silêncio.
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 import { isOk, isErr, err } from '#src/shared/index.ts';
@@ -47,7 +38,6 @@ const month = (n: number): ExerciseMonth.ExerciseMonth => {
   return m.value;
 };
 
-// IPCA com índice 0: o valor calculado é exatamente a base — os totais do teste ficam legíveis.
 const ipcaResult = (
   budgetId: BudgetId.BudgetId,
   subcategoryId: SubcategoryId.SubcategoryId,
@@ -66,7 +56,6 @@ const ipcaResult = (
   return r.value;
 };
 
-// Ordem determinística para comparar listas sem depender da ordem do store.
 const byJson = (a: unknown, b: unknown): number =>
   JSON.stringify(a).localeCompare(JSON.stringify(b));
 
@@ -80,8 +69,6 @@ const sumOfPlan = async (deps: Deps, plan: BudgetPlanEntity): Promise<number> =>
   return total;
 };
 
-// Plano APROVADO de 2025 com 1 rede (CE), árvore cc → cat → {subA ativa, subB INATIVA} e três
-// lançamentos mensais: subA em jan e fev, subB em jan. Total 600 + 700 + 50 = 1.350 (centavos).
 const seedApprovedSource = async (
   deps: Deps,
   opts: Readonly<{ year?: number; programRef?: string }> = {},
@@ -178,14 +165,12 @@ describe('createBudgetPlan — importFromYear (#1092)', () => {
     assert.equal(r.value.totalInCents, 1350);
     assert.equal(r.value.totalInCents, await sumOfPlan(deps, source.plan));
 
-    // redes: mesma parceria, id novo
     assert.equal(plan.budgets.length, 1);
     const newBudget = plan.budgets[0];
     assert.ok(newBudget !== undefined);
     assert.notEqual(String(newBudget.id), String(source.budgetId));
     assert.equal(String(newBudget.partner.ref), 'CE');
 
-    // árvore: mesmos nomes, ids novos, subB continua inativa
     const tree = await deps.costStructureRepo.findByBudgetPlanId(plan.id);
     assert.ok(isOk(tree));
     const subs = tree.value.costCenters[0]?.categories[0]?.subcategories ?? [];
@@ -196,7 +181,6 @@ describe('createBudgetPlan — importFromYear (#1092)', () => {
     const newIds = new Set(subs.map((s) => String(s.id)));
     assert.ok(!newIds.has(String(source.subA)) && !newIds.has(String(source.subB)));
 
-    // lançamentos: mês e valor preservados, apontando para a árvore NOVA
     const results = await deps.budgetResultRepo.listByBudgetId(newBudget.id);
     assert.ok(isOk(results));
     assert.deepEqual(results.value.map((x) => [Number(x.month), x.value.cents]).toSorted(byJson), [
@@ -220,7 +204,6 @@ describe('createBudgetPlan — importFromYear (#1092)', () => {
     assert.equal(r.value.plan.year, 2026);
     assert.equal(r.value.event.type, 'BudgetPlanCreated');
 
-    // editar o plano novo não altera a origem
     const newBudget = r.value.plan.budgets[0];
     assert.ok(newBudget !== undefined);
     const tree = await deps.costStructureRepo.findByBudgetPlanId(r.value.plan.id);
@@ -237,7 +220,6 @@ describe('createBudgetPlan — importFromYear (#1092)', () => {
     const deps = makeDeps();
     const source = await seedApprovedSource(deps);
 
-    // calibração 2.0 da raiz, com um lançamento a mais em março, aprovada
     const calibrated = await startCalibration({ ...deps })({
       parentPlanId: String(source.plan.id),
       updatedByRef: ACTOR_REF,
@@ -281,7 +263,7 @@ describe('createBudgetPlan — importFromYear (#1092)', () => {
 
   it('origem só em RASCUNHO -> budget-plan-import-source-not-approved, nada gravado', async () => {
     const deps = makeDeps();
-    await createPlanOrFail(deps, { year: 2025, programRef: PROGRAM_ETI_REF }); // RASCUNHO
+    await createPlanOrFail(deps, { year: 2025, programRef: PROGRAM_ETI_REF });
 
     const r = await importInto2026(deps);
     assert.ok(isErr(r));
@@ -317,14 +299,24 @@ describe('createBudgetPlan — importFromYear (#1092)', () => {
   it('lançamento da origem fora da árvore do plano -> erro nomeado, nada gravado', async () => {
     const deps = makeDeps();
     const source = await seedApprovedSource(deps);
-    // Só uma chamada direta à API produz isto (subcategoria de outro plano); a cópia não pode
-    // pular o lançamento em silêncio, porque o total sairia menor que o da origem.
     const foreign = ipcaResult(source.budgetId, SubcategoryId.generate(), 4, 10);
     assert.ok(isOk(await deps.budgetResultRepo.save(foreign)));
 
     const r = await importInto2026(deps);
     assert.ok(isErr(r));
     assert.equal(r.error, 'budget-result-orphan-subcategory');
+    await assertNoPlanIn2026(deps);
+  });
+
+  it('soma de uma rede acima de MAX_SAFE_INTEGER -> budget-result-sum-exceeds-safe-integer, nada gravado', async () => {
+    const deps = makeDeps();
+    const source = await seedApprovedSource(deps);
+    const huge = ipcaResult(source.budgetId, source.subA, 3, Number.MAX_SAFE_INTEGER);
+    assert.ok(isOk(await deps.budgetResultRepo.save(huge)));
+
+    const r = await importInto2026(deps);
+    assert.ok(isErr(r));
+    assert.equal(r.error, 'budget-result-sum-exceeds-safe-integer');
     await assertNoPlanIn2026(deps);
   });
 

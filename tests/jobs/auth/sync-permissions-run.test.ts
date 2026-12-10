@@ -1,11 +1,3 @@
-/**
- * AUTH-SYNC-PERMISSIONS-JOB (#462) — CA4 — contrato de saída do processo.
- *
- * O `config.test.ts` cobre a função pura; aqui, o que o orquestrador do deploy enxerga: o exit code
- * (sysexits.h, 78 = EX_CONFIG). Roda sem banco — a env falha ANTES de abrir handle, e é essa ORDEM
- * que o teste trava: um job que conectasse primeiro daria exit 1, não 78.
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 import { spawn } from 'node:child_process';
@@ -18,11 +10,6 @@ const EX_CONFIG = 78;
 
 type RunOutcome = Readonly<{ code: number; stderr: string }>;
 
-// `spawn` em vez de `execFile` promisificado: aqui o exit code != 0 é o resultado ESPERADO, não
-// uma exceção a capturar. O evento `close` entrega o código direto.
-//
-// Env mínima e explícita: herdar `process.env` vazaria uma AUTH_DATABASE_URL da máquina do dev e
-// o teste passaria a depender do ambiente.
 const runJob = async (env: Readonly<Record<string, string>>): Promise<RunOutcome> =>
   new Promise<RunOutcome>((settle) => {
     const child = spawn(process.execPath, ['--enable-source-maps', RUN], {

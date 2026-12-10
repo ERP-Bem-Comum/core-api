@@ -1,27 +1,10 @@
-/**
- * W0 (RED) - Tests para uploadDocument use case.
- *
- * Ticket: CTR-USECASE-UPLOAD-DOCUMENT.
- *
- * Cobre CA-U1..U6:
- *   U1 - happy path: ok com document + event
- *   U2 - parent inexistente -> parent-not-found
- *   U3 - storage.upload falha -> propagado
- *   U4 - documentRepo.save falha -> propagado
- *   U5 - fileName vazio -> ContractDocumentError 'document-invalid-file-name'
- *   U6 - storage retorna storage-integrity-mismatch (corrupcao em transit) -> propagado
- *
- * Estes tests DEVEM FALHAR em W0 - upload-document.ts ainda nao existe.
- *
- * ASCII puro.
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 
 import { uploadDocument } from '#src/modules/contracts/application/use-cases/upload-document.ts';
 import type { Clock } from '#src/shared/ports/clock.ts';
 import { ClockFixed } from '#src/shared/adapters/clock-fixed.ts';
+import { ContentHasherNode } from '#src/shared/adapters/content-hasher-node.ts';
 import { InMemoryDocumentRepository } from '#src/modules/contracts/adapters/persistence/repos/document-repository.in-memory.ts';
 import { InMemoryContractRepository } from '#src/modules/contracts/adapters/persistence/repos/contract-repository.in-memory.ts';
 import { InMemoryAmendmentRepository } from '#src/modules/contracts/adapters/persistence/repos/amendment-repository.in-memory.ts';
@@ -65,7 +48,6 @@ const setupWorld = async (overrides?: {
   const documentRepo = overrides?.documentRepo ?? InMemoryDocumentRepository(outbox.port).repo;
   const storage = overrides?.storage ?? createInMemoryDocumentStorage();
 
-  // Cria contract para servir de parent valido.
   const contractId = fromOk(ContractId.rehydrate(CONTRACT_UUID), 'contractId');
   const moneyR = Money.fromCents(100_000);
   const periodR = Period.create(pd('2026-01-01'), pd('2026-12-31'));
@@ -84,11 +66,12 @@ const setupWorld = async (overrides?: {
     ),
   });
   if (!created.ok) throw new Error('fixture contract create');
-  await contractRepo.repo.save(created.value.contract, []);
+  await contractRepo.repo.create(created.value.contract, []);
 
   return {
     deps: {
       clock,
+      contentHasher: ContentHasherNode(),
       storage,
       documentRepo,
       contractRepo: contractRepo.repo,
@@ -104,7 +87,7 @@ const baseCmd = () => ({
   categoria: 'signed_contract' as const,
   fileName: 'contrato-001.pdf',
   mimeType: 'application/pdf',
-  bytes: new Uint8Array([72, 73, 74, 75, 76]), // "HIJKL"
+  bytes: new Uint8Array([72, 73, 74, 75, 76]),
   signedElectronically: true,
   uploadedBy: USER_UUID,
   retentionUntil: null,
@@ -143,16 +126,11 @@ describe('uploadDocument', () => {
 
   it('CA-U3: storage.upload falha retorna error propagado', async () => {
     const failingStorage: DocumentStorage = {
-      // eslint-disable-next-line @typescript-eslint/require-await
-      upload: async (_input: UploadInput) => err('storage-upload-failed'),
-      // eslint-disable-next-line @typescript-eslint/require-await
-      download: async (_ref: StorageRef) => err('storage-not-found'),
-      // eslint-disable-next-line @typescript-eslint/require-await
-      exists: async (_ref: StorageRef) => ok(false),
-      // eslint-disable-next-line @typescript-eslint/require-await
-      getContent: async () => err('storage-not-found'),
-      // eslint-disable-next-line @typescript-eslint/require-await
-      signedUrl: async (_ref: StorageRef, _ttl: number) => err('storage-unavailable'),
+      upload: (_input: UploadInput) => Promise.resolve(err('storage-upload-failed')),
+      download: (_ref: StorageRef) => Promise.resolve(err('storage-not-found')),
+      exists: (_ref: StorageRef) => Promise.resolve(ok(false)),
+      getContent: () => Promise.resolve(err('storage-not-found')),
+      signedUrl: (_ref: StorageRef, _ttl: number) => Promise.resolve(err('storage-unavailable')),
     };
     const { deps } = await setupWorld({ storage: failingStorage });
     const r = await uploadDocument(deps)(baseCmd());
@@ -162,13 +140,10 @@ describe('uploadDocument', () => {
 
   it('CA-U4: documentRepo.save falha retorna error propagado', async () => {
     const failingRepo: DocumentRepository = {
-      // eslint-disable-next-line @typescript-eslint/require-await
-      findById: async () => ok(null),
-      // eslint-disable-next-line @typescript-eslint/require-await
-      findByParent: async () => ok([]),
-      // eslint-disable-next-line @typescript-eslint/require-await
-      save: async (_doc: ContractDocument, _events: readonly ContractsModuleEvent[]) =>
-        err('document-repository-unavailable'),
+      findById: () => Promise.resolve(ok(null)),
+      findByParent: () => Promise.resolve(ok([])),
+      save: (_doc: ContractDocument, _events: readonly ContractsModuleEvent[]) =>
+        Promise.resolve(err('document-repository-unavailable')),
     };
     const { deps } = await setupWorld({ documentRepo: failingRepo });
     const r = await uploadDocument(deps)(baseCmd());
@@ -186,23 +161,37 @@ describe('uploadDocument', () => {
 
   it('CA-U6: storage.upload integrity-mismatch retorna error propagado', async () => {
     const corruptStorage: DocumentStorage = {
-      // eslint-disable-next-line @typescript-eslint/require-await
-      upload: async () => err('storage-integrity-mismatch'),
-      // eslint-disable-next-line @typescript-eslint/require-await
-      download: async () => err('storage-not-found'),
-      // eslint-disable-next-line @typescript-eslint/require-await
-      exists: async () => ok(false),
-      // eslint-disable-next-line @typescript-eslint/require-await
-      getContent: async () => err('storage-not-found'),
-      // eslint-disable-next-line @typescript-eslint/require-await
-      signedUrl: async () => err('storage-unavailable'),
+      upload: () => Promise.resolve(err('storage-integrity-mismatch')),
+      download: () => Promise.resolve(err('storage-not-found')),
+      exists: () => Promise.resolve(ok(false)),
+      getContent: () => Promise.resolve(err('storage-not-found')),
+      signedUrl: () => Promise.resolve(err('storage-unavailable')),
     };
     const { deps } = await setupWorld({ storage: corruptStorage });
     const r = await uploadDocument(deps)(baseCmd());
     assert.equal(r.ok, false);
     if (!r.ok) assert.equal(r.error, 'storage-integrity-mismatch');
   });
+
+  it('CA-U7: os bytes enviados ao storage são cópia, mesmo quando o comando traz um Buffer', async () => {
+    const sent: Uint8Array[] = [];
+    const base = createInMemoryDocumentStorage();
+    const capturingStorage: DocumentStorage = {
+      ...base,
+      upload: (input: UploadInput) => {
+        sent.push(input.bytes);
+        return base.upload(input);
+      },
+    };
+    const { deps } = await setupWorld({ storage: capturingStorage });
+    const bytes = Buffer.from([72, 73, 74, 75, 76]);
+    const r = await uploadDocument(deps)({ ...baseCmd(), bytes });
+    assert.equal(r.ok, true, `esperado ok; obtido: ${JSON.stringify(r)}`);
+
+    bytes[0] = 0;
+
+    assert.deepEqual([...(sent[0] ?? [])], [72, 73, 74, 75, 76]);
+  });
 });
 
-// Smoke: garante que DocumentId.generate foi importado (silence unused).
 void DocumentId.generate;

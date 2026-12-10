@@ -1,20 +1,3 @@
-/**
- * W0 (RED) — FIN-APPROVER-LIMIT-AUTH (#289), CA6/CA7 (integracao Drizzle/MySQL).
- *
- * Autoridade efetiva de aprovacao lida via public-api do auth (consumida cross-modulo pelo
- * financial, ADR-0006). `getApproverAuthority(userId)` projeta { userId, canApprove, limitCents }:
- *   - canApprove = usuario tem >=1 papel com 'payable:approve';
- *   - limitCents = MAX(approval_limit_cents) entre os papeis aprovadores; null = sem alcada;
- *   - usuario inexistente -> ok(null).
- * `listApproversWithAuthority()` lista os aprovadores (payable:approve) com a alcada efetiva.
- *
- * DEVE FALHAR em W0 — getApproverAuthority/listApproversWithAuthority inexistentes no read store
- * e Role.approvalLimit/approvalLimitCents ainda nao existem.
- *
- * GATE: so roda com MYSQL_INTEGRATION=1 (manifesto suite 'auth' em scripts/ci/test-integration.ts).
- * ASCII puro.
- */
-
 import { describe, it, before, after, beforeEach } from 'node:test';
 import { strict as assert } from 'node:assert';
 import process from 'node:process';
@@ -66,7 +49,6 @@ const mkUser = (email: string, roles: readonly Role.Role[]) => {
   ).user;
 };
 
-// Ids estaveis das fixtures (capturados no seed).
 const ids = {
   manager: '',
   director: '',
@@ -106,26 +88,22 @@ if (!integrationEnabled()) {
     const roleStore = createDrizzleRoleStore(handle, clock);
     const userStore = createDrizzleUserStore(handle, clock);
 
-    // Papeis: aprovador com alcada (Gerente 100000 / Diretor 300000), aprovador sem alcada
-    // (null) e nao-aprovador (sem payable:approve).
     const manager = buildRole('Gerente', [APPROVE()], 100000);
     const director = buildRole('Diretor', [APPROVE()], 300000);
     const approverNoLimit = buildRole('Aprovador Sem Alcada', [APPROVE()], null);
     const operator = buildRole('Operador', [perm('contract:delete')], null);
     for (const role of [manager, director, approverNoLimit, operator]) {
-      const saved = await roleStore.repository.save(role);
+      const saved = await roleStore.repository.create(role);
       if (!saved.ok) throw new Error(`seed role: ${saved.error}`);
     }
 
-    // Usuarios: u1 so Gerente; u2 Gerente+Diretor (MAX); u3 so Operador; u4 Aprovador sem alcada;
-    // u5 Gerente + Aprovador sem alcada (o cruzamento null x numero — CA6f).
     const u1 = mkUser('u1@x.com', [manager]);
     const u2 = mkUser('u2@x.com', [manager, director]);
     const u3 = mkUser('u3@x.com', [operator]);
     const u4 = mkUser('u4@x.com', [approverNoLimit]);
     const u5 = mkUser('u5@x.com', [manager, approverNoLimit]);
     for (const u of [u1, u2, u3, u4, u5]) {
-      const saved = await userStore.repository.save(u);
+      const saved = await userStore.repository.create(u);
       if (!saved.ok) throw new Error(`seed user: ${saved.error}`);
     }
     ids.manager = String(u1.id);
@@ -175,10 +153,6 @@ if (!integrationEnabled()) {
     });
 
     it('CA6f: papel SEM alcada + papel COM alcada -> null (sem teto absorve o MAX)', async () => {
-      // `null` e "sem teto" (regra binaria #299 enforcada em approval-policy.ts:28), nao ausencia
-      // de dado. Descarta-lo antes do MAX fazia o papel a MAIS restringir quem ja era irrestrito:
-      // u4 (so approverNoLimit) aprovava qualquer valor, e u5 (o mesmo papel + Gerente) passava a
-      // ser barrado em 100000. Ganhar papel nao pode tirar permissao.
       const store = createDrizzleUserReadStore(handle!);
       const r = await store.getApproverAuthority(ids.mixedNullAndLimit);
       assert.equal(r.ok, true);
@@ -203,12 +177,10 @@ if (!integrationEnabled()) {
       assert.equal(r.ok, true);
       if (r.ok) {
         const byId = new Map(r.value.map((a) => [a.userId, a]));
-        assert.equal(byId.size, 4); // manager, director, approverNoLimit, mixed (operator fora)
+        assert.equal(byId.size, 4);
         assert.equal(byId.get(ids.manager)?.limitCents, 100000);
         assert.equal(byId.get(ids.director)?.limitCents, 300000);
         assert.equal(byId.get(ids.approverNoLimit)?.limitCents, null);
-        // Mesma regra do CA6f na listagem: o dropdown de Aprovador nao pode anunciar um teto
-        // que o usuario nao tem — as duas leituras compartilham o `maxLimit`.
         assert.equal(byId.get(ids.mixedNullAndLimit)?.limitCents, null);
         assert.equal(byId.has(ids.operator), false);
       }

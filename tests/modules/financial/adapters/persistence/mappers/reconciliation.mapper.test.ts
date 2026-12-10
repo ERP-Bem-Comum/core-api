@@ -1,6 +1,3 @@
-// Round-trip row↔domínio da conciliação (#123). Cobre Active+difference, Undone (audit) e rejeição
-// de type inválido vindo do banco. Teste puro — roda no gate.
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 
@@ -19,9 +16,6 @@ import type { ReconciliationRow } from '#src/modules/financial/adapters/persiste
 
 const WHEN = new Date('2024-05-20T12:00:00.000Z');
 
-// `reconciliationToRow` devolve o shape de INSERT ($inferInsert: nullables opcionais); `toDomain` lê
-// o shape de SELECT ($inferSelect: nullables requeridos). Os valores reais estão completos (toRow põe
-// `?? null`), então o cast representa fielmente uma row lida do banco — atalho só do teste.
 const asSelectRow = (recon: Reconciliation): ReconciliationRow =>
   reconciliationToRow(recon) as ReconciliationRow;
 

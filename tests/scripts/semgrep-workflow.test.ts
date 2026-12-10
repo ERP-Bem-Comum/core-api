@@ -1,32 +1,3 @@
-/**
- * SEMGREP-ADR-ENFORCER (#548) — W0 RED.
- *
- * Garante que o gate Semgrep (a criar no W1) existe como workflow do GitHub Actions, roda em PR
- * para dev/main, é SHA-pinado (ADR-0011), NÃO tem escape (`|| true` / `continue-on-error`), e que
- * o arquivo de rules `.semgrep/rules.yml` declara as rules precisas e ADR-ancoradas do MVP:
- *
- *   - `mysql-enum-forbidden`   — `mysqlEnum(` no schema Drizzle (ADR-0020: usar VARCHAR + CHECK).
- *   - `mysql-json-forbidden`   — coluna JSON nativa `json(` no schema Drizzle (ADR-0020).
- *
- * Escopo do MVP = SÓ rules **precisas** (AST TypeScript), verificado por grep que NÃO batem em
- * código existente (0 `mysqlEnum(`, 0 `json(` bare). São exatamente a classe de drift que nem o
- * tsc nem o ESLint nem os hooks pegam — o valor único deste gate.
- *
- * Diferidas COM RAZÃO (não silenciosamente):
- *   - `no-npm`                     — num scan estático falso-positiva no próprio `block-npm.sh`
- *                                    (o comentário dele documenta o ban) e em docs. O risco real de
- *                                    `npm` já é coberto pelo hook `block-npm.sh` (execução) + ADR-0012.
- *   - `nodenext-ts-extension`      — o tsc já barra (TS2835 sob NodeNext); Semgrep seria redundante.
- *   - `no-throw-exhaustive-default`— impreciso em Semgrep (falso-positivo em switch não-exaustivo).
- *
- * Estilo: asserção de ESTRUTURA sobre o texto do arquivo (molde de `integration-matrix-workflow.
- * test.ts`), via `tryRead` — devolve '' quando o arquivo ainda não existe. Sem parser YAML
- * (ADR-0011: zero dependência nova) — regex ancorada sobre o texto.
- *
- * POR QUE RED AGORA: nem o workflow nem o `rules.yml` existem → `tryRead` devolve '' → o guard
- * `present()`/`rulesPresent()` de cada `it()` falha com "... ausente".
- */
-
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -58,8 +29,6 @@ const rulesPresent = (): void => {
   );
 };
 
-// Texto sem linhas de COMENTÁRIO (as que começam, após indentação, com `#`). As asserções de
-// AUSÊNCIA (`|| true`, `continue-on-error`) precisam ignorar comentários que citem esses termos.
 const body = wf
   .split('\n')
   .filter((line) => !line.trim().startsWith('#'))
@@ -71,7 +40,7 @@ describe('semgrep.yml — CA1: job que roda o Semgrep sobre as rules locais', ()
   it('define um job e invoca o semgrep apontando para a config .semgrep', () => {
     present();
     assert.match(wf, /^\s*semgrep:/m, 'job `semgrep` ausente');
-    assert.match(wf, /runs-on:\s*ubuntu-latest/, '`runs-on: ubuntu-latest` ausente');
+    assert.match(wf, /runs-on:\s*ubuntu-\d{2}\.\d{2}/, '`runs-on: ubuntu-NN.NN` ausente');
     assert.match(wf, /semgrep/i, 'invocação do semgrep ausente');
     assert.match(wf, /\.semgrep/, 'referência à config `.semgrep/` ausente');
   });

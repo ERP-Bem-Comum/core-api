@@ -1,13 +1,3 @@
-/**
- * Integração (REP-2 · #240) — openSuppliersWithoutContractReader (financial public-api).
- * Agrega `fin_payable_view` WHERE `contract_ref IS NULL` AND `supplier_ref IS NOT NULL` por
- * fornecedor (SUM value_cents, COUNT), LEFT JOIN `fin_supplier_view` p/ o nome. Valida contra
- * MySQL real (OrbStack) — o que o driver `memory` não cobre.
- *
- * GATE: só roda com MYSQL_INTEGRATION=1 (suíte `financial`).
- * W0 RED: `openSuppliersWithoutContractReader` ainda não existe.
- */
-
 import { describe, it, before, after, beforeEach } from 'node:test';
 import { strict as assert } from 'node:assert';
 import process from 'node:process';
@@ -45,7 +35,6 @@ if (!process.env['MYSQL_INTEGRATION']) {
     });
 
     beforeEach(async () => {
-      // Agregação de estado absoluto → dono das próprias precondições (limpa as duas views).
       await handle.db.delete(handle.schema.finPayableView);
       await handle.db.delete(handle.schema.finSupplierView);
     });
@@ -66,7 +55,6 @@ if (!process.env['MYSQL_INTEGRATION']) {
       payableId: over.payableId,
       documentId: 'dc000000-0000-4000-8000-00000000d001',
       kind: over.kind ?? 'Parent',
-      // CHECK da view: `(kind='Child') = (retention_type IS NOT NULL)`. Child exige tipo; Parent, null.
       retentionType: over.kind === 'Child' ? (over.retentionType ?? 'ISS') : null,
       supplierRef: over.supplierRef,
       contractRef: over.contractRef,
@@ -88,7 +76,6 @@ if (!process.env['MYSQL_INTEGRATION']) {
         updatedAt: NOW,
       });
       await handle.db.insert(handle.schema.finPayableView).values([
-        // S1 sem contrato: Open + Cancelled → conta os DOIS (todos os status), soma 150000
         payable({
           payableId: '11000000-0000-4000-8000-000000000011',
           supplierRef: S1,
@@ -103,7 +90,6 @@ if (!process.env['MYSQL_INTEGRATION']) {
           valueCents: 50000,
           status: 'Cancelled',
         }),
-        // S1 COM contrato → excluído
         payable({
           payableId: '31000000-0000-4000-8000-000000000031',
           supplierRef: S1,
@@ -111,7 +97,6 @@ if (!process.env['MYSQL_INTEGRATION']) {
           valueCents: 999,
           status: 'Open',
         }),
-        // S2 sem contrato, sem linha em supplier_view → incluído, name null
         payable({
           payableId: '41000000-0000-4000-8000-000000000041',
           supplierRef: S2,
@@ -119,7 +104,6 @@ if (!process.env['MYSQL_INTEGRATION']) {
           valueCents: 7000,
           status: 'Paid',
         }),
-        // supplier_ref null → excluído
         payable({
           payableId: '51000000-0000-4000-8000-000000000051',
           supplierRef: null,
@@ -160,20 +144,19 @@ if (!process.env['MYSQL_INTEGRATION']) {
         occurredAt: NOW,
         updatedAt: NOW,
       });
-      // 1 NFS-e sem contrato: pai (líquido) + filho de retenção ISS — ambos do mesmo fornecedor.
       await handle.db.insert(handle.schema.finPayableView).values([
         payable({
           payableId: 'a1000000-0000-4000-8000-0000000000a1',
           supplierRef: S1,
           contractRef: null,
-          valueCents: 90000, // líquido ao fornecedor
+          valueCents: 90000,
           status: 'Open',
         }),
         payable({
           payableId: 'a2000000-0000-4000-8000-0000000000a2',
           supplierRef: S1,
           contractRef: null,
-          valueCents: 10000, // retenção ISS
+          valueCents: 10000,
           status: 'Open',
           kind: 'Child',
           retentionType: 'ISS',
@@ -190,7 +173,6 @@ if (!process.env['MYSQL_INTEGRATION']) {
       assert.equal(r.ok, true, JSON.stringify(r));
       if (!r.ok) return;
       const s1 = r.value.find((s) => s.supplierRef === S1)!;
-      // BRUTO (decisão de auditoria da P.O., #437): pai + filho de retenção.
       assert.equal(s1.totalCents, 100000, '90000 (pai) + 10000 (retenção ISS) = bruto');
       assert.equal(s1.payableCount, 2, 'pai e filho contam');
     });
@@ -206,7 +188,6 @@ if (!process.env['MYSQL_INTEGRATION']) {
         occurredAt: NOW,
         updatedAt: NOW,
       });
-      // Mesmo fornecedor S1, dois planos (ambos sem contrato) → duas linhas.
       await handle.db.insert(handle.schema.finPayableView).values([
         payable({
           payableId: 'c1000000-0000-4000-8000-0000000000c1',
@@ -232,7 +213,6 @@ if (!process.env['MYSQL_INTEGRATION']) {
       if (!readerR.ok) return;
       const reader = readerR.value;
 
-      // Sem filtro: duas linhas (S1×PLAN_A e S1×PLAN_B), o supplierRef repetido.
       const all = await reader.list();
       assert.equal(all.ok, true, JSON.stringify(all));
       if (!all.ok) return;
@@ -242,7 +222,6 @@ if (!process.env['MYSQL_INTEGRATION']) {
       assert.equal(byPlan.get(PLAN_A)!.totalCents, 100000);
       assert.equal(byPlan.get(PLAN_B)!.totalCents, 40000);
 
-      // Filtro por plano: só a linha do PLAN_A.
       const filtered = await reader.list({ budgetPlanRef: PLAN_A });
       assert.equal(filtered.ok, true, JSON.stringify(filtered));
       if (!filtered.ok) return;
@@ -251,7 +230,6 @@ if (!process.env['MYSQL_INTEGRATION']) {
       assert.equal(f[0]!.budgetPlanRef, PLAN_A);
       assert.equal(f[0]!.totalCents, 100000);
 
-      // Filtro por programa: só a linha carimbada com PROG_1 (o PLAN_A).
       const byProgram = await reader.list({ programRef: PROG_1 });
       assert.equal(byProgram.ok, true, JSON.stringify(byProgram));
       if (byProgram.ok) {

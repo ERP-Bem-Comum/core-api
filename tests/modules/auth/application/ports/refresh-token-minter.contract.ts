@@ -1,7 +1,3 @@
-/**
- * Suite de contrato compartilhada para RefreshTokenMinter (modulo auth). NAO executa direto. ASCII puro.
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 

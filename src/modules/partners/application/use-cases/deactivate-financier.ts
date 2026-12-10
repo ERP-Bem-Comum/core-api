@@ -1,8 +1,3 @@
-/**
- * Use case `deactivateFinancier` — Active → Inactive (soft-delete).
- * rehydrate id → `findById` (not-found) → `Financier.deactivate(now)` → `save`.
- */
-
 import { type Result, ok, err } from '#src/shared/index.ts';
 import type { Clock } from '#src/shared/ports/clock.ts';
 import * as FinancierId from '#src/modules/partners/domain/financier/financier-id.ts';

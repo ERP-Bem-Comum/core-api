@@ -1,15 +1,3 @@
-/**
- * AUTH-SYNC-PERMISSIONS-JOB (#462) — CA5.
- *
- * O defeito do #462 não é lógica, é ENDEREÇO: o `seed:admin` sincroniza corretamente há meses, mas
- * mora em `scripts/`, que o Dockerfile não copia — e em Fargate não há `docker cp`. As 3 tentativas
- * anteriores consertaram a lógica e todas seguiram fora da imagem.
- *
- * Invariante travada: o entrypoint está na imagem — mora sob `src/` E o Dockerfile copia `src`.
- * Não afirmamos que `scripts/` fica de fora (isso é o defeito, não a regra): copiá-lo um dia é
- * legítimo e não deve quebrar este teste.
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 import { readFile, access } from 'node:fs/promises';

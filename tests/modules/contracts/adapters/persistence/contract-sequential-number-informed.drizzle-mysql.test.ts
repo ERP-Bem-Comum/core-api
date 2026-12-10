@@ -1,21 +1,3 @@
-/**
- * Integração (#1024, #1071) — número do contrato informável: o que só o MySQL prova.
- *
- *   1. `nextSequentialNumber` PULA números informados à mão (nas duas grafias, `0050` e `050`) e
- *      grava o contador no número entregue — sem levar o contador ao maior informado.
- *   2. Corrida: o `save` que viola o `UNIQUE(sequential_number)` devolve `contract-repo-conflict`
- *      (o use case o traduz em 409), não `contract-repo-unavailable` (503). Com o erro REAL do
- *      mysql2, o que exercita a leitura do nome do índice na `sqlMessage` (#1071 CA2).
- *   3. #1071 CA3: número GERADO tomado por um digitado concorrente → o use case gera o próximo.
- *   4. #1071 CA4: 400 números à frente do contador → a lacuna sai de UM `SELECT` em `ctr_contracts`.
- *
- * GATE: só roda com MYSQL_INTEGRATION=1 (suíte `contracts`).
- *
- * Contrato de isolamento (testing.md): o arquivo é dono dos anos 2097 e 2098 — limpa na ENTRADA e na
- * SAÍDA todo contrato com número desses anos (qualquer id, o que pega resíduo que colidiria no
- * `UNIQUE(sequential_number)`), a outbox deles e o contador dos dois anos; não trunca tabela.
- */
-
 import { describe, it, before, after, beforeEach } from 'node:test';
 import { strict as assert } from 'node:assert';
 import process from 'node:process';
@@ -93,11 +75,10 @@ if (process.env['MYSQL_INTEGRATION'] !== '1') {
 
     it('o gerador pula as grafias ocupadas e grava o contador no número entregue', async () => {
       const repo = createDrizzleContractRepository(handle);
-      // Informados à mão: 0002 (4 dígitos) e 003 (grafia legada de 3).
       const a = buildContract({ id: ID_MANUAL_A, sequentialNumber: `0002/${String(YEAR)}` });
       const b = buildContract({ id: ID_MANUAL_B, sequentialNumber: `003/${String(YEAR)}` });
-      assert.deepEqual(await repo.save(a, []), { ok: true, value: undefined });
-      assert.deepEqual(await repo.save(b, []), { ok: true, value: undefined });
+      assert.deepEqual(await repo.create(a, []), { ok: true, value: undefined });
+      assert.deepEqual(await repo.create(b, []), { ok: true, value: undefined });
 
       const first = await repo.nextSequentialNumber(YEAR);
       assert.deepEqual(first, { ok: true, value: `0001/${String(YEAR)}` });
@@ -115,7 +96,7 @@ if (process.env['MYSQL_INTEGRATION'] !== '1') {
     it('um número alto informado não move o início do ano (sem GREATEST)', async () => {
       const repo = createDrizzleContractRepository(handle);
       const high = buildContract({ id: ID_MANUAL_A, sequentialNumber: `0300/${String(YEAR)}` });
-      assert.deepEqual(await repo.save(high, []), { ok: true, value: undefined });
+      assert.deepEqual(await repo.create(high, []), { ok: true, value: undefined });
       assert.deepEqual(await repo.nextSequentialNumber(YEAR), {
         ok: true,
         value: `0001/${String(YEAR)}`,
@@ -127,8 +108,11 @@ if (process.env['MYSQL_INTEGRATION'] !== '1') {
       const number = `0777/${String(YEAR)}`;
       const winner = buildContract({ id: ID_RACE_1, sequentialNumber: number });
       const loser = buildContract({ id: ID_RACE_2, sequentialNumber: number });
-      assert.deepEqual(await repo.save(winner, []), { ok: true, value: undefined });
-      assert.deepEqual(await repo.save(loser, []), { ok: false, error: 'contract-repo-conflict' });
+      assert.deepEqual(await repo.create(winner, []), { ok: true, value: undefined });
+      assert.deepEqual(await repo.create(loser, []), {
+        ok: false,
+        error: 'contract-repo-conflict',
+      });
     });
 
     it('#1071 CA3: o gerado é tomado por um digitado concorrente → grava com o próximo', async () => {
@@ -141,7 +125,7 @@ if (process.env['MYSQL_INTEGRATION'] !== '1') {
           if (r.ok && !stolen) {
             stolen = true;
             const thief = buildContract({ id: ID_RACE_1, sequentialNumber: r.value });
-            assert.deepEqual(await repo.save(thief, []), { ok: true, value: undefined });
+            assert.deepEqual(await repo.create(thief, []), { ok: true, value: undefined });
           }
           return r;
         },

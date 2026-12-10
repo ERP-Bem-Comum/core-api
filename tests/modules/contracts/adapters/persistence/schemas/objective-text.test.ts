@@ -1,13 +1,3 @@
-/**
- * CTR-OBJECTIVE-TEXT — W0 (RED) — #530: `objective` deve ser TEXT, não varchar(1000).
- *
- * Objeto >1000 chars passa no domínio (só valida isBlank) mas o MySQL rejeita o insert
- * com `Data too long for column 'objective'` (varchar(1000)) → front vê "tente novamente".
- * O tipo da coluna é a invariante testável sem banco: `getSQLType()` deve ser `text`.
- *
- * Cobertura: CA1 (tipo text), CA2 (segue NOT NULL).
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 

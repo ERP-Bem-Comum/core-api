@@ -1,11 +1,3 @@
-/**
- * Use case `listPartnerMunicipalities` — lista municípios de uma UF com flag `isPartner`.
- *
- * Filtra o catálogo IBGE por UF e cruza com parcerias persistidas.
- * Cross-state: `listMunicipalities` retorna todos os parceiros independente de UF;
- * `?uf=` filtra apenas o catálogo de candidatos.
- */
-
 import { type Result, ok } from '#src/shared/primitives/result.ts';
 import * as Municipality from '#src/modules/partners/domain/geography/municipality.ts';
 import type { StateError } from '#src/modules/partners/domain/geography/state.ts';
@@ -32,7 +24,6 @@ export const listPartnerMunicipalities =
   async (
     rawUf: string,
   ): Promise<Result<readonly PartnerMunicipalityView[], ListPartnerMunicipalitiesError>> => {
-    // Validate UF and filter catalog
     const catalogResult = Municipality.listMunicipalitiesByUf(rawUf);
     if (!catalogResult.ok) return catalogResult;
 

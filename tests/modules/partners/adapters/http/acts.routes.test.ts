@@ -1,13 +1,3 @@
-/**
- * ACTS-HTTP — Testes de rotas HTTP do recurso Act (espelha collaborators-register.routes.test.ts).
- *
- * Cobre: autenticação (401), autorização (403), validação Zod (400), invariante domínio (422),
- * duplicidade (409), CRUD completo (POST 201+Location / GET lista / GET:id / PUT / deactivate /
- * reactivate) e soft-delete.
- *
- * Driver memory — sem MySQL.
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 
@@ -115,8 +105,6 @@ const createOne = async (
   return res.headers['location']!.slice('/api/v1/acts/'.length);
 };
 
-// ─── POST /acts ───────────────────────────────────────────────────────────────
-
 describe('ACTS-HTTP — POST /api/v1/acts', () => {
   it('sem Authorization -> 401', async () => {
     const { app, teardown } = await makeApp();
@@ -221,8 +209,6 @@ describe('ACTS-HTTP — POST /api/v1/acts', () => {
   });
 });
 
-// ─── GET /acts ────────────────────────────────────────────────────────────────
-
 describe('ACTS-HTTP — GET /api/v1/acts', () => {
   it('sem Authorization -> 401', async () => {
     const { app, teardown } = await makeApp();
@@ -269,13 +255,12 @@ describe('ACTS-HTTP — GET /api/v1/acts', () => {
       headers: { authorization: `Bearer ${rToken}` },
     });
     assert.equal(res.statusCode, 200);
-    const body = res.json() as { items: unknown[]; meta: { totalItems: number } };
+    const body = res.json() as { items: object[]; meta: { totalItems: number } };
     assert.equal(body.meta.totalItems, 1);
+    assert.equal('legacyId' in body.items[0]!, false);
     await teardown();
   });
 });
-
-// ─── GET /acts/:id ────────────────────────────────────────────────────────────
 
 describe('ACTS-HTTP — GET /api/v1/acts/:id', () => {
   it(':id não-UUID -> 400', async () => {
@@ -315,6 +300,7 @@ describe('ACTS-HTTP — GET /api/v1/acts/:id', () => {
     assert.equal(res.statusCode, 200);
     const body = res.json() as Record<string, unknown>;
     assert.equal(body['id'], id);
+    assert.equal('legacyId' in body, false);
     assert.equal(body['active'], true);
     assert.equal(typeof body['name'], 'string');
     assert.equal(body['actNumber'], 'ACT-2026-001');
@@ -325,8 +311,6 @@ describe('ACTS-HTTP — GET /api/v1/acts/:id', () => {
     await teardown();
   });
 });
-
-// ─── PUT /acts/:id ────────────────────────────────────────────────────────────
 
 describe('ACTS-HTTP — PUT /api/v1/acts/:id', () => {
   it('sem act:write -> 403', async () => {
@@ -371,8 +355,6 @@ describe('ACTS-HTTP — PUT /api/v1/acts/:id', () => {
     await teardown();
   });
 });
-
-// ─── Deactivate / Reactivate ─────────────────────────────────────────────────
 
 describe('ACTS-HTTP — POST /api/v1/acts/:id/deactivate', () => {
   it('sem Authorization -> 401', async () => {

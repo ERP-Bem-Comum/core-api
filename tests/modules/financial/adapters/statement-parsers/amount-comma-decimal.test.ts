@@ -1,11 +1,3 @@
-/**
- * FIN-OFX-COMMA-DECIMAL — W0 (RED) — #531: vírgula decimal (Bradesco) deve ser aceita.
- *
- * `parseAmountCents` só casava ponto (`^-?\d+(\.\d{1,2})?$`). Bradesco exporta OFX com vírgula
- * (`-845,00`) → toda transação vira null → `parseOfx` devolve `malformed-statement` e o extrato
- * inteiro é rejeitado. Cobre CA1..CA5.
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 
@@ -32,7 +24,6 @@ describe('parseAmountCents — vírgula decimal (#531)', () => {
   });
 });
 
-// CA5 — regressão de integração do parser: OFX estilo Bradesco (vírgula) parseia.
 const OFX_BRADESCO = `<OFX>
 <BANKMSGSRSV1><STMTTRNRS><STMTRS>
 <BANKTRANLIST>

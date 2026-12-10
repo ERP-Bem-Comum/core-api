@@ -1,9 +1,3 @@
-// Achado 6 — o comentário de `selectImportSource` diz que os candidatos chegam "em qualquer status
-// e de qualquer programa", mas `listApprovedByYear` já filtra.
-//
-// Cada execução povoa o repositório com 5 a 30 planos de anos, status e programas sorteados e faz a
-// mesma consulta que o `createBudgetPlan` faz. Ocorrência = a consulta não devolve nenhum candidato
-// fora de (APROVADO, ano, programa) E o comentário do domínio ainda afirma o contrário.
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 import { readFileSync } from 'node:fs';
@@ -35,7 +29,7 @@ describe('F6 — a consulta de origem já devolve só candidatos válidos', () =
             id: BudgetPlanId.generate(),
             year: 2023 + Math.floor(Math.random() * 4),
             programRef: must(ProgramRef.rehydrate(pick(PROGRAMS)), 'program'),
-            version: { major: 1 + Math.floor(Math.random() * 3), minor: 0 },
+            version: { major: 1 + Math.floor(Math.random() * 3), minor: i },
             status: pick(STATUSES),
             budgets: [],
             parentId: null,
@@ -44,7 +38,7 @@ describe('F6 — a consulta de origem já devolve só candidatos válidos', () =
             updatedAt: at,
             updatedByRef: actor,
           };
-          must(await repos.planRepo.save(plan, []), 'save');
+          must(await repos.planRepo.create(plan, []), 'create');
         }
         const year = 2023 + Math.floor(Math.random() * 4);
         const program = pick(PROGRAMS);
@@ -59,8 +53,6 @@ describe('F6 — a consulta de origem já devolve só candidatos válidos', () =
         const queryFilters = candidates.every(
           (p) => p.status === 'APROVADO' && p.year === year && String(p.programRef) === program,
         );
-        // O achado é o comentário CONTRADIZER o comportamento: dizer que os candidatos chegam sem
-        // filtro enquanto a consulta filtra.
         const commentSaysUnfiltered = readFileSync(DOMAIN, 'utf8').includes(
           'em qualquer status e de qualquer programa',
         );

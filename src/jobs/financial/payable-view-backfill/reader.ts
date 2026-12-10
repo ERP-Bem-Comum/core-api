@@ -1,7 +1,3 @@
-// Leitura da fonte-de-verdade para o backfill (#236): `fin_payables ⋈ fin_documents` → PayableView[].
-// Adapter (drizzle) do composition root; separado de run.ts para ser testável na integração. Linha
-// com enum fora do contrato ou dueDate ausente é pulada (não corrompe o read-model) e contada.
-
 import { eq } from 'drizzle-orm';
 import process from 'node:process';
 
@@ -28,7 +24,7 @@ export type BackfillReadError = 'backfill-source-read-failed';
 const toIsoDate = (d: Date): string => d.toISOString().slice(0, 10);
 
 export const readPayableBackfillRecords = async (
-  handle: FinancialMysqlHandle, // eslint-disable-line @typescript-eslint/prefer-readonly-parameter-types
+  handle: FinancialMysqlHandle,
 ): Promise<Result<BackfillSource, BackfillReadError>> => {
   try {
     return ok(await readAll(handle));
@@ -38,10 +34,7 @@ export const readPayableBackfillRecords = async (
   }
 };
 
-async function readAll(
-  // eslint-disable-next-line @typescript-eslint/prefer-readonly-parameter-types
-  handle: FinancialMysqlHandle,
-): Promise<BackfillSource> {
+async function readAll(handle: FinancialMysqlHandle): Promise<BackfillSource> {
   const rows = await handle.db
     .select({
       payableId: finPayables.id,
@@ -79,18 +72,13 @@ async function readAll(
       supplierRef: row.supplierRef,
       contractRef: row.contractRef,
       categoryRef: row.categoryRef,
-      // #446 (REP-3 / Slice B): repõe budgetPlanRef da fonte de verdade (fin_documents).
       budgetPlanRef: row.budgetPlanRef,
-      // M2/RN-M2-12: a folha também vem da fonte de verdade. É por aqui que as linhas projetadas
-      // ANTES desta fatia — todas com `subcategory_ref` nulo — recuperam a subcategoria sem
-      // depender de o documento ser salvo de novo.
       subcategoryRef: row.subcategoryRef,
       costCenterRef: row.costCenterRef,
       programRef: row.programRef,
       valueCents: row.valueCents,
       dueDate: toIsoDate(row.dueDate),
       status: documentStatusToViewStatus(row.status),
-      // #239: colunas adicionadas à view; backfill repõe da fonte de verdade.
       debitAccountRef: row.debitAccountRef,
       paidAt: row.paidAt instanceof Date ? toIsoDate(row.paidAt) : null,
     });

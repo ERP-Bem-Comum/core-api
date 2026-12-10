@@ -1,11 +1,3 @@
-// CA11 (#123) — integração da conciliação (Drizzle + MySQL real, migration 0006).
-//
-// Valida o unit-of-work atômico: confirm grava conciliação+itens, flipa título `Paid→Reconciled` e
-// transação `Pending→Reconciled` na MESMA tx; undo reverte tudo. Semeia um título real via
-// `saveDocument` (FK fin_payables→fin_documents) e o promove a `Paid` por SQL (simula a 016).
-//
-// GATE: só roda com `MYSQL_INTEGRATION=1` (ver `package.json §test:integration:financial`).
-
 import { describe, it, before, after } from 'node:test';
 import { strict as assert } from 'node:assert';
 import process from 'node:process';
@@ -30,6 +22,7 @@ import {
   finTimelineFieldChanges,
 } from '#src/modules/financial/adapters/persistence/schemas/mysql.ts';
 import { saveDocument } from '#src/modules/financial/application/use-cases/save-document.ts';
+import { noDuplicateDocuments } from '#tests/support/no-duplicate-documents.ts';
 import { createInMemoryCedenteAccountStore } from '#src/modules/financial/adapters/persistence/repos/cedente-account-store.in-memory.ts';
 import { confirmReconciliation } from '#src/modules/financial/application/use-cases/confirm-reconciliation.ts';
 import { undoReconciliation } from '#src/modules/financial/application/use-cases/undo-reconciliation.ts';
@@ -71,12 +64,11 @@ if (!process.env['MYSQL_INTEGRATION']) {
       await handle?.close();
     });
 
-    // Cria um documento Open (1 título Pai, sem retenção → valor líquido = bruto), promove o título a
-    // `Paid` por SQL e devolve { payableId, valueCents }.
     const seedPaidPayable = async (valueCents: number): Promise<string> => {
       const save = saveDocument({
         repo: createDrizzleDocumentRepository(handle),
         clock: ClockReal(),
+        documentIdentityReader: noDuplicateDocuments,
         contractCategorizationReader: createInMemoryContractCategorizationReadStore(),
         cedenteAccountStore: createInMemoryCedenteAccountStore(),
       });
@@ -93,7 +85,6 @@ if (!process.env['MYSQL_INTEGRATION']) {
       });
       if (!created.ok) throw new Error(`setup: saveDocument ${created.error}`);
       const payableId = String(created.value.payableIds[0]);
-      // paid_at obrigatório junto de status='Paid' (CHECK fin_payables_paid_at_chk, #383).
       await handle.db
         .update(finPayables)
         .set({ status: 'Paid', paidAt: new Date('2026-07-01T00:00:00.000Z') })
@@ -101,7 +92,6 @@ if (!process.env['MYSQL_INTEGRATION']) {
       return payableId;
     };
 
-    // Importa um extrato com 1 transação Pending de `valueCents` para a conta `cedenteId`; devolve txId.
     const seedTransaction = async (cedenteId: string, valueCents: number): Promise<string> => {
       const imported = importStatement(
         {
@@ -151,7 +141,7 @@ if (!process.env['MYSQL_INTEGRATION']) {
         document: '12345678000190',
       });
       if (!account.ok) throw new Error('setup: cedente');
-      const saved = await createDrizzleCedenteAccountStore(handle).save(account.value);
+      const saved = await createDrizzleCedenteAccountStore(handle).create(account.value);
       if (!saved.ok) throw new Error('setup: cedente save');
       return String(id);
     };
@@ -165,8 +155,6 @@ if (!process.env['MYSQL_INTEGRATION']) {
       clock: ClockReal(),
       outbox: createInMemoryOutbox().port,
       expectedCounterpartStore: createDrizzleExpectedCounterpartStore(handle),
-      // M2: os casos deste arquivo não mandam `taxonomy`. A reclassificação contra MySQL real tem
-      // suíte própria (`reconciliation-reclassify.drizzle-mysql.test.ts`).
       documents: createDrizzleDocumentRepository(handle),
       payableDocs: createDrizzlePayableDocumentView(handle),
       taxonomyPaths: noTaxonomyPaths,
@@ -187,7 +175,6 @@ if (!process.env['MYSQL_INTEGRATION']) {
       if (!confirmed.ok) return;
       assert.equal(confirmed.value.type, 'Individual');
 
-      // Persistência + flips atômicos.
       const stored = await d.reconciliationRepo.findById(confirmed.value.reconciliationId);
       assert.equal(stored.ok && stored.value !== null, true);
       const snap = await d.payables.findSnapshotsByIds([payableId]);
@@ -195,7 +182,6 @@ if (!process.env['MYSQL_INTEGRATION']) {
       const tx = await d.statements.findTransaction(txId);
       assert.equal(tx.ok && tx.value?.transaction.reconciliationStatus === 'Reconciled', true);
 
-      // Re-confirmar a mesma transação → já conciliada.
       const again = await confirmReconciliation(d)({
         transactionId: txId,
         payableIds: [payableId],
@@ -204,7 +190,6 @@ if (!process.env['MYSQL_INTEGRATION']) {
       assert.equal(again.ok, false);
       if (!again.ok) assert.equal(again.error, 'transaction-already-reconciled');
 
-      // Undo reverte: título → Paid, transação → Pending, conciliação → Undone.
       const undone = await undoReconciliation(d)({
         reconciliationId: String(confirmed.value.reconciliationId),
         undoneBy: 'u2',
@@ -218,11 +203,78 @@ if (!process.env['MYSQL_INTEGRATION']) {
       assert.equal(stored2.ok && stored2.value?.status === 'Undone', true);
     });
 
+    it('findActiveItemsByTransactions devolve os itens só das conciliações ativas das transações pedidas', async () => {
+      const cedenteId = await seedActiveAccount();
+      const firstPayableId = await seedPaidPayable(700);
+      const secondPayableId = await seedPaidPayable(300);
+      const undonePayableId = await seedPaidPayable(500);
+      const activeTxId = await seedTransaction(cedenteId, 1000);
+      const undoneTxId = await seedTransaction(cedenteId, 500);
+      const pendingTxId = await seedTransaction(cedenteId, 900);
+      const otherTxId = await seedTransaction(cedenteId, 400);
+      const otherPayableId = await seedPaidPayable(400);
+
+      const d = deps();
+      const reconciledBy = '99999999-9999-4999-8999-999999999999';
+      const active = await confirmReconciliation(d)({
+        transactionId: activeTxId,
+        payableIds: [firstPayableId, secondPayableId],
+        reconciledBy,
+      });
+      assert.equal(active.ok, true, JSON.stringify(active));
+      if (!active.ok) return;
+      const undone = await confirmReconciliation(d)({
+        transactionId: undoneTxId,
+        payableIds: [undonePayableId],
+        reconciledBy,
+      });
+      assert.equal(undone.ok, true, JSON.stringify(undone));
+      if (!undone.ok) return;
+      const reverted = await undoReconciliation(d)({
+        reconciliationId: String(undone.value.reconciliationId),
+        undoneBy: reconciledBy,
+      });
+      assert.equal(reverted.ok, true, JSON.stringify(reverted));
+      const other = await confirmReconciliation(d)({
+        transactionId: otherTxId,
+        payableIds: [otherPayableId],
+        reconciledBy,
+      });
+      assert.equal(other.ok, true, JSON.stringify(other));
+
+      const found = await d.reconciliationRepo.findActiveItemsByTransactions([
+        activeTxId,
+        undoneTxId,
+        pendingTxId,
+      ]);
+      assert.equal(found.ok, true, JSON.stringify(found));
+      if (!found.ok) return;
+      const byPayable = found.value.toSorted((a, b) => a.payableId.localeCompare(b.payableId));
+      const expected = [
+        { payableId: firstPayableId, reconciledValueCents: 700 },
+        { payableId: secondPayableId, reconciledValueCents: 300 },
+      ]
+        .map((item) => ({
+          transactionId: activeTxId,
+          reconciliationId: String(active.value.reconciliationId),
+          ...item,
+        }))
+        .toSorted((a, b) => a.payableId.localeCompare(b.payableId));
+      assert.deepEqual(
+        byPayable.map((item) => ({ ...item })),
+        expected,
+      );
+    });
+
+    it('findActiveItemsByTransactions sem ids devolve lista vazia', async () => {
+      const found = await deps().reconciliationRepo.findActiveItemsByTransactions([]);
+      assert.deepEqual(found, { ok: true, value: [] });
+    });
+
     it('CA11: guard FR-015 — conta encerrada → account-closed, sem efeito colateral', async () => {
       const cedenteId = await seedActiveAccount();
       const payableId = await seedPaidPayable(2000);
       const txId = await seedTransaction(cedenteId, 2000);
-      // Encerra a conta (status Closed) via update tipado do schema.
       await handle.db
         .update(finCedenteAccounts)
         .set({ status: 'Closed' })
@@ -236,16 +288,12 @@ if (!process.env['MYSQL_INTEGRATION']) {
       });
       assert.equal(r.ok, false);
       if (!r.ok) assert.equal(r.error, 'account-closed');
-      // Título permanece Paid; transação permanece Pending.
       const snap = await d.payables.findSnapshotsByIds([payableId]);
       assert.equal(snap.ok && snap.value[0]?.status === 'Paid', true);
       const tx = await d.statements.findTransaction(txId);
       assert.equal(tx.ok && tx.value?.transaction.reconciliationStatus === 'Pending', true);
     });
 
-    // #406 — conciliar e desfazer deixam marco na trilha do TÍTULO, na mesma transação. Contra o
-    // banco prova-se o que o fake não prova: o CHECK aceita os literais (migration 0060) e o status
-    // anterior vem da leitura sob lock, não de suposição.
     it('#406: conciliar e desfazer gravam PayableReconciled e ReconciliationUndone na trilha', async () => {
       const RECONCILER = '99999999-9999-4999-8999-999999999999';
       const UNDOER = '88888888-8888-4888-8888-888888888888';

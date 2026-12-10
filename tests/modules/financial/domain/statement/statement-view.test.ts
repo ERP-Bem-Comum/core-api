@@ -6,10 +6,8 @@ import type {
   Movement,
   ReconciliationStatus,
 } from '#src/modules/financial/domain/statement/types.ts';
-// W0 RED (#139): o builder do read-model do extrato ainda não existe.
 import { buildStatementView } from '#src/modules/financial/domain/statement/statement-view.ts';
 
-// Fixture mínima: o builder usa date/movement/valueCents/reconciliationStatus + passthrough.
 let seq = 0;
 const tx = (
   over: Partial<{
@@ -42,8 +40,8 @@ describe('financial/domain/statement/statement-view (#139)', () => {
     ]);
     const lines = v.days.flatMap((d) => d.lines);
     assert.equal(lines.length, 2);
-    assert.equal(lines[0]?.runningBalanceCents, 150000); // 100000 + 50000
-    assert.equal(lines[1]?.runningBalanceCents, 120000); // 150000 - 30000
+    assert.equal(lines[0]?.runningBalanceCents, 150000);
+    assert.equal(lines[1]?.runningBalanceCents, 120000);
     assert.equal(v.openingBalanceCents, 100000);
     assert.equal(v.closingBalanceCents, 120000);
   });
@@ -59,9 +57,9 @@ describe('financial/domain/statement/statement-view (#139)', () => {
     assert.ok(d10);
     assert.equal(d10?.inCents, 20000);
     assert.equal(d10?.outCents, 5000);
-    assert.equal(d10?.dayBalanceCents, 15000); // saldo corrente ao fim do dia
+    assert.equal(d10?.dayBalanceCents, 15000);
     const d11 = v.days.find((d) => d.date === '2026-01-11');
-    assert.equal(d11?.dayBalanceCents, 8000); // 15000 - 7000
+    assert.equal(d11?.dayBalanceCents, 8000);
   });
 
   it('CA: contadores all|in|out|reconciled|pending (conciliada = Reconciled|ManualEntry)', () => {
@@ -73,7 +71,7 @@ describe('financial/domain/statement/statement-view (#139)', () => {
     assert.equal(v.counters.all, 3);
     assert.equal(v.counters.in, 1);
     assert.equal(v.counters.out, 2);
-    assert.equal(v.counters.reconciled, 2); // Reconciled + ManualEntry
+    assert.equal(v.counters.reconciled, 2);
     assert.equal(v.counters.pending, 1);
   });
 
@@ -87,10 +85,10 @@ describe('financial/domain/statement/statement-view (#139)', () => {
       'out',
     );
     const lines = v.days.flatMap((d) => d.lines);
-    assert.equal(lines.length, 1); // só a saída
+    assert.equal(lines.length, 1);
     assert.equal(lines[0]?.movement, 'Debit');
-    assert.equal(lines[0]?.runningBalanceCents, 6000); // cumulativo (10000 - 4000), não isolado
-    assert.equal(v.counters.all, 2); // contadores sobre o período inteiro
+    assert.equal(lines[0]?.runningBalanceCents, 6000);
+    assert.equal(v.counters.all, 2);
     assert.equal(v.closingBalanceCents, 6000);
   });
 });

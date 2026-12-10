@@ -1,40 +1,43 @@
-/**
- * Teste do helper de varredura. A asserção central usa um caso REAL do repositório em vez de
- * fixture sintética: `src/jobs/contracts/sweeper/run.ts:4` escreve "SEM AbortController / SIGTERM
- * listener" num comentário, para ensinar a regra do job one-shot. É exatamente o arquivo que um
- * padrão ingênuo acusaria — e o que separa `filesContaining` de `filesUsing`.
- *
- * Se o comentário do sweeper for reescrito um dia, este teste falha e aponta para cá. É o
- * comportamento desejado: a fixture é real, então ela envelhece junto com o repositório.
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
-import { join } from 'node:path';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, relative, sep } from 'node:path';
 
 import {
   PROJECT_ROOT,
   filesContaining,
   filesUsing,
   importSpecifiers,
+  importSpecifiersIn,
   isCommentLine,
   walkFiles,
 } from './source-scan.ts';
 
 const JOBS = join(PROJECT_ROOT, 'src', 'jobs');
 
+const withMentionOnlyFixture = <R>(use: (dir: string, relFile: string) => R): R => {
+  const dir = mkdtempSync(join(tmpdir(), 'source-scan-'));
+  try {
+    const file = join(dir, 'mention.ts');
+    writeFileSync(file, '// new AbortController( só citado aqui\nexport const a = 1;\n');
+    return use(dir, relative(PROJECT_ROOT, file).split(sep).join('/'));
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+};
+
 describe('source-scan — uso × menção', () => {
   it('filesContaining ACHA o nome citado em comentário', () => {
-    const found = filesContaining(JOBS, 'AbortController', { ext: '.ts' });
-    assert.ok(
-      found.includes('src/jobs/contracts/sweeper/run.ts'),
-      'o sweeper cita AbortController num comentário; filesContaining deve enxergá-lo',
-    );
+    withMentionOnlyFixture((dir, relFile) => {
+      assert.deepEqual(filesContaining(dir, 'AbortController', { ext: '.ts' }), [relFile]);
+    });
   });
 
   it('filesUsing IGNORA o mesmo nome quando só aparece em comentário', () => {
-    const used = filesUsing(JOBS, 'new AbortController(', { ext: '.ts' });
-    assert.deepEqual(used, [], 'nenhum job instancia AbortController — só menciona em comentário');
+    withMentionOnlyFixture((dir) => {
+      assert.deepEqual(filesUsing(dir, 'new AbortController(', { ext: '.ts' }), []);
+    });
   });
 
   it('isCommentLine reconhece as três formas', () => {
@@ -67,6 +70,15 @@ describe('source-scan — walk e imports', () => {
     assert.ok(
       specs.every((s) => !s.startsWith('//')),
       'nenhum specifier pode vir de comentário',
+    );
+  });
+
+  it('importSpecifiersIn lê o import só de efeito e ignora a palavra import solta no texto', () => {
+    assert.deepEqual(
+      importSpecifiersIn(
+        "import 'node:fs';\nimport { a } from './a.ts';\nconst s = 'texto import \"x\"';\n",
+      ),
+      ['node:fs', './a.ts'],
     );
   });
 });

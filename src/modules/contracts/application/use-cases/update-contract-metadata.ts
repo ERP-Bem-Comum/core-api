@@ -8,19 +8,12 @@ import type {
   ContractRepositoryError,
 } from '../../domain/contract/repository.ts';
 
-// CONTRACTS-PATCH-METADATA-HTTP (US-002): edição de metadados de cadastro
-// (title/objective/observations/email/telephone). Valor/período/datas/sequentialNumber
-// são imutáveis (mudam por aditivo) — barrados na borda (Zod `.strict()`), nunca chegam aqui.
-// Modelo RBAC puro: sem ownership por tenant; contrato inexistente → `contract-not-found`.
-
 export type ContractMetadataPatch = Readonly<{
   title?: string;
   objective?: string;
   observations?: string | null;
   email?: string | null;
   telephone?: string | null;
-  // CTR-TAXONOMY-REFS: os 3 refs da árvore do plano são editáveis via PATCH. String simples
-  // (padrão de `programId`/`budgetPlanId`); `updateContract` os propaga intra-variante. `null` limpa.
   costCenterRef?: string | null;
   categoryRef?: string | null;
   subcategoryRef?: string | null;

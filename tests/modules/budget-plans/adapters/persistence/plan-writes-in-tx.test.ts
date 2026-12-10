@@ -1,8 +1,3 @@
-// `describeDbError` e `mysqlErrorOf` (plan-writes-in-tx.drizzle.ts) — a linha de log de falha do
-// módulo. Duas exigências que puxam em sentidos opostos, e as duas ficam presas aqui:
-//   • F5 da revisão da #1092: nunca os parâmetros da query (ids, centavos) nem o valor da chave;
-//   • R2 da segunda revisão: o erro que NÃO vem do driver mantém a mensagem, senão o 503 fica
-//     impossível de diagnosticar; FK e duplicate key trazem o nome da constraint.
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 import {
@@ -10,13 +5,11 @@ import {
   mysqlErrorOf,
 } from '#src/modules/budget-plans/adapters/persistence/repos/plan-writes-in-tx.drizzle.ts';
 
-// Forma do erro do mysql2 (os campos que o driver preenche).
 const driverError = (fields: Readonly<Record<string, unknown>>): Error => {
   const message = typeof fields['sqlMessage'] === 'string' ? fields['sqlMessage'] : 'mysql';
   return Object.assign(new Error(message), fields);
 };
 
-// Forma do embrulho do Drizzle: mensagem com SQL + params, erro do driver em `cause`.
 const drizzleWrapped = (cause: unknown): Error =>
   new Error('Failed query: insert into `t` values (?, ?)\nparams: SEGREDO-ID,123456', { cause });
 

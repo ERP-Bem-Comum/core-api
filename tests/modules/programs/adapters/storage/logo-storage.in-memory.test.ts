@@ -1,12 +1,3 @@
-/**
- * W0 (RED) - download no adapter in-memory do LogoStorage (PRG-LOGO-CONTENT).
- *
- * DEVE FALHAR em W0 - `download` ainda nao existe no port nem no adapter. Round-trip
- * upload -> download preserva bytes + contentType (o mimeType do upload); key ausente ->
- * logo-object-missing (distinto de logo-storage-unavailable: mapeia 404, nao 503). ASCII puro.
- * Espelha tests/modules/auth/adapters/storage/profile-photo-storage.in-memory.test.ts.
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 

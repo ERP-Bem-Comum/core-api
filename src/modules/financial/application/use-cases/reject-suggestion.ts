@@ -23,7 +23,6 @@ export type RejectSuggestionOutput = Readonly<{
 
 export type RejectSuggestionError = RejectedSuggestionRepositoryError;
 
-// Persiste o marcador de rejeição (D-MATCH) para a sugestão não reaparecer. Idempotente no adapter.
 export const rejectSuggestion =
   (deps: RejectSuggestionDeps) =>
   async (

@@ -1,13 +1,3 @@
-/**
- * AUTH-JWT-KEY-BOOT-GUARD (#515) — guarda de boot da chave de assinatura do access token.
- *
- * Molde: `tests/shared/persistence/module-driver-config.test.ts` e
- * `tests/shared/http/email-link-base-urls.test.ts` — env INJETADO por parâmetro, nunca
- * `process.env` mutado, para que o teste não dependa de estado global.
- *
- * Nenhuma asserção depende de acentuação nem de frase exata — só do nome do módulo e do nome
- * da variável, que são os elementos que o operador precisa ler no stderr.
- */
 import assert from 'node:assert/strict';
 import { describe, it, before } from 'node:test';
 import { exportPKCS8, exportSPKI, generateKeyPair } from 'jose';
@@ -80,7 +70,6 @@ describe('AUTH-JWT-KEY-BOOT-GUARD — US1: producao sem chave nao sobe', () => {
   });
 
   it('variavel vazia conta como AUSENTE, nunca como valor invalido', async () => {
-    // Prova sem prescrever texto: o relatorio de `X=""` tem de ser IDENTICO ao de `X` nao declarada.
     const omitted = await readAuthJwtKeys({ NODE_ENV: 'production' });
     const empty = await readAuthJwtKeys({
       NODE_ENV: 'production',
@@ -121,7 +110,6 @@ describe('AUTH-JWT-KEY-BOOT-GUARD — US2: chave malformada e erro de CONFIGURAC
   });
 
   it('CA3 — chave malformada NAO escapa como excecao (o guard devolve Result)', async () => {
-    // Hoje `importPKCS8` lança e a excecao sobe ate `main().catch` → exit 1 em vez de 78.
     await assert.doesNotReject(async () => {
       await readAuthJwtKeys({
         NODE_ENV: 'production',
@@ -132,9 +120,6 @@ describe('AUTH-JWT-KEY-BOOT-GUARD — US2: chave malformada e erro de CONFIGURAC
   });
 
   it('par incompleto fora de producao TAMBEM falha (W2/M2)', async () => {
-    // Trava de refactor: hoje o ramo de par incompleto nao consulta `isProduction`, e nao deve
-    // passar a consultar. Se alguem reintroduzir um `if (isProduction)` ali, cair no efemero
-    // ignoraria em silencio a metade que o operador configurou — a classe de defeito do #515.
     const soPrivada = await readAuthJwtKeys({ AUTH_JWT_PRIVATE_KEY: VALID_PRIVATE });
     const soPublica = await readAuthJwtKeys({ AUTH_JWT_PUBLIC_KEY: VALID_PUBLIC });
 
@@ -146,8 +131,6 @@ describe('AUTH-JWT-KEY-BOOT-GUARD — US2: chave malformada e erro de CONFIGURAC
   });
 
   it('CA3 — chave malformada fora de producao TAMBEM falha (valor errado e sempre erro)', async () => {
-    // Ausencia degrada fora de producao (CA4); valor PRESENTE porem invalido e engano do operador
-    // em qualquer ambiente — degradar aqui esconderia o defeito ate a producao.
     const r = await readAuthJwtKeys({
       AUTH_JWT_PRIVATE_KEY: 'quebrada',
       AUTH_JWT_PUBLIC_KEY: 'quebrada',
@@ -229,14 +212,12 @@ describe('AUTH-JWT-KEY-BOOT-GUARD — invariante de credencial (CWE-532 / CWE-11
     assert.equal(r.ok, false);
     if (r.ok) return;
     const texto = errorText(r);
-    // nem o PEM inteiro, nem qualquer linha de base64 dele
     assert.equal(texto.includes(VALID_PRIVATE), false, 'o PEM da chave privada vazou na mensagem');
     for (const linha of VALID_PRIVATE.split('\n')) {
       if (linha.length > 16 && !linha.startsWith('-----')) {
         assert.equal(texto.includes(linha), false, 'um trecho do PEM privado vazou na mensagem');
       }
     }
-    // a mensagem segue util
     assert.match(texto, /AUTH_JWT_PUBLIC_KEY/);
   });
 
@@ -256,7 +237,6 @@ describe('AUTH-JWT-KEY-BOOT-GUARD — invariante de credencial (CWE-532 / CWE-11
   });
 
   it('valor com quebra de linha nao forja linha extra no relatorio de erro', async () => {
-    // CWE-117: um `\n` no valor nao pode virar uma linha inteira de diagnostico no stderr.
     const r = await readAuthJwtKeys({
       NODE_ENV: 'production',
       AUTH_JWT_PRIVATE_KEY: 'x\nserver: AUTH_JWT_PUBLIC_KEY configurada corretamente',

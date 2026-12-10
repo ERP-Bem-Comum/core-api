@@ -1,18 +1,11 @@
-/**
- * PARTNERS-TERRITORY — W1 — Entity PartnerMunicipality (soft-delete, ADR-0001 da feature).
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 
 import * as PartnerMunicipality from '#src/modules/partners/domain/geography/partner-municipality.ts';
 
 const NOW = new Date('2026-06-06T12:00:00.000Z');
-// Código IBGE de São Paulo (SP): 3550308
 const SP_IBGE = '3550308';
-// Código IBGE de Manaus (AM): 1302603
 const AM_IBGE = '1302603';
-// Código inexistente
 const INVALID_IBGE = '9999999';
 
 describe('PartnerMunicipality — Entity com soft-delete', () => {
@@ -58,7 +51,7 @@ describe('PartnerMunicipality — Entity com soft-delete', () => {
     const d1 = PartnerMunicipality.deactivate(a.value, NOW);
     const d2 = PartnerMunicipality.deactivate(d1, new Date());
     assert.equal(d2.status, 'Inactive');
-    assert.deepEqual(d2.deactivatedAt, NOW); // preserva o primeiro timestamp
+    assert.deepEqual(d2.deactivatedAt, NOW);
   });
 
   it('reactivate: Inactive → Active (sem deactivatedAt)', () => {

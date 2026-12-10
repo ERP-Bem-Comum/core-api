@@ -1,16 +1,7 @@
-// Adapter Drizzle do AuthUserReadPort (módulo auth) — LEITURA read-only (#207).
-//
-//   - SELECT id, name FROM auth_user WHERE id = ? (limit 1).
-//   - id inexistente → ok(null). name pode ser null (coluna nullable).
-//   - Falha de infra → err('auth-user-read-unavailable'). Boundary: try/catch → Result.
-//
-// ADR-0014: só lê `auth_*` (devolve a projeção mínima {id,name}, nunca row cru). ADR-0020: SELECT.
-// Zero escrita. Zero throw cruzando a borda. Espelha partners/contractor-read.drizzle.ts.
-
 import { and, eq } from 'drizzle-orm';
-import process from 'node:process';
 
 import { type Result, ok, err } from '#src/shared/primitives/result.ts';
+import { recordFailure } from '#src/shared/observability/event-log.ts';
 import type {
   AuthUserReadPort,
   ApproverAuthorityReadPort,
@@ -20,19 +11,10 @@ import type {
 } from '#src/modules/auth/application/ports/user-read.ts';
 import type { AuthMysqlHandle } from '../drivers/mysql-driver.ts';
 
-// Permissão canônica que habilita aprovação de pagamento (auth_permission.name).
 const APPROVE_PERMISSION = 'payable:approve';
 
-const logRead = (scope: string, cause: unknown): void => {
-  process.stderr.write(`[auth-user-read:${scope}] ${String(cause)}\n`);
-};
+const LOG_SCOPE = 'auth-user-read';
 
-// Alçada efetiva entre os papéis aprovadores. `null` NÃO é ausência de dado: é "sem teto", a regra
-// binária da #299 que `approval-policy.ts:28` enforça. Por isso ele ABSORVE o máximo em vez de ser
-// descartado — um papel irrestrito torna o usuário irrestrito, e nenhum teto menor o reduz.
-//
-// Descartar o `null` antes do `Math.max` fazia o oposto: acrescentar um papel COM alçada a quem já
-// tinha um SEM alçada passava a barrá-lo no valor do papel novo. Ganhar papel tirava permissão.
 const maxLimit = (limits: readonly (number | null)[]): number | null => {
   const defined: number[] = [];
   for (const cents of limits) {
@@ -43,7 +25,7 @@ const maxLimit = (limits: readonly (number | null)[]): number | null => {
 };
 
 export const createDrizzleUserReadStore = (
-  handle: AuthMysqlHandle, // eslint-disable-line @typescript-eslint/prefer-readonly-parameter-types
+  handle: AuthMysqlHandle,
 ): AuthUserReadPort & ApproverAuthorityReadPort => {
   const { db, schema } = handle;
 
@@ -60,14 +42,11 @@ export const createDrizzleUserReadStore = (
       if (row === undefined) return ok(null);
       return ok({ id: row.id, name: row.name });
     } catch (cause) {
-      logRead('getUserName', cause);
+      recordFailure(LOG_SCOPE, 'getUserName', cause);
       return err('auth-user-read-unavailable');
     }
   };
 
-  // Papéis aprovadores (com payable:approve) de um usuário + suas alçadas.
-  // Invariante FR-012: papel archived não é atribuível (archive bloqueado se in-use),
-  // logo todo papel em auth_user_role é active — sem filtro de status necessário.
   const approverLimitsOf = async (userId: string): Promise<readonly (number | null)[]> => {
     const rows = await db
       .select({ limit: schema.authRole.approvalLimitCents })
@@ -104,7 +83,7 @@ export const createDrizzleUserReadStore = (
       const limits = await approverLimitsOf(userId);
       return ok({ userId, canApprove: limits.length > 0, limitCents: maxLimit(limits) });
     } catch (cause) {
-      logRead('getApproverAuthority', cause);
+      recordFailure(LOG_SCOPE, 'getApproverAuthority', cause);
       return err('auth-user-read-unavailable');
     }
   };
@@ -132,9 +111,7 @@ export const createDrizzleUserReadStore = (
 
       const byUser = new Map<string, (number | null)[]>();
       for (const r of rows) {
-        const arr = byUser.get(r.userId) ?? [];
-        arr.push(r.limit);
-        byUser.set(r.userId, arr);
+        byUser.getOrInsert(r.userId, []).push(r.limit);
       }
       const result: ApproverAuthorityView[] = [...byUser.entries()].map(([userId, limits]) => ({
         userId,
@@ -143,7 +120,7 @@ export const createDrizzleUserReadStore = (
       }));
       return ok(result);
     } catch (cause) {
-      logRead('listApproversWithAuthority', cause);
+      recordFailure(LOG_SCOPE, 'listApproversWithAuthority', cause);
       return err('auth-user-read-unavailable');
     }
   };

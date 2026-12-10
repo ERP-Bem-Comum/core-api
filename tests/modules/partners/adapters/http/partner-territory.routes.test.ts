@@ -1,19 +1,3 @@
-/**
- * GEOGRAPHY-HTTP-V1 — W0 (RED) — rotas de parceria territorial (US-002).
- *
- * CT-101: GET /partner-states sem auth → 401
- * CT-102: GET /partner-states sem geography:read → 403
- * CT-103: GET /partner-states → 200 com 27 UFs e isPartner: false (store vazio)
- * CT-104: POST /partner-states/:uf (activate) → 200; GET verifica isPartner: true
- * CT-105: DELETE /partner-states/:uf (deactivate) → 200; GET verifica isPartner: false
- * CT-106: POST /partner-states/ZZ (UF inválida) → 400
- * CT-107: GET /partner-municipalities?uf=SP → 200 (lista municípios SP)
- * CT-108: POST /partner-municipalities/:ibgeCode → 200; GET verifica isPartner: true
- * CT-109: DELETE /partner-municipalities/:ibgeCode → 200; GET verifica isPartner: false
- *
- * Driver memory. Espelha `suppliers-reads.routes.test.ts`.
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 
@@ -34,10 +18,9 @@ const READER_EMAIL = 'geo.leitor@example.com';
 const WRITER_EMAIL = 'geo.escritor@example.com';
 const NOPERM_EMAIL = 'sem.permissao.geo@example.com';
 
-// Código IBGE válido de São Paulo (SP) e Rio de Janeiro (RJ) — catálogo IBGE real
-const SP_IBGE = '3550308'; // São Paulo/SP
-const RJ_IBGE = '3304557'; // Rio de Janeiro/RJ
-const IBGE_INVALIDO = '9999999'; // não existe no catálogo
+const SP_IBGE = '3550308';
+const RJ_IBGE = '3304557';
+const IBGE_INVALIDO = '9999999';
 
 const makeApp = async () => {
   const authDeps = await buildAuthHttpDeps({
@@ -99,8 +82,6 @@ const registerAndLogin = async (
   return login(app, email);
 };
 
-// ── Partner States ────────────────────────────────────────────────────────────
-
 describe('CT-101: GET /api/v1/partner-states sem auth → 401', () => {
   it('retorna 401 sem Authorization', async () => {
     const { app, teardown } = await makeApp();
@@ -155,7 +136,6 @@ describe('CT-104: POST /partner-states/:uf ativa parceria → 200; GET reflete i
       headers: { authorization: `Bearer ${writerToken}` },
     });
     assert.equal(postRes.statusCode, 200);
-    // o toggle retorna o DTO confirmando o estado (contrato do BFF — SC-005)
     const toggleBody = postRes.json() as { uf: string; isPartner: boolean };
     assert.equal(toggleBody.uf, 'SP');
     assert.equal(toggleBody.isPartner, true);
@@ -170,7 +150,6 @@ describe('CT-104: POST /partner-states/:uf ativa parceria → 200; GET reflete i
     const sp = body.find((s) => s.uf === 'SP');
     assert.ok(sp !== undefined);
     assert.equal(sp.isPartner, true);
-    // restante ainda false
     assert.equal(body.filter((s) => s.isPartner).length, 1);
     await teardown();
   });
@@ -227,7 +206,6 @@ describe('CT-106: POST /partner-states/:uf com UF inválida → 400', () => {
       headers: { authorization: `Bearer ${token}` },
     });
     assert.equal(res.statusCode, 400);
-    // erro de escrita no envelope canônico { error: { code, message, requestId } } (FR-007)
     const body = res.json() as { error?: { code?: string; requestId?: string } };
     assert.ok(body.error?.requestId, 'erro deve carregar requestId no envelope');
     assert.equal(body.error?.code, 'invalid-state');
@@ -246,8 +224,6 @@ describe('CT-106: POST /partner-states/:uf com UF inválida → 400', () => {
     await teardown();
   });
 });
-
-// ── Partner Municipalities ────────────────────────────────────────────────────
 
 describe('CT-107: GET /api/v1/partner-municipalities?uf=SP → 200 com lista de municípios', () => {
   it('retorna municípios de SP com isPartner: false no store vazio', async () => {
@@ -304,7 +280,6 @@ describe('CT-108: POST /partner-municipalities/:ibgeCode → 200; GET reflete is
       headers: { authorization: `Bearer ${writerToken}` },
     });
     assert.equal(postRes.statusCode, 200);
-    // toggle retorna o DTO completo (com name do catálogo) confirmando o estado
     const toggleBody = postRes.json() as {
       ibgeCode: string;
       uf: string;

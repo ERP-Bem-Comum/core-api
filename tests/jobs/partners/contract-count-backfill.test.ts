@@ -1,13 +1,3 @@
-/**
- * PAR-CONTRACT-COUNT-BACKFILL · W0 (#110) — recompõe `activeCount` ABSOLUTO por contractorRef.
- * DEVE FALHAR até existir `backfillContractCounts` (puro) + `setCount` no `ContractCountStore`.
- *
- * `setCount` absoluto (não `applyDelta`) é o que garante CA2 (idempotência sob re-execução) e a
- * reconciliação de drift (#129): a recomputação a partir dos contratos vivos é a fonte da verdade.
- * Fundamento: Newman, *Building Microservices*, p.500 — "In idempotent operations, the outcome
- * doesn't change after the first application, even if the operation is subsequently applied
- * multiple times."
- */
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 
@@ -36,13 +26,13 @@ describe('backfillContractCounts', () => {
     await backfillContractCounts(records, store);
     await backfillContractCounts(records, store);
     const a = await store.getCount('a');
-    if (a.ok) assert.equal(a.value, 2); // se fosse applyDelta, somaria → 4
+    if (a.ok) assert.equal(a.value, 2);
   });
 
   it('reconcilia drift: sobrescreve contagem divergente pré-existente (#129)', async () => {
     const store = makeInMemoryContractCountStore([{ contractorRef: 'a', activeCount: 99 }]);
     await backfillContractCounts([{ contractorRef: 'a', activeCount: 2 }], store);
     const a = await store.getCount('a');
-    if (a.ok) assert.equal(a.value, 2); // absoluto: 2, nunca 99 nem 101
+    if (a.ok) assert.equal(a.value, 2);
   });
 });

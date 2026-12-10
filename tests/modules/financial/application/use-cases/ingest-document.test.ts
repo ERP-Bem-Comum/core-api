@@ -10,7 +10,6 @@ import * as DocumentId from '#src/modules/financial/domain/shared/document-id.ts
 import { createMockDocumentReader } from '#src/modules/financial/adapters/document-reader/mock.ts';
 import { createInMemorySourceFileStorage } from '#src/modules/financial/adapters/storage/source-file-storage.in-memory.ts';
 import type { DocumentReaderResult } from '#src/modules/financial/domain/document-reader/types.ts';
-// W0 RED: mapper e use case ainda não existem (value imports → ERR_MODULE_NOT_FOUND).
 import { readerResultToDraft } from '#src/modules/financial/application/document-reader-to-draft.ts';
 import { ingestDocument } from '#src/modules/financial/application/use-cases/ingest-document.ts';
 import type {
@@ -51,7 +50,6 @@ const STORED = must(
   }),
 );
 
-// Spy de storage: registra chamadas (upload/remove) e devolve um Result configurável.
 const storageSpy = (behavior: Result<SourceFileRef.SourceFileRef, 'source-file-upload-failed'>) => {
   const calls: SourceFileUploadInput[] = [];
   const removeCalls: SourceFileRef.SourceFileRef[] = [];
@@ -69,7 +67,6 @@ const storageSpy = (behavior: Result<SourceFileRef.SourceFileRef, 'source-file-u
   return { calls, removeCalls, port };
 };
 
-// Spy de saveDraft: captura o command e devolve ok(documentId).
 const saveDraftSpy = () => {
   const commands: SaveDraftCommand[] = [];
   const fn = (cmd: SaveDraftCommand): Promise<Result<SaveDraftOutput, SaveDraftError>> => {
@@ -96,14 +93,13 @@ describe('financial/application/document-reader-to-draft (mapper)', () => {
     assert.deepEqual(draft.retentions, [
       { type: 'ISS', baseCents: 100000, rateBps: 500, valueCents: 5000 },
     ]);
-    // #566: description reflete a descrição do serviço da nota — NÃO o fornecedor ("Fornecedor lido").
     assert.equal(draft.description, 'Serviço de consultoria');
     assert.doesNotMatch(draft.description ?? '', /Fornecedor lido|RAZAO SOCIAL/);
-    assert.equal('supplierRef' in draft, false); // resolvido no ingest via #560, não no mapper
+    assert.equal('supplierRef' in draft, false);
   });
 
   it('CA4b: sem descrição no reader → não polui `description` (#566)', () => {
-    const draft = readerResultToDraft(SEED); // SEED tem supplier, mas nenhuma description
+    const draft = readerResultToDraft(SEED);
     assert.equal('description' in draft, false);
   });
 });
@@ -122,10 +118,10 @@ describe('financial/application/use-cases/ingest-document', () => {
     assert.equal(r.ok, true);
     if (!r.ok) return;
     assert.equal(r.value.resolvedVia, 'xml');
-    assert.equal(storage.calls.length, 1); // guardou o PDF
+    assert.equal(storage.calls.length, 1);
     assert.equal(save.commands.length, 1);
-    assert.equal(save.commands[0]?.type, 'NFS-e'); // pré-preencheu
-    assert.notEqual(save.commands[0]?.sourceFile, undefined); // vinculou o comprovante
+    assert.equal(save.commands[0]?.type, 'NFS-e');
+    assert.notEqual(save.commands[0]?.sourceFile, undefined);
   });
 
   it('CA2: erro de LEITURA (scanned) → guarda o PDF + rascunho vazio + resolvedVia null', async () => {
@@ -141,9 +137,9 @@ describe('financial/application/use-cases/ingest-document', () => {
     assert.equal(r.ok, true);
     if (!r.ok) return;
     assert.equal(r.value.resolvedVia, null);
-    assert.equal(storage.calls.length, 1); // guardou mesmo sem ler
-    assert.equal(save.commands[0]?.type, undefined); // rascunho vazio
-    assert.notEqual(save.commands[0]?.sourceFile, undefined); // mas com o comprovante
+    assert.equal(storage.calls.length, 1);
+    assert.equal(save.commands[0]?.type, undefined);
+    assert.notEqual(save.commands[0]?.sourceFile, undefined);
   });
 
   it('CA3: erro de RECURSO (bomb) → err, NÃO guarda o PDF nem cria rascunho', async () => {
@@ -157,8 +153,8 @@ describe('financial/application/use-cases/ingest-document', () => {
     });
     const r = await ingest(INPUT);
     assert.equal(r.ok, false);
-    assert.equal(storage.calls.length, 0); // NÃO guardou
-    assert.equal(save.commands.length, 0); // NÃO criou rascunho
+    assert.equal(storage.calls.length, 0);
+    assert.equal(save.commands.length, 0);
   });
 
   it('CA6: falha de upload → err (sem rascunho)', async () => {
@@ -183,7 +179,7 @@ describe('financial/application/use-cases/ingest-document', () => {
       mimeType: 'application/pdf',
       fileName: '../../evil',
     });
-    assert.equal(r.ok, false); // key rejeitada antes do store.set
+    assert.equal(r.ok, false);
   });
 
   it('F4: saveDraft falha após upload → remove o comprovante órfão (best-effort)', async () => {
@@ -198,13 +194,11 @@ describe('financial/application/use-cases/ingest-document', () => {
     });
     const r = await ingest(INPUT);
     assert.equal(r.ok, false);
-    assert.equal(storage.calls.length, 1); // guardou
-    assert.equal(storage.removeCalls.length, 1); // e removeu o órfão
+    assert.equal(storage.calls.length, 1);
+    assert.equal(storage.removeCalls.length, 1);
   });
 });
 
-// #FIN-OCR-AUTOFILL-SUPPLIER — resolve o CNPJ do emitente (SupplierIdentity.taxId) para um fornecedor
-// cadastrado e pré-preenche o `supplierRef` no rascunho (hoje o humano seleciona manualmente).
 describe('financial/application/use-cases/ingest-document — auto-preenche fornecedor por CNPJ', () => {
   it('CNPJ do emitente casa um fornecedor cadastrado → rascunho leva supplierRef', async () => {
     const storage = storageSpy(ok(STORED));
@@ -212,7 +206,7 @@ describe('financial/application/use-cases/ingest-document — auto-preenche forn
     const SUP = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
     const resolvedTaxIds: string[] = [];
     const ingest = ingestDocument({
-      reader: createMockDocumentReader({ result: SEED }), // supplier.taxId = 12345678000199
+      reader: createMockDocumentReader({ result: SEED }),
       storage: storage.port,
       saveDraft: save.fn,
       idGen: DocumentId.generate,

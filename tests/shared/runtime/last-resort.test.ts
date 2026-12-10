@@ -1,16 +1,13 @@
-/**
- * CTR-NODE-LAST-RESORT-HANDLERS — W0 (RED)
- *
- * Cobre CA1, CA2, CA3 via deps injetáveis (sem registrar handlers no process global).
- *
- * Estado W0: RED — `src/shared/runtime/last-resort.ts` não existe →
- *   import falha com ERR_MODULE_NOT_FOUND.
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 
-import { installLastResortHandlers, type LastResortDeps } from '#src/shared/runtime/last-resort.ts';
+import {
+  installLastResortHandlers,
+  processLastResortDeps,
+  type LastResortDeps,
+  type LastResortFailure,
+} from '#src/shared/runtime/last-resort.ts';
+import { captureEvents } from '#tests/support/event-log-capture.ts';
 
 type Harness = Readonly<{
   listeners: Map<string, (cause: unknown) => void>;
@@ -30,12 +27,74 @@ const makeHarness = (): Harness => {
     exit: () => {
       order.push('exit');
     },
-    write: (message) => {
-      writes.push(message);
+    write: (failure, cause) => {
+      writes.push(`${failure.kind}: ${String(cause)}`);
     },
   };
   return { listeners, writes, order, deps };
 };
+
+describe('last-resort — o que vai para o registro de eventos', () => {
+  it('o erro fatal e a falha do shutdown chegam ao write com o tipo e a etapa', async () => {
+    const failures: LastResortFailure[] = [];
+    const listeners = new Map<string, (cause: unknown) => void>();
+    installLastResortHandlers(() => Promise.reject(new Error('pool preso')), {
+      on: (event, listener) => {
+        listeners.set(event, listener);
+      },
+      exit: () => undefined,
+      write: (failure) => {
+        failures.push(failure);
+      },
+    });
+
+    listeners.get('unhandledRejection')!(new Error('boom'));
+    await new Promise((r) => {
+      setImmediate(r);
+    });
+
+    assert.deepEqual(failures, [
+      { kind: 'unhandledRejection', stage: 'fatal' },
+      { kind: 'unhandledRejection', stage: 'shutdown-failed' },
+    ]);
+  });
+
+  it('o write do processo registra process-fatal e process-shutdown-failed como eventos distintos', async () => {
+    const { events } = await captureEvents(() => {
+      const { write } = processLastResortDeps();
+      write({ kind: 'uncaughtException', stage: 'fatal' }, new Error('boom'));
+      write({ kind: 'uncaughtException', stage: 'shutdown-failed' }, new Error('pool preso'));
+    });
+
+    assert.deepEqual(
+      events.map((event) => [event['level'], event['scope'], event['event'], event['kind']]),
+      [
+        [50, 'last-resort', 'process-fatal', 'uncaughtException'],
+        [50, 'last-resort', 'process-shutdown-failed', 'uncaughtException'],
+      ],
+    );
+  });
+
+  it('o write do processo põe mensagem em PT-BR no msg e a causa, o code e o errno em campos', async () => {
+    const refused = Object.assign(new Error('connect ECONNREFUSED'), {
+      code: 'ECONNREFUSED',
+      errno: -111,
+    });
+    const { events } = await captureEvents(() => {
+      processLastResortDeps().write({ kind: 'unhandledRejection', stage: 'fatal' }, refused);
+    });
+
+    assert.deepEqual(
+      [events[0]?.['msg'], events[0]?.['cause'], events[0]?.['code'], events[0]?.['errno']],
+      [
+        'Erro fatal fora da cadeia de promise; o processo vai encerrar',
+        'Error: connect ECONNREFUSED',
+        'ECONNREFUSED',
+        -111,
+      ],
+    );
+  });
+});
 
 describe('last-resort handlers', () => {
   it('CA1: registra uncaughtException e unhandledRejection', () => {
@@ -81,12 +140,6 @@ describe('last-resort handlers', () => {
     assert.deepEqual(h.order, ['shutdown', 'exit']);
   });
 
-  // CA4 — #632. O docstring promete "roda `shutdown` (best-effort — não relança)", e isso NÃO era
-  // verdade por construção: `void p.finally(cb)` REPASSA a rejeição de `p`. Em produção não virava
-  // `unhandledRejection` só porque `deps.exit(1)` roda DENTRO do `finally` e `process.exit` é
-  // síncrono — o processo morre antes de a rejeição ser reportada. Depender de timing de
-  // `process.exit` para cumprir contrato declarado é frágil, e aqui o dublê de `exit` não encerra
-  // nada: a rejeição fica solta, exatamente como ficaria em qualquer teste do repositório.
   it('CA4: shutdown que REJEITA não vira unhandledRejection, e exit(1) roda mesmo assim', async () => {
     const h = makeHarness();
     const solta: unknown[] = [];
@@ -103,7 +156,6 @@ describe('last-resort handlers', () => {
       }, h.deps);
 
       h.listeners.get('uncaughtException')!('boom');
-      // Duas voltas: a 1ª resolve a cadeia do `finally`, a 2ª deixa o Node reportar rejeição solta.
       await new Promise((r) => {
         setImmediate(r);
       });
@@ -120,5 +172,49 @@ describe('last-resort handlers', () => {
     } finally {
       process.off('unhandledRejection', capturar);
     }
+  });
+
+  it('CA5: write que lança não impede o shutdown nem o exit(1)', async () => {
+    const h = makeHarness();
+    installLastResortHandlers(
+      async () => {
+        await Promise.resolve();
+        h.order.push('shutdown');
+        throw new Error('pool.end falhou');
+      },
+      {
+        ...h.deps,
+        write: () => {
+          throw new Error('registro quebrado');
+        },
+      },
+    );
+
+    assert.doesNotThrow(() => {
+      h.listeners.get('uncaughtException')!(new Error('boom'));
+    });
+    await new Promise((r) => {
+      setImmediate(r);
+    });
+    await new Promise((r) => {
+      setImmediate(r);
+    });
+
+    assert.deepEqual(h.order, ['shutdown', 'exit']);
+  });
+
+  it('CA6: shutdown que lança de forma síncrona não impede o exit(1)', async () => {
+    const h = makeHarness();
+    installLastResortHandlers(() => {
+      h.order.push('shutdown');
+      throw new Error('drain quebrado');
+    }, h.deps);
+
+    h.listeners.get('uncaughtException')!(new Error('boom'));
+    await new Promise((r) => {
+      setImmediate(r);
+    });
+
+    assert.deepEqual(h.order, ['shutdown', 'exit']);
   });
 });

@@ -1,11 +1,3 @@
-/**
- * HTTP-SWAGGER-GUARD — W0 (RED). Finding F1: Swagger/OpenAPI exposto em producao.
- *
- * Intencao do projeto: doc é DEV-ONLY (ERP-INFRA/local/up.sh rotula "Swagger back ... DEV-ONLY").
- * DEVE FALHAR em W0: hoje /docs e /docs/json sao registrados incondicionalmente -> 200 mesmo em
- * NODE_ENV=production. GREEN quando o registro for condicionado a ambiente != production. ASCII puro.
- */
-
 import { describe, it, afterEach } from 'node:test';
 import { strict as assert } from 'node:assert';
 

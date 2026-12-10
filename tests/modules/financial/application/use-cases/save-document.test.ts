@@ -6,6 +6,7 @@ import { ClockFixed } from '#src/shared/adapters/clock-fixed.ts';
 import { createInMemoryDocumentRepository } from '#src/modules/financial/adapters/persistence/repos/document-repository.in-memory.ts';
 import { createInMemoryOutbox } from '#src/modules/financial/adapters/outbox/outbox.in-memory.ts';
 import { saveDocument } from '#src/modules/financial/application/use-cases/save-document.ts';
+import { noDuplicateDocuments } from '#tests/support/no-duplicate-documents.ts';
 import { createInMemoryCedenteAccountStore } from '#src/modules/financial/adapters/persistence/repos/cedente-account-store.in-memory.ts';
 import {
   createInMemoryContractCategorizationReadStore,
@@ -14,7 +15,6 @@ import {
 
 const SUP = '11111111-1111-4111-8111-111111111111';
 const CLOCK = ClockFixed(new Date('2026-06-15T12:00:00Z'));
-// #48: reader vazio para os fluxos sem contrato (herança é no-op).
 const emptyReader = createInMemoryContractCategorizationReadStore();
 const emptyCedente = createInMemoryCedenteAccountStore();
 
@@ -40,13 +40,13 @@ describe('financial/application — saveDocument', () => {
     const result = await saveDocument({
       repo,
       clock: CLOCK,
+      documentIdentityReader: noDuplicateDocuments,
       contractCategorizationReader: emptyReader,
       cedenteAccountStore: emptyCedente,
     })(nfseCommand());
 
     assert.equal(isOk(result), true);
     if (result.ok) {
-      // persistido
       const found = await repo.findById(result.value.documentId);
       assert.equal(isOk(found), true);
       if (found.ok) {
@@ -54,7 +54,6 @@ describe('financial/application — saveDocument', () => {
         assert.equal(found.value.payables?.parent.value.cents, 77500);
         assert.equal(found.value.payables?.children.length, 3);
       }
-      // evento publicado
       assert.ok(outbox.all().some((e) => e.type === 'DocumentSaved'));
     }
   });
@@ -65,6 +64,7 @@ describe('financial/application — saveDocument', () => {
     const result = await saveDocument({
       repo,
       clock: CLOCK,
+      documentIdentityReader: noDuplicateDocuments,
       contractCategorizationReader: emptyReader,
       cedenteAccountStore: emptyCedente,
     })({
@@ -81,6 +81,7 @@ describe('financial/application — saveDocument', () => {
     const result = await saveDocument({
       repo,
       clock: CLOCK,
+      documentIdentityReader: noDuplicateDocuments,
       contractCategorizationReader: emptyReader,
       cedenteAccountStore: emptyCedente,
     })({
@@ -110,10 +111,10 @@ describe('financial/application — saveDocument', () => {
     const reader = createInMemoryContractCategorizationReadStore(new Map([[CONTRACT, view]]));
     const outbox = createInMemoryOutbox();
     const repo = createInMemoryDocumentRepository(undefined, undefined, outbox.port);
-    // contractRef setado, mas sem programRef/budgetPlanRef → herda do contrato.
     const result = await saveDocument({
       repo,
       clock: CLOCK,
+      documentIdentityReader: noDuplicateDocuments,
       contractCategorizationReader: reader,
       cedenteAccountStore: emptyCedente,
     })({ ...nfseCommand(), contractRef: CONTRACT });
@@ -135,6 +136,7 @@ describe('financial/application — saveDocument', () => {
     const result = await saveDocument({
       repo,
       clock: CLOCK,
+      documentIdentityReader: noDuplicateDocuments,
       contractCategorizationReader: emptyReader,
       cedenteAccountStore: emptyCedente,
     })({ ...nfseCommand(), costCenterRef: COST_CENTER });
@@ -154,6 +156,7 @@ describe('financial/application — saveDocument', () => {
     const result = await saveDocument({
       repo,
       clock: CLOCK,
+      documentIdentityReader: noDuplicateDocuments,
       contractCategorizationReader: emptyReader,
       cedenteAccountStore: emptyCedente,
     })({ ...nfseCommand(), costCenterRef: 'not-a-uuid' });
@@ -167,6 +170,7 @@ describe('financial/application — saveDocument', () => {
     const result = await saveDocument({
       repo,
       clock: CLOCK,
+      documentIdentityReader: noDuplicateDocuments,
       contractCategorizationReader: emptyReader,
       cedenteAccountStore: emptyCedente,
     })({ ...nfseCommand(), payeeKind: 'financier' });
@@ -185,6 +189,7 @@ describe('financial/application — saveDocument', () => {
     const result = await saveDocument({
       repo,
       clock: CLOCK,
+      documentIdentityReader: noDuplicateDocuments,
       contractCategorizationReader: emptyReader,
       cedenteAccountStore: emptyCedente,
     })(nfseCommand());
@@ -213,6 +218,7 @@ describe('financial/application — saveDocument', () => {
     const result = await saveDocument({
       repo,
       clock: CLOCK,
+      documentIdentityReader: noDuplicateDocuments,
       contractCategorizationReader: reader,
       cedenteAccountStore: emptyCedente,
     })({ ...nfseCommand(), contractRef: CONTRACT, programRef: FRONT_PROGRAM });

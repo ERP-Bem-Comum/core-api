@@ -1,9 +1,3 @@
-// GERADO — não editar à mão.
-// Fonte: IBGE localidades/municipios (view=nivelado). Total: 5571.
-// Regenerar: node scripts/data/generate-municipalities.ts
-
-// Tupla compacta [cod IBGE (7 dígitos), nome, sigla UF]. Normalização para o VO
-// Municipality acontece em municipality.ts (runtime).
 export const MUNICIPALITIES: readonly (readonly [cod: string, name: string, uf: string])[] = [
   ['1100015', "Alta Floresta D'Oeste", 'RO'],
   ['1100023', 'Ariquemes', 'RO'],

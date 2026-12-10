@@ -1,6 +1,6 @@
 import { type Result, ok, err } from '../../../../shared/primitives/result.ts';
-import { sha256Hex } from '../../../../shared/utils/hash.ts';
 import type { Clock } from '../../../../shared/ports/clock.ts';
+import type { ContentHasher } from '../../../../shared/ports/content-hasher.ts';
 
 import * as Fitid from '../../domain/statement/fitid.ts';
 import * as CedenteAccountId from '../../domain/cedente/cedente-account-id.ts';
@@ -35,12 +35,10 @@ import type {
 export type ImportBankStatementDeps = Readonly<{
   parser: BankStatementParser;
   repo: BankStatementRepository;
-  // Guard R18 (#125): não importa em período fechado. Pick mínimo do store.
   periods: Pick<ReconciliationPeriodStore, 'isClosed'>;
-  // Guard FR-011 (019): conta-cedente encerrada não aceita import. Pick mínimo.
   cedenteStore: Pick<CedenteAccountStore, 'findById'>;
-  // Só precisa do instante (occurredAt do evento) — depende da interface mais estreita do Clock.
   clock: Pick<Clock, 'now'>;
+  contentHasher: Pick<ContentHasher, 'sha256HexOfText'>;
 }>;
 
 export type ImportBankStatementInput = Readonly<{
@@ -67,9 +65,6 @@ export type ImportBankStatementError =
   | ReconciliationPeriodStoreError
   | CedenteAccountStoreError;
 
-// Resolve a chave anti-duplicidade da transação: FITID nativo (OFX) via `fromNative`; ausente (CSV)
-// ou malformado cai no FITID sintético determinístico (sha256 de conteúdo+seq) — preserva o dedup
-// sem abortar a importação inteira por uma linha sem chave nativa.
 const resolveFitid = (debitAccountRef: string, tx: ParsedTransaction, seq: number): Fitid.Fitid => {
   if (tx.fitid !== null) {
     const native = Fitid.fromNative(tx.fitid);
@@ -84,17 +79,11 @@ const resolveFitid = (debitAccountRef: string, tx: ParsedTransaction, seq: numbe
   });
 };
 
-// Imperative Shell (.claude/rules/application.md: validar → fetch → domain → persist → publish).
-// Parser traduz bytes→ParsedStatement; o use-case resolve FITID, consulta dedup no repo, delega a
-// regra de descarte ao domínio (importStatement), persiste e publica o evento — só após o save ok.
 export const importBankStatement =
   (deps: ImportBankStatementDeps) =>
   async (
     input: ImportBankStatementInput,
   ): Promise<Result<ImportBankStatementOutput, ImportBankStatementError>> => {
-    // Guards (antes de parsear): integridade por IDENTIDADE (#160) + conta encerrada (FR-011).
-    // O extrato deve referenciar uma conta-cedente existente e ativa. Sem FK física cross-aggregate:
-    // agregados se referenciam por identidade (Vernon, Implementing DDD, p.460) — a validação é aqui.
     const accId = CedenteAccountId.rehydrate(input.debitAccountRef);
     if (!accId.ok) return err('account-not-found');
     const accR = await deps.cedenteStore.findById(accId.value);
@@ -105,7 +94,6 @@ export const importBankStatement =
     const parsed = await deps.parser.parse(input.format, input.content);
     if (!parsed.ok) return err(parsed.error);
 
-    // Guard R18: período fechado não aceita nova importação (checa início e fim do extrato).
     for (const at of [parsed.value.periodStart, parsed.value.periodEnd]) {
       const closedR = await deps.periods.isClosed(input.debitAccountRef, at);
       if (!closedR.ok) return err(closedR.error);
@@ -132,7 +120,7 @@ export const importBankStatement =
     const file: StatementFile = {
       name: input.fileName ?? `extrato.${input.format.toLowerCase()}`,
       format: input.format,
-      hash: sha256Hex(input.content),
+      hash: deps.contentHasher.sha256HexOfText(input.content),
     };
     const domainInput: ImportStatementInput = {
       debitAccountRef: input.debitAccountRef,

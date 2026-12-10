@@ -1,8 +1,3 @@
-// Config do worker de outbox (partners) lida do AMBIENTE (12-factor).
-// Replica `contracts/worker/config.ts`, trocando a env do writer:
-//   CONTRACTS_DATABASE_URL → PARTNERS_DATABASE_URL (writer do módulo partners — ADR-0026).
-// Função pura (recebe o env como argumento) → testável sem tocar process.env.
-
 import { type Result, ok, err } from '#src/shared/primitives/result.ts';
 import type { WorkerConfig } from './outbox-worker.ts';
 
@@ -30,10 +25,7 @@ const positiveIntOr = (raw: string | undefined, fallback: number): number | null
   return Number.isInteger(n) && n > 0 ? n : null;
 };
 
-/**
- * Lê a config do worker do ambiente. `PARTNERS_DATABASE_URL` é obrigatório (mesma env do
- * writer pool do módulo — ADR-0026). Os `OUTBOX_*` são opcionais com defaults seguros.
- */
+/** Lê a config do worker do ambiente. */
 export const readWorkerConfig = (
   env: Readonly<Record<string, string | undefined>>,
 ): Result<WorkerRuntimeConfig, WorkerConfigError> => {

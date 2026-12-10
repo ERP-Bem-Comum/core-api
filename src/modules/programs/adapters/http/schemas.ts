@@ -1,11 +1,3 @@
-/**
- * Schemas Zod das rotas de Programas (ADR-0027). Zod só na borda.
- *
- * Corpo de escrita propositalmente frouxo em `name`/`sigla` (apenas `z.string()`): a
- * validação de invariante é do domínio (`program-name-required`/`program-sigla-invalid` ->
- * 422), não do Zod (shape inválido -> 400). Paginação harmonizada com contracts/auth/partners.
- */
-
 import * as z from 'zod/v4';
 
 import { uuidV4 } from '#src/shared/http/uuid-schema.ts';
@@ -30,7 +22,7 @@ export const programListQuerySchema = z.object({
 
 export type ProgramListQuery = z.infer<typeof programListQuerySchema>;
 
-/** Param `:id` — UUID v4 do programa. Formato inválido -> 400. */
+/** Param `:id` — UUID v4 do programa. */
 export const programIdParamSchema = z.object({
   id: uuidV4().meta({ description: 'UUID v4 do programa' }),
 });
@@ -82,7 +74,7 @@ export const programPaginatedSchema = z.object({
 
 export type ProgramPaginatedDto = z.infer<typeof programPaginatedSchema>;
 
-/** Body do POST /programs. `director`/`generalCharacteristics`/`logoKey` opcionais (default null). */
+/** Body do POST /programs. */
 export const createProgramBodySchema = z.object({
   name: z.string(),
   sigla: z.string(),

@@ -33,14 +33,8 @@ type Deps = Readonly<{
   statements: Pick<BankStatementRepository, 'listTransactionsByPeriod'>;
 }>;
 
-// Limite inferior (constante) para varrer todo o histórico até `to` — não é "agora", é o piso do range.
 const HISTORY_START = new Date('1970-01-01T00:00:00.000Z');
 
-// #139: read-model do extrato por conta + período. running balance/agrupamento/contadores são puros
-// (buildStatementView).
-// #205: a abertura do PERÍODO = abertura da conta (#138) + Σ assinado das transações anteriores a `from`
-// (não a abertura fixa da conta). Varre o histórico até `to` numa única query e particiona por data: o
-// saldo corrido até o início do range vira a abertura do período. Sem novo port.
 export const getAccountStatement =
   (deps: Deps) =>
   async (
@@ -66,7 +60,6 @@ export const getAccountStatement =
     const before = history.value.filter((t) => t.date.getTime() < fromMs);
     const inRange = history.value.filter((t) => t.date.getTime() >= fromMs);
 
-    // Saldo corrido até o início do range = abertura do período (closingBalance do sub-extrato anterior).
     const periodOpening = buildStatementView(accountOpening, before, 'all').closingBalanceCents;
 
     return ok(buildStatementView(periodOpening, inRange, input.filter ?? 'all'));

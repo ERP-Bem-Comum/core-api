@@ -1,7 +1,3 @@
-/**
- * #62 fatia 2 — POST /api/v2/financial/documents/ingest. Upload seguro (octet-stream + magic-bytes +
- * mime allowlist + auth) → ingestDocument (lê + guarda + rascunho). Driver memory; auth FAKE.
- */
 import { describe, it, before, after } from 'node:test';
 import { strict as assert } from 'node:assert';
 import type { preHandlerAsyncHookHandler } from 'fastify';

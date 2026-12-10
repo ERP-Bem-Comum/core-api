@@ -1,14 +1,3 @@
-/**
- * PARTNERS-CONTRACTOR-READ-PORT — W0 RED — mapper agregado → ContractorView (unit).
- *
- * DEVE FALHAR em W0 (mapper inexistente: contractor-view.mapper.ts). Puro, sem IO.
- * Cobre: supplier (bankAccount + pixKey read-only), financier, collaborator, e o
- * `updatedAt` injetado (placeholder de "última atualização" — R5 do feedback da P.O., arquivado em
- * https://github.com/ERP-Bem-Comum/core-api/discussions/966).
- *
- * A View é PROJEÇÃO PLANA (ADR-0014): nunca expõe o agregado interno nem `par_*` cru.
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 
@@ -198,21 +187,16 @@ describe('actToView (paridade 4/4 — FR-005)', () => {
 
   it('é membro da união ContractorView (discriminado por type)', () => {
     const view = actToView(anAct(), UPDATED_AT);
-    // Narrowing pelo discriminante prova que ActView entrou na união ContractorView.
     const contractor: ContractorView = view;
     assert.equal(contractor.type === 'act' ? contractor.occupationArea : null, 'PARC');
   });
 
-  // CON-ACT-CONTRACTOR-RAZAO-SOCIAL — W0 RED — `ActView` ganha `corporateName` (razão social).
-  // Molde da `FinancierView`/`financierToView`, que já carregam `corporateName`.
-  // RED por inexistência: o campo `corporateName` não existe na `ActView`/`actToView`.
   it('expõe corporateName (razão social) distinto do name (objeto do acordo)', () => {
     const a = anAct();
     const view = actToView(a, UPDATED_AT);
 
     assert.equal(view.corporateName, 'Instituição Ana LTDA');
     assert.equal(view.corporateName, a.corporateName);
-    // O objeto do acordo (`name`) é diferente da razão social (`corporateName`).
     assert.equal(view.name, 'Acordo Ana');
     assert.notEqual(view.corporateName, view.name);
   });

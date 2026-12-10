@@ -1,9 +1,3 @@
-/**
- * Testes do adapter InMemory do PartnerGeographyRepository (US-002).
- * Cobre saveState/findStateByUf/listStates e saveMunicipality/findMunicipalityByCode/listMunicipalities.
- * Roda em `pnpm test` (sem MySQL).
- */
-
 import { describe, it, beforeEach } from 'node:test';
 import { strict as assert } from 'node:assert';
 
@@ -100,9 +94,7 @@ describe('makeInMemoryPartnerGeographyStore — states', () => {
 describe('makeInMemoryPartnerGeographyStore — municipalities', () => {
   let store: ReturnType<typeof makeInMemoryPartnerGeographyStore>;
 
-  // Código IBGE válido de São Paulo (SP) — 7 dígitos
   const SP_IBGE = '3550308';
-  // Código IBGE válido de Rio de Janeiro (RJ)
   const RJ_IBGE = '3304557';
 
   beforeEach(() => {

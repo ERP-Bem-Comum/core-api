@@ -1,8 +1,3 @@
-// Achado 4 — o writer in-memory não tem a semântica do MySQL.
-//   (a) Duas linhas com a mesma chave (budget × subcategoria × mês): o MySQL recusa (INSERT puro +
-//       UNIQUE, provado em plan-clone-writer.drizzle-mysql.test.ts); o in-memory aceita.
-//   (b) Falha no meio da gravação: o MySQL faz rollback; o in-memory deixa o plano gravado.
-// Ocorrência = o in-memory diverge do MySQL.
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 import { err } from '#src/shared/primitives/result.ts';
@@ -29,8 +24,6 @@ describe('F4 — paridade do writer in-memory com o MySQL', () => {
       'F4b',
       'falha no 2º lançamento deixa plano ou lançamento no store',
       async () => {
-        // Repositório de planos montado SEM o de lançamentos (como o `_support.ts` dos testes): o
-        // `remove` do plano não leva os lançamentos, e o desfazer do writer tem de levá-los sozinho.
         const base = memoryRepos();
         const repos = { ...base, planRepo: InMemoryBudgetPlanRepository().repo };
         let calls = 0;
@@ -51,7 +44,6 @@ describe('F4 — paridade do writer in-memory com o MySQL', () => {
         const c = buildCloneContent(2);
         const written = await writer.write(c);
         assert.ok(!written.ok);
-        // Parcial = sobrou o plano OU sobrou algum lançamento das redes dele.
         const found = await repos.planRepo.findById(c.plan.id);
         const leftovers = await repos.budgetResultRepo.listByBudgetIds(
           c.plan.budgets.map((b) => b.id),

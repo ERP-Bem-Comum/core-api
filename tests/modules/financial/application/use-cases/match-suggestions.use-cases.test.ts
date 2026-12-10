@@ -1,5 +1,3 @@
-// CA4/CA5 (#121) — suggestMatches (read-model) + rejectSuggestion. Usa adapters in-memory reais.
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 
@@ -77,7 +75,7 @@ const seededView = (): {
         supplierRef: 's1',
       }),
     ],
-    [B, candidate({ payableId: B, supplierRef: 's2' })], // só valor + data (+ supplierOpen) → media
+    [B, candidate({ payableId: B, supplierRef: 's2' })],
     [
       C,
       candidate({
@@ -103,7 +101,7 @@ describe('financial/application/use-cases/suggest-matches', () => {
     })(TX_ID);
     assert.equal(r.ok, true);
     if (!r.ok) return;
-    assert.equal(r.value.length, 2); // A (100/alta) e B (media); C (baixa) excluído
+    assert.equal(r.value.length, 2);
     assert.equal(r.value[0]?.payableId, A);
     assert.equal(r.value[0]?.band, 'alta');
     assert.equal(r.value[0]?.score, 100);
@@ -136,8 +134,6 @@ describe('financial/application/use-cases/suggest-matches', () => {
   });
 
   it('CA3 (#272 ponto 2): valor exato + data casando por paidAt sobe de baixa (filtrada) para media', async () => {
-    // Só o valor bate (40). Vencimento MUITO longe (não corrobora), mas a baixa (paidAt) casa (+20) → media.
-    // Antes do fix: 40 → baixa → filtrado → nenhuma sugestão.
     const P = 'dddddddd-dddd-4ddd-8ddd-dddddddddddd';
     const store: SuggestionCandidateStore = new Map([
       [

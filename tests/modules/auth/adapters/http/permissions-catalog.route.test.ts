@@ -1,11 +1,3 @@
-/**
- * W0 (RED) - AUTH-PERMISSIONS-CATALOG: GET /api/v1/permissions (US2 da spec 006).
- *
- * DEVE FALHAR em W0 - a rota /api/v1/permissions ainda nao existe.
- * Driver memory; fastify.inject. Permission role:read (fail-closed). Catalogo read-only:
- * sem rotas de escrita (FR-011). Espelha user-permissions.route.test.ts (US1). ASCII puro.
- */
-
 import { describe, it, before, after } from 'node:test';
 import { strict as assert } from 'node:assert';
 

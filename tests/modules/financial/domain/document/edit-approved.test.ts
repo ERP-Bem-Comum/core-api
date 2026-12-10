@@ -17,12 +17,9 @@ import {
   SubcategoryRef,
 } from '#src/modules/financial/domain/shared/refs.ts';
 
-// #1057 — edição do documento Aprovado (decisões da P.O., 14/10).
-
 const SUP = '11111111-1111-4111-8111-111111111111';
 const USER = '22222222-2222-4222-8222-222222222222';
 const AT = new Date('2026-10-23T12:00:00Z');
-// Mesmos códigos que `update-payable-payment.test.ts` usa como válidos para cada forma.
 const BOLETO_BARCODE = '3'.repeat(44);
 const GUIA_BARCODE = '8'.repeat(44);
 
@@ -176,7 +173,6 @@ describe('Document.editApproved (#1057)', () => {
     assert.deepEqual(r, { ok: false, error: 'payment-barcode-not-editable' });
   });
 
-  // P.O., 23/10: a edição é só de título Aprovado. Preso em remessa = Transmitido (ADR-0065 §2).
   for (const status of ['Transmitted', 'Paid'] as const) {
     it(`título pai ${status}: descrição, forma e categorização recusadas`, () => {
       const a = approved('Boleto', BOLETO_BARCODE);

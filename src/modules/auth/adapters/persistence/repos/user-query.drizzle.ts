@@ -1,23 +1,7 @@
-// Adapter Drizzle de UserQuery (modulo auth, spec 005 US1) — projecao paginada de usuarios.
-//
-// Contrato: UserQuery.list (user-query.ts) — read model de strings puras (nao branded).
-// Zero escrita. Zero throw cruzando a borda. Boundary: try/catch -> Result.
-//
-// Decisoes (drizzle-orm-expert; handbook/reference/drizzle):
-//   1. Busca por name: LIKE %term% — coluna name (varchar 128) herda COLLATE utf8mb4_unicode_ci
-//      da tabela -> LIKE e case-insensitive no MySQL 8.4 (ilike nao existe em MySQL). Curingas
-//      %/_/\ do termo escapados (mesmo padrao de contract-repository.drizzle.ts).
-//   2. Filtro status: eq() quando 'active'|'disabled'; sem clausula quando 'all'.
-//   3. ORDER BY name ASC; indice auth_user_name_idx evita filesort.
-//   4. Paginacao: COUNT(*) + SELECT projetado LIMIT/OFFSET (select.mdx §"count rows" / §"partial select").
-//   5. Projecao explicita (4 colunas) — nao traz password_hash/cpf/etc. pela rede.
-//
-// ADR-0014: so le auth_*. ADR-0020: SELECT/LIKE/COUNT permitidos; zero json/enum/proc.
-
 import { and, asc, eq, like, sql, type SQL } from 'drizzle-orm';
-import process from 'node:process';
 
 import { type Result, ok, err } from '#src/shared/primitives/result.ts';
+import { recordEvent, recordFailure } from '#src/shared/observability/event-log.ts';
 import type {
   UserQuery,
   ListUsersQuery,
@@ -34,19 +18,36 @@ type UserRow = Readonly<{
   status: string;
 }>;
 
-type MapResult = { ok: true; item: UserListItem } | { ok: false; reason: string };
+type MapResult =
+  | { ok: true; item: UserListItem }
+  | { ok: false; invalidStatus: string; userId: string };
+
+const LOG_SCOPE = 'user-query';
+
+const recordInvalidStatus = (
+  operation: string,
+  rejected: Readonly<{ invalidStatus: string; userId: string }>,
+): void => {
+  recordEvent({
+    level: 'error',
+    scope: LOG_SCOPE,
+    event: 'mapper-rejected-row',
+    message: 'O mapeamento rejeitou um usuário com status inválido',
+    fields: { operation, invalidStatus: rejected.invalidStatus, userId: rejected.userId },
+  });
+};
 
 const mapRowToItem = (row: UserRow): MapResult => {
   const status = row.status;
   if (status !== 'active' && status !== 'disabled') {
-    return { ok: false, reason: `status invalido: '${status}' (id=${row.id})` };
+    return { ok: false, invalidStatus: status, userId: row.id };
   }
   return { ok: true, item: { id: row.id, name: row.name, email: row.email, status } };
 };
 
 const buildWhere = (
   query: ListUsersQuery,
-  authUser: AuthMysqlHandle['schema']['authUser'], // eslint-disable-line @typescript-eslint/prefer-readonly-parameter-types
+  authUser: AuthMysqlHandle['schema']['authUser'],
 ): SQL | undefined => {
   const clauses: SQL[] = [];
 
@@ -63,9 +64,7 @@ const buildWhere = (
   return clauses.length === 1 ? clauses[0] : and(...clauses);
 };
 
-export const createDrizzleUserQuery = (
-  handle: AuthMysqlHandle, // eslint-disable-line @typescript-eslint/prefer-readonly-parameter-types
-): UserQuery => {
+export const createDrizzleUserQuery = (handle: AuthMysqlHandle): UserQuery => {
   const { db, schema } = handle;
 
   const list = async (query: ListUsersQuery): Promise<Result<PagedUsers, UserQueryError>> => {
@@ -99,7 +98,7 @@ export const createDrizzleUserQuery = (
       for (const row of rows) {
         const mapped = mapRowToItem(row);
         if (!mapped.ok) {
-          process.stderr.write(`[user-query:list:mapper] ${mapped.reason}\n`);
+          recordInvalidStatus('list', mapped);
           return err('user-query-unavailable');
         }
         items.push(mapped.item);
@@ -107,14 +106,11 @@ export const createDrizzleUserQuery = (
 
       return ok({ items, meta: { currentPage: page, pageSize, totalItems, totalPages } });
     } catch (cause) {
-      process.stderr.write(`[user-query:list] ${String(cause)}\n`);
+      recordFailure(LOG_SCOPE, 'list', cause);
       return err('user-query-unavailable');
     }
   };
 
-  // #148: usuários ATIVOS com a permissão informada. Join user→role→permission (4 tabelas),
-  // DISTINCT (um usuário pode ter a permissão por mais de uma role). ORDER BY name.
-  // ADR-0020: SELECT/JOIN/DISTINCT permitidos; só lê auth_* (ADR-0014).
   const listByPermission = async (
     permission: string,
   ): Promise<Result<readonly UserListItem[], UserQueryError>> => {
@@ -139,22 +135,20 @@ export const createDrizzleUserQuery = (
         )
         .where(and(eq(schema.authPermission.name, wanted), eq(schema.authUser.status, 'active')))
         .orderBy(asc(schema.authUser.name))
-        // Teto defensivo (dropdown de aprovadores; org pequena-média). Evita materializar conjunto
-        // ilimitado se a base crescer. 500 é folgado para o caso de uso.
         .limit(500);
 
       const items: UserListItem[] = [];
       for (const row of rows) {
         const mapped = mapRowToItem(row);
         if (!mapped.ok) {
-          process.stderr.write(`[user-query:listByPermission:mapper] ${mapped.reason}\n`);
+          recordInvalidStatus('listByPermission', mapped);
           return err('user-query-unavailable');
         }
         items.push(mapped.item);
       }
       return ok(items);
     } catch (cause) {
-      process.stderr.write(`[user-query:listByPermission] ${String(cause)}\n`);
+      recordFailure(LOG_SCOPE, 'listByPermission', cause);
       return err('user-query-unavailable');
     }
   };

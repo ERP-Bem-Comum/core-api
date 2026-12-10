@@ -1,12 +1,3 @@
-/**
- * BDG-COST-STRUCTURE — W0 (RED) — use case addSubcategory (Fatia 2/US2, CA2/CA3).
- *
- * DEVE FALHAR: application/use-cases/add-subcategory.ts + o writer `mutate` ainda não existem.
- *
- * A folha carrega o launchType (US3). Pai (category) precisa existir — encadeamento
- * addCostCenter -> addCategory -> addSubcategory na MESMA instância de repo.
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 import { isOk, isErr } from '#src/shared/index.ts';
@@ -23,7 +14,6 @@ import {
 
 const UUID_VALIDO = '22222222-2222-4222-8222-222222222222';
 
-// Semeia cost-center + categoria em RASCUNHO_PLAN; devolve o id (string) da categoria.
 const seedCategory = async (repo: CostStructureRepository): Promise<string> => {
   const cc = await addCostCenter({ costStructureRepo: repo })({
     budgetPlanId: String(RASCUNHO_PLAN),
@@ -70,7 +60,7 @@ describe('addSubcategory (use case)', () => {
 
     const r = await addSubcategory({ costStructureRepo: repo })({
       budgetPlanId: String(RASCUNHO_PLAN),
-      categoryId: UUID_VALIDO, // válido no formato, ausente da árvore
+      categoryId: UUID_VALIDO,
       name: 'CLT',
       launchType: 'IPCA',
     });

@@ -1,7 +1,3 @@
-// #61 — desfazer a baixa e a trava do "Voltar para edição" (decisões da
-// P.O., 02/10, 03/10 e 19/10). Domínio puro: o status anterior chega pronto (o use case o lê da
-// trilha), e a regra da fila da remessa é do use case — aqui só as transições e as recusas.
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 

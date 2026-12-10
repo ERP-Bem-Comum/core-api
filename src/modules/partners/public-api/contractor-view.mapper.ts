@@ -1,19 +1,3 @@
-/**
- * PARTNERS-CONTRACTOR-READ-PORT — Projeção (VIEW plana) do contratado exposta a
- * outros módulos pela public-api (ADR-0006/ADR-0014). NUNCA expõe o agregado
- * interno nem `par_*` cru — só os campos read-only que a tela de detalhe do
- * contrato precisa (rota gorda ADR-0032; R5 do po-feedback/0001).
- *
- * Mappers PUROS, sem IO: `(aggregate, updatedAt) → View`. O `updatedAt` é injetado
- * pela borda (vem do row `par_*.updated_at`; o agregado puro não o carrega).
- *
- * Bancário/PIX read-only existem nos QUATRO — `payment-target.ts` declara os VOs
- * "compartilhados pelos 4 tipos de parceiro", promovidos de `domain/supplier/` para
- * `domain/shared/` na US1 da feature 015. Este cabeçalho afirmou o contrário até
- * 08/2026: era verdade quando só `Supplier` os tinha, e ninguém o corrigiu quando o
- * domínio mudou. A View reflete o domínio — agora de fato.
- */
-
 import { documentOf } from '../domain/supplier/supplier.ts';
 import type { Supplier } from '../domain/supplier/types.ts';
 import type { Financier } from '../domain/financier/types.ts';
@@ -61,16 +45,13 @@ export type CollaboratorView = Readonly<{
   updatedAt: Date;
 }>;
 
-// `Act` é o Acordo de Cooperação Técnica (instituição parceira). A View mantém o shape
-// estável do contrato cross-módulo (ADR-0006): `document` = **CNPJ** (não mais CPF) e `role`
-// carrega o `legalRepresentative` (representante legal / ponto de contato).
 export type ActView = Readonly<{
   type: 'act';
   id: string;
   name: string;
   email: string;
   document: string;
-  corporateName: string; // razão social (identificação do ACT como contratado)
+  corporateName: string;
   role: string;
   occupationArea: string;
   bankAccount: BankAccount | null;
@@ -86,7 +67,7 @@ export const supplierToView = (supplier: Supplier, updatedAt: Date): SupplierVie
   id: supplier.id as unknown as string,
   name: supplier.name,
   email: supplier.email,
-  document: documentOf(supplier), // CPF (PF) ou CNPJ (PJ) — #1022
+  document: documentOf(supplier),
   serviceCategory: supplier.serviceCategory,
   bankAccount: supplier.bankAccount,
   pixKey: supplier.pixKey,

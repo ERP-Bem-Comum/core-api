@@ -1,14 +1,3 @@
-/**
- * BGP-SCENARIO-CHILDREN — W0 (RED) — issue #401.
- *
- * `GET /budget-plans/:id/children` lista os planos-filhos (cenários/versões) de um plano.
- * DEVE FALHAR: a rota ainda não existe (o use case list-scenario-children + a rota HTTP
- * serão criados no W1). CA1 (200 com os filhos) é o RED principal; CA2 (404) e RBAC completam.
- *
- * O repositório já expõe `listChildren(parentId)` (in-memory + drizzle) — falta só o caso de
- * uso + a borda. Filhos são criados via POST /:id/scenery (cenário RASCUNHO, version minor+1).
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 

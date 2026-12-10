@@ -1,15 +1,9 @@
 ---
 name: git-local-expert
 description: >-
-  Especialista no git LOCAL — o que o `gh` não cobre: contrato de ambiente dos hooks (`GIT_DIR` e
-  companhia), worktrees e o que elas compartilham, config por escopo, index/staging, reflog e
-  resgate de trabalho perdido. Use SEMPRE que precisar criar ou consertar worktree, escrever ou
-  depurar hook, entender por que um comando git se comporta diferente dentro do pre-commit, isolar
-  repositório de teste, decidir onde uma config vive, ou recuperar commit/branch que "sumiu".
-  Aciona em: "criar worktree", "worktree quebrada", "must be run in a work tree", "core.bare",
-  "GIT_DIR", "hook não funciona", "o teste mexeu no meu repositório", "perdi o commit", "reflog",
-  "detached HEAD", "git config não pega", "index travado", "recuperar branch deletada". NÃO é para
-  operações do GitHub (PR, issue, release) — isso é `gh`, e para issue existe [[issue-report]].
+  Git local, o que o gh não cobre: ambiente dos hooks (GIT_DIR), worktrees e o que compartilham,
+  config por escopo, index, reflog e resgate de trabalho perdido. Use para worktree, hook, fixture
+  de repositório em teste, config que "não pega" ou commit que sumiu.
 ---
 
 # git-local-expert — o git abaixo do GitHub
@@ -65,29 +59,23 @@ git -C /tmp/fixture init
 (unset $(git rev-parse --local-env-vars); git -C /tmp/fixture init)
 ```
 
-`git rev-parse --local-env-vars` é a **lista mantida pelo git** — 15 variáveis no 2.50.1, entre elas
-`GIT_DIR`, `GIT_INDEX_FILE`, `GIT_WORK_TREE`, `GIT_OBJECT_DIRECTORY`, `GIT_CONFIG`, `GIT_COMMON_DIR`.
-Preferi-la a uma lista escrita à mão é o ponto: a lista à mão desatualiza em silêncio, e o modo de
-falha é o da seção 5.
+`git rev-parse --local-env-vars` é a **lista mantida pelo git** (entre elas `GIT_DIR`,
+`GIT_INDEX_FILE`, `GIT_WORK_TREE`, `GIT_OBJECT_DIRECTORY`, `GIT_CONFIG`, `GIT_COMMON_DIR`).
+Preferi-la a uma lista escrita à mão é o ponto: a lista à mão desatualiza em silêncio.
 
-### O que isso já custou aqui
+### Teste que cria repositório git
 
-Medido em **19/08/2026**: três testes criavam repositório de fixture passando só `cwd`
-(`tests/scripts/tombstone.test.ts`, `gate-blocker.test.ts`, `link-scan.test.ts`). O
-`.githooks/pre-commit` roda a suíte inteira, então **uma tentativa de commit** bastava para o
-`git init` do fixture marcar o repositório real como `core.bare = true` e para os `git config
-user.*` seguintes gravarem a identidade do fixture no `.git/config` de verdade.
+O `.githooks/pre-commit` roda a suíte inteira **dentro do hook**, com `GIT_DIR` apontando para o
+repositório real. Um teste que cria fixture passando só `cwd` faz o `git init` e o `git config`
+do fixture gravarem no `.git/config` de verdade (ex.: `core.bare = true`, identidade do fixture).
+Fora do hook o mesmo teste é inofensivo, por isso o defeito não aparece no `pnpm test` avulso.
 
-O modo de falha é o pior possível para detecção: **`pnpm test` avulso é inofensivo**, porque fora do
-hook não existe `GIT_DIR` no ambiente. A suíte passa limpa; o dano só ocorre dentro do `git commit`,
-onde a saída rola e ninguém lê — e **fica** depois que o commit é recusado.
+- Use o helper `tests/support/git-fixture.ts`: `gitFixtureEnv` para montar o `env` do subprocesso
+  e `withoutGitEnv` para chamar código de produção que herda o ambiente do processo.
+- `tests/cleanup/git-fixture-env-isolation.test.ts` recusa invocação de `git` contra fixture que
+  herda o ambiente.
 
-Corrigido no PR #758, com o helper `tests/support/git-fixture.ts` (`gitFixtureEnv` para quem
-constrói o `env` do subprocesso, `withoutGitEnv` para quem chama código de produção que herda o
-ambiente do processo). O mecanismo que impede a reintrodução é a issue **#759** — enquanto ela não
-fechar, **este parágrafo é a única barreira**.
-
-> ⚠️ Ao escrever teste que cria repositório git: `cwd` sozinho **não isola nada**. E não é só
+> Ao escrever teste que cria repositório git: `cwd` sozinho **não isola nada**. E não é só
 > `spawnSync`/`execFileSync` — código de produção que invoca `git` herdando o ambiente do processo
 > (em `scripts/`, por exemplo) está **certo** em fazê-lo, porque no uso real roda dentro do hook e o
 > `GIT_DIR` dele É o repositório a inspecionar. Quem o aponta para um fixture é que precisa limpar.
@@ -118,12 +106,10 @@ git worktree repair                   # conserta os ponteiros após mover diret�
 > (…) _"`core.bare` should not be shared if the value is `core.bare=true`."_
 
 Leia a segunda frase junto com a primeira: **habilitar `extensions.worktreeConfig` REMOVE a proteção
-que confinava `core.bare` ao worktree principal.** Com a extensão ligada — que é o caso deste
-repositório — um `core.bare = true` no config comum derruba o checkout principal **e** todas as
-linkadas, com `fatal: this operation must be run in a work tree`.
-
-Foi o que aconteceu em 19/08/2026: o vazamento da seção 2 escreveu `core.bare = true`, e o efeito não
-ficou contido no fixture nem na worktree — parou o repositório inteiro.
+que confinava `core.bare` ao worktree principal.** Com a extensão ligada (confira com
+`git config --get extensions.worktreeConfig`), um `core.bare = true` no config comum derruba o
+checkout principal **e** todas as linkadas, com `fatal: this operation must be run in a work tree`.
+O vazamento de ambiente da seção 2 é o caminho típico por onde esse valor chega lá.
 
 Config que **nunca** deve ser compartilhada entre worktrees (o manual as lista):
 `core.worktree`, `core.bare=true`, `core.sparseCheckout`. Para essas, o escopo certo é
@@ -180,12 +166,14 @@ Não repito aqui o que já é norma no [`CLAUDE.md`](../../../CLAUDE.md) — lei
 `git config core.hooksPath .githooks` (exigido uma vez por clone), o trailer `Assisted-by` e a
 proibição de `Signed-off-by` gerado por IA. O que esta skill acrescenta é o comportamento **local**:
 
-- **`.git/config` é compartilhado por todas as worktrees**, inclusive as de `.claude/worktrees/`
-  (que é gitignored). Config escrita numa vale para o trabalho do humano na principal.
-- **O `pre-commit` roda o gate inteiro** — typecheck, format, lint e a suíte. Um commit custa
-  minutos, e **executa código de teste com `GIT_DIR` apontando para o repositório real** (seção 2).
-- **O hook de formatação reformata a working tree DEPOIS do commit.** Conferir `git status` antes de
-  concluir: o commit pode estar feito e a árvore, suja.
+- **`.git/config` é compartilhado por todas as worktrees**, inclusive as que o Claude Code e o
+  Cockpit criam dentro do repositório (pastas gitignored). Config escrita numa vale para o trabalho
+  do humano na principal.
+- **O `pre-commit` roda o gate inteiro** — format, typecheck, lint e a suíte — quando há `.ts`
+  staged. Um commit custa minutos, e **executa código de teste com `GIT_DIR` apontando para o
+  repositório real** (seção 2).
+- **O stash é compartilhado** entre a principal e todas as worktrees: nada de `git stash pop` às
+  cegas; prefira commit temporário de WIP.
 - **`dev` e `main` são protegidas** — sem push direto; o caminho é branch + PR para `dev`.
 - **Escape de emergência:** `git commit --no-verify` pula o hook. Usar exige dizer ao humano que
   usou, e por quê.
@@ -213,12 +201,3 @@ proibição de `Signed-off-by` gerado por IA. O que esta skill acrescenta é o c
 Gate de qualidade que o hook dispara: [`ts-quality-checker`](../ts-quality-checker/SKILL.md) ·
 registrar achado fora de escopo: [`issue-report`](../issue-report/SKILL.md) · onde um teste vive:
 [`test-pyramid-engineer`](../test-pyramid-engineer/SKILL.md).
-
----
-
-## 9. Changelog
-
-- **2026-08-19:** Criação. Nasceu do incidente da #751/#758 — o `git commit` do repositório
-  corrompia o próprio `.git/config`, e nenhum orquestrador de plataforma teria pego, porque a causa
-  era o contrato de ambiente dos hooks. Afirmações conferidas contra `githooks(5)`,
-  `git-worktree(1)` e `git-config(1)` do git 2.50.1, e contra a saída real dos comandos citados.

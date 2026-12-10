@@ -15,35 +15,20 @@ import type {
 } from '#src/modules/programs/application/ports/logo-storage.ts';
 
 const ALLOWED_MIME = ['image/jpeg', 'image/png', 'image/webp'] as const;
-const MAX_LOGO_BYTES = 5 * 1024 * 1024; // 5 MiB (FR-021)
+const MAX_LOGO_BYTES = 5 * 1024 * 1024;
 
 const JPEG_SIGNATURE = [0xff, 0xd8, 0xff] as const;
 const PNG_SIGNATURE = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a] as const;
 const RIFF_SIGNATURE = [0x52, 0x49, 0x46, 0x46] as const;
 const WEBP_SIGNATURE = [0x57, 0x45, 0x42, 0x50] as const;
 
-// bytes é Uint8Array (sem variant readonly nativo no TS 6); a função não muta os bytes.
-// eslint-disable-next-line @typescript-eslint/prefer-readonly-parameter-types
 const startsWith = (bytes: Uint8Array, sig: readonly number[], offset = 0): boolean =>
   sig.every((b, i) => bytes[offset + i] === b);
 
 /**
  * Confere a assinatura real dos bytes contra o mimeType declarado: defesa em profundidade contra
- * content-type spoofing (CWE-434). O mimeType vem do cliente e não prova nada sobre o conteúdo —
- * as rotas-irmãs (foto de usuário, documentos) já checam magic-bytes; o logo precisa do mesmo.
- * MIME fora de jpeg/png/webp devolve `false` (fail-closed) — e isso é inalcançável hoje, porque
- * `ALLOWED_MIME` barra antes, no começo do use case. A ordem importa: ver a nota abaixo.
+ * content-type spoofing (CWE-434).
  */
-// ⚠️ O `default` é fail-CLOSED de propósito, e só PODE ser porque aqui a allowlist roda ANTES
-// (`ALLOWED_MIME`, na entrada do use case). O perigo não é o código de hoje: é o dia em que
-// alguém acrescentar um MIME à allowlist e esquecer a assinatura — com `return true`, aquele
-// MIME passaria a aceitar conteúdo falsificado em silêncio (CWE-434, exatamente o defeito que
-// esta função veio corrigir). Fail-closed troca isso por um 422 visível no primeiro upload.
-//
-// A função irmã em `auth/adapters/http/photo-upload.ts` é fail-OPEN, e está certa em ser: lá o
-// magic-byte roda na borda e a allowlist só no use case, então fechar o default trocaria o
-// código de erro da API. Alinhar as duas exige alinhar a ORDEM primeiro.
-// eslint-disable-next-line @typescript-eslint/prefer-readonly-parameter-types
 const imageMagicBytesMatch = (mimeType: string, bytes: Uint8Array): boolean => {
   switch (mimeType) {
     case 'image/jpeg':
@@ -57,7 +42,6 @@ const imageMagicBytesMatch = (mimeType: string, bytes: Uint8Array): boolean => {
   }
 };
 
-// Key determinística: um logo por programa; troca sobrescreve (idempotente).
 const logoKey = (programId: string): string => `programs/${programId}/logo`;
 
 type Deps = Readonly<{ programRepo: ProgramRepository; storage: LogoStorage; clock: Clock }>;
@@ -80,13 +64,9 @@ export type UploadProgramLogoError =
 
 export type UploadProgramLogoOutput = Readonly<{ program: ProgramAggregate; event: ProgramEvent }>;
 
-// validar id → validar mime/tamanho → fetch (404) → storage.upload → setLogo → save.
-// O upload precede o save: se o storage falhar, o agregado não referencia objeto inexistente.
 export const uploadProgramLogo =
   (deps: Deps) =>
   async (
-    // cmd.bytes é Uint8Array (sem variant readonly nativo); o use case não muta os bytes.
-    // eslint-disable-next-line @typescript-eslint/prefer-readonly-parameter-types
     cmd: UploadProgramLogoCommand,
   ): Promise<Result<UploadProgramLogoOutput, UploadProgramLogoError>> => {
     const id = ProgramId.rehydrate(cmd.programId);

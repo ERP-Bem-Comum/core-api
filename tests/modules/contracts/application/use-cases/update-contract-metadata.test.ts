@@ -1,14 +1,3 @@
-/**
- * CONTRACTS-PATCH-METADATA-HTTP — W0 (RED) — use-case updateContractMetadata.
- *
- * Aplica patch de metadados de cadastro (title/objective/observations/email/telephone)
- * sobre o agregado via `updateContract` (intra-variante). Não toca campos imutáveis
- * (valor/período/datas/sequentialNumber — barrados na borda). Contrato inexistente →
- * `contract-not-found` (modelo RBAC puro, sem ownership por tenant).
- *
- * RED por inexistência: `update-contract-metadata.ts` não existe.
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 
@@ -22,7 +11,7 @@ const CONTRACT_ID = '11111111-1111-4111-8111-111111111111';
 
 const setup = async () => {
   const { repo } = InMemoryContractRepository();
-  await repo.save(buildContract({ id: CONTRACT_ID }), []);
+  await repo.create(buildContract({ id: CONTRACT_ID }), []);
   return updateContractMetadata({ contractRepo: repo });
 };
 
@@ -43,7 +32,7 @@ describe('updateContractMetadata', () => {
 
   it('persiste a alteração (findById reflete)', async () => {
     const { repo } = InMemoryContractRepository();
-    await repo.save(buildContract({ id: CONTRACT_ID }), []);
+    await repo.create(buildContract({ id: CONTRACT_ID }), []);
     const uc = updateContractMetadata({ contractRepo: repo });
     await uc({ contractId: CONTRACT_ID, patch: { telephone: '+55 11 99999-0000' } });
 

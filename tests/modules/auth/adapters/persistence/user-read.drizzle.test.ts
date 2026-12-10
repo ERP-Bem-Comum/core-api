@@ -1,16 +1,3 @@
-/**
- * FIN-RECON-EXECUTOR-NAME (#207) — CA5 (integração): AuthUserReadPort.getUserName (Drizzle/MySQL).
- *
- * Read port read-only do nome de usuário, consumido cross-módulo (financial, ADR-0006/0032) para
- * compor `reconciledByName`/`closedByName` sem `user:read`. Valida contra MySQL 8.4 real:
- *   - id existente com nome → ok({ id, name });
- *   - id existente sem nome (auth_user.name nullable) → ok({ id, name: null });
- *   - id inexistente → ok(null).
- *
- * GATE: só roda com `MYSQL_INTEGRATION=1` (ver package.json §test:integration:auth). Sem o gate,
- * o arquivo apenas registra o skip e não toca Docker/MySQL.
- */
-
 import { describe, it, before, after, beforeEach } from 'node:test';
 import { strict as assert } from 'node:assert';
 import process from 'node:process';
@@ -49,9 +36,9 @@ const mkUser = (id: User.User['id'], email: string, name: string | null) => {
 };
 
 const seed = async (repo: UserRepository): Promise<void> => {
-  const named = await repo.save(mkUser(NAMED_ID, 'named@x.com', 'João Conciliador'));
+  const named = await repo.create(mkUser(NAMED_ID, 'named@x.com', 'João Conciliador'));
   if (!named.ok) throw new Error(`seed named: ${named.error}`);
-  const unnamed = await repo.save(mkUser(UNNAMED_ID, 'unnamed@x.com', null));
+  const unnamed = await repo.create(mkUser(UNNAMED_ID, 'unnamed@x.com', null));
   if (!unnamed.ok) throw new Error(`seed unnamed: ${unnamed.error}`);
 };
 

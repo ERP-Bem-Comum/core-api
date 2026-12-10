@@ -1,12 +1,3 @@
-/**
- * CTR-NODE-CORRELATION-ALS — W0 (RED)
- *
- * Cobre CA1, CA2, CA3 do ticket.
- *
- * Estado W0: RED — `src/shared/observability/correlation.ts` não existe →
- *   import falha com ERR_MODULE_NOT_FOUND.
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 
@@ -27,7 +18,6 @@ describe('correlation (AsyncLocalStorage)', () => {
       await Promise.resolve();
       assert.equal(currentCorrelationId(), 'abc');
     });
-    // escopo encerrado → volta a undefined
     assert.equal(currentCorrelationId(), undefined);
   });
 

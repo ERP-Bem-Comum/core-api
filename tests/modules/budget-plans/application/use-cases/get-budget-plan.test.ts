@@ -1,11 +1,3 @@
-/**
- * BGP-PLAN-CRUD — W0 (RED) — use case getBudgetPlan (issue #315, CA4).
- *
- * Detalhe = cabeçalho + orçamentos por Rede (1 por parceiro) + totalInCents
- * (soma dos budgets). Budgets são semeados via domínio+repo — a criação de
- * orçamento por HTTP é a Fatia 3 (#317).
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 import { isOk, isErr } from '#src/shared/index.ts';
@@ -75,8 +67,6 @@ describe('getBudgetPlan', () => {
     assert.equal(r.value.version, '1.0');
     assert.equal(r.value.programName, 'Ensino em Tempo Integral');
     assert.equal(r.value.budgets.length, 2);
-    // #458: total agora derivado dos lançamentos (bgp_budget_results); sem results semeados → 0.
-    // Coberto em plan-total.test.ts e budget-total-derived.routes.test.ts.
     assert.equal(r.value.totalInCents, 0);
 
     const kinds = r.value.budgets.map((b) => b.partner.kind).sort();

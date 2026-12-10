@@ -1,12 +1,3 @@
-/**
- * #255 (FIN-DETAIL-PAYEE-BANK) — dados bancários do favorecido no GET /documents/:id.
- *
- * Composição síncrona na borda (ADR-0032) lendo `partners/public-api` (ContractorReadPort).
- * Bancário/PIX existem só em Supplier → `payeeBank` resolve para payeeKind='supplier';
- * não-supplier / not-found / port ausente → `payeeBank: null` (degradação graciosa).
- * Driver memory; ContractorReadPort FAKE injetado; auth FAKE.
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 import type { preHandlerAsyncHookHandler } from 'fastify';
@@ -181,11 +172,6 @@ describe('financial/http — dados bancários do favorecido no GET /:id (#255)',
     }
   });
 
-  // #708/CA5 — decisão (b) da P.O.: os QUATRO `payeeKind` entram na VAN. Este caso afirmava o
-  // contrário até 08/2026 ("não-supplier → payeeBank null"), fixando uma degradação que nunca foi
-  // decisão: era a premissa "bancário/PIX só existem em Supplier" sobrevivendo à mudança do
-  // domínio. Um financiador com conta cadastrada aparecia sem dados bancários na tela, e não
-  // havia como distinguir cadastro ausente de leitura ausente.
   it('CA4: favorecido financier COM conta → payeeBank preenchido', async () => {
     const h = await buildWithPort(
       portReturning(null, {
@@ -207,8 +193,6 @@ describe('financial/http — dados bancários do favorecido no GET /:id (#255)',
       assert.deepEqual(body.payeeBank, {
         bankAccount: { bank: '341', agency: '1234-5', accountNumber: '99887', checkDigit: '6' },
         pixKey: null,
-        // A inscrição atravessa o bloco desde o Segmento J-52 (#891). Ela já vinha do port — o que
-        // faltava era o bloco projetá-la, e o pré-voo enxergá-la.
         document: '99999999000199',
       });
     } finally {
@@ -216,13 +200,6 @@ describe('financial/http — dados bancários do favorecido no GET /:id (#255)',
     }
   });
 
-  // Favorecido sem destino cadastrado continua devolvendo o bloco com os campos bancários nulos — o
-  // que distingue "não tem cadastro" de "não sei ler", que era exatamente o que se perdia antes.
-  //
-  // ⚠️ A INSCRIÇÃO VEM MESMO ASSIM, e é o caso de negócio do boleto: quem paga por boleto não usa
-  // agência nem conta — o dinheiro segue o código de barras —, e o que o Segmento J-52 exige é QUEM
-  // É (#891). Zerar a inscrição junto com o resto faria o pré-voo recusar justamente o favorecido
-  // cujo cadastro está completo para a rota que ele usa.
   it('CA5: favorecido financier SEM destino → bloco presente, campos nulos', async () => {
     const h = await buildWithPort(
       portReturning(null, {

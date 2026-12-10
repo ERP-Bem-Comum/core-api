@@ -1,14 +1,3 @@
-/**
- * CTR-HTTP-DOCUMENT-CONTENT — W0/W1 — use case `getDocumentContent`.
- *
- * Sequência: validar contractId/documentId → carregar metadados (documentRepo) →
- * ownership (parentType Contract direto, ou Amendment via amendmentRepo) → ler bytes
- * (storage.getContent) → ok({ bytes, fileName, contentType }).
- *
- * Erros: 'contract-id-invalid', 'document-id-invalid', 'document-not-found',
- * 'document-not-owned', erros de storage propagados.
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 
@@ -76,11 +65,7 @@ const buildDoc = (
     'document',
   ).document;
 
-/**
- * Mundo de teste: storage com bytes carregados + repos com metadados. Documento de
- * contrato (DOC_CONTRACT no contrato A) e de aditivo (DOC_AMENDMENT no aditivo A do
- * contrato A) já com bytes no storage.
- */
+/** Mundo de teste: storage com bytes carregados + repos com metadados. */
 const setupWorld = async () => {
   const storage = createInMemoryDocumentStorage();
   const { repo: documentRepo } = InMemoryDocumentRepository();
@@ -103,7 +88,6 @@ const setupWorld = async () => {
   fromOk(await documentRepo.save(contractDoc, []), 'save contractDoc');
   fromOk(await documentRepo.save(amendmentDoc, []), 'save amendmentDoc');
 
-  // Aditivo A pertence ao contrato A.
   const amendment = fromOk(
     Amendment.create({
       id: fromOk(AmendmentId.rehydrate(AMEND_A), 'amendId'),
@@ -115,12 +99,10 @@ const setupWorld = async () => {
     }),
     'amendment.create',
   ).amendment;
-  fromOk(await amendmentRepo.save(amendment, []), 'save amendment');
+  fromOk(await amendmentRepo.create(amendment, []), 'save amendment');
 
   return { deps: { documentRepo, amendmentRepo, storage } };
 };
-
-// ─── sucesso ─────────────────────────────────────────────────────────────────
 
 describe('getDocumentContent — sucesso', () => {
   it('documento de contrato: retorna bytes + fileName + contentType', async () => {
@@ -148,8 +130,6 @@ describe('getDocumentContent — sucesso', () => {
   });
 });
 
-// ─── ownership ───────────────────────────────────────────────────────────────
-
 describe('getDocumentContent — ownership (document-not-owned)', () => {
   it('documento de contrato acessado via outro contrato -> document-not-owned', async () => {
     const { deps } = await setupWorld();
@@ -171,8 +151,6 @@ describe('getDocumentContent — ownership (document-not-owned)', () => {
     if (!r.ok) assert.equal(r.error, 'document-not-owned');
   });
 });
-
-// ─── erros de validação / not-found ──────────────────────────────────────────
 
 describe('getDocumentContent — validação e not-found', () => {
   it('contractId inválido -> contract-id-invalid', async () => {

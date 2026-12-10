@@ -1,13 +1,3 @@
-/**
- * CORE-MIGRATE-JOB — Slice A — Wave W0 (RED)
- *
- * Orquestrador puro `runMigrations`: recebe a lista de migradores de módulo e a
- * connection string, aplica em ordem determinística, fail-fast na 1ª falha.
- * Testável sem DB (fakes recordam a ordem de chamada).
- *
- * RED esperado: `src/jobs/migrate/migrate.ts` ainda não existe.
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 

@@ -1,22 +1,3 @@
-/**
- * REPORTS-REALIZED-ENDPOINT (S6 do epico #502) — W0 RED · Frente A (ajuste OR na fatia 1).
- *
- * Pina a DECISAO DA P.O.: `listPlannedAmounts` com `partnerStateRef` E `partnerMunicipalityRef`
- * juntos deve SOMAR as DUAS Redes (OR no ON do LEFT JOIN), em vez de zerar. Hoje o adapter empurra
- * as duas condicoes como AND no ON -> nenhuma linha de `bgp_budgets` casa (uma Rede e estadual XOR
- * municipal) -> a soma sai ZERO. Este teste falha contra o impl atual (AND) e fica verde quando o
- * W1 troca o ON para `(kind='state' AND ref=?) OR (kind='municipality' AND ref=?)`.
- *
- * Um filtro SO (estado, ou municipio) continua como esta (a fatia 1 ja cobre isso no port test).
- * A grade de 12 meses e o boot-scoped ficam intactos: o OR vive no ON, NUNCA no WHERE (no WHERE
- * apagaria os meses zerados — CA3 da fatia 1).
- *
- * GATED (opt-in MYSQL_INTEGRATION=1, #500). No `pnpm test` PURO o bloco e inerte (nao ha Docker);
- * a RED efetiva desta frente so aparece contra MySQL real. Documentado como nao-executado ate #500.
- *
- * ASCII puro. Codigo EN, comentarios PT-BR.
- */
-
 import { describe, it, before, after, beforeEach } from 'node:test';
 import { strict as assert } from 'node:assert';
 import { randomUUID } from 'node:crypto';
@@ -92,7 +73,6 @@ if (integrationEnabled()) {
       createdAt: at,
       updatedAt: at,
       updatedBy: null,
-      legacyId: null,
     });
     await db.insert(s.costCenters).values({
       id: costCenterId,
@@ -100,14 +80,12 @@ if (integrationEnabled()) {
       name: 'Centro OR',
       direction: 'A PAGAR',
       active: true,
-      legacyId: null,
     });
     await db.insert(s.categories).values({
       id: categoryId,
       costCenterId,
       name: 'Categoria OR',
       active: true,
-      legacyId: null,
     });
     await db.insert(s.subcategories).values({
       id: fx.subId,
@@ -115,7 +93,6 @@ if (integrationEnabled()) {
       name: 'Subcategoria OR',
       launchType: 'IPCA',
       active: true,
-      legacyId: null,
     });
     await db.insert(s.budgets).values([
       {
@@ -123,14 +100,12 @@ if (integrationEnabled()) {
         budgetPlanId: fx.planId,
         partnerKind: 'state',
         partnerRef: fx.stateRef,
-        legacyId: null,
       },
       {
         id: fx.municipalityBudgetId,
         budgetPlanId: fx.planId,
         partnerKind: 'municipality',
         partnerRef: fx.municipalityRef,
-        legacyId: null,
       },
     ]);
     return fx;
@@ -149,7 +124,6 @@ if (integrationEnabled()) {
       month,
       model: 'IPCA',
       valueCents,
-      legacyId: null,
     });
   };
 

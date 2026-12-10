@@ -5,7 +5,6 @@ import type {
   ParseError,
 } from '../../application/ports/bank-statement-parser.ts';
 
-// Double de teste para camadas que dependem do parser (use-case/borda — #120), sem ler arquivo real.
 const CANNED: ParsedStatement = {
   periodStart: new Date('2024-05-01T00:00:00.000Z'),
   periodEnd: new Date('2024-05-31T00:00:00.000Z'),

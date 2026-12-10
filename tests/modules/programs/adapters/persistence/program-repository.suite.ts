@@ -42,12 +42,77 @@ export const runProgramRepositoryContract = (label: string, factory: ProgramRepo
         ...over,
       });
       assert.ok(isOk(created));
-      const saved = await repo.save(created.value.program, [created.value.event]);
+      const saved = await repo.create(created.value.program, [created.value.event]);
       assert.ok(isOk(saved));
       return created.value.program;
     };
 
-    it('save + findById faz round-trip dos campos', async () => {
+    it('create com id já gravado é recusado e não altera o existente', async () => {
+      const original = await saveNew({ sigla: 'AA', name: 'Original' });
+      const twin = Program.create({
+        id: original.id,
+        programNumber: 99,
+        name: 'Gêmeo',
+        sigla: 'ZZ',
+        director: null,
+        generalCharacteristics: null,
+        logoKey: null,
+        now: NOW,
+      });
+      assert.ok(isOk(twin));
+      const refused = await repo.create(twin.value.program, [twin.value.event]);
+      assert.deepEqual(refused, { ok: false, error: 'program-repo-conflict' });
+      const found = await repo.findById(original.id);
+      assert.ok(isOk(found));
+      assert.equal(found.value?.name, 'Original');
+      const all = await repo.listPaged({ page: 1, limit: 50, order: 'ASC' });
+      assert.ok(isOk(all));
+      assert.equal(all.value.total, 1);
+    });
+
+    it('create com sigla de outro programa é recusado e não grava', async () => {
+      await saveNew({ sigla: 'AA' });
+      const clash = Program.create({
+        id: ProgramId.generate(),
+        programNumber: 99,
+        name: 'Outro',
+        sigla: 'AA',
+        director: null,
+        generalCharacteristics: null,
+        logoKey: null,
+        now: NOW,
+      });
+      assert.ok(isOk(clash));
+      const refused = await repo.create(clash.value.program, [clash.value.event]);
+      assert.deepEqual(refused, { ok: false, error: 'program-repo-conflict' });
+      const all = await repo.listPaged({ page: 1, limit: 50, order: 'ASC' });
+      assert.ok(isOk(all));
+      assert.equal(all.value.total, 1);
+    });
+
+    it('save de id nunca criado devolve program-not-found e não grava', async () => {
+      const ghost = Program.create({
+        id: ProgramId.generate(),
+        programNumber: 1,
+        name: 'Fantasma',
+        sigla: 'GH',
+        director: null,
+        generalCharacteristics: null,
+        logoKey: null,
+        now: NOW,
+      });
+      assert.ok(isOk(ghost));
+      const refused = await repo.save(ghost.value.program, [ghost.value.event]);
+      assert.deepEqual(refused, { ok: false, error: 'program-not-found' });
+      const found = await repo.findById(ghost.value.program.id);
+      assert.ok(isOk(found));
+      assert.equal(found.value, null);
+      const all = await repo.listPaged({ page: 1, limit: 50, order: 'ASC' });
+      assert.ok(isOk(all));
+      assert.equal(all.value.total, 0);
+    });
+
+    it('create + findById faz round-trip dos campos', async () => {
       const p = await saveNew({ name: 'Programa EPV', sigla: 'EPV', director: 'Vinicius' });
       const found = await repo.findById(p.id);
       assert.ok(isOk(found));
@@ -111,7 +176,7 @@ export const runProgramRepositoryContract = (label: string, factory: ProgramRepo
       assert.equal(inativos.value.items[0]?.status, 'INATIVO');
     });
 
-    it('save por id existente faz upsert (substitui, nao duplica)', async () => {
+    it('save por id existente atualiza (substitui, nao duplica)', async () => {
       const p = await saveNew({ sigla: 'AA', name: 'Antes' });
       const upd = Program.update(
         p,

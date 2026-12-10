@@ -1,15 +1,3 @@
-/**
- * BGP-UPDATED-BY-AUDIT — W0 (RED) — issue #373.
- *
- * "Atualizado por" (updatedByRef) no plano: cada mutação do header grava o ator (req.userId, UUID v4).
- * Projetado no item de GET /budget-plans e nos filhos de GET /:id/children (D6).
- *
- * requireAuth FAKE injeta req.userId a partir do Bearer ("Bearer <userId>::<perms>"), permitindo
- * variar o ator por request (padrão dos testes http do financial).
- *
- * DEVE FALHAR: updatedByRef não existe em nenhuma camada ainda.
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 import type { preHandlerAsyncHookHandler } from 'fastify';
@@ -23,7 +11,6 @@ import { BUDGET_PLAN_PERMISSION } from '#src/modules/budget-plans/public-api/per
 
 const PROGRAM_ETI_REF = '11111111-1111-4111-8111-111111111111';
 const STATE_CE = 'CE';
-// Atores (UUID v4 válidos — o UserRef exige v4).
 const USER_A = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 const USER_B = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
 const USER_C = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc';

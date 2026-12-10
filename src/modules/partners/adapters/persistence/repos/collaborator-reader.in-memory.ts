@@ -1,10 +1,3 @@
-/**
- * Adapter InMemory do `CollaboratorReader` (módulo partners) — teste/CLI.
- *
- * Store semeável de read-records (`Map<CollaboratorId, CollaboratorReadRecord>`). Espelha
- * o adapter Drizzle: `getById` por id, ausente → ok(null).
- */
-
 import { ok } from '#src/shared/primitives/result.ts';
 import type {
   CollaboratorReader,

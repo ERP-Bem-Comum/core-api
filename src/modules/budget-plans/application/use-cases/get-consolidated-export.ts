@@ -17,8 +17,6 @@ export type GetConsolidatedExportError =
   | BudgetPlanRepositoryError
   | PlanExportLoadError;
 
-// CA2 — seções de export de TODAS as raízes aprovadas do ano (opcionalmente de um programa). O
-// adapter HTTP concatena as linhas de CSV; consolidado = concatenação, sem linha de total.
 export const getConsolidatedExport =
   (deps: PlanExportDeps) =>
   async (

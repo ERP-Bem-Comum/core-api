@@ -1,11 +1,3 @@
-/**
- * FIN-PAYABLE-COUNTS — W0 (RED) — #536: contagem agregada por status num endpoint só.
- *
- * O grid de Contas a Pagar conta por chip disparando ~6 queries (pageSize=1 só p/ o `total`).
- * `GET /financial/payable-titles/counts` troca por 1: `{ total, draft, byStatus }`. RED por 404
- * (rota inexistente). Cobre CA1 (total/byStatus), CA2 (draft), CA3 (filtro), CA4 (gate).
- */
-
 import { describe, it, before, after } from 'node:test';
 import { strict as assert } from 'node:assert';
 import type { preHandlerAsyncHookHandler } from 'fastify';
@@ -49,7 +41,7 @@ const openBody = (overrides: Record<string, unknown> = {}) => ({
   supplierRef: SUP_A,
   paymentMethod: 'PIX',
   grossValueCents: '100000',
-  retentions: [], // sem retenção → 1 título (pai) só
+  retentions: [],
   registeredTaxes: [],
   dueDate: '2026-12-31',
   asDraft: false,
@@ -78,7 +70,6 @@ before(async () => {
     },
   };
 
-  // Seed: 2 títulos Open (fornecedores distintos) + 1 rascunho (SUP_A).
   const post = (body: Record<string, unknown>) =>
     handle.app.inject({
       method: 'POST',
@@ -130,7 +121,7 @@ describe('FIN-PAYABLE-COUNTS — GET /payable-titles/counts (#536)', () => {
     const c = (await getCounts(`?supplierRef=${SUP_A}`)).json() as Counts;
     assert.equal(c.total, 1);
     assert.equal(c.byStatus['Open'], 1);
-    assert.equal(c.draft, 1); // o rascunho é do SUP_A
+    assert.equal(c.draft, 1);
   });
 
   it('CA4 — gate: 401 sem token, 403 sem fiscal-document:read', async () => {
@@ -141,5 +132,96 @@ describe('FIN-PAYABLE-COUNTS — GET /payable-titles/counts (#536)', () => {
     assert.equal(noToken.statusCode, 401);
     const noPerm = await getCounts('', PLAIN);
     assert.equal(noPerm.statusCode, 403);
+  });
+});
+
+const SUP_C = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc';
+
+describe('FIN-PAYABLE-COUNTS — filtro por emissão (issuedFrom/issuedTo)', () => {
+  it('counts.total == total da lista com o mesmo filtro; sem emissão (NULL) excluído', async () => {
+    const post = async (body: Record<string, unknown>) => {
+      const res = await handle.app.inject({
+        method: 'POST',
+        url: '/api/v2/financial/documents',
+        headers: { authorization: `Bearer ${WRITER}` },
+        payload: body,
+      });
+      assert.equal(res.statusCode, 201, res.body);
+    };
+    await post(
+      openBody({
+        documentNumber: 'C-EARLY',
+        supplierRef: SUP_C,
+        issueDate: '2026-03-10',
+        grossValueCents: '1000000',
+        retentions: [{ type: 'ISS', baseCents: '350000', rateBps: 1000, valueCents: '35000' }],
+      }),
+    );
+    await post(openBody({ documentNumber: 'C-LATE', supplierRef: SUP_C, issueDate: '2026-05-20' }));
+    await post(openBody({ documentNumber: 'C-NONE', supplierRef: SUP_C }));
+
+    const listTotal = async (query: string): Promise<number> => {
+      const res = await handle.app.inject({
+        method: 'GET',
+        url: `/api/v2/financial/payable-titles${query}`,
+        headers: { authorization: `Bearer ${WRITER}` },
+      });
+      assert.equal(res.statusCode, 200, res.body);
+      return (res.json() as { total: number }).total;
+    };
+
+    const cases: readonly [string, number][] = [
+      [`?supplierRef=${SUP_C}`, 4],
+      [`?supplierRef=${SUP_C}&issuedFrom=2026-04-01`, 1],
+      [`?supplierRef=${SUP_C}&issuedTo=2026-04-01`, 2],
+      [`?supplierRef=${SUP_C}&issuedFrom=2026-03-10&issuedTo=2026-05-20`, 3],
+      [`?supplierRef=${SUP_C}&issuedFrom=2026-06-01&issuedTo=2026-01-01`, 0],
+    ];
+    for (const [query, expected] of cases) {
+      const res = await getCounts(query);
+      assert.equal(res.statusCode, 200, res.body);
+      const c = res.json() as Counts;
+      assert.equal(c.total, expected, `counts.total para ${query}`);
+      assert.equal(c.total, await listTotal(query), `counts.total == lista.total para ${query}`);
+      const sum = Object.values(c.byStatus).reduce((a, b) => a + b, 0);
+      assert.equal(sum, c.total, `byStatus soma para total em ${query}`);
+    }
+  });
+
+  it('draft respeita issuedFrom/issuedTo; rascunho sem emissão excluído com o filtro ativo', async () => {
+    const SUP_D = 'dddddddd-dddd-4ddd-8ddd-dddddddddddd';
+    const postDraft = async (documentNumber: string, issueDate?: string) => {
+      const res = await handle.app.inject({
+        method: 'POST',
+        url: '/api/v2/financial/documents',
+        headers: { authorization: `Bearer ${WRITER}` },
+        payload: openBody({
+          documentNumber,
+          supplierRef: SUP_D,
+          asDraft: true,
+          dueDate: undefined,
+          ...(issueDate !== undefined ? { issueDate } : {}),
+        }),
+      });
+      assert.equal(res.statusCode, 201, res.body);
+    };
+    await postDraft('D-MAR', '2026-03-10');
+    await postDraft('D-MAY', '2026-05-20');
+    await postDraft('D-NONE');
+
+    const draftFor = async (query: string): Promise<number> => {
+      const res = await getCounts(`?supplierRef=${SUP_D}${query}`);
+      assert.equal(res.statusCode, 200, res.body);
+      return (res.json() as Counts).draft;
+    };
+    assert.equal(await draftFor(''), 3, 'sem filtro de emissão: todos os rascunhos');
+    assert.equal(await draftFor('&issuedFrom=2026-04-01'), 1, 'só D-MAY');
+    assert.equal(await draftFor('&issuedTo=2026-04-01'), 1, 'só D-MAR');
+    assert.equal(await draftFor('&issuedFrom=2026-03-10&issuedTo=2026-05-20'), 2, 'inclusivo');
+  });
+
+  it('issuedFrom/issuedTo em formato inválido → 400', async () => {
+    assert.equal((await getCounts('?issuedFrom=2026-13-45')).statusCode, 400);
+    assert.equal((await getCounts('?issuedTo=ontem')).statusCode, 400);
   });
 });

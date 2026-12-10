@@ -1,17 +1,3 @@
-/**
- * `describeEmailConfigError` — a mensagem de boot NOMEIA a variável culpada.
- *
- * O caso que originou a função: o `worker-email` imprimia só o `tag`
- * (`config de e-mail inválida (invalid-provider-config)`) e saía com 78. O `reason`, que carrega o
- * `field`, era descartado — e sob o overmind os outros quatro processos caem em cima da mensagem,
- * então o terminal fica cheio de `Interrupting...` e nenhuma pista. Dois boots seguidos em
- * 14/10/2026 só se resolveram com uma sonda que chamava `parseEmailConfig` à parte.
- *
- * O ADR-0068 justifica o fail-fast assim: "o processo não sobe E DIZ QUAL CAMPO FALTA — é o único
- * [modo de falha] que chega a quem tem a mão no problema". Sem o nome do campo, metade da política
- * não era cumprida.
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 
@@ -63,8 +49,6 @@ describe('describeEmailConfigError', () => {
   });
 
   it('NUNCA ecoa o valor de campo que pode ser credencial (CWE-532)', () => {
-    // `SMTP_PASS` e `SMTP_USER` só falham como `missing-env`, que carrega o NOME e nada mais.
-    // Esta asserção é a guarda: variante nova que traga `raw` de campo sensível quebra aqui.
     const msg = describeEmailConfigError({
       tag: 'invalid-provider-config',
       provider: 'smtp',

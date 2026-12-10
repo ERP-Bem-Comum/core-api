@@ -1,26 +1,3 @@
-/**
- * HTTP-EDGE-BOUNDARY — o Zod não sai da borda, e o shell não conhece domínio.
- *
- * Molde: tests/cleanup/*.test.ts (varrem o fonte e exigem um estado desejado).
- *
- * Duas invariantes que a própria `.claude/rules/http-edge.md` declarava manter "por disciplina",
- * dizendo com todas as letras que não havia lint que as barrasse:
- *
- * 1. **Zod só na borda.** Domínio e application nunca importam `zod`. O schema de borda descreve
- *    o CONTRATO HTTP — shape do envelope, serialização, OpenAPI. Regra de negócio se expressa em
- *    smart constructor e `Result`, que o compilador cobra. Um `z.object` dentro de um use case
- *    acopla a decisão de negócio ao framework de validação da borda, e a regra passa a mudar
- *    quando o contrato HTTP muda — que é exatamente o acoplamento que o ADR-0025/0027 evita.
- *
- * 2. **O shell transversal é agnóstico de domínio.** `src/shared/http/` hospeda `buildApp`, o
- *    error handler, o envelope e o `sendResult`; nenhuma rota, handler ou schema de feature vive
- *    ali (ADR-0028). Um import de `modules/` no shell inverte a direção — o transversal passaria a
- *    depender do específico, e subir a app exigiria carregar todos os módulos.
- *
- * O shell PODE importar `zod` (serializa resposta e gera OpenAPI); o que ele não pode é conhecer
- * módulo. São invariantes independentes, por isso duas asserções e não uma.
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 import { join } from 'node:path';

@@ -1,7 +1,6 @@
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 
-// W0 RED: o adapter nativo ainda não existe (value import → ERR_MODULE_NOT_FOUND em runtime).
 import { createNativePdfDocumentReader } from '#src/modules/financial/adapters/document-reader/native-pdf.ts';
 import {
   NFSE_NATIVE,
@@ -76,7 +75,6 @@ describe('financial/adapters/document-reader/native-pdf', () => {
     assert.equal(r.ok, true);
     if (!r.ok) return;
     assert.equal(r.value.type, 'Boleto');
-    // Sem parsear o ToUnicode o valor viria garbled/ausente; 123456 prova o caminho Identity-H.
     assert.equal(r.value.grossValue?.cents, BOLETO_IDENTITY_H.expected.grossValueCents);
   });
 
@@ -118,14 +116,12 @@ describe('financial/adapters/document-reader/native-pdf', () => {
     if (!garbage.ok) assert.equal(garbage.error, 'malformed-document');
   });
 
-  // --- Regressão de segurança (W2 — security-backend-expert) -------------------
-
   it('F1: parênteses sem fechar NÃO travam o tokenizer (O(n), termina < 2s)', async () => {
     const reader = createNativePdfDocumentReader();
     const start = performance.now();
     const r = await reader.read({ bytes: REDOS_UNBALANCED.bytes() });
     const elapsed = performance.now() - start;
-    assert.equal(r.ok, false); // sem campos fiscais reconhecíveis
+    assert.equal(r.ok, false);
     assert.ok(elapsed < 2000, `tokenizer levou ${elapsed.toFixed(0)}ms (esperado O(n) < 2s)`);
   });
 
@@ -151,7 +147,6 @@ describe('financial/adapters/document-reader/native-pdf', () => {
     if (!r.ok) assert.equal(r.error, 'source-too-large');
   });
 
-  // --- #386 Fatia 1: PDF real (TJ, reconstrução de linha, DANFE) ---------------
   it('CA1 (#386): operador TJ (array) → extrai texto e classifica (hoje scanned-unsupported)', async () => {
     const reader = createNativePdfDocumentReader();
     const exp = TJ_ARRAY_NFSE.expected;
@@ -169,7 +164,6 @@ describe('financial/adapters/document-reader/native-pdf', () => {
     assert.equal(r.ok, true, JSON.stringify(r));
     if (!r.ok) return;
     assert.equal(r.value.type, 'NFS-e');
-    // "Valor Tot"+"al: R$ 700,00" reconstruídos na mesma linha → gross casa.
     assert.equal(r.value.grossValue?.cents, FRAGMENTED_KEYWORD.expected.grossValueCents);
   });
 
@@ -188,24 +182,18 @@ describe('financial/adapters/document-reader/native-pdf', () => {
     const t0 = performance.now();
     const r = await reader.read({ bytes: PENDING_AMPLIFY.bytes() });
     const elapsed = performance.now() - t0;
-    // Sem o teto, 300k operandos acumulados explodiriam heap/tempo; com o teto, termina rápido.
     assert.ok(elapsed < 2000, `esperado < 2s, foi ${elapsed.toFixed(0)}ms`);
-    // Sem texto mostrado (nenhum Tj/TJ) → sem conteúdo útil.
     assert.equal(r.ok, false);
     if (!r.ok) assert.equal(r.error, 'scanned-unsupported');
   });
 
-  // --- #389: CMap /ToUnicode hostil não pode vazar RangeError pela borda do port ------
   it('#389: CMap /ToUnicode com codepoint > 0x10FFFF → Result (não vaza RangeError)', async () => {
     const reader = createNativePdfDocumentReader();
-    // Sem a guarda de faixa, parseToUnicode lançaria RangeError não capturado (CWE-248),
-    // que atravessa readNative → read e falsifica o contrato "reader só devolve Result".
     const r = await reader.read({ bytes: HOSTILE_TOUNICODE.bytes() });
     assert.equal(r.ok, false);
     if (!r.ok) assert.equal(r.error, 'scanned-unsupported');
   });
 
-  // --- #388 2a: stream FlateDecode com /Length errado/truncado (PDFsharp) ------------
   it('#388 2a: /Length Flate curto → recupera via endstream recovery e classifica (hoje malformed)', async () => {
     const reader = createNativePdfDocumentReader();
     const exp = SHORT_LENGTH_FLATE.expected;
@@ -236,7 +224,6 @@ describe('financial/adapters/document-reader/native-pdf', () => {
     assert.equal(r.value.grossValue?.cents, TRUNCATED_DEFLATE.expected.grossValueCents);
   });
 
-  // --- #388 2b: fragmentação Td/Tj quebra token hifenizado (NFS-e → NFS- e) --------
   it('#388 2b: token hifenizado fragmentado por Td ty=0 → reconstrói e classifica (hoje malformed)', async () => {
     const reader = createNativePdfDocumentReader();
     const exp = FRAGMENTED_HYPHEN.expected;
@@ -248,7 +235,6 @@ describe('financial/adapters/document-reader/native-pdf', () => {
     assert.equal(r.value.grossValue?.cents, exp.grossValueCents);
   });
 
-  // --- #388 2c: múltiplas fontes Type0, cada uma com seu CMap /ToUnicode ------------
   it('#388 2c: 2 fontes Type0 (CMaps distintos) → mescla CMaps e classifica (hoje malformed)', async () => {
     const reader = createNativePdfDocumentReader();
     const exp = MULTI_FONT_TYPE0.expected;
@@ -261,7 +247,6 @@ describe('financial/adapters/document-reader/native-pdf', () => {
 
   it('#388 2c: CMaps colidem (código→char diferente) → fail-closed dropa, não inventa tipo (#62)', async () => {
     const reader = createNativePdfDocumentReader();
-    // Sob "último vence" viraria "BOLETO" (Boleto falso). Fail-closed dropa o código ambíguo → "BOLET".
     const r = await reader.read({ bytes: COLLIDING_CMAP.bytes() });
     assert.equal(r.ok, false);
   });

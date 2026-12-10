@@ -30,8 +30,6 @@ export type UpdateProgramOutput = Readonly<{ program: ProgramAggregate; event: P
 
 type Deps = Readonly<{ programRepo: ProgramRepository; clock: Clock }>;
 
-// rehydrate id → findById → Program.update (revalida + optimistic-lock) → checa
-// duplicidade de sigla contra OUTRO programa → save.
 export const updateProgram =
   (deps: Deps) =>
   async (cmd: UpdateProgramCommand): Promise<Result<UpdateProgramOutput, UpdateProgramError>> => {

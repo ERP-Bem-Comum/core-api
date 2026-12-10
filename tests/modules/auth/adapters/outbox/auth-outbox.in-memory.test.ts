@@ -1,11 +1,3 @@
-/**
- * AUTH-DOMAIN-OUTBOX — W0 (RED) — adapter InMemory do outbox de eventos de dominio do auth.
- *
- * Espelha partners/adapters/outbox/outbox.in-memory.ts (GENERICO: append recebe OutboxMessage[]).
- * Cobre CA1 (forma da row) + CA7 (payload autocontido). DEVE FALHAR em W0: o adapter
- * InMemoryAuthOutbox e o port OutboxPort do auth ainda nao existem. ASCII puro.
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 
@@ -24,11 +16,8 @@ const msg = (over: Partial<OutboxMessage> = {}): OutboxMessage => ({
 
 describe('InMemoryAuthOutbox (AUTH-DOMAIN-OUTBOX)', () => {
   it('append grava a mensagem como row pendente (processed_at null, attempts 0, schema_version 1)', async () => {
-    // Arrange
     const outbox = InMemoryAuthOutbox();
-    // Act
     const r = await outbox.port.append([msg()]);
-    // Assert
     assert.equal(r.ok, true);
     const rows = outbox.all();
     assert.equal(rows.length, 1);
@@ -39,23 +28,17 @@ describe('InMemoryAuthOutbox (AUTH-DOMAIN-OUTBOX)', () => {
   });
 
   it('payload e autocontido (destinatario + link) e nao e logado', async () => {
-    // Arrange
     const outbox = InMemoryAuthOutbox();
-    // Act
     await outbox.port.append([msg()]);
-    // Assert
     const payload = JSON.parse(outbox.all()[0]?.payload ?? '{}') as Record<string, unknown>;
     assert.equal(payload['email'], 'user@example.com');
     assert.equal(payload['resetUrl'], 'https://app/reset?token=x');
   });
 
   it('rejeita eventId duplicado (espelha PK do banco)', async () => {
-    // Arrange
     const outbox = InMemoryAuthOutbox();
     await outbox.port.append([msg()]);
-    // Act
     const dup = await outbox.port.append([msg()]);
-    // Assert
     assert.equal(dup.ok, false);
   });
 });

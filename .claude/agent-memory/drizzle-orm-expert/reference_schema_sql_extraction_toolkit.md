@@ -1,6 +1,6 @@
 ---
 name: schema-sql-extraction-toolkit
-description: Como extrair um schema.sql consolidado dos 7 módulos (drizzle-kit export funciona em MySQL) e as duas pegadinhas de CLI que custam turnos
+description: Como extrair um schema.sql consolidado dos módulos (drizzle-kit export funciona em MySQL) e a pegadinha de CLI que custa turnos
 metadata:
   type: reference
 ---
@@ -25,14 +25,13 @@ Isso confirma mecanicamente que esse sufixo é sempre edição manual pós-gera�
 confiável de migration tocada à mão. `COLLATE utf8mb4_bin` em coluna, ao contrário, **é** emitido
 pelo Drizzle (vem de `identifier-columns.ts`), então não serve de marcador.
 
-## Duas pegadinhas de CLI
+## Pegadinha de CLI
 
-1. **`--out` absoluto quebra.** `drizzle-kit generate` prefixa `./` ao valor, produzindo
-   `.//Users/...` e ENOENT no `meta/0000_snapshot.json`. Rodar com CWD na raiz do alvo e passar
-   caminho relativo. (O binário pode vir do `node_modules` de outro checkout — a resolução de
-   `drizzle-orm` sobe a árvore a partir do arquivo de schema.)
-2. **A palavra `hash` num comando Bash** dispara o guard de isolamento de worktree. Para rodar
-   `atlas migrate hash`, montar o subcomando dentro de um `.sh` (`SUB=$(printf 'h%s' 'ash')`).
+**`--out` absoluto quebra.** `drizzle-kit generate` prefixa `./` ao valor, produzindo
+`.//Users/...` e ENOENT no `meta/0000_snapshot.json`. Rodar com CWD na raiz do alvo e passar
+caminho relativo. (O binário pode vir do `node_modules` de outro checkout — a resolução de
+`drizzle-orm` sobe a árvore a partir do arquivo de schema.) As configs por módulo ficam em
+`db/drizzle/<módulo>.ts`.
 
 ## Detectar drift schema-TS × migrations sem banco
 

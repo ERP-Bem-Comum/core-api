@@ -1,6 +1,3 @@
-// BDG-BUDGET-CALC (#317) — W0/W1 RED. Entidade BudgetResult: compõe o guard de modelo
-// (ensureMatchesLaunchType) + o cálculo (calculate) num smart constructor. Regra de negócio
-// no domínio (application só orquestra) — application.md §"if de negócio mora no domain".
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 
@@ -10,9 +7,6 @@ import * as BudgetId from '#src/modules/budget-plans/domain/shared/budget-id.ts'
 import * as SubcategoryId from '#src/modules/budget-plans/domain/cost-structure/subcategory-id.ts';
 import * as ExerciseMonth from '#src/modules/budget-plans/domain/shared/exercise-month.ts';
 
-// BGP-MONTH-PERSIST (#413): o mês entra no agregado. O VO já tem suíte própria
-// (exercise-month.test.ts) — aqui interessa o agregado carregar a dimensão. O throw é de
-// fixture inválida, não do domínio (permitido em tests/** — .claude/rules/testing.md).
 const month = (raw: number) => {
   const m = ExerciseMonth.parse(raw);
   if (!m.ok) throw new Error(`fixture inválida: mês ${raw}`);
@@ -63,7 +57,6 @@ describe('BudgetResult — dimensão mês (#413, CA6/CA7)', () => {
     if (r.ok) assert.equal(r.value.month, 3);
   });
 
-  // A identidade de negócio passa a ser (budgetId, subcategoryId, MÊS) — é o que a UNIQUE protege.
   it('mesma conta em meses diferentes → resultados distintos, valores independentes (CA7)', () => {
     const budgetId = BudgetId.generate();
     const subcategoryId = SubcategoryId.generate();
@@ -96,7 +89,6 @@ describe('BudgetResult — dimensão mês (#413, CA6/CA7)', () => {
     assert.equal(abril.value.value.cents, 250000);
   });
 
-  // "o mensal é a ENTRADA; o anual é o RESULTADO" (P.O., #454). Prova dela: 3.670,92 × 12.
   it('12 meses com o mesmo valor somam o anual (3.670,92 × 12 = 44.051,04)', () => {
     const budgetId = BudgetId.generate();
     const subcategoryId = SubcategoryId.generate();

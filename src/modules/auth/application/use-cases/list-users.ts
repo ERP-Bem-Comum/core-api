@@ -1,11 +1,3 @@
-/**
- * listUsers - use case do modulo auth (spec 005, US1): lista usuarios com paginacao/busca/filtro.
- *
- * Imperative shell fino: valida/normaliza a entrada e delega ao port de leitura UserQuery.
- * pageSize ∈ {5,10,25} (espelha o legado, FR-001); page >= 1. search trimado; vazio = sem busca.
- * Result na borda, sem throw. ASCII puro.
- */
-
 import { type Result, err } from '#src/shared/primitives/result.ts';
 import type {
   UserQuery,

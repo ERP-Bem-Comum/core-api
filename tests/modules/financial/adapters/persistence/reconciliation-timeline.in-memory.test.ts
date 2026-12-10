@@ -1,7 +1,3 @@
-// #406 — conciliar e desfazer a conciliação deixam marco na trilha do TÍTULO (in-memory).
-//
-// Paridade com o adapter Drizzle (provado contra MySQL em `reconciliation-repository.drizzle-mysql`):
-// uma entry por título, status anterior e seguinte, autor do agregado, motivo no desfazimento.
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 

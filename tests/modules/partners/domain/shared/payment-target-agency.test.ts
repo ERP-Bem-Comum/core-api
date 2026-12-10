@@ -1,10 +1,3 @@
-/**
- * PAR-PARTNER-BANK-PIX (US1). Validação de `agency` no VO compartilhado `domain/shared/payment-target.ts`.
- *
- * `createBankAccount` valida o formato de agência (4 dígitos + DV opcional) → `invalid-bank-agency`.
- * A regra é compartilhada pelos 4 tipos de parceiro (Supplier, Act, Financier, Collaborator).
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 

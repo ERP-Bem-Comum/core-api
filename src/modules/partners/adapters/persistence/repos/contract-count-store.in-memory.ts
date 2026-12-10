@@ -1,10 +1,3 @@
-/**
- * Adapter InMemory de `ContractCountStore` (US6b). `Map<contractorRef, count>` + `Set<eventId>`
- * de aplicados (idempotência por eventId — single-thread torna o dedup atômico por construção).
- * Serve testes/CLI e o driver memory do worker. `seed` pré-popula contagens (driver memory da
- * borda HTTP, #105). ASCII puro.
- */
-
 import { ok } from '#src/shared/primitives/result.ts';
 import type { ContractCountStore } from '#src/modules/partners/application/ports/contract-count-store.ts';
 
@@ -16,14 +9,14 @@ export const makeInMemoryContractCountStore = (
 
   return {
     applyDelta: async ({ contractorRef, delta, eventId }) => {
-      if (applied.has(eventId)) return ok(undefined); // dedup: evento já processado
+      if (applied.has(eventId)) return ok(undefined);
       applied.add(eventId);
       counts.set(contractorRef, (counts.get(contractorRef) ?? 0) + delta);
       return ok(undefined);
     },
     getCount: async (contractorRef) => ok(counts.get(contractorRef) ?? 0),
     setCount: async ({ contractorRef, activeCount }) => {
-      counts.set(contractorRef, activeCount); // absoluto: sobrescreve (idempotente, reconcilia drift)
+      counts.set(contractorRef, activeCount);
       return ok(undefined);
     },
     getCounts: async (contractorRefs) => {

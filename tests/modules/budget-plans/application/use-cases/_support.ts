@@ -1,6 +1,6 @@
 import { strict as assert } from 'node:assert';
 import type { Clock } from '#src/shared/ports/clock.ts';
-import * as PlainDate from '#src/shared/kernel/plain-date.ts';
+import { ClockFixed } from '#src/shared/adapters/clock-fixed.ts';
 import { isOk } from '#src/shared/index.ts';
 import { InMemoryBudgetPlanRepository } from '#src/modules/budget-plans/adapters/persistence/repos/budget-plan-repository.in-memory.ts';
 import { InMemoryBudgetResultRepository } from '#src/modules/budget-plans/adapters/persistence/repos/budget-result-repository.in-memory.ts';
@@ -18,7 +18,7 @@ import { createBudgetPlan } from '#src/modules/budget-plans/application/use-case
 
 export const NOW = new Date('2026-07-02T12:00:00.000Z');
 
-export const clock: Clock = { now: () => NOW, today: () => PlainDate.fromDate(NOW) };
+export const clock: Clock = ClockFixed(NOW);
 
 export const PROGRAM_ETI_REF = '11111111-1111-4111-8111-111111111111';
 export const PROGRAM_PARC_REF = '22222222-2222-4222-8222-222222222222';
@@ -26,7 +26,6 @@ export const PROGRAM_INACTIVE_REF = '33333333-3333-4333-8333-333333333333';
 export const PROGRAM_UNKNOWN_REF = '99999999-9999-4999-8999-999999999999';
 export const STATE_CE_REF = 'CE';
 export const MUN_FORTALEZA_REF = '2304400';
-// Ator padrão dos testes (BGP-UPDATED-BY-AUDIT/#373) — UUID v4 fixo, sem significado além de validar.
 export const ACTOR_REF = '00000000-0000-4000-8000-000000000001';
 
 export const seedPrograms = [
@@ -43,9 +42,7 @@ export const seedMunicipalities = [
 
 export type Deps = Readonly<{
   planRepo: BudgetPlanRepository;
-  // #458 — total do plano derivado dos lançamentos; os use cases de leitura recebem o repo de results.
   budgetResultRepo: BudgetResultRepository;
-  // #1092 — a criação com importação copia a árvore e grava tudo pelo writer atômico.
   costStructureRepo: CostStructureRepository;
   planCloneWriter: PlanCloneWriter;
   programCatalog: ProgramCatalogPort;

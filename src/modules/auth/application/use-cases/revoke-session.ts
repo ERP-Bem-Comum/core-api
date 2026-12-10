@@ -1,13 +1,3 @@
-/**
- * revokeSession + revokeAllSessions - use cases de logout do modulo auth (A7). Imperative Shell.
- *
- * Logout "revoga imediatamente" (ADR-0024). DD-SESSION-06:
- *  - revokeSession: revoga o refresh apresentado (logout deste dispositivo).
- *  - revokeAllSessions: revoga toda a cadeia revogavel do usuario (sair de todos os dispositivos).
- * Idempotente: refresh nao encontrado -> ok (objetivo de logout ja cumprido; nao vaza existencia).
- * `revoke` de ja-revogado e no-op (agregado, DD-SESSION-03). Evento SessionRevoked: diferido (EventBus). ASCII puro.
- */
-
 import { type Result, ok } from '../../../../shared/primitives/result.ts';
 import type { Clock } from '../../../../shared/ports/clock.ts';
 import * as RefreshToken from '../../domain/session/refresh-token.ts';
@@ -58,8 +48,6 @@ export const revokeAllSessions =
     return ok(undefined);
   };
 
-// BE-REC-004: variante por userId, para a rota HTTP autenticada (o access JWT da o userId, nao o
-// refresh em claro). Revoga toda a cadeia revogavel do usuario (sair de todos os dispositivos).
 type RevokeAllForUserDeps = Readonly<{
   refreshTokenRepo: RefreshTokenRepository;
   clock: Clock;

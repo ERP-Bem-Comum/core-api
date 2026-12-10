@@ -5,8 +5,6 @@ import { runCostStructureRepositoryContract } from './cost-structure-repository.
 runCostStructureRepositoryContract('InMemory', {
   make: async () => {
     await Promise.resolve();
-    // O plano semeado existe (RASCUNHO/editável); qualquer outro id -> null (not-found),
-    // espelhando o writer atômico `mutate` que lê o status por fora da árvore.
     const budgetPlanId = BudgetPlanId.generate();
     return {
       repo: InMemoryCostStructureRepository((id) =>

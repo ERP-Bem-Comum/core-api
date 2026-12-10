@@ -1,9 +1,3 @@
-/**
- * FIN-DELETE-BANK-STATEMENT — borda HTTP: DELETE /financial/bank-statements/:id.
- * Cobre rota + gate (reconciliationImport) + mapa de erros. Extrato inexistente → 404. As guardas de
- * negócio (conciliada/período) estão no teste de use-case; aqui é o wiring HTTP.
- */
-
 import { describe, it, before, after } from 'node:test';
 import { strict as assert } from 'node:assert';
 import type { preHandlerAsyncHookHandler } from 'fastify';

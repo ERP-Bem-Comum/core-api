@@ -1,13 +1,3 @@
-/**
- * ContractDocument — smart constructor + operacoes do agregado ContractDocument.
- *
- * Modulo-as-namespace (entrevista 0001 §B DO§8):
- *   import * as ContractDocument from '.../document.ts'
- *   Documento.create(input)
- *
- * ASCII puro.
- */
-
 import { type Result, ok, err } from '../../../../shared/primitives/result.ts';
 import { immutable } from '../../../../shared/primitives/immutable.ts';
 import type { UserRef } from '../../../../shared/kernel/user-ref.ts';
@@ -110,12 +100,7 @@ export const create = (
   return ok(immutable({ document, event }));
 };
 
-/**
- * Exclusao logica do documento (RN-11). Aceita SOMENTE ActiveContractDocument —
- * compilador rejeita tentativa de re-deletar via type narrowing.
- *
- * Ticket: CTR-DOCUMENT-LIFECYCLE-DELETE.
- */
+/** Exclusao logica do documento. */
 export const logicallyDelete = (
   active: ActiveContractDocument,
   reason: string,
@@ -167,12 +152,7 @@ export const logicallyDelete = (
   return ok(immutable({ document, event }));
 };
 
-/**
- * Substituicao do documento por nova versao (RN-AS-02). Aceita SOMENTE
- * ActiveContractDocument — compilador rejeita tentativa de re-substituir.
- *
- * Ticket: CTR-DOCUMENT-LIFECYCLE-SUBSTITUTE.
- */
+/** Substituicao do documento por nova versao. */
 export const supersede = (
   active: ActiveContractDocument,
   supersededByDocumentId: DocumentId,

@@ -1,10 +1,3 @@
-/**
- * Listagem de fornecedores para projeção/backfill cross-módulo (US2 #47) — public-api do partners.
- *
- * Read-only: abre o pool, lista os fornecedores (`createDrizzleSupplierStore.list`) e devolve só os
- * campos do contrato de integração (`{ supplierRef, name, document }`). Encapsula os adapters do
- * partners para que o consumidor (job de backfill do financial) não os importe (ADR-0006).
- */
 import { type Result, ok, err } from '#src/shared/primitives/result.ts';
 import { ClockReal } from '#src/shared/adapters/clock-real.ts';
 import { openPartnersMysql } from '../adapters/persistence/drivers/mysql-driver.ts';

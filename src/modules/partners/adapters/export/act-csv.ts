@@ -1,9 +1,3 @@
-/**
- * Serialização CSV da listagem de Acordos de Cooperação Técnica. Achata o agregado `Act`
- * (discriminado por `status`) nos campos do acordo; formato (escape RFC 4180, anti-fórmula,
- * BOM) vem do util compartilhado. Espelha `supplier-csv.ts`.
- */
-
 import { toCsv } from '#src/shared/utils/csv.ts';
 import * as PlainDate from '#src/shared/kernel/plain-date.ts';
 import type { Act } from '../../domain/act/types.ts';

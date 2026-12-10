@@ -1,21 +1,3 @@
-/**
- * FIN-STRICT-RESPONSE-SCHEMAS — W0 RED (#384, ADR-0027 contract-first).
- *
- * Os `*ResponseSchema` sensíveis do financial (`schemas.ts`) devem usar `.strict()` p/ detecção
- * precoce de drift: um campo não-declarado adicionado a um DTO no futuro deve virar
- * `500 FST_ERR_RESPONSE_SERIALIZATION` em CI (fail loud), em vez de ser descartado silenciosamente
- * pelo modo `strip` (default do Zod 4 `.object()`).
- *
- * `.strict()` é RASO — só o nível do objeto onde é chamado. Por isso cada schema aninhado
- * (item de array, objeto inline) precisa do seu próprio `.strict()`, testado aqui via o
- * schema-pai quando o aninhado não é exportado.
- *
- * RED enquanto os schemas usam o modo `strip` padrão: os casos "campo extra → rejeitado"
- * falham (safeParse.success ainda é `true`, pois o extra é descartado silenciosamente).
- * Os casos "fixture válido → aceito" já passam hoje e continuam passando após `.strict()`
- * (regressão — nenhuma resposta legítima quebra).
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 
@@ -61,8 +43,6 @@ const assertRejected = (
   assert.ok(!schema.safeParse(fixture).success);
 };
 
-// ─── 1. documentResponseSchema + payableResponseSchema + payeeBank(.bankAccount/.pixKey) ────────
-
 describe('documentResponseSchema — .strict() (#384)', () => {
   const payableFixture = {
     id: UUID_1,
@@ -70,7 +50,7 @@ describe('documentResponseSchema — .strict() (#384)', () => {
     retentionType: null,
     valueCents: '1000',
     status: 'Open',
-    paymentMethodChangedAt: null, // #1057
+    paymentMethodChangedAt: null,
   };
 
   const bankAccountFixture = {
@@ -115,9 +95,6 @@ describe('documentResponseSchema — .strict() (#384)', () => {
     payeeBank: {
       bankAccount: bankAccountFixture,
       pixKey: null,
-      // A inscrição do favorecido, exigida pelo Segmento J-52 (#891). `nullable`, não `optional`:
-      // omiti-la aqui reprova o fixture, e é isso que mantém este teste sendo a rede que pega o
-      // campo novo que o DTO carrega e o schema `.strict()` ainda não declara.
       document: null,
     },
     attachment: null,
@@ -166,8 +143,6 @@ describe('documentResponseSchema — .strict() (#384)', () => {
   });
 });
 
-// ─── 2. documentSummarySchema ────────────────────────────────────────────────
-
 describe('documentSummarySchema — .strict() (#384)', () => {
   const fixture = {
     id: UUID_1,
@@ -196,8 +171,6 @@ describe('documentSummarySchema — .strict() (#384)', () => {
   });
 });
 
-// ─── 3. cedenteAccountResponseSchema (+ cedenteAccountListItemSchema via extend) ─────────────────
-
 describe('cedenteAccountResponseSchema — .strict() (#384)', () => {
   const fixture = {
     id: UUID_1,
@@ -206,8 +179,6 @@ describe('cedenteAccountResponseSchema — .strict() (#384)', () => {
     type: 'corrente',
     typeLabel: null,
     agency: '0001',
-    // #856 — presente na leitura para o front exibir o cadastro completo na edição. `null` é o
-    // estado de toda conta migrada: nasceu sem DV porque não havia coluna.
     agencyDigit: null,
     accountNumber: '12345',
     accountDigit: '6',
@@ -239,8 +210,6 @@ describe('cedenteAccountResponseSchema — .strict() (#384)', () => {
     });
   });
 });
-
-// ─── 4. accountStatementResponseSchema + statementViewDaySchema + statementViewLineSchema ───────
 
 describe('accountStatementResponseSchema — .strict() (#384)', () => {
   const lineFixture = {
@@ -293,8 +262,6 @@ describe('accountStatementResponseSchema — .strict() (#384)', () => {
   });
 });
 
-// ─── 5. statementTransactionsResponseSchema + statementTransactionSchema ────────────────────────
-
 describe('statementTransactionsResponseSchema — .strict() (#384)', () => {
   const transactionFixture = {
     id: UUID_1,
@@ -325,8 +292,6 @@ describe('statementTransactionsResponseSchema — .strict() (#384)', () => {
     });
   });
 });
-
-// ─── 6. payableListResponseSchema + payableSummarySchema ────────────────────────────────────────
 
 describe('payableSummarySchema — .strict() (#384)', () => {
   const fixture = {
@@ -378,8 +343,6 @@ describe('payableSummarySchema — .strict() (#384)', () => {
   });
 });
 
-// ─── 7. payablesBatchResponseSchema + payableBatchItemSchema ────────────────────────────────────
-
 describe('payableBatchItemSchema — .strict() (#384)', () => {
   const fixture = {
     ref: UUID_1,
@@ -423,8 +386,6 @@ describe('payableBatchItemSchema — .strict() (#384)', () => {
   });
 });
 
-// ─── 8. documentsBatchResponseSchema + documentBatchItemSchema ──────────────────────────────────
-
 describe('documentBatchItemSchema — .strict() (#384)', () => {
   const fixture = {
     ref: UUID_1,
@@ -466,8 +427,6 @@ describe('documentBatchItemSchema — .strict() (#384)', () => {
   });
 });
 
-// ─── 9. recentPaymentSchema ──────────────────────────────────────────────────
-
 describe('recentPaymentSchema — .strict() (#384)', () => {
   const fixture = {
     payableId: UUID_1,
@@ -487,8 +446,6 @@ describe('recentPaymentSchema — .strict() (#384)', () => {
   });
 });
 
-// ─── 10. paidPayablesResponseSchema + paidPayableSchema ─────────────────────────────────────────
-
 describe('paidPayablesResponseSchema — .strict() (#384)', () => {
   const paidPayableFixture = {
     id: UUID_1,
@@ -496,8 +453,6 @@ describe('paidPayablesResponseSchema — .strict() (#384)', () => {
     valueCents: '1000',
     dueDate: '2026-08-01',
     paymentMethod: 'PIX',
-    // #268 (dentro da M2): a classificação vigente volta na leitura, com `kind` para a tela saber
-    // quem pode ser fonte de reclassificação (RN-M2-11).
     kind: 'Parent',
     programRef: null,
     budgetPlanRef: null,
@@ -523,8 +478,6 @@ describe('paidPayablesResponseSchema — .strict() (#384)', () => {
   });
 });
 
-// ─── 11. transactionReconciliationResponseSchema + items[] inline ───────────────────────────────
-
 describe('transactionReconciliationResponseSchema — .strict() (#384)', () => {
   const itemFixture = { payableId: UUID_4, reconciledValueCents: '1000' };
 
@@ -539,7 +492,6 @@ describe('transactionReconciliationResponseSchema — .strict() (#384)', () => {
     differenceCents: null,
     items: [itemFixture],
     category: null,
-    // #268: os 5 refs vigentes ao lado do rótulo. `null` quando não há título de onde tirá-los.
     taxonomy: null,
   };
 
@@ -558,8 +510,6 @@ describe('transactionReconciliationResponseSchema — .strict() (#384)', () => {
     });
   });
 });
-
-// ─── 12. timelineEntrySchema + target inline / 13. documentTimelineResponseSchema ───────────────
 
 describe('timelineEntrySchema — .strict() (#384)', () => {
   const targetFixture = { kind: 'Document', id: UUID_1 };
@@ -613,8 +563,6 @@ describe('timelineEntrySchema — .strict() (#384)', () => {
     });
   });
 });
-
-// ─── 14. reconciliationPeriodItemSchema (item de reconciliationPeriodsResponseSchema) ───────────
 
 describe('reconciliationPeriodItemSchema — .strict() (#384)', () => {
   const fixture = {

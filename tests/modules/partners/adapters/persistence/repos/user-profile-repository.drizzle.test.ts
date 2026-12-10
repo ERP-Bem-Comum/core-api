@@ -1,10 +1,3 @@
-/**
- * PARTNERS-USER-PROFILE-PERSISTENCE — repo Drizzle/MySQL — gated MYSQL_INTEGRATION=1.
- *
- * DEVE FALHAR em W0 (createDrizzleUserProfileStore inexistente). Roda contra MySQL
- * real (docker compose). Truncate no beforeEach. Sem este env, suite é skipped.
- */
-
 import { describe, it, before, after, beforeEach } from 'node:test';
 import { strict as assert } from 'node:assert';
 

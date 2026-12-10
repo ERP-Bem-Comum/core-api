@@ -1,10 +1,3 @@
-/**
- * Adapter in-memory do ProfilePhotoStorage (testes + driver memory).
- *
- * Guarda os bytes num Map indexado pela key. `remove` e idempotente (ausencia nao e erro).
- * Expoe helpers (`size`, `get`) para asserts de teste. ASCII puro.
- */
-
 import { type Result, ok, err } from '#src/shared/primitives/result.ts';
 import type {
   DownloadedPhoto,
@@ -25,7 +18,6 @@ export type InMemoryProfilePhotoStorage = ProfilePhotoStorage &
 export const makeInMemoryProfilePhotoStorage = (): InMemoryProfilePhotoStorage => {
   const blobs = new Map<string, StoredPhoto>();
   const upload = async (
-    // eslint-disable-next-line @typescript-eslint/prefer-readonly-parameter-types
     input: UploadPhotoInput,
   ): Promise<Result<void, ProfilePhotoStorageError>> => {
     await Promise.resolve();

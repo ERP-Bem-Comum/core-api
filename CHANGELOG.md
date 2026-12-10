@@ -1,10 +1,52 @@
 # Changelog
 
 Gerado por `pnpm release:notes` a partir de `git log --first-parent`. **Não editar à mão** —
-a próxima geração sobrescreve, e um CHANGELOG divergente do histórico é registro que mente.
+cada geração acrescenta a versão nova no topo e preserva as anteriores; um CHANGELOG divergente
+do histórico é registro que mente.
 
 Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) ·
 versionamento: [SemVer 2.0.0](https://semver.org/lang/pt-BR/).
+
+## [1.0.0-rc.8] — 2026-12-09
+
+### Adicionado
+
+- **seguranca:** audit obrigatório e fail-closed, gate de promoção, tag automática e CHANGELOG sem apagar histórico ([#1091](https://github.com/ERP-Bem-Comum/core-api/pull/1091))
+- **financial:** extrato por período traz os títulos de cada transação ([#1110](https://github.com/ERP-Bem-Comum/core-api/pull/1110))
+- **financial:** filtra títulos por data de emissão em /payable-titles ([#1111](https://github.com/ERP-Bem-Comum/core-api/pull/1111))
+
+### Corrigido
+
+- **shared:** fecha os achados da revisão do #1138 e do #1139 ([#1140](https://github.com/ERP-Bem-Comum/core-api/pull/1140))
+- **financial:** fecha os alertas do fast-xml-parser e põe o XML fiscal atrás de uma abstração ([#1136](https://github.com/ERP-Bem-Comum/core-api/pull/1136))
+- quatro consertos pequenos pós-#1130 (legacyId, --fix de comentários, permissão do settings, commit-msg) ([#1133](https://github.com/ERP-Bem-Comum/core-api/pull/1133))
+- **persistence:** criação por INSERT direto, com create separado de save no port (ADR-0079) ([#1135](https://github.com/ERP-Bem-Comum/core-api/pull/1135))
+- **harness:** heredoc.pl deixa de cegar os hooks de bloqueio ([#1134](https://github.com/ERP-Bem-Comum/core-api/pull/1134))
+- **financial:** documento fiscal com duplicata legada não trava mais nas transições ([#1132](https://github.com/ERP-Bem-Comum/core-api/pull/1132))
+- **toolchain:** Node 24.22.3 — remove a confiança nas CAs eMudhra comprometidas (SGM #110338) ([#1118](https://github.com/ERP-Bem-Comum/core-api/pull/1118))
+- **kernel:** PlainDate recusa data inválida e a linha corrompida é pulada com aviso ([#1115](https://github.com/ERP-Bem-Comum/core-api/pull/1115))
+- **kernel:** Money.add recusa estouro, PlainDate sem fromParts e NonZeroMoney revalida ([#1112](https://github.com/ERP-Bem-Comum/core-api/pull/1112))
+- **notifications:** Mailpit morria no Docker Engine 29 ([#1104](https://github.com/ERP-Bem-Comum/core-api/pull/1104))
+
+### Alterado
+
+- sobe para a dev os merges locais de 02 e 03/12 ([#1130](https://github.com/ERP-Bem-Comum/core-api/pull/1130))
+- **toolchain:** Node 26 LTS e pnpm 12.22 (ADR-0076) ([#1122](https://github.com/ERP-Bem-Comum/core-api/pull/1122))
+- **comments:** o porquê de um guard se registra com teste, e o @see passa a ser cobrado ([#1113](https://github.com/ERP-Bem-Comum/core-api/pull/1113))
+
+### Interno
+
+- **auth,programs:** melhoria de logs — persistência passa pelo escritor único de eventos ([#1141](https://github.com/ERP-Bem-Comum/core-api/pull/1141))
+- **shared:** o log passa por um escritor só, em evento JSON compatível com o Pino ([#1139](https://github.com/ERP-Bem-Comum/core-api/pull/1139))
+- **shared:** domínio e aplicação deixam de chamar o runtime do Node ([#1138](https://github.com/ERP-Bem-Comum/core-api/pull/1138))
+- **hotfix:** confere que o hotfix nasceu da main e lembra do PR na main ([#1119](https://github.com/ERP-Bem-Comum/core-api/pull/1119))
+- **inquiry:** 0041 — bibliotecas e runtime do Node atrás de abstrações nossas ([#1137](https://github.com/ERP-Bem-Comum/core-api/pull/1137))
+- **core:** remove o ETL, enxuga comentários e TSDoc e torna o harness mecânico ([#1129](https://github.com/ERP-Bem-Comum/core-api/pull/1129))
+- **inquiries:** revisão dos 90 dias de 0031 e 0032 ([#1127](https://github.com/ERP-Bem-Comum/core-api/pull/1127))
+- **deadman:** o dead-man's switch sai de vez e a Inquiry-0030 fecha sem substituto ([#1120](https://github.com/ERP-Bem-Comum/core-api/pull/1120))
+- mensagem pública de erro única, Money.sum no kernel e remoção de código morto ([#1117](https://github.com/ERP-Bem-Comum/core-api/pull/1117))
+- **financial:** centraliza a janela de datas num ponto por camada ([#1116](https://github.com/ERP-Bem-Comum/core-api/pull/1116))
+- **ci:** pina o runner de todos os workflows em ubuntu-26.04 ([#1106](https://github.com/ERP-Bem-Comum/core-api/pull/1106))
 
 ## [1.0.0-rc.7] — 2026-11-04
 

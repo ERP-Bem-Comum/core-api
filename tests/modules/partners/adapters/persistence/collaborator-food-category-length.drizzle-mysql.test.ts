@@ -1,30 +1,3 @@
-/**
- * PAR-COLLAB-FOODCAT-LENGTH — W0 (RED) — Drizzle/MySQL — gated MYSQL_INTEGRATION=1.
- *
- * Prova o bug #274: `par_collaborators.food_category` é `varchar(20)` mas o
- * domínio `FoodCategory` tem `'PREFIRO_NAO_RESPONDER'` (21 chars) como valor
- * válido. Persistir um Collaborator com esse valor falha com ER_DATA_TOO_LONG
- * (MySQL errno 1406) e o adapter retorna err('collaborator-repo-unavailable').
- *
- * Estado RED (por que este teste falha hoje sem tocar src/):
- *   (a) Empiricamente: ETL de produção falhou com errno 1406 nos colaboradores
- *       cujo food_category era 'PREFIRO_NAO_RESPONDER' na VM de validação.
- *   (b) Por inspeção de schema:
- *         migration 0002_young_cerise.sql:18 → `food_category` varchar(20)
- *        'PREFIRO_NAO_RESPONDER'.length === 21  →  excede o limite em 1 char.
- *       As colunas irmãs (gender_identity / race / education) já são varchar(30);
- *       apenas food_category permaneceu em 20.
- *
- * O teste passará após W1:
- *   ALTER TABLE par_collaborators MODIFY food_category varchar(30);  -- sem hint
- *   (achado da validação E2E: no MySQL 8.4.9 este widening NÃO aceita ALGORITHM=
- *    INSTANT nem INPLACE → ERROR 1845; o ALTER sem hint funciona. Ver 003-impl/REPORT.md.)
- *
- * CA1 (RED hoje): save + findById round-trip com foodCategory = 'PREFIRO_NAO_RESPONDER'.
- * CA3 (guarda de regressão): valor curto ('VEGETARIANO') permanece íntegro — widening
- *      não trunca dados menores existentes.
- */
-
 import { describe, it, before, after, beforeEach } from 'node:test';
 import { strict as assert } from 'node:assert';
 
@@ -43,10 +16,7 @@ const integrationEnabled = (): boolean => process.env['MYSQL_INTEGRATION'] === '
 
 const clock = ClockFixed(new Date('2026-06-01T12:00:00.000Z'));
 
-/**
- * Registra um colaborador base (PreRegistration, foodCategory: null).
- * Campos mínimos exigidos por Collaborator.register.
- */
+/** Registra um colaborador base (PreRegistration, foodCategory: null). */
 const buildBase = (over: Readonly<{ cpf?: string; email?: string }> = {}) => {
   const r = Collaborator.register({
     id: CollaboratorId.generate(),
@@ -63,11 +33,7 @@ const buildBase = (over: Readonly<{ cpf?: string; email?: string }> = {}) => {
   return r.value.collaborator;
 };
 
-/**
- * Completa o registro injetando o foodCategory especificado.
- * Todos os outros campos pessoais ficam null — apenas foodCategory é relevante
- * para o bug #274.
- */
+/** Completa o registro injetando o foodCategory especificado. */
 const completeWithFoodCategory = (base: ReturnType<typeof buildBase>, foodCategory: string) => {
   const r = Collaborator.completeRegistration(
     base,
@@ -115,16 +81,6 @@ if (integrationEnabled()) {
   });
 
   describe('PAR-COLLAB-FOODCAT-LENGTH — food_category varchar(20) vs domínio 21-char', () => {
-    /**
-     * CA1 — RED hoje.
-     *
-     * `'PREFIRO_NAO_RESPONDER'` tem 21 chars; `food_category varchar(20)` comporta
-     * apenas 20. O MySQL rejeita o INSERT/UPDATE com ER_DATA_TOO_LONG (errno 1406),
-     * o adapter captura e devolve err('collaborator-repo-unavailable').
-     *
-     * Após W1 (ALTER varchar(30)): save retorna ok(undefined) e findById devolve o
-     * colaborador com foodCategory === 'PREFIRO_NAO_RESPONDER'.
-     */
     it('CA1: save + findById round-trip com foodCategory = PREFIRO_NAO_RESPONDER (21 chars)', async () => {
       if (handle === null) return;
       const repo = createDrizzleCollaboratorStore(handle, clock);
@@ -132,8 +88,6 @@ if (integrationEnabled()) {
       const base = buildBase();
       const completed = completeWithFoodCategory(base, 'PREFIRO_NAO_RESPONDER');
 
-      // RED: retorna err('collaborator-repo-unavailable') por ER_DATA_TOO_LONG 1406.
-      // GREEN após W1 (ALTER food_category varchar(30)): retorna ok(undefined).
       const saved = await repo.save(completed);
       assert.equal(
         isOk(saved),
@@ -159,13 +113,6 @@ if (integrationEnabled()) {
       );
     });
 
-    /**
-     * CA3 — guarda de regressão (passa hoje e após W1).
-     *
-     * Valores menores que 20 chars (ex.: 'VEGETARIANO' = 11 chars) já funcionam
-     * com varchar(20). Após W1 (ALTER varchar(30)), esses valores não devem ser
-     * truncados — o widening in-place do MySQL preserva dados existentes.
-     */
     it('CA3: save + findById com foodCategory curto (VEGETARIANO) permanece íntegro', async () => {
       if (handle === null) return;
       const repo = createDrizzleCollaboratorStore(handle, clock);

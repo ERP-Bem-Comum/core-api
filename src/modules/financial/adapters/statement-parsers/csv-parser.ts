@@ -8,8 +8,6 @@ import type {
 } from '../../application/ports/bank-statement-parser.ts';
 import { parseAmountCents } from './amount.ts';
 
-// Extrato CSV de banco BR: delimitador `;`, header + linhas
-// `data;tipo;valor;nome;descricao;saldo`. Sem FITID nativo → `fitid: null` (síntese é do domínio).
 export const parseCsv = (content: string): Result<ParsedStatement, ParseError> => {
   if (content.trim().length === 0) return err('empty-content');
 

@@ -1,14 +1,3 @@
-// Teste de integração: adapter S3 do bucket da VAN, contra MinIO.
-//
-// O fake prova o CONTRATO; este arquivo prova que o SDK e um bucket real concordam com ele — que a
-// chave montada é a chave gravada, que a listagem por prefixo não vaza objeto de prefixo vizinho, e
-// que chave ausente vira `not-found` e não indisponibilidade.
-//
-// MinIO e S3 rodam o mesmo código, mudando só `forcePathStyle` (ADR-0019) — é isso que torna esta
-// prova possível sem bucket de verdade.
-//
-// GATE: só roda com `STORAGE_INTEGRATION=1` (ver `scripts/ci/test-integration.ts §storage`).
-
 import { describe, it, before, after } from 'node:test';
 import { strict as assert } from 'node:assert';
 import { randomUUID } from 'node:crypto';
@@ -26,7 +15,7 @@ import { isErr, isOk } from '#src/shared/index.ts';
 import { createS3VanStorage } from '#src/modules/financial/adapters/van/van-storage.s3.ts';
 import { parseVanS3Env } from '#src/modules/financial/adapters/van/van-s3-config.ts';
 
-const ENDPOINT = 'http://localhost:9000';
+const ENDPOINT = process.env['S3_ENDPOINT'] ?? 'http://localhost:9000';
 const REGION = 'us-east-1';
 const ACCESS_KEY = process.env['MINIO_ROOT_USER'] ?? 'dev-access-key';
 const SECRET_KEY = process.env['MINIO_ROOT_PASSWORD'] ?? 'dev-secret-key-min-8-chars';
@@ -95,7 +84,6 @@ if (!process.env['STORAGE_INTEGRATION']) {
 
     it('lista por prefixo sem vazar objeto de prefixo vizinho', async () => {
       const storage = createS3VanStorage(config);
-      // Simula o que o AGENTE depositaria: nós não escrevemos nesses prefixos em produção.
       await raw
         .send(new DeleteObjectsCommand({ Bucket: bucket, Delete: { Objects: [] } }))
         .catch(() => undefined);
@@ -122,8 +110,6 @@ if (!process.env['STORAGE_INTEGRATION']) {
       assert.ok(!status.value.some((k) => k.startsWith('retorno/')));
     });
 
-    // Chave ausente é caso esperado — o status de uma remessa pode ainda não existir. Confundir com
-    // indisponibilidade faria o chamador alarmar quando devia apenas esperar o próximo ciclo.
     it('chave ausente vira not-found, não indisponibilidade', async () => {
       const storage = createS3VanStorage(config);
       const r = await storage.getText('status/nunca-existiu.json');

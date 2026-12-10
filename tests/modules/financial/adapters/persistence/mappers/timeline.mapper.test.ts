@@ -1,11 +1,3 @@
-/**
- * FIN-TIMELINE-MODEL-TIDY — defesa de leitura do event_type (#56b).
- *
- * A trilha só carrega TIMELINE_EVENT_TYPES (sem `DocumentCancelled`, inalcançável por design).
- * O CHECK do banco barra a escrita; o mapper é a defesa em profundidade na leitura: uma row
- * com `event_type='DocumentCancelled'` (corrupção) é rejeitada como estado inválido.
- */
-
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 

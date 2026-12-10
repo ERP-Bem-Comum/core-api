@@ -1,11 +1,3 @@
-/**
- * USR-ME-PHOTO — W0 (RED) — PUT/DELETE /api/v1/me/photo (autosserviço).
- *
- * DEVE FALHAR: o `meHttpPlugin` ainda não expõe rotas de foto (404). GREEN quando o W1 espelhar as rotas
- * admin (`/users/:id/photo`) no autosserviço, com `targetId = req.userId` (sem exigir `user:update`).
- * Driver memory (storage de foto in-memory). fastify.inject. ASCII puro.
- */
-
 import { describe, it, before, after } from 'node:test';
 import { strict as assert } from 'node:assert';
 
@@ -20,7 +12,6 @@ import {
 const STRONG = 'Str0ng-Passphrase-2026!';
 const SELF = 'self.photo@example.com';
 
-// PNG mínimo: assinatura de 8 bytes + alguns bytes de corpo (magicBytesMatch só confere o início).
 const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x01, 0x02, 0x03]);
 
 type AppHandle = Awaited<ReturnType<typeof buildApp>>;

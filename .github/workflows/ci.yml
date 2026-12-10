@@ -23,7 +23,7 @@ permissions:
 jobs:
   quality:
     name: typecheck + format + lint + test
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     steps:
       - name: Checkout
         # ADR-0011 §"Pin de versões" — pin por SHA.
@@ -35,10 +35,20 @@ jobs:
           # upstream e um valor exato duplica o .nvmrc. Cobrado por
           # tests/cleanup/node-version-single-source.test.ts.
           node-version-file: .nvmrc
-      - name: Habilita pnpm (corepack lê a versão do packageManager)
-        run: corepack enable
+      - name: pnpm — versão lida do packageManager
+        # Sem `version:`: a action lê `packageManager` do package.json, fonte única (ADR-0076).
+        # Substitui o `corepack enable`: o corepack saiu do Node a partir do 25.
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       - name: Install (frozen-lockfile)
-        run: pnpm install --frozen-lockfile
+        run: |
+          # O registry/corepack às vezes estoura o tempo no runner (7 vezes em 28/10/2026). Repetir
+          # com --frozen-lockfile não muda o que é instalado — só tolera a rede.
+          for i in 1 2 3; do
+            pnpm install --frozen-lockfile && exit 0
+            echo "::warning::pnpm install falhou (tentativa $i/3) — nova tentativa em 15s"
+            sleep 15
+          done
+          exit 1
       - name: Typecheck
         run: pnpm run typecheck
       - name: Format check

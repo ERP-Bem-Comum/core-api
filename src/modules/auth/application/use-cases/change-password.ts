@@ -1,13 +1,3 @@
-/**
- * changePassword - use case do modulo auth (A8). Imperative Shell (async, Result).
- *
- * Re-autentica (verifica a senha atual) -> aplica a nova (politica) -> User.changePassword -> save ->
- * revoga TODAS as sessoes do usuario (DD-USER-06, OWASP ASVS V3.3 — defense-in-depth enquanto o EventBus
- * nao existe). Retorna { user, event }; nao publica (transporte futuro). Senha em claro nunca persiste
- * (DD-USER-04). DD-LOGIN-01: senha atual mal-formada/invalida -> invalid-credentials (anti-enumeration).
- * ASCII puro.
- */
-
 import { type Result, ok, err } from '../../../../shared/primitives/result.ts';
 import type { Clock } from '../../../../shared/ports/clock.ts';
 import * as Password from '../../domain/credential/password-policy.ts';

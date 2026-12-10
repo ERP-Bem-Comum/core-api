@@ -1,7 +1,3 @@
-// ACL: PartnerNetworkPort ← PartnerGeographyReadPort (partners/public-api). "Redes" da
-// tela = estados/municípios parceiros ATIVOS; ref é a chave natural do partners (UF/IBGE),
-// string opaca aqui (a identidade UUID de orçamento-por-parceiro é assunto da Fatia 3).
-
 import { ok, err } from '../../../../shared/primitives/result.ts';
 import type { PartnerGeographyReadPort } from '../../../partners/public-api/read.ts';
 import type {

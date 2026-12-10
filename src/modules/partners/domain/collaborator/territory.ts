@@ -1,10 +1,6 @@
 import { type Result, ok, err } from '#src/shared/primitives/result.ts';
 import * as State from '../geography/state.ts';
 
-// Território de atuação do Colaborador (US2 feature 015). VO imutável que REFERENCIA o
-// catálogo geográfico: `uf` só é válida se for sigla IBGE (State.parse); `municipality` é
-// texto livre (sem catálogo exaustivo nesta feature). Distinto da parceria territorial
-// (par_states/par_municipalities, ADR-0035) — aqui é atributo do colaborador.
 export type Territory = Readonly<{ uf: string | null; municipality: string | null }>;
 export type TerritoryError = 'territory-uf-invalid';
 

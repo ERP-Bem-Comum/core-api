@@ -1,17 +1,3 @@
-/**
- * Integração (DASH-F5 · #242) — `openSuppliersWithoutContractReader().listTop(limit)` no MySQL real.
- *
- * Prova o Top-N do widget "Fornecedores sem Contrato" do Dashboard: reusa a MESMA agregação do REP-2
- * (`contract_ref IS NULL`, `kind='Parent'`, todos os status), acrescido de `ORDER BY sum DESC,
- * supplier_ref ASC LIMIT ?` — corte e desempate no SQL, nunca em memória. Semeia ≥6 candidatos com
- * totais distintos + 1 título COM contrato (fora da soma) e prova o corte no 5º por total desc.
- * Também prova o desempate ESTÁVEL (mesmo total → supplier_ref asc).
- *
- * GATE: só roda com MYSQL_INTEGRATION=1 (suíte `financial`).
- * Contrato de isolamento: limpa as duas views na ENTRADA (beforeEach), por tabela.
- * Molde: `suppliers-without-contract.drizzle-mysql.test.ts`.
- */
-
 import { describe, it, before, after, beforeEach } from 'node:test';
 import { strict as assert } from 'node:assert';
 import process from 'node:process';
@@ -92,7 +78,6 @@ if (!process.env['MYSQL_INTEGRATION']) {
         payable({ supplierRef: sup(4), contractRef: null, valueCents: 20000 }),
         payable({ supplierRef: sup(5), contractRef: null, valueCents: 10000 }),
         payable({ supplierRef: sup(6), contractRef: null, valueCents: 5000 }),
-        // Título COM contrato → filtro de linha (fora da soma); não vira candidato próprio.
         payable({
           supplierRef: sup(7),
           contractRef: '99000000-0000-4000-8000-000000009901',

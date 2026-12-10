@@ -1,16 +1,3 @@
-/**
- * Plugin HTTP do recurso Colaboradores (ADR-0024/0025/0026/0028/0033).
- *
- * Factory `(deps, { requireAuth, authorize }) => FastifyPluginAsync`: recebe os use cases
- * já instanciados (composition.ts) + os hooks do módulo auth, injetados pelo composition
- * root (`server.ts`). Cross-módulo via `auth/public-api/http.ts` (ADR-0006). Encapsula
- * `/collaborators`; o root registra sob `/api/v1` (espelho do legado, ADR-0033) →
- * `/api/v1/collaborators*`.
- *
- * P0: `GET /collaborators` (lista), `authorize('collaborator:read')`. Zod contract-first
- * (ADR-0027). Mapeamento erro→HTTP: 503 repo indisponível (demais não ocorrem na leitura).
- */
-
 import type {
   FastifyPluginAsync,
   FastifyReply,
@@ -70,8 +57,6 @@ export type CollaboratorsHttpHooks = Readonly<{
 
 const SENSITIVE_PERMISSION = 'collaborator:edit-sensitive';
 
-// #126: monta um grupo (identidade + entradas) para o CSV de histórico de 9 colunas.
-// `programa` = área de atuação. Usado pelo export da lista e do detalhe.
 const toHistoryGroup = (
   c: Collaborator,
   entries: readonly CollaboratorHistoryEntry[],
@@ -86,7 +71,6 @@ const toHistoryGroup = (
   entries,
 });
 
-// Conflito de estado/unicidade → 409.
 const CONFLICT_CODES: ReadonlySet<string> = new Set([
   'register-collaborator-cpf-duplicate',
   'register-collaborator-email-duplicate',
@@ -97,7 +81,6 @@ const CONFLICT_CODES: ReadonlySet<string> = new Set([
   'collaborator-already-complete',
   'collaborator-already-inactive',
   'collaborator-already-active',
-  // Trocar RG/nascimento/raça já gravados — conflito com o estado (tela desatualizada, inclusive).
   'collaborator-personal-data-immutable',
 ]);
 const NOT_FOUND_CODES: ReadonlySet<string> = new Set([
@@ -105,7 +88,6 @@ const NOT_FOUND_CODES: ReadonlySet<string> = new Set([
   'deactivate-collaborator-not-found',
   'reactivate-collaborator-not-found',
   'edit-collaborator-not-found',
-  // Autocadastro (US5): 404 uniforme anti-enumeração (desconhecido == expirado).
   'collaborator-autocadastro-token-expired',
   'collaborator-autocadastro-token-used',
 ]);
@@ -122,7 +104,6 @@ const REPO_UNAVAILABLE_CODES: ReadonlySet<string> = new Set([
   'invite-token-repo-unavailable',
 ]);
 
-// Erro de escrita → status. Default 422 (invariante de domínio: nome/email/cpf/enum inválidos).
 const writeErrorStatus = (code: string): number => {
   if (FORBIDDEN_CODES.has(code)) return 403;
   if (CONFLICT_CODES.has(code)) return 409;
@@ -139,21 +120,13 @@ const sendWriteError = (reply: FastifyReply, code: string): Promise<void> => {
     .send(toErrorEnvelope(code, code, requestId)) as unknown as Promise<void>;
 };
 
-// Teto do corpo do import CSV (US-001): controla DoS por conteúdo grande (resource exhaustion —
-// o use-case importa linha a linha, sequencial). `bodyLimit` por parser preserva o global nas
-// demais rotas. ~2 MiB cobre o volume real (≤ alguns milhares de linhas).
 const MAX_IMPORT_BYTES = 2 * 1024 * 1024;
 
-// Rate-limit dedicado das rotas PÚBLICAS de autocadastro (W2/M2): são as únicas sem requireAuth,
-// alvo de brute-force de token/cpfPrefix. Espelha o sensitiveRateLimit do auth (por-rota, sobre o
-// rate-limit global). O fluxo legítimo é pontual (1 view + 1 submit por convite).
 const AUTOCADASTRO_RATE_LIMIT = { max: 10, timeWindow: '1 minute' } as const;
 
 const collaboratorsRoutes =
   (deps: PartnersHttpDeps, hooks: CollaboratorsHttpHooks): FastifyPluginAsyncZodOpenApi =>
   async (scope) => {
-    // Import de colaboradores (US-001): corpo `text/csv` cru → string (sem @fastify/multipart;
-    // o BFF traduz multipart→raw — ADR-0002 / dependências mínimas). `bodyLimit` por parser.
     scope.addContentTypeParser(
       'text/csv',
       { parseAs: 'string', bodyLimit: MAX_IMPORT_BYTES },
@@ -162,8 +135,6 @@ const collaboratorsRoutes =
       },
     );
 
-    // Lista paginada + multifiltro (P1b): item = detalhe completo (schema legado). Filtro e
-    // paginação compostos na borda (ADR-0032) sobre os read-records do reader.
     scope.route({
       method: 'GET',
       url: '/collaborators',
@@ -201,9 +172,6 @@ const collaboratorsRoutes =
       },
     });
 
-    // Export CSV (US-002 / spec 003 + #126): `?type=history` → CSV combinado do histórico de TODOS
-    // os colaboradores do filtro (formato legado de 9 colunas); sem `type` → CSV da lista. Rota
-    // estática tem precedência sobre `/:id`. `collaborator:read`.
     scope.route({
       method: 'GET',
       url: '/collaborators/export',
@@ -249,8 +217,6 @@ const collaboratorsRoutes =
       },
     });
 
-    // Export do histórico de alterações de um colaborador (US4). `?type=history`. CSV legado
-    // (separador `;`, datas dd/MM/aaaa). Reader indisponível → 503. `collaborator:read`.
     scope.route({
       method: 'GET',
       url: '/collaborators/:id/export',
@@ -266,7 +232,6 @@ const collaboratorsRoutes =
             errors: { 'collaborator-repo-unavailable': 503 },
           });
         }
-        // #126: 9 colunas → precisa da identidade. Reader indisponível → 503; inexistente → 404.
         const rec = await deps.getCollaboratorById(req.params.id);
         if (!rec.ok) {
           return sendResult(reply, err(rec.error), {
@@ -293,8 +258,6 @@ const collaboratorsRoutes =
       },
     });
 
-    // Detalhe (P1a): espelha o schema legado `Collaborator`. :id é UUID (Zod → 400);
-    // inexistente → 404; reader indisponível → 503.
     scope.route({
       method: 'GET',
       url: '/collaborators/:id',
@@ -330,7 +293,6 @@ const collaboratorsRoutes =
       },
     });
 
-    // Cadastro (P2): cria pré-cadastro. 201 + Location (sem corpo; cliente segue a URL p/ detalhe).
     scope.route({
       method: 'POST',
       url: '/collaborators',
@@ -342,8 +304,6 @@ const collaboratorsRoutes =
         const result = await deps.registerCollaborator(req.body);
         if (!result.ok) return sendWriteError(reply, result.error);
         const collaborator = result.value.collaborator;
-        // US5: o pré-cadastro dispara o convite de autocadastro (mint + e-mail) — composto na
-        // ROTA (não no use case registerCollaborator, p/ não disparar convite no import em lote).
         const invited = await deps.issueCollaboratorInvite({
           collaboratorId: collaborator.id,
           email: collaborator.email,
@@ -357,9 +317,6 @@ const collaboratorsRoutes =
       },
     });
 
-    // Autocadastro público (US5) — SEM requireAuth. Rotas ESTÁTICAS: têm precedência sobre /:id
-    // no radix tree do Fastify. GET: token válido → 200 (CPF mascarado); desconhecido/expirado/
-    // usado → 404 UNIFORME (anti-enumeração OWASP).
     scope.route({
       method: 'GET',
       url: '/collaborators/autocadastro',
@@ -375,8 +332,6 @@ const collaboratorsRoutes =
       },
     });
 
-    // POST: completa via token (uso-único). CPF não confere → 400 (token preservado);
-    // expirado/usado → 404; sucesso → 200 + token invalidado (markUsed atômico).
     scope.route({
       method: 'POST',
       url: '/collaborators/autocadastro',
@@ -391,7 +346,6 @@ const collaboratorsRoutes =
       },
     });
 
-    // Completar cadastro (P2): PreRegistration → Complete. Autenticado (decisão do dono).
     scope.route({
       method: 'PATCH',
       url: '/collaborators/:id/complete-registration',
@@ -403,7 +357,6 @@ const collaboratorsRoutes =
       handler: async (req, reply) => {
         const result = await deps.completeCollaboratorRegistration({
           collaboratorId: req.params.id,
-          // Spec 131: autor da linha de PcD no histórico.
           changedByUserId: req.userId,
           ...req.body,
         });
@@ -412,7 +365,6 @@ const collaboratorsRoutes =
       },
     });
 
-    // Desativar (P3): Active → Inactive (soft-delete). Body { disableBy }.
     scope.route({
       method: 'POST',
       url: '/collaborators/:id/deactivate',
@@ -431,7 +383,6 @@ const collaboratorsRoutes =
       },
     });
 
-    // Reativar (P3): Inactive → Active.
     scope.route({
       method: 'POST',
       url: '/collaborators/:id/reactivate',
@@ -446,9 +397,6 @@ const collaboratorsRoutes =
       },
     });
 
-    // Edição cadastral (PUT total dos 7 campos; pessoais/estado preservados). `collaborator:write`
-    // edita não-vitais, inclusive banco/PIX (#1029, decisão da P.O.); mudar o CPF (vital) exige
-    // `collaborator:edit-sensitive` (regra no use case). O autor do histórico é o `req.userId`.
     scope.route({
       method: 'PUT',
       url: '/collaborators/:id',
@@ -470,9 +418,6 @@ const collaboratorsRoutes =
       },
     });
 
-    // Import em lote (US-001): corpo `text/csv`. Sempre 200 com relatório `{ created, failed }`
-    // (import parcial: válidas entram, inválidas viram `failed`). Exceções: corpo vazio → 200
-    // created:0; CSV malformado → 400.
     scope.route({
       method: 'POST',
       url: '/collaborators/import',
@@ -498,8 +443,6 @@ const collaboratorsRoutes =
 
         const { commands, lineOf, mappingFailures } = parsed.value;
         const result = await deps.importCollaborators({ rows: commands });
-        // `importCollaborators` é `Result<_, never>` (nunca falha global); narrowing explícito
-        // para o type-checker liberar `result.value`.
         if (!result.ok) return sendWriteError(reply, 'collaborator-import-failed');
         const out = result.value;
         const domainFailures = out.failed.map((f) => ({
@@ -517,8 +460,6 @@ const collaboratorsRoutes =
 export const collaboratorsHttpPlugin =
   (deps: PartnersHttpDeps, hooks: CollaboratorsHttpHooks): FastifyPluginAsync =>
   async (app) => {
-    // Path completo `/collaborators` (sem sub-prefixo): o root (`buildApp`) monta sob
-    // `/api/v1` → `/api/v1/collaborators*`. `register` encapsula o escopo.
     await app
       .withTypeProvider<FastifyZodOpenApiTypeProvider>()
       .register(collaboratorsRoutes(deps, hooks));

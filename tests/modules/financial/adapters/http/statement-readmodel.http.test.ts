@@ -1,9 +1,3 @@
-/**
- * #139 — borda HTTP: GET /cedente-accounts/:id/statement (read-model do extrato).
- * Smoke: cria conta-cedente (com saldo de abertura) e lê o extrato do período → 200.
- * Sem extrato importado, a view vem vazia (days []), counters zerados, opening refletido.
- */
-
 import { describe, it, before, after } from 'node:test';
 import { strict as assert } from 'node:assert';
 import type { preHandlerAsyncHookHandler } from 'fastify';
@@ -97,9 +91,28 @@ describe('financial/http — statement read-model (#139)', () => {
       counters: { all: number };
     };
     assert.equal(view.openingBalanceCents, '500000');
-    assert.equal(view.closingBalanceCents, '500000'); // sem transações
+    assert.equal(view.closingBalanceCents, '500000');
     assert.equal(view.days.length, 0);
     assert.equal(view.counters.all, 0);
+    assert.equal('companyName' in view, false);
+
+    const withInclude = await handle.app.inject({
+      method: 'GET',
+      url: `/api/v2/financial/cedente-accounts/${id}/statement?from=2026-01-01&to=2026-01-31&include=reconciliation`,
+      headers: { authorization: `Bearer ${TOKEN}` },
+    });
+    assert.equal(withInclude.statusCode, 200, withInclude.body);
+    assert.equal(
+      (withInclude.json() as { companyName: string }).companyName,
+      'ASSOCIACAO BEM COMUM',
+    );
+
+    const invalid = await handle.app.inject({
+      method: 'GET',
+      url: `/api/v2/financial/cedente-accounts/${id}/statement?from=2026-01-01&to=2026-01-31&include=outra`,
+      headers: { authorization: `Bearer ${TOKEN}` },
+    });
+    assert.equal(invalid.statusCode, 400, invalid.body);
   });
 
   it('GET statement sem reconciliation:read → 403', async () => {
