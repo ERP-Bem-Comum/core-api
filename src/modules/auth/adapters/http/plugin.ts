@@ -132,7 +132,7 @@ const authRoutes =
       schema: { body: logoutBodySchema } satisfies FastifyZodOpenApiSchema,
       handler: async (req, reply) => {
         const result = await deps.revokeSession({ refreshToken: req.body.refreshToken });
-        return sendResult(reply, result, { ok: 204 });
+        return sendResult(reply, result, { ok: 204, errors: AUTH_ERROR_STATUS });
       },
     });
 
@@ -207,6 +207,7 @@ const authRoutes =
           ok: 204,
           errors: {
             ...AUTH_ERROR_STATUS,
+            ...LOGIN_ENUMERATION_SAFE_STATUS,
             'reset-token-invalid': 400,
             'reset-token-expired': 400,
             'reset-token-used': 400,
@@ -232,7 +233,7 @@ const authRoutes =
           });
         }
         const result = await deps.revokeAllSessionsForUser({ userId: id.value });
-        return sendResult(reply, result, { ok: 204 });
+        return sendResult(reply, result, { ok: 204, errors: AUTH_ERROR_STATUS });
       },
     });
   };

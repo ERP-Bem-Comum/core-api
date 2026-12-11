@@ -12,11 +12,54 @@ export type SendResultOptions<E extends string> = Readonly<{
   publicMessage?: (code: E, status: number) => string;
 }>;
 
+const SERVER_ERROR_STATUS = 500;
+
+const logServerError = (
+  reply: FastifyReply,
+  errorCode: string,
+  status: number,
+  requestId: string,
+): void => {
+  reply.request.log.error({ errorCode, status, requestId }, 'sendResult-server-error');
+};
+
+/**
+ * Responde o erro com o código e a frase no envelope e registra no log o de status 5xx.
+ * @param reply - Resposta do Fastify.
+ * @param code - Código do erro, que vai no envelope.
+ * @param status - Status HTTP da resposta.
+ * @param message - Frase pública do envelope.
+ * @returns A promessa do envio.
+ * @see tests/shared/http/reply.test.ts
+ */
+export const sendCodedError = (
+  reply: FastifyReply,
+  code: string,
+  status: number,
+  message: string,
+): Promise<void> => {
+  const requestId = currentCorrelationId() ?? reply.request.id;
+  if (status >= SERVER_ERROR_STATUS) logServerError(reply, code, status, requestId);
+  return reply
+    .code(status)
+    .send(toErrorEnvelope(code, message, requestId)) as unknown as Promise<void>;
+};
+
+/** Opções com o mapa de erros obrigatório, exigidas quando o resultado pode ser erro. */
+export type SendResultOptionsWithErrors<E extends string> = SendResultOptions<E> &
+  Readonly<{ errors: Readonly<Record<E, number>> }>;
+
+/** As opções de {@link sendResult}: opcionais sem erro possível, com o mapa de erros quando há. */
+export type SendResultOptionsArgs<E extends string> = [E] extends [never]
+  ? [opts?: SendResultOptions<E>]
+  : [opts: SendResultOptionsWithErrors<E>];
+
 export const sendResult = <T, E extends string>(
   reply: FastifyReply,
   result: Result<T, E>,
-  opts: SendResultOptions<E> = {},
+  ...args: SendResultOptionsArgs<E>
 ): Promise<void> => {
+  const opts: SendResultOptions<E> = args[0] ?? {};
   if (result.ok) {
     const status = opts.ok ?? 200;
     return reply.code(status).send(result.value) as unknown as Promise<void>;
@@ -27,7 +70,7 @@ export const sendResult = <T, E extends string>(
   const requestId = currentCorrelationId() ?? reply.request.id;
 
   if (status >= 500) {
-    reply.request.log.error({ errorCode, status, requestId }, 'sendResult-server-error');
+    logServerError(reply, errorCode, status, requestId);
     const message = opts.publicMessage?.(errorCode, status) ?? 'An internal error occurred';
     return reply
       .code(status)

@@ -84,7 +84,7 @@ export const AUTH_ERROR_STATUS = {
   'photo-storage-unavailable': 503,
 } as const satisfies Readonly<Record<AuthErrorCode, number>>;
 
-/** Sobrescrita do login: código que revelaria se a conta existe responde 500, com o envelope `internal`. */
+/** Sobrescrita do login e da redefinição de senha: código que revelaria se a conta existe responde 500, com o envelope `internal`. */
 export const LOGIN_ENUMERATION_SAFE_STATUS = {
   'user-not-found': 500,
   'user-already-exists': 500,

@@ -6,10 +6,8 @@ import type {
 } from 'fastify-zod-openapi';
 
 import { ok, err, type Result } from '#src/shared/primitives/result.ts';
-import { sendResult } from '#src/shared/http/reply.ts';
-import { toErrorEnvelope } from '#src/shared/http/errors.ts';
+import { sendCodedError, sendResult } from '#src/shared/http/reply.ts';
 import { type ErrorCodeOf, publicMessageResolver } from '#src/shared/http/public-message.ts';
-import { currentCorrelationId } from '#src/shared/observability/correlation.ts';
 import { replaceAsciiControl } from '#src/shared/utils/string.ts';
 
 import type { ContractsHttpDeps } from './composition.ts';
@@ -92,13 +90,8 @@ const sendContractsResult = <T, E extends ContractsErrorCode>(
 
 const sendDomainError = (reply: FastifyReply, error: ContractsHttpError): Promise<void> => {
   const code = toErrorCode(error);
-  const requestId = currentCorrelationId() ?? reply.request.id;
   const status = CONTRACTS_ERROR_STATUS[code];
-  return reply
-    .code(status)
-    .send(
-      toErrorEnvelope(code, publicMessage(code, status), requestId),
-    ) as unknown as Promise<void>;
+  return sendCodedError(reply, code, status, publicMessage(code, status));
 };
 
 const contractsRoutes =
