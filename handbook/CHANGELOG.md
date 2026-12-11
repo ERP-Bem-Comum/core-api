@@ -10,6 +10,14 @@ O `sendResult` mandava para 500, sem aviso, o código de erro que ficava fora do
 
 ---
 
+## 2026-12-10 — ☎️ ADR-0081 (Proposed): `Telephone` no kernel e o contrato de objeto de valor
+
+**Um bug da VAN que era, na verdade, um conceito sem dono.** Remessas Pix voltavam com chave mal formatada: a chave `phone` vai ao arquivo como foi digitada, e o DICT só conhece E.164 (`+5585999999999`). Investigando, o telefone aparece em cinco lugares (`auth`, três agregados do `partners` e `contracts`), e só o `auth` tem regra, num VO que os outros módulos não podem importar.
+
+O [ADR-0081](./architecture/adr/0081-telephone-kernel-value-object-contract.md) leva o `Telephone` ao kernel, com saída nacional e E.164, e cria o `ValueObjectContract`: um tipo em `primitives/` que o compilador confere por `satisfies` sobre o namespace do módulo do VO. A adoção vai em quatro passos, cada um com testes antes da implementação.
+
+---
+
 ## 2026-11-23 — 📦 Node 26 LTS + pnpm 12 (ADR-0076 supersedes ADR-0029)
 
 **Runtime para a linha 26**, que é o LTS recomendado desde 28/10/2026. A subida segue o ADR-0058 §1 e não precisa de ADR: a versão vive no `.nvmrc` (ADR-0073), e as derivadas (`devEngines.runtime`, `engines.node`, `@types/node`, `FROM` e `LABEL` do `Dockerfile`) são conferidas por `tests/cleanup/node-version-single-source.test.ts`.

@@ -1,5 +1,6 @@
 import type { FinancierReadRecord } from '#src/modules/partners/application/ports/financier-reader.ts';
 import type { FinancierDetailDto } from './financier-schemas.ts';
+import { pixKeyToReadDto } from './pix-key-read.ts';
 
 export const financierToDetailDto = (
   record: FinancierReadRecord,
@@ -15,7 +16,7 @@ export const financierToDetailDto = (
     telephone: f.telephone,
     address: f.address,
     bankAccount: f.bankAccount,
-    pixKey: f.pixKey,
+    pixKey: pixKeyToReadDto(f.pixKey),
     active: f.status === 'Active',
     createdAt: record.createdAt.toISOString(),
     updatedAt: record.updatedAt.toISOString(),

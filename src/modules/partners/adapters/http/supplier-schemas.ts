@@ -2,6 +2,7 @@ import * as z from 'zod/v4';
 
 import { uuidV4 } from '#src/shared/http/uuid-schema.ts';
 import * as SupplierDocument from '#src/modules/partners/domain/supplier/supplier-document.ts';
+import { pixKeyReadSchema } from './pix-key-read.ts';
 
 const LIST_LIMIT_MAX = 100;
 const LIST_LIMIT_DEFAULT = 5;
@@ -51,11 +52,6 @@ const bankAccountSchema = z.object({
   checkDigit: z.string(),
 });
 
-const pixKeySchema = z.object({
-  keyType: z.enum(['cpf', 'cnpj', 'email', 'phone', 'random-key']),
-  key: z.string(),
-});
-
 /** Detalhe — espelha o schema `Supplier` legado. */
 export const supplierDetailSchema = z.object({
   id: uuidV4(),
@@ -76,7 +72,7 @@ export const supplierDetailSchema = z.object({
   fantasyName: z.string().nullable().meta({ description: 'Nome fantasia — `null` na PF' }),
   serviceCategory: z.string(),
   bankAccount: bankAccountSchema.nullable(),
-  pixKey: pixKeySchema.nullable(),
+  pixKey: pixKeyReadSchema.nullable(),
   serviceRating: z.string().nullable(),
   ratingComment: z.string().nullable(),
   active: z.boolean(),

@@ -29,6 +29,7 @@ import {
   PHOTO_GET_ERROR_STATUS,
 } from './photo-upload.ts';
 import { AUTH_ERROR_STATUS } from './error-status.ts';
+import { TELEPHONE_ERROR_STATUS } from './telephone-error-status.ts';
 
 export type MeHttpDeps = Readonly<{
   getUser: ReturnType<typeof getUser>;
@@ -47,8 +48,7 @@ const PROFILE_VALIDATION_STATUS = {
   'email-empty': 422,
   'email-invalid-format': 422,
   'email-too-long': 422,
-  'telephone-empty': 422,
-  'telephone-invalid': 422,
+  ...TELEPHONE_ERROR_STATUS,
 } as const;
 
 const meRoutes =

@@ -1,4 +1,5 @@
 import type { CollaboratorReadRecord } from '#src/modules/partners/application/ports/collaborator-reader.ts';
+import { pixKeyToReadDto } from './pix-key-read.ts';
 import type { CollaboratorDetailDto } from './schemas.ts';
 
 const isoOrNull = (d: Date | null): string | null => (d === null ? null : d.toISOString());
@@ -52,7 +53,7 @@ export const collaboratorToDetailDto = (
     leaveRenewalDuration: c.leaveRenewalDuration,
     publicSectorExperienceDuration: c.publicSectorExperienceDuration,
     bankAccount: c.bankAccount,
-    pixKey: c.pixKey,
+    pixKey: pixKeyToReadDto(c.pixKey),
     territory:
       c.territory === null ? null : { uf: c.territory.uf, municipality: c.territory.municipality },
     active: c.status === 'Active',

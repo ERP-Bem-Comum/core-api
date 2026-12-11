@@ -4,6 +4,7 @@ import type { ApproversHttpDeps } from './approvers-plugin.ts';
 import type { MeHttpDeps } from './me-plugin.ts';
 import type { RolesHttpDeps } from './roles-plugin.ts';
 import type { UsersHttpDeps } from './users-plugin.ts';
+import { TELEPHONE_ERROR_STATUS } from './telephone-error-status.ts';
 
 /** Código de todo erro que um use case chamado pelas rotas do auth pode devolver. */
 export type AuthErrorCode = ErrorCodeOf<
@@ -25,8 +26,7 @@ export const AUTH_ERROR_STATUS = {
   'cpf-empty': 422,
   'cpf-invalid-length': 422,
   'cpf-invalid-checksum': 422,
-  'telephone-empty': 422,
-  'telephone-invalid': 422,
+  ...TELEPHONE_ERROR_STATUS,
   'password-too-short': 422,
   'password-too-long': 422,
   'password-too-common': 422,

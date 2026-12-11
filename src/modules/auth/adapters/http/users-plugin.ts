@@ -41,6 +41,7 @@ import {
   PHOTO_GET_ERROR_STATUS,
 } from './photo-upload.ts';
 import { AUTH_ERROR_STATUS } from './error-status.ts';
+import { TELEPHONE_ERROR_STATUS } from './telephone-error-status.ts';
 
 export type UsersHttpDeps = Readonly<{
   /** Use cases ja instanciados pela composition — nao re-instanciar aqui. */
@@ -81,8 +82,7 @@ const FIELD_VALIDATION_STATUS = {
   'cpf-empty': 422,
   'cpf-invalid-length': 422,
   'cpf-invalid-checksum': 422,
-  'telephone-empty': 422,
-  'telephone-invalid': 422,
+  ...TELEPHONE_ERROR_STATUS,
 } as const;
 
 const usersRoutes =

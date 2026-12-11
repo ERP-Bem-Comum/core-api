@@ -43,6 +43,16 @@ describe('auth/userFromRows — resiliência do perfil (regressão login 500)', 
     assert.equal(r.value.telephone, null);
   });
 
+  it('telefone gravado sob a régua anterior é preservado, não degradado', () => {
+    assert.deepEqual(
+      ['8573334444', '20999998888'].map((telephone) => {
+        const r = userFromRows(baseRow({ telephone }), [], []);
+        return r.ok ? r.value.telephone : r.error;
+      }),
+      ['8573334444', '20999998888'],
+    );
+  });
+
   it('apenas um campo inválido degrada; os demais válidos são preservados', () => {
     const r = userFromRows(baseRow({ cpf: '12345678900' }), [], []);
     assert.ok(r.ok);
