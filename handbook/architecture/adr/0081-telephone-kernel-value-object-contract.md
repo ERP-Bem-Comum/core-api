@@ -99,13 +99,15 @@ O erro genérico `telephone-invalid` deixa de existir.
 
 ### 2b. Celular e fixo são especializações do `Telephone`, pelo tipo
 
-O tipo geral continua `Telephone`. As especializações são interseções de brand:
+Cada especialização tem a sua marca, e o tipo geral é a união delas:
 
 ```ts
-type Telephone = Brand<string, 'Telephone'>;
-type MobileTelephone = Telephone & Brand<string, 'Mobile'>;
-type LandlineTelephone = Telephone & Brand<string, 'Landline'>;
+type MobileTelephone = Brand<string, 'MobileTelephone'>;
+type LandlineTelephone = Brand<string, 'LandlineTelephone'>;
+type Telephone = Brand<string, 'MobileTelephone' | 'LandlineTelephone'>;
 ```
+
+A interseção (`Telephone & Brand<string, 'Mobile'>`) não serve: o `Brand` usa uma chave só, e a marca resultante seria `'Telephone' & 'Mobile'`, ou seja `never`, tornando o fixo atribuível ao celular.
 
 - Quem aceita qualquer telefone pede `Telephone`, e um `MobileTelephone` entra sem conversão (substituição de Liskov pelo sistema de tipos).
 - Quem exige celular pede `MobileTelephone`: a chave Pix `phone`. Passar um fixo vira erro de `typecheck`, não recusa da VAN.
@@ -186,7 +188,7 @@ Um YAML ou JSON, trocado no deploy, com a faixa de cada DDD. Rejeitada: a valida
 
 ### G. União de objetos (`{ kind: 'mobile', digits }`)
 
-Dá a mesma distinção no tipo. Rejeitada: muda a forma gravada e o `equals` sem ganho sobre a interseção de brand.
+Dá a mesma distinção no tipo. Rejeitada: muda a forma gravada e o `equals` sem ganho sobre a marca por especialização.
 
 ## Quando Re-avaliar
 

@@ -72,6 +72,11 @@ Funcionalidade: Telefone brasileiro como objeto de valor
       Quando faço o parse de "  (85) 99999-8888  "
       Então o valor é "85999998888"
 
+    Cenário: Tab e quebra de linha nas pontas contam como espaço
+      Quando faço o parse de "\t(85) 99999-8888\n"
+      Então o valor é "85999998888"
+      # No meio do número, tab e quebra de linha seguem recusados pela guarda 0.
+
   Regra: Recusa — cada guarda recusa com o próprio erro, no limite e no vizinho
 
     Esquema do Cenário: Entrada recusada
@@ -237,10 +242,12 @@ Funcionalidade: Telefone brasileiro como objeto de valor
 
 # Perguntas (sem resposta, portanto sem cenário)
 #
-#   P2. Tabulação e quebra de linha nas pontas (dado colado de planilha) contam como espaço?
+#   Nenhuma em aberto.
 #
 # Respondidas
 #   P1. Fixo começa com 2 a 6 e celular com 7, 8 ou 9 depois do DDD [RN]: viraram as guardas 5 e 6.
+#   P2. Tab e quebra de linha nas pontas (dado colado de planilha) contam como espaço: viraram o
+#       cenário "Tab e quebra de linha nas pontas contam como espaço".
 #
 # Fora de escopo, de propósito
 #   - Imutabilidade: o valor é uma string primitiva; o tipo já garante, e o módulo não tem mutador.

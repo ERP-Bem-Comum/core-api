@@ -72,7 +72,25 @@ describe('Forma canônica — dígitos nacionais, sem máscara, sem espaço e se
       ['85999998888', '8533334444', '55999998888', '5533334444'],
     );
   });
-  it.todo('14 · espaços nas pontas não entram no valor');
+  it('espaço, tab e quebra de linha nas pontas não entram no valor', () => {
+    assert.deepEqual(
+      [
+        '  (85) 99999-8888  ',
+        '\t(85) 99999-8888\n',
+        '85999998888\r\n',
+        ' \t+55 85 3333-4444\t ',
+      ].map(parsed),
+      ['85999998888', '85999998888', '85999998888', '8533334444'],
+    );
+  });
+
+  it('tab ou quebra de linha no meio do número falha com "telephone-invalid-character"', () => {
+    const inputs = ['85\t99999-8888', '85999\n998888'];
+    assert.deepEqual(
+      inputs.map((raw) => Telephone.parse(raw)),
+      inputs.map(() => ({ ok: false, error: 'telephone-invalid-character' })),
+    );
+  });
 });
 
 describe('Recusa — cada guarda recusa com o próprio erro, no limite e no vizinho', () => {
@@ -218,38 +236,107 @@ describe('DDD — os aceitos são exatamente os 67 códigos nacionais', () => {
 });
 
 describe('Igualdade por valor', () => {
-  it('dois telefones com os mesmos dígitos são iguais, ainda que digitados com máscaras diferentes', () => {
-    assert.equal(Telephone.equals(parsed(MOBILE_MASKED), parsed(MOBILE_BARE)), true);
+  it('com e sem "+55" são iguais; números diferentes e fixo contra celular parecido não são', () => {
+    const pairs = [
+      ['+55 85 99999-8888', '(85) 99999-8888', true],
+      ['(85) 99999-8888', '85 99999 8888', true],
+      ['85999998888', '85999998887', false],
+      ['8533334444', '85933334444', false],
+    ] as const;
+    assert.deepEqual(
+      pairs.map(([a, b]) => Telephone.equals(parsed(a), parsed(b))),
+      pairs.map(([, , same]) => same),
+    );
   });
-
-  it('telefones com dígitos diferentes não são iguais', () => {
-    assert.equal(Telephone.equals(parsed(MOBILE_BARE), parsed(FIXED_BARE)), false);
-  });
-
-  it.todo('15 · com e sem "+55" são iguais; fixo e celular com os mesmos dígitos finais não são');
 });
 
 describe('Idempotência — o parse da própria saída devolve o mesmo telefone', () => {
-  it.todo('16 · parse do valor canônico devolve o mesmo valor');
-  it.todo('22 · parse do toE164 é igual ao original por equals');
+  it('parse do valor canônico devolve o mesmo valor', () => {
+    const values = ['(85) 3333-4444', '+55 (85) 99999-8888', '\t(55) 99999-8888\n'].map(parsed);
+    assert.deepEqual(values.map(parsed), values);
+  });
+  it('parse do toE164 é igual ao original por equals, inclusive com o DDD 55', () => {
+    const originals = ['85999998888', '8533334444', '55999998888', '5533334444'].map(parsed);
+    assert.deepEqual(
+      originals.map((t) => Telephone.equals(parsed(Telephone.toE164(t)), t)),
+      originals.map(() => true),
+    );
+  });
 });
 
 describe('Especialização — todo Telephone é exatamente um celular ou um fixo', () => {
-  it.todo('17 · 11 dígitos é celular e 10 é fixo: isMobile e isLandline nunca são iguais');
-  it.todo(
-    '18 · MobileTelephone é atribuível a Telephone, o inverso não, e isMobile estreita o tipo (idem fixo)',
-  );
-  it.todo('19 · MobileTelephone e LandlineTelephone não são atribuíveis um ao outro');
+  it('11 dígitos é celular e 10 é fixo: isMobile e isLandline nunca são iguais', () => {
+    const cases = [
+      ['(85) 99999-8888', true],
+      ['(85) 79999-8888', true],
+      ['(85) 3333-4444', false],
+      ['(85) 6333-4444', false],
+    ] as const;
+    assert.deepEqual(
+      cases.map(([raw]) => [Telephone.isMobile(parsed(raw)), Telephone.isLandline(parsed(raw))]),
+      cases.map(([, mobile]) => [mobile, !mobile]),
+    );
+  });
+
+  it('MobileTelephone e LandlineTelephone são atribuíveis a Telephone, e o inverso não', () => {
+    const specializationsAreTelephones: [
+      IsAssignable<Telephone.MobileTelephone, Telephone.Telephone>,
+      IsAssignable<Telephone.LandlineTelephone, Telephone.Telephone>,
+      IsAssignable<Telephone.Telephone, Telephone.MobileTelephone>,
+      IsAssignable<Telephone.Telephone, Telephone.LandlineTelephone>,
+    ] = [true, true, false, false];
+    assert.deepEqual(specializationsAreTelephones, [true, true, false, false]);
+  });
+
+  it('isMobile e isLandline estreitam o Telephone para a especialização', () => {
+    const mobile = parsed('(85) 99999-8888');
+    const landline = parsed('(85) 3333-4444');
+    const narrowed: [Telephone.MobileTelephone | null, Telephone.LandlineTelephone | null] = [
+      Telephone.isMobile(mobile) ? mobile : null,
+      Telephone.isLandline(landline) ? landline : null,
+    ];
+    assert.deepEqual(narrowed, ['85999998888', '8533334444']);
+  });
+
+  it('MobileTelephone e LandlineTelephone não são atribuíveis um ao outro', () => {
+    const crossAssignable: [
+      IsAssignable<Telephone.LandlineTelephone, Telephone.MobileTelephone>,
+      IsAssignable<Telephone.MobileTelephone, Telephone.LandlineTelephone>,
+    ] = [false, false];
+    assert.deepEqual(crossAssignable, [false, false]);
+  });
 });
 
 describe('Getters — derivados do valor canônico', () => {
-  it.todo('20 · areaCode são os dois primeiros dígitos do valor');
-  it.todo('21 · toE164 é exatamente "+55" seguido do valor');
+  it('areaCode são os dois primeiros dígitos do valor', () => {
+    assert.deepEqual(
+      ['(85) 99999-8888', '(85) 3333-4444', '(11) 91234-5678'].map((raw) =>
+        Telephone.areaCode(parsed(raw)),
+      ),
+      ['85', '85', '11'],
+    );
+  });
+
+  it('toE164 é exatamente "+55" seguido do valor', () => {
+    assert.deepEqual(
+      ['(85) 99999-8888', '(85) 3333-4444', '(11) 91234-5678'].map((raw) =>
+        Telephone.toE164(parsed(raw)),
+      ),
+      ['+5585999998888', '+558533334444', '+5511912345678'],
+    );
+  });
 });
 
 describe('Superfície e contrato', () => {
-  it('importado com `import * as Telephone`, expõe em runtime só `equals` e `parse`', () => {
-    assert.deepEqual(Object.keys(Telephone), ['equals', 'parse']);
+  it('importado com `import * as Telephone`, expõe em runtime exatamente areaCode, equals, isLandline, isMobile, parse e toE164', () => {
+    assert.deepEqual(Object.keys(Telephone), [
+      'areaCode',
+      'equals',
+      'isLandline',
+      'isMobile',
+      'parse',
+      'toE164',
+    ]);
   });
 
   it('o namespace do módulo satisfaz `ValueObjectContract<Telephone, TelephoneError>`', () => {
@@ -260,9 +347,12 @@ describe('Superfície e contrato', () => {
     assert.equal(conforming, Telephone);
   });
 
-  it('`Telephone` é string brandada com a marca literal "Telephone"', () => {
-    const brandIsTelephone: Equals<BrandOf<Telephone.Telephone>, 'Telephone'> = true;
-    assert.equal(brandIsTelephone, true);
+  it('`Telephone` é string brandada com a união das marcas "MobileTelephone" e "LandlineTelephone"', () => {
+    const brandIsUnion: Equals<
+      BrandOf<Telephone.Telephone>,
+      'MobileTelephone' | 'LandlineTelephone'
+    > = true;
+    assert.equal(brandIsUnion, true);
     assert.equal(typeof parsed(MOBILE_BARE), 'string');
   });
 
@@ -293,8 +383,4 @@ describe('Superfície e contrato', () => {
     const takesString: Equals<Parameters<typeof Telephone.parse>, [raw: string]> = true;
     assert.equal(returnsResult && takesString, true);
   });
-
-  it.todo(
-    '23 · as chaves de runtime são exatamente areaCode, equals, isLandline, isMobile, parse, toE164',
-  );
 });

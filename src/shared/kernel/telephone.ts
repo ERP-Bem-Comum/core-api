@@ -1,8 +1,14 @@
 import { type Result, ok, err } from '../primitives/result.ts';
 import type { Brand } from '../primitives/brand.ts';
 
-/** Telefone validado: string brandada com a marca literal `'Telephone'`, só com dígitos. */
-export type Telephone = Brand<string, 'Telephone'>;
+/** Celular validado: 11 dígitos nacionais, o primeiro depois do DDD sendo 7, 8 ou 9. */
+export type MobileTelephone = Brand<string, 'MobileTelephone'>;
+
+/** Fixo validado: 10 dígitos nacionais, o primeiro depois do DDD sendo de 2 a 6. */
+export type LandlineTelephone = Brand<string, 'LandlineTelephone'>;
+
+/** Telefone validado, celular ou fixo: string só com dígitos nacionais, marcada pela especialização. */
+export type Telephone = Brand<string, 'MobileTelephone' | 'LandlineTelephone'>;
 
 /** Erro de {@link parse}, um código por guarda violada. */
 export type TelephoneError =
@@ -31,7 +37,7 @@ const AREA_CODE_LENGTH = 2;
 const MOBILE_FIRST_DIGITS: ReadonlySet<string> = new Set(['7', '8', '9']);
 const LANDLINE_FIRST_DIGITS: ReadonlySet<string> = new Set(['2', '3', '4', '5', '6']);
 
-const ALLOWED_CHARACTERS = /^ *\+?[0-9 ().-]*$/;
+const ALLOWED_CHARACTERS = /^\+?[0-9 ().-]*$/;
 
 const hasOnlyAllowedCharacters = (raw: string): boolean => ALLOWED_CHARACTERS.test(raw);
 
@@ -39,7 +45,7 @@ const onlyDigits = (raw: string): string => raw.replace(/\D/g, '');
 
 const BRAZIL_COUNTRY_CODE = '55';
 
-const hasCountryCodePrefix = (raw: string): boolean => raw.trimStart().startsWith('+');
+const hasCountryCodePrefix = (text: string): boolean => text.startsWith('+');
 
 const hasUnsupportedCountryCode = (raw: string, digits: string): boolean =>
   hasCountryCodePrefix(raw) && !digits.startsWith(BRAZIL_COUNTRY_CODE);
@@ -68,7 +74,8 @@ const hasValidLandlinePrefix = (digits: string): boolean =>
 
 /**
  * Valida e normaliza um telefone nacional.
- * @param raw - Texto de entrada, com ou sem máscara e com ou sem o código do país 55.
+ * @param raw - Texto de entrada, com ou sem máscara, com ou sem o código do país 55 e com ou sem
+ *   espaço, tab ou quebra de linha nas pontas.
  * @returns `ok` com o {@link Telephone} igual aos dígitos nacionais, sem o 55 do país, ou o erro da
  *   primeira guarda violada: `'telephone-invalid-character'` com caractere fora de dígito, espaço e
  *   `( ) . -` ou com `+` fora do primeiro caractere, `'telephone-empty'` sem dígito,
@@ -85,17 +92,48 @@ const hasValidLandlinePrefix = (digits: string): boolean =>
  * ```
  */
 export const parse = (raw: string): Result<Telephone, TelephoneError> => {
-  if (!hasOnlyAllowedCharacters(raw)) return err('telephone-invalid-character');
-  const allDigits = onlyDigits(raw);
+  const text = raw.trim();
+  if (!hasOnlyAllowedCharacters(text)) return err('telephone-invalid-character');
+  const allDigits = onlyDigits(text);
   if (allDigits.length === 0) return err('telephone-empty');
-  if (hasUnsupportedCountryCode(raw, allDigits)) return err('telephone-unsupported-country-code');
-  const digits = withoutCountryCode(raw, allDigits);
+  if (hasUnsupportedCountryCode(text, allDigits)) return err('telephone-unsupported-country-code');
+  const digits = withoutCountryCode(text, allDigits);
   if (!hasValidLength(digits)) return err('telephone-invalid-length');
   if (!hasValidAreaCode(digits)) return err('telephone-unknown-area-code');
   if (!hasValidMobilePrefix(digits)) return err('telephone-invalid-mobile');
   if (!hasValidLandlinePrefix(digits)) return err('telephone-invalid-landline');
   return ok(digits as Telephone);
 };
+
+/**
+ * Diz se o telefone é celular, estreitando o tipo para {@link MobileTelephone}.
+ * @param telephone - Telefone validado.
+ * @returns `true` quando o telefone tem 11 dígitos nacionais.
+ */
+export const isMobile = (telephone: Telephone): telephone is MobileTelephone =>
+  telephone.length === MOBILE_LENGTH;
+
+/**
+ * Diz se o telefone é fixo, estreitando o tipo para {@link LandlineTelephone}.
+ * @param telephone - Telefone validado.
+ * @returns `true` quando o telefone tem 10 dígitos nacionais.
+ */
+export const isLandline = (telephone: Telephone): telephone is LandlineTelephone =>
+  telephone.length === FIXED_LENGTH;
+
+/**
+ * DDD do telefone.
+ * @param telephone - Telefone validado.
+ * @returns Os dois primeiros dígitos do valor nacional.
+ */
+export const areaCode = (telephone: Telephone): string => telephone.slice(0, AREA_CODE_LENGTH);
+
+/**
+ * Telefone no formato E.164.
+ * @param telephone - Telefone validado.
+ * @returns `+55` seguido dos dígitos nacionais, sem separador.
+ */
+export const toE164 = (telephone: Telephone): string => `+${BRAZIL_COUNTRY_CODE}${telephone}`;
 
 /**
  * Igualdade por valor entre dois telefones.
