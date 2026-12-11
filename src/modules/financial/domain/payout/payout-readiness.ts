@@ -3,7 +3,7 @@ import type { PaymentMethod } from '../document/types.ts';
 import { type DigitableLineError, resolveBarcode } from './digitable-line.ts';
 import { hasInscription, isCnabEmittableInscription } from './inscription.ts';
 import { decomposePayeeAccount } from './payee-account.ts';
-import { isPayablePixKeyType, pixKeyFitsField } from './pix-key.ts';
+import { isPayablePixKeyType, pixKeyFitsField, pixKeyForTransmission } from './pix-key.ts';
 import { hasRemittanceIssuer } from './van-routes.ts';
 import type {
   PayoutCandidate,
@@ -84,7 +84,8 @@ const checkRouteData = (candidate: PayoutCandidate, route: VanRoute): RouteDataC
 
       const gaps: PayoutGap[] = [];
 
-      if (!pixKeyFitsField(key ?? '')) gaps.push({ field: 'pix-key', reason: 'malformed' });
+      if (!pixKeyFitsField(key ?? '') || !pixKeyForTransmission(keyType ?? '', key ?? '').ok)
+        gaps.push({ field: 'pix-key', reason: 'malformed' });
 
       if (!isPayablePixKeyType(keyType ?? ''))
         gaps.push({ field: 'pix-key', reason: 'unmappable' });

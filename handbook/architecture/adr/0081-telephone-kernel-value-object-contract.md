@@ -137,8 +137,17 @@ O contrato nasce com o `Telephone`. Aplicá-lo aos VOs que já existem no kernel
 
 1. Contrato em `primitives/` e `Telephone` no kernel, com testes. O `auth` passa a consumi-lo, sem mudança de comportamento.
 2. Invariantes da norma e códigos de erro por guarda (2a), especializações `MobileTelephone` e `LandlineTelephone` (2b) e saídas E.164 e "é celular?". O `auth` passa a devolver os códigos novos.
-3. A chave Pix `phone` passa pelo VO: o cadastro valida e o emissor grava em E.164.
+3. A chave Pix `phone` passa pelo VO: o cadastro valida e o emissor grava em E.164 (detalhe em 4a).
 4. `partners` (financiador, perfil de usuário, colaborador) e `contracts` passam a usar o VO, depois do levantamento do dado gravado (consequência abaixo).
+
+### 4a. O passo 3: a chave Pix no G101
+
+O retorno da VAN trouxe a ocorrência `PM` (chave de pagamento inválida) só em Pix com chave de telefone celular. O Manual de Procedimentos Multipag Bradesco — Pix (versão 6, jul/2023, a edição disponível localmente) fixa a posição do G101 (128-226, 99 posições Alfa) e não define o formato interno da chave; a régua é a do DICT.
+
+- **Telefone:** `pixKeyForTransmission` (`financial/domain/payout/pix-key.ts`) converte a chave `phone` para E.164 pelo `Telephone`. O pré-voo (`checkPayoutReadiness`) recusa como `malformed` a chave de telefone que não é celular válido, antes de o NSA ser consumido.
+- **Caixa:** a chave sai como foi cadastrada. A `alpha()`, que punha toda a chave em maiúsculas, deixa de ser aplicada ao G101; o arquivo aprovado pelo banco (Inquiry-0037) traz a chave aleatória em minúsculas. Validar o formato da chave aleatória e do e-mail é da entrada, não do emissor. O inspetor deixa de acusar minúscula só no G101 do Segmento B Pix (G100 de `01` a `04`).
+- **Caractere fora do ASCII imprimível:** sem a transliteração da `alpha()`, a chave com esse caractere é recusada no pré-voo e no emissor, em vez de virar branco em silêncio.
+- **Cadastro:** `createPixKey` (`partners`) exige celular válido na chave `phone` e grava em E.164. A reidratação do banco usa `rehydratePixKey`, sem a régua de entrada, para que a chave gravada antes desta mudança continue carregando; o pré-voo é quem a barra antes da VAN.
 
 ## Consequências
 
@@ -153,6 +162,7 @@ O contrato nasce com o `Telephone`. Aplicá-lo aos VOs que já existem no kernel
 - **Muda o contrato da API.** `partners` e `contracts` hoje aceitam qualquer texto; depois do passo 4, telefone malformado vira erro. O web-app precisa estar pronto antes.
 - **Há dado gravado fora do padrão**, e uma parte não tem conversão (texto livre num campo de telefone). O passo 4 exige levantar o volume e decidir o destino de cada caso antes de ligar a validação. A conversão é migration de dado gerada pelo fluxo do repositório, nunca escrita à mão.
 - As colunas têm tamanhos diferentes (13, 30, 32). Com o VO, o tamanho passa a ser um só, e alinhar as colunas é migration de schema no passo 4.
+- **O passo 3 muda a API do `partners` e o que o pré-voo aprova.** Chave Pix `phone` que não é celular válido passa a ser recusada no cadastro (`invalid-pix-key`), e o título Pix com essa chave já gravada passa a sair do pré-voo como incompleto, com a chave `malformed`.
 - **O passo 2 muda o comportamento do `auth`.** Fixo começando com 0, 1, 7, 8 ou 9 passa a ser recusado. Celular começando com 7 ou 8 passa a ser aceito. O status HTTP continua 422, mas o código de erro devolvido muda de `telephone-invalid` para o da guarda violada, e o web-app precisa conhecer os novos. Usuário já gravado com fixo fora da faixa deixa de reidratar: o passo 2 exige conferir o dado do `auth` antes do merge.
 
 ### Neutras

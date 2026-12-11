@@ -247,8 +247,8 @@ describe('Shared Kernel — uso real dos VOs pelos módulos de `src/modules/`', 
     assert.deepEqual(modulesImporting('non-zero-money'), ['contracts']);
   });
 
-  it('`telephone` é importado pelo `auth`, que não declara mais um VO de telefone próprio', () => {
-    assert.deepEqual(modulesImporting('telephone'), ['auth']);
+  it('`telephone` é importado por auth, financial e partners, e o auth não declara mais um VO de telefone próprio', () => {
+    assert.deepEqual(modulesImporting('telephone'), ['auth', 'financial', 'partners']);
     const ownCopy = spawnSync(
       'git',
       ['ls-files', 'src/modules/auth/domain/identity/telephone.ts'],
