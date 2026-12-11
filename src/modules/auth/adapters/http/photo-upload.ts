@@ -1,3 +1,5 @@
+import { AUTH_ERROR_STATUS } from './error-status.ts';
+
 export const PHOTO_BODY_LIMIT = 6 * 1024 * 1024;
 
 const startsWith = (bytes: Buffer, sig: readonly number[]): boolean =>
@@ -24,6 +26,7 @@ export const magicBytesMatch = (mimeType: string, bytes: Buffer): boolean => {
 
 /** Status dos erros de `setProfilePhoto` (PUT). */
 export const PHOTO_SET_ERROR_STATUS = {
+  ...AUTH_ERROR_STATUS,
   'user-id-invalid': 400,
   'user-not-found': 404,
   'photo-content-mismatch': 422,
@@ -39,6 +42,7 @@ export const PHOTO_SET_ERROR_STATUS = {
 
 /** Status dos erros de `removeProfilePhoto` (DELETE). */
 export const PHOTO_REMOVE_ERROR_STATUS = {
+  ...AUTH_ERROR_STATUS,
   'user-id-invalid': 400,
   'user-not-found': 404,
   'photo-storage-unavailable': 503,
@@ -47,6 +51,7 @@ export const PHOTO_REMOVE_ERROR_STATUS = {
 
 /** Status dos erros de `getProfilePhoto`. */
 export const PHOTO_GET_ERROR_STATUS = {
+  ...AUTH_ERROR_STATUS,
   'user-id-invalid': 400,
   'user-not-found': 404,
   'user-photo-not-found': 404,

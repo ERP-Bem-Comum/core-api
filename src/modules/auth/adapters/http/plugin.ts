@@ -12,6 +12,7 @@ import * as UserId from '../../domain/identity/user-id.ts';
 import * as Password from '../../domain/credential/password-policy.ts';
 import type { AuthHttpDeps } from './composition.ts';
 import { makeRequireAuth } from './auth-hook.ts';
+import { AUTH_ERROR_STATUS, LOGIN_ENUMERATION_SAFE_STATUS } from './error-status.ts';
 import {
   registerBodySchema,
   registerResponseSchema,
@@ -51,6 +52,7 @@ const authRoutes =
         return sendResult(reply, mapped, {
           ok: 201,
           errors: {
+            ...AUTH_ERROR_STATUS,
             'email-already-registered': 409,
             'email-empty': 422,
             'email-invalid-format': 422,
@@ -90,7 +92,12 @@ const authRoutes =
         });
         return sendResult(reply, result, {
           ok: 200,
-          errors: { 'invalid-credentials': 401, 'user-disabled': 403 },
+          errors: {
+            ...AUTH_ERROR_STATUS,
+            ...LOGIN_ENUMERATION_SAFE_STATUS,
+            'invalid-credentials': 401,
+            'user-disabled': 403,
+          },
         });
       },
     });
@@ -108,6 +115,7 @@ const authRoutes =
         return sendResult(reply, result, {
           ok: 200,
           errors: {
+            ...AUTH_ERROR_STATUS,
             'refresh-token-not-found': 401,
             'refresh-token-revoked': 401,
             'refresh-token-rotated': 401,
@@ -161,6 +169,7 @@ const authRoutes =
         return sendResult(reply, mapped, {
           ok: 204,
           errors: {
+            ...AUTH_ERROR_STATUS,
             'invalid-credentials': 401,
             'user-disabled': 403,
             'password-too-short': 422,
@@ -197,6 +206,7 @@ const authRoutes =
         return sendResult(reply, mapped, {
           ok: 204,
           errors: {
+            ...AUTH_ERROR_STATUS,
             'reset-token-invalid': 400,
             'reset-token-expired': 400,
             'reset-token-used': 400,

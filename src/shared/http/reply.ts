@@ -6,8 +6,8 @@ import { currentCorrelationId } from '#src/shared/observability/correlation.ts';
 export type SendResultOptions<E extends string> = Readonly<{
   /** Status HTTP para o caso ok. */
   ok?: number;
-  /** Mapa de error-code → status HTTP para os casos err. */
-  errors?: Readonly<Partial<Record<E, number>>>;
+  /** Status HTTP de cada código de erro, sem exceção: o código que deve virar 500 o declara. */
+  errors?: Readonly<Record<E, number>>;
   /** Mensagem pública do erro para o status da resposta. */
   publicMessage?: (code: E, status: number) => string;
 }>;

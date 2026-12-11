@@ -28,6 +28,20 @@ const bodyOf = async (app: Awaited<ReturnType<typeof appSending>>) => {
   return { status: res.statusCode, code: body.error.code, message: body.error.message };
 };
 
+describe('sendResult — mapa de erros', () => {
+  it('o mapa de erros declara o status de todo código do erro: deixar um de fora não compila', async () => {
+    const app = Fastify({ logger: false });
+    const code = 'x-not-found' as 'x-not-found' | 'x-unavailable';
+    app.get('/', (_req, reply) =>
+      // @ts-expect-error
+      sendResult(reply, err(code), { errors: { 'x-not-found': 404 } }),
+    );
+    await app.ready();
+    await app.close();
+    assert.ok(true);
+  });
+});
+
 describe('sendResult — mensagem pública', () => {
   it('sem publicMessage, 4xx mantém o código como mensagem (comportamento de antes)', async () => {
     assert.deepEqual(await bodyOf(await appSending('x-not-found')), {

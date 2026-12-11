@@ -4,6 +4,12 @@ Mudanças relevantes na documentação do projeto. Formato baseado em [Keep a Ch
 
 ---
 
+## 2026-12-10 — 🚦 ADR-0082 (Proposed): todo código de erro tem status HTTP declarado
+
+O `sendResult` mandava para 500, sem aviso, o código de erro que ficava fora do mapa da rota, e 26 chamadas de `auth` e `contracts` deixavam códigos de fora. O [ADR-0082](./architecture/adr/0082-send-result-exhaustive-error-status.md) torna o mapa exaustivo e dá a cada módulo uma tabela de status, que a rota sobrescreve onde o contexto muda. As escritas do `contracts` deixam de responder 422 para falha de outbox.
+
+---
+
 ## 2026-11-23 — 📦 Node 26 LTS + pnpm 12 (ADR-0076 supersedes ADR-0029)
 
 **Runtime para a linha 26**, que é o LTS recomendado desde 28/10/2026. A subida segue o ADR-0058 §1 e não precisa de ADR: a versão vive no `.nvmrc` (ADR-0073), e as derivadas (`devEngines.runtime`, `engines.node`, `@types/node`, `FROM` e `LABEL` do `Dockerfile`) são conferidas por `tests/cleanup/node-version-single-source.test.ts`.
