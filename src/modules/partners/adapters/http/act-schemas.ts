@@ -1,6 +1,7 @@
 import * as z from 'zod/v4';
 
 import { uuidV4 } from '#src/shared/http/uuid-schema.ts';
+import { pixKeyReadSchema } from './pix-key-read.ts';
 
 const LIST_LIMIT_MAX = 100;
 const LIST_LIMIT_DEFAULT = 5;
@@ -15,11 +16,6 @@ const bankAccountSchema = z.object({
   agency: z.string(),
   accountNumber: z.string(),
   checkDigit: z.string(),
-});
-
-const pixKeySchema = z.object({
-  keyType: z.enum(['cpf', 'cnpj', 'email', 'phone', 'random-key']),
-  key: z.string(),
 });
 
 /** Detalhe do Acordo. */
@@ -39,7 +35,7 @@ export const actDetailSchema = z.object({
   endDate: z.string().meta({ description: 'Fim da vigência (ISO date)' }),
   hasFinancialTransfer: z.boolean(),
   bankAccount: bankAccountSchema.nullable(),
-  pixKey: pixKeySchema.nullable(),
+  pixKey: pixKeyReadSchema.nullable(),
   active: z.boolean(),
   createdAt: z.string(),
   updatedAt: z.string(),

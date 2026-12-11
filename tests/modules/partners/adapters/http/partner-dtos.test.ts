@@ -13,6 +13,10 @@ import * as Financier from '#src/modules/partners/domain/financier/financier.ts'
 import * as FinancierId from '#src/modules/partners/domain/financier/financier-id.ts';
 import * as Supplier from '#src/modules/partners/domain/supplier/supplier.ts';
 import * as SupplierId from '#src/modules/partners/domain/supplier/supplier-id.ts';
+import {
+  type PixKey,
+  rehydratePixKey,
+} from '#src/modules/partners/domain/shared/payment-target.ts';
 
 const NOW = new Date('2026-01-10T08:00:00.000Z');
 
@@ -108,5 +112,56 @@ describe('DTOs de detalhe do partners — o DTO não carrega legacyId', () => {
   it('supplier', () => {
     const dto = supplierToDetailDto({ supplier: supplier(), createdAt: NOW, updatedAt: NOW }, 0);
     assert.equal('legacyId' in dto, false);
+  });
+});
+
+describe('DTOs de detalhe do partners — a chave Pix diz se o usuário precisa corrigi-la', () => {
+  const legacyLandlineKey = (() => {
+    const r = rehydratePixKey({ keyType: 'phone', key: '(85) 3333-4444' });
+    if (!r.ok) throw new Error(`fixture pix key: ${r.error}`);
+    return r.value;
+  })();
+
+  const pixKeysOf = (pixKey: PixKey) => [
+    actToDetailDto({ act: { ...act(), pixKey }, createdAt: NOW, updatedAt: NOW }, 0).pixKey,
+    collaboratorToDetailDto(
+      { collaborator: { ...collaborator(), pixKey }, createdAt: NOW, updatedAt: NOW },
+      0,
+    ).pixKey,
+    financierToDetailDto(
+      { financier: { ...financier(), pixKey }, createdAt: NOW, updatedAt: NOW },
+      0,
+    ).pixKey,
+    supplierToDetailDto({ supplier: { ...supplier(), pixKey }, createdAt: NOW, updatedAt: NOW }, 0)
+      .pixKey,
+  ];
+
+  it('a chave gravada que o cadastro recusaria sai com needsCorrection true nos quatro cadastros', () => {
+    assert.deepEqual(
+      pixKeysOf(legacyLandlineKey),
+      Array.from({ length: 4 }, () => ({
+        keyType: 'phone',
+        key: '(85) 3333-4444',
+        needsCorrection: true,
+      })),
+    );
+  });
+
+  it('a chave válida sai com needsCorrection false nos quatro cadastros', () => {
+    assert.deepEqual(
+      pixKeysOf({ keyType: 'email', key: 'fulano@exemplo.com' }),
+      Array.from({ length: 4 }, () => ({
+        keyType: 'email',
+        key: 'fulano@exemplo.com',
+        needsCorrection: false,
+      })),
+    );
+  });
+
+  it('o cadastro sem chave continua com pixKey null', () => {
+    assert.equal(
+      supplierToDetailDto({ supplier: supplier(), createdAt: NOW, updatedAt: NOW }, 0).pixKey,
+      null,
+    );
   });
 });
