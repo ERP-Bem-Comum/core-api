@@ -8,4 +8,5 @@ export const TELEPHONE_ERROR_STATUS = {
   'telephone-invalid-length': 422,
   'telephone-unknown-area-code': 422,
   'telephone-invalid-mobile': 422,
+  'telephone-invalid-landline': 422,
 } as const satisfies Record<TelephoneError, 422>;

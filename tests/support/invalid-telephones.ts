@@ -7,7 +7,8 @@ export const INVALID_TELEPHONE_BY_ERROR = {
   'telephone-unsupported-country-code': '+44 20 7946 0958',
   'telephone-invalid-length': '123456',
   'telephone-unknown-area-code': '1099713350',
-  'telephone-invalid-mobile': '15897133502',
+  'telephone-invalid-mobile': '15697133502',
+  'telephone-invalid-landline': '1593334444',
 } as const satisfies Record<TelephoneError, string>;
 
 /** Os pares `[telefone, código]` de {@link INVALID_TELEPHONE_BY_ERROR}, para iterar em teste. */

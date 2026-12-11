@@ -11,13 +11,25 @@ export type TelephoneError =
   | 'telephone-unsupported-country-code'
   | 'telephone-invalid-length'
   | 'telephone-unknown-area-code'
-  | 'telephone-invalid-mobile';
+  | 'telephone-invalid-mobile'
+  | 'telephone-invalid-landline';
 
 const FIXED_LENGTH = 10;
 const MOBILE_LENGTH = 11;
-const MIN_AREA_CODE = 11;
+const NATIONAL_AREA_CODES: ReadonlySet<string> = new Set([
+  ...['11', '12', '13', '14', '15', '16', '17', '18', '19'],
+  ...['21', '22', '24', '27', '28'],
+  ...['31', '32', '33', '34', '35', '37', '38'],
+  ...['41', '42', '43', '44', '45', '46', '47', '48', '49'],
+  ...['51', '53', '54', '55'],
+  ...['61', '62', '63', '64', '65', '66', '67', '68', '69'],
+  ...['71', '73', '74', '75', '77', '79'],
+  ...['81', '82', '83', '84', '85', '86', '87', '88', '89'],
+  ...['91', '92', '93', '94', '95', '96', '97', '98', '99'],
+]);
 const AREA_CODE_LENGTH = 2;
-const MOBILE_PREFIX = '9';
+const MOBILE_FIRST_DIGITS: ReadonlySet<string> = new Set(['7', '8', '9']);
+const LANDLINE_FIRST_DIGITS: ReadonlySet<string> = new Set(['2', '3', '4', '5', '6']);
 
 const ALLOWED_CHARACTERS = /^ *\+?[0-9 ().-]*$/;
 
@@ -46,10 +58,13 @@ const hasValidLength = (digits: string): boolean =>
   digits.length === FIXED_LENGTH || digits.length === MOBILE_LENGTH;
 
 const hasValidAreaCode = (digits: string): boolean =>
-  Number(digits.slice(0, AREA_CODE_LENGTH)) >= MIN_AREA_CODE;
+  NATIONAL_AREA_CODES.has(digits.slice(0, AREA_CODE_LENGTH));
 
 const hasValidMobilePrefix = (digits: string): boolean =>
-  digits.length !== MOBILE_LENGTH || digits.charAt(AREA_CODE_LENGTH) === MOBILE_PREFIX;
+  digits.length !== MOBILE_LENGTH || MOBILE_FIRST_DIGITS.has(digits.charAt(AREA_CODE_LENGTH));
+
+const hasValidLandlinePrefix = (digits: string): boolean =>
+  digits.length !== FIXED_LENGTH || LANDLINE_FIRST_DIGITS.has(digits.charAt(AREA_CODE_LENGTH));
 
 /**
  * Valida e normaliza um telefone nacional.
@@ -59,8 +74,9 @@ const hasValidMobilePrefix = (digits: string): boolean =>
  *   `( ) . -` ou com `+` fora do primeiro caractere, `'telephone-empty'` sem dígito,
  *   `'telephone-unsupported-country-code'` com `+` seguido de código diferente de 55,
  *   `'telephone-invalid-length'` fora de 10 ou 11 dígitos nacionais, `'telephone-unknown-area-code'`
- *   com DDD menor que 11 e `'telephone-invalid-mobile'` com celular de 11 dígitos que não começa
- *   com 9.
+ *   com DDD fora dos 67 atribuídos, `'telephone-invalid-mobile'` com celular de 11 dígitos cujo
+ *   número não começa com 7, 8 ou 9 e `'telephone-invalid-landline'` com fixo de 10 dígitos cujo
+ *   número não começa com 2 a 6.
  * @example
  * ```ts
  * import * as Telephone from '#src/shared/kernel/telephone.ts';
@@ -77,6 +93,7 @@ export const parse = (raw: string): Result<Telephone, TelephoneError> => {
   if (!hasValidLength(digits)) return err('telephone-invalid-length');
   if (!hasValidAreaCode(digits)) return err('telephone-unknown-area-code');
   if (!hasValidMobilePrefix(digits)) return err('telephone-invalid-mobile');
+  if (!hasValidLandlinePrefix(digits)) return err('telephone-invalid-landline');
   return ok(digits as Telephone);
 };
 

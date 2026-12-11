@@ -16,6 +16,19 @@ const MOBILE_MASKED = '(15)99713-3502';
 /** Fixo válido de referência, sem máscara. */
 const FIXED_BARE = '1533334444';
 
+/** Os 67 Códigos Nacionais (DDD) atribuídos pela Anatel, em ordem crescente. */
+const NATIONAL_AREA_CODES = [
+  ...['11', '12', '13', '14', '15', '16', '17', '18', '19'],
+  ...['21', '22', '24', '27', '28'],
+  ...['31', '32', '33', '34', '35', '37', '38'],
+  ...['41', '42', '43', '44', '45', '46', '47', '48', '49'],
+  ...['51', '53', '54', '55'],
+  ...['61', '62', '63', '64', '65', '66', '67', '68', '69'],
+  ...['71', '73', '74', '75', '77', '79'],
+  ...['81', '82', '83', '84', '85', '86', '87', '88', '89'],
+  ...['91', '92', '93', '94', '95', '96', '97', '98', '99'],
+];
+
 /** Igualdade de tipos em tempo de compilação. */
 type Equals<A, B> = [A] extends [B] ? ([B] extends [A] ? true : false) : false;
 
@@ -63,24 +76,6 @@ describe('Forma canônica — dígitos nacionais, sem máscara, sem espaço e se
 });
 
 describe('Recusa — cada guarda recusa com o próprio erro, no limite e no vizinho', () => {
-  it('rejeita DDD menor que 11 com "telephone-unknown-area-code"', () => {
-    assert.deepEqual(Telephone.parse('0999713350'), {
-      ok: false,
-      error: 'telephone-unknown-area-code',
-    });
-    assert.deepEqual(Telephone.parse('1099713350'), {
-      ok: false,
-      error: 'telephone-unknown-area-code',
-    });
-  });
-
-  it('rejeita celular de 11 dígitos cujo número não começa com 9 com "telephone-invalid-mobile"', () => {
-    assert.deepEqual(Telephone.parse('15897133502'), {
-      ok: false,
-      error: 'telephone-invalid-mobile',
-    });
-  });
-
   it('guarda 0: letra, símbolo, e-mail, dígito de largura cheia e texto extra falham com "telephone-invalid-character"', () => {
     const inputs = [
       '85abc99999888',
@@ -144,12 +139,37 @@ describe('Recusa — cada guarda recusa com o próprio erro, no limite e no vizi
       inputs.map(() => ({ ok: false, error: 'telephone-invalid-length' })),
     );
   });
-  it.todo(
-    '10 · guarda 5: celular começando com 7, 8 ou 9 passa; com 6 ou 1 falha com "telephone-invalid-mobile"',
-  );
-  it.todo(
-    '11 · guarda 6: fixo começando com 2 a 6 passa; com 1, 7 ou 9 falha com "telephone-invalid-landline"',
-  );
+  it('guarda 5: celular de 11 dígitos começando com 7, 8 ou 9 depois do DDD passa', () => {
+    assert.deepEqual(['(85) 79999-8888', '(85) 89999-8888', '(85) 99999-8888'].map(parsed), [
+      '85799998888',
+      '85899998888',
+      '85999998888',
+    ]);
+  });
+
+  it('guarda 5: celular de 11 dígitos começando com 6, 1 ou 0 depois do DDD falha com "telephone-invalid-mobile"', () => {
+    const inputs = ['85699998888', '85199998888', '85099998888'];
+    assert.deepEqual(
+      inputs.map((raw) => Telephone.parse(raw)),
+      inputs.map(() => ({ ok: false, error: 'telephone-invalid-mobile' })),
+    );
+  });
+  it('guarda 6: fixo de 10 dígitos começando com 2 a 6 depois do DDD passa', () => {
+    assert.deepEqual(['(85) 2333-4444', '(85) 3333-4444', '(85) 6333-4444'].map(parsed), [
+      '8523334444',
+      '8533334444',
+      '8563334444',
+    ]);
+  });
+
+  it('guarda 6: fixo de 10 dígitos começando com 0, 1, 7, 8 ou 9 depois do DDD falha com "telephone-invalid-landline"', () => {
+    const inputs = ['8503334444', '8513334444', '8573334444', '8583334444', '8593334444'];
+    assert.deepEqual(
+      inputs.map((raw) => Telephone.parse(raw)),
+      inputs.map(() => ({ ok: false, error: 'telephone-invalid-landline' })),
+    );
+  });
+
   it('com duas guardas violadas, vence a primeira da ordem', () => {
     const cases = [
       ['+44 abc', 'telephone-invalid-character'],
@@ -186,9 +206,15 @@ describe('Recusa — cada guarda recusa com o próprio erro, no limite e no vizi
 });
 
 describe('DDD — os aceitos são exatamente os 67 códigos nacionais', () => {
-  it.todo(
-    '09 · varrendo 00 a 99, aceita exatamente os 67 DDDs e recusa o resto com "telephone-unknown-area-code"',
-  );
+  it('varrendo 00 a 99, aceita exatamente os 67 DDDs e recusa o resto com "telephone-unknown-area-code"', () => {
+    const areaCodes = Array.from({ length: 100 }, (_, n) => String(n).padStart(2, '0'));
+    const accepted = areaCodes.filter((ddd) => Telephone.parse(`${ddd}999998888`).ok);
+    const rejectedErrors = new Set(
+      areaCodes.filter((ddd) => !accepted.includes(ddd)).map((ddd) => errorOf(`${ddd}999998888`)),
+    );
+    assert.deepEqual(accepted, NATIONAL_AREA_CODES);
+    assert.deepEqual([...rejectedErrors], ['telephone-unknown-area-code']);
+  });
 });
 
 describe('Igualdade por valor', () => {
@@ -254,6 +280,7 @@ describe('Superfície e contrato', () => {
       | 'telephone-invalid-length'
       | 'telephone-unknown-area-code'
       | 'telephone-invalid-mobile'
+      | 'telephone-invalid-landline'
     > = true;
     assert.equal(errorIsUnion, true);
   });
