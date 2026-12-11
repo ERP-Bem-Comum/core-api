@@ -5,6 +5,7 @@ import type { Result } from '#src/shared/primitives/result.ts';
 import type { BrandOf } from '#src/shared/primitives/brand.ts';
 import type { ValueObjectContract } from '#src/shared/primitives/value-object-contract.ts';
 import * as Telephone from '#src/shared/kernel/telephone.ts';
+import { INVALID_TELEPHONES } from '#tests/support/invalid-telephones.ts';
 
 /** Celular válido de referência, sem máscara. */
 const MOBILE_BARE = '15997133502';
@@ -28,6 +29,11 @@ const parsed = (raw: string): Telephone.Telephone => {
   return r.value;
 };
 
+const errorOf = (raw: string): Telephone.TelephoneError | undefined => {
+  const r = Telephone.parse(raw);
+  return r.ok ? undefined : r.error;
+};
+
 describe('Forma canônica — dígitos nacionais, sem máscara, sem espaço e sem código do país', () => {
   it('aceita celular com máscara e devolve os 11 dígitos', () => {
     assert.equal(parsed(MOBILE_MASKED), MOBILE_BARE);
@@ -41,30 +47,22 @@ describe('Forma canônica — dígitos nacionais, sem máscara, sem espaço e se
     assert.equal(parsed(FIXED_BARE), FIXED_BARE);
   });
 
-  it.todo('05 · "+55" no início é removido e o resto segue as guardas');
-  it.todo(
-    '07 · sem "+", o 55 só sai quando sobram 12 ou 13 dígitos; "(55) 99999-8888" mantém o DDD 55',
-  );
+  it('"+55" no início é removido, com ou sem máscara, no celular e no fixo', () => {
+    assert.deepEqual(
+      ['+55 (85) 99999-8888', '+5585999998888', '+558533334444', '  +55 85 3333-4444'].map(parsed),
+      ['85999998888', '85999998888', '8533334444', '8533334444'],
+    );
+  });
+  it('sem "+", o 55 sai só com 12 ou 13 dígitos, e o DDD 55 com 10 ou 11 dígitos fica', () => {
+    assert.deepEqual(
+      ['5585999998888', '558533334444', '(55) 99999-8888', '(55) 3333-4444'].map(parsed),
+      ['85999998888', '8533334444', '55999998888', '5533334444'],
+    );
+  });
   it.todo('14 · espaços nas pontas não entram no valor');
 });
 
 describe('Recusa — cada guarda recusa com o próprio erro, no limite e no vizinho', () => {
-  it('rejeita string vazia com "telephone-empty"', () => {
-    assert.deepEqual(Telephone.parse(''), { ok: false, error: 'telephone-empty' });
-  });
-
-  it('rejeita string só com espaços com "telephone-empty"', () => {
-    assert.deepEqual(Telephone.parse('   '), { ok: false, error: 'telephone-empty' });
-  });
-
-  it('rejeita quantidade de dígitos diferente de 10 e 11 com "telephone-invalid-length"', () => {
-    assert.deepEqual(Telephone.parse('123456'), { ok: false, error: 'telephone-invalid-length' });
-    assert.deepEqual(Telephone.parse('155997133502'), {
-      ok: false,
-      error: 'telephone-invalid-length',
-    });
-  });
-
   it('rejeita DDD menor que 11 com "telephone-unknown-area-code"', () => {
     assert.deepEqual(Telephone.parse('0999713350'), {
       ok: false,
@@ -83,30 +81,108 @@ describe('Recusa — cada guarda recusa com o próprio erro, no limite e no vizi
     });
   });
 
-  it('nunca lança: entrada sem dígito devolve `Result`', () => {
-    assert.doesNotThrow(() => Telephone.parse('abc-def'));
-    assert.deepEqual(Telephone.parse('!@#'), { ok: false, error: 'telephone-empty' });
+  it('guarda 0: letra, símbolo, e-mail, dígito de largura cheia e texto extra falham com "telephone-invalid-character"', () => {
+    const inputs = [
+      '85abc99999888',
+      '!@#',
+      'contato@exemplo.com',
+      '８５９９９９９８８８８',
+      '85 99999-8888 ramal2',
+    ];
+    assert.deepEqual(
+      inputs.map((raw) => Telephone.parse(raw)),
+      inputs.map(() => ({ ok: false, error: 'telephone-invalid-character' })),
+    );
   });
 
-  it.todo(
-    '02 · guarda 0: letra, e-mail, dígito de largura cheia e texto extra falham com "telephone-invalid-character"',
-  );
-  it.todo('03 · guarda 0: "+" fora do primeiro caractere falha com "telephone-invalid-character"');
-  it.todo('04 · guarda 1: "", só espaços, só máscara e "+" sozinho falham com "telephone-empty"');
-  it.todo(
-    '06 · guarda 2: "+" com código diferente de 55 falha com "telephone-unsupported-country-code"',
-  );
-  it.todo(
-    '08 · guarda 3: 9, 12 e 14 dígitos falham com "telephone-invalid-length", 10 e 11 passam',
-  );
+  it('guarda 0: dígitos com espaço, parênteses, ponto e hífen passam pela guarda', () => {
+    assert.equal(parsed('(85) 99999-8888'), '85999998888');
+    assert.equal(parsed('85.99999.8888'), '85999998888');
+  });
+
+  it('guarda 0: "+" fora do primeiro caractere falha com "telephone-invalid-character"', () => {
+    const inputs = ['85+999998888', '+55 +85 99999-8888', '85999998888+'];
+    assert.deepEqual(
+      inputs.map((raw) => Telephone.parse(raw)),
+      inputs.map(() => ({ ok: false, error: 'telephone-invalid-character' })),
+    );
+  });
+
+  it('guarda 0: "+" como primeiro caractere, mesmo depois de espaços, passa pela guarda', () => {
+    const inputs = ['+5585999998888', '  +55 (85) 99999-8888'];
+    assert.deepEqual(
+      inputs.map(errorOf).filter((error) => error === 'telephone-invalid-character'),
+      [],
+    );
+  });
+
+  it('guarda 1: "", só espaços, só máscara e "+" sozinho falham com "telephone-empty"', () => {
+    const inputs = ['', '   ', '( ) -', '+', '  + '];
+    assert.deepEqual(
+      inputs.map((raw) => Telephone.parse(raw)),
+      inputs.map(() => ({ ok: false, error: 'telephone-empty' })),
+    );
+  });
+  it('guarda 2: "+" com código diferente de 55 falha com "telephone-unsupported-country-code"', () => {
+    const inputs = ['+44 20 7946 0958', '+1 2025550123', '+5 85999998888'];
+    assert.deepEqual(
+      inputs.map((raw) => Telephone.parse(raw)),
+      inputs.map(() => ({ ok: false, error: 'telephone-unsupported-country-code' })),
+    );
+  });
+  it('guarda 3: fora de 10 ou 11 dígitos nacionais, nos dois lados do limite, falha com "telephone-invalid-length"', () => {
+    const inputs = [
+      '123456',
+      '999998888',
+      '859999988887',
+      '155997133502',
+      '+55 99999-8888',
+      '55859999988887',
+    ];
+    assert.deepEqual(
+      inputs.map((raw) => Telephone.parse(raw)),
+      inputs.map(() => ({ ok: false, error: 'telephone-invalid-length' })),
+    );
+  });
   it.todo(
     '10 · guarda 5: celular começando com 7, 8 ou 9 passa; com 6 ou 1 falha com "telephone-invalid-mobile"',
   );
   it.todo(
     '11 · guarda 6: fixo começando com 2 a 6 passa; com 1, 7 ou 9 falha com "telephone-invalid-landline"',
   );
-  it.todo('12 · com duas guardas violadas, vence a primeira da ordem');
-  it.todo('13 · nenhuma entrada recusada lança exceção');
+  it('com duas guardas violadas, vence a primeira da ordem', () => {
+    const cases = [
+      ['+44 abc', 'telephone-invalid-character'],
+      ['+44 123', 'telephone-unsupported-country-code'],
+      ['10 1234', 'telephone-invalid-length'],
+      ['10699998888', 'telephone-unknown-area-code'],
+      ['1093334444', 'telephone-unknown-area-code'],
+    ] as const;
+    assert.deepEqual(
+      cases.map(([raw]) => errorOf(raw)),
+      cases.map(([, error]) => error),
+    );
+  });
+  it('nenhuma entrada recusada lança exceção: toda recusa volta como `Result` de erro', () => {
+    const inputs = [
+      ...INVALID_TELEPHONES.map(([raw]) => raw),
+      'abc-def',
+      '\u0000',
+      '+'.repeat(1000),
+      '9'.repeat(10_000),
+    ];
+    const outcomes = inputs.map((raw) => {
+      try {
+        return Telephone.parse(raw).ok;
+      } catch {
+        return 'threw';
+      }
+    });
+    assert.deepEqual(
+      outcomes,
+      inputs.map(() => false),
+    );
+  });
 });
 
 describe('DDD — os aceitos são exatamente os 67 códigos nacionais', () => {
@@ -172,7 +248,9 @@ describe('Superfície e contrato', () => {
   it('`TelephoneError` é exatamente a união dos códigos de cada guarda, sem o genérico "telephone-invalid"', () => {
     const errorIsUnion: Equals<
       Telephone.TelephoneError,
+      | 'telephone-invalid-character'
       | 'telephone-empty'
+      | 'telephone-unsupported-country-code'
       | 'telephone-invalid-length'
       | 'telephone-unknown-area-code'
       | 'telephone-invalid-mobile'

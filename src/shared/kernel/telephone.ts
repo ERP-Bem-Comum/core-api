@@ -6,7 +6,9 @@ export type Telephone = Brand<string, 'Telephone'>;
 
 /** Erro de {@link parse}, um código por guarda violada. */
 export type TelephoneError =
+  | 'telephone-invalid-character'
   | 'telephone-empty'
+  | 'telephone-unsupported-country-code'
   | 'telephone-invalid-length'
   | 'telephone-unknown-area-code'
   | 'telephone-invalid-mobile';
@@ -17,7 +19,28 @@ const MIN_AREA_CODE = 11;
 const AREA_CODE_LENGTH = 2;
 const MOBILE_PREFIX = '9';
 
+const ALLOWED_CHARACTERS = /^ *\+?[0-9 ().-]*$/;
+
+const hasOnlyAllowedCharacters = (raw: string): boolean => ALLOWED_CHARACTERS.test(raw);
+
 const onlyDigits = (raw: string): string => raw.replace(/\D/g, '');
+
+const BRAZIL_COUNTRY_CODE = '55';
+
+const hasCountryCodePrefix = (raw: string): boolean => raw.trimStart().startsWith('+');
+
+const hasUnsupportedCountryCode = (raw: string, digits: string): boolean =>
+  hasCountryCodePrefix(raw) && !digits.startsWith(BRAZIL_COUNTRY_CODE);
+
+const hasBareCountryCode = (digits: string): boolean =>
+  digits.startsWith(BRAZIL_COUNTRY_CODE) &&
+  (digits.length === BRAZIL_COUNTRY_CODE.length + FIXED_LENGTH ||
+    digits.length === BRAZIL_COUNTRY_CODE.length + MOBILE_LENGTH);
+
+const withoutCountryCode = (raw: string, digits: string): string =>
+  hasCountryCodePrefix(raw) || hasBareCountryCode(digits)
+    ? digits.slice(BRAZIL_COUNTRY_CODE.length)
+    : digits;
 
 const hasValidLength = (digits: string): boolean =>
   digits.length === FIXED_LENGTH || digits.length === MOBILE_LENGTH;
@@ -30,11 +53,14 @@ const hasValidMobilePrefix = (digits: string): boolean =>
 
 /**
  * Valida e normaliza um telefone nacional.
- * @param raw - Texto de entrada, com ou sem máscara.
- * @returns `ok` com o {@link Telephone} igual aos dígitos sem máscara, ou o erro da primeira guarda
- *   violada: `'telephone-empty'` sem dígito, `'telephone-invalid-length'` fora de 10 ou 11 dígitos,
- *   `'telephone-unknown-area-code'` com DDD menor que 11 e `'telephone-invalid-mobile'` com celular
- *   de 11 dígitos que não começa com 9.
+ * @param raw - Texto de entrada, com ou sem máscara e com ou sem o código do país 55.
+ * @returns `ok` com o {@link Telephone} igual aos dígitos nacionais, sem o 55 do país, ou o erro da
+ *   primeira guarda violada: `'telephone-invalid-character'` com caractere fora de dígito, espaço e
+ *   `( ) . -` ou com `+` fora do primeiro caractere, `'telephone-empty'` sem dígito,
+ *   `'telephone-unsupported-country-code'` com `+` seguido de código diferente de 55,
+ *   `'telephone-invalid-length'` fora de 10 ou 11 dígitos nacionais, `'telephone-unknown-area-code'`
+ *   com DDD menor que 11 e `'telephone-invalid-mobile'` com celular de 11 dígitos que não começa
+ *   com 9.
  * @example
  * ```ts
  * import * as Telephone from '#src/shared/kernel/telephone.ts';
@@ -43,8 +69,11 @@ const hasValidMobilePrefix = (digits: string): boolean =>
  * ```
  */
 export const parse = (raw: string): Result<Telephone, TelephoneError> => {
-  const digits = onlyDigits(raw);
-  if (digits.length === 0) return err('telephone-empty');
+  if (!hasOnlyAllowedCharacters(raw)) return err('telephone-invalid-character');
+  const allDigits = onlyDigits(raw);
+  if (allDigits.length === 0) return err('telephone-empty');
+  if (hasUnsupportedCountryCode(raw, allDigits)) return err('telephone-unsupported-country-code');
+  const digits = withoutCountryCode(raw, allDigits);
   if (!hasValidLength(digits)) return err('telephone-invalid-length');
   if (!hasValidAreaCode(digits)) return err('telephone-unknown-area-code');
   if (!hasValidMobilePrefix(digits)) return err('telephone-invalid-mobile');
