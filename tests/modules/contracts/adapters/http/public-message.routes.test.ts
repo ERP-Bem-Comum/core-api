@@ -104,6 +104,34 @@ describe('contracts — 5xx nunca mostra frase específica', () => {
     assert.equal(body.error.message, GENERIC_PUBLIC_MESSAGES.internal);
     await teardown();
   });
+
+  it('503 OutboxAppendUnavailable por sendDomainError: falha de infraestrutura não vira 422', async () => {
+    const { app, token, teardown } = await makeApp((d) => ({
+      ...d,
+      cancelContract: () => Promise.resolve(err({ tag: 'OutboxAppendUnavailable' } as const)),
+    }));
+    const res = await app.inject({
+      method: 'DELETE',
+      url: `/api/v2/contracts/${CONTRACT_ID}`,
+      headers: { authorization: `Bearer ${token}` },
+    });
+    assert.equal(res.statusCode, 503, res.body);
+    await teardown();
+  });
+
+  it('503 OutboxAppendUnavailable numa leitura: código fora do mapa da rota não vira 500', async () => {
+    const { app, token, teardown } = await makeApp((d) => ({
+      ...d,
+      getContractDetail: () => Promise.resolve(err({ tag: 'OutboxAppendUnavailable' } as const)),
+    }));
+    const res = await app.inject({
+      method: 'GET',
+      url: `/api/v2/contracts/${CONTRACT_ID}`,
+      headers: { authorization: `Bearer ${token}` },
+    });
+    assert.equal(res.statusCode, 503, res.body);
+    await teardown();
+  });
 });
 
 const fromOk = <T>(r: { ok: true; value: T } | { ok: false; error: unknown }): T => {

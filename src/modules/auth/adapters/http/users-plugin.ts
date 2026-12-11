@@ -40,6 +40,7 @@ import {
   PHOTO_REMOVE_ERROR_STATUS,
   PHOTO_GET_ERROR_STATUS,
 } from './photo-upload.ts';
+import { AUTH_ERROR_STATUS } from './error-status.ts';
 import { TELEPHONE_ERROR_STATUS } from './telephone-error-status.ts';
 
 export type UsersHttpDeps = Readonly<{
@@ -73,6 +74,7 @@ const USER_DEACTIVATE_PERMISSION = 'user:deactivate';
 const WRITE_RATE_LIMIT = { max: 30, timeWindow: '1 minute' } as const;
 
 const FIELD_VALIDATION_STATUS = {
+  ...AUTH_ERROR_STATUS,
   'name-required': 422,
   'email-empty': 422,
   'email-invalid-format': 422,
@@ -269,6 +271,7 @@ const usersRoutes =
         if (!result.ok) {
           return sendResult(reply, result, {
             errors: {
+              ...AUTH_ERROR_STATUS,
               'user-id-invalid': 400,
               'user-not-found': 404,
               'cannot-deactivate-self': 422,
@@ -298,6 +301,7 @@ const usersRoutes =
         if (!result.ok) {
           return sendResult(reply, result, {
             errors: {
+              ...AUTH_ERROR_STATUS,
               'user-id-invalid': 400,
               'user-not-found': 404,
               'user-repo-unavailable': 503,
