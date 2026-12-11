@@ -105,6 +105,27 @@ export const parse = (raw: string): Result<Telephone, TelephoneError> => {
   return ok(digits as Telephone);
 };
 
+const LEGACY_DIGITS = /^\d{10,11}$/;
+const LEGACY_MIN_AREA_CODE = 11;
+const LEGACY_MOBILE_FIRST_DIGIT = '9';
+
+const fitsLegacyRule = (raw: string): boolean =>
+  LEGACY_DIGITS.test(raw) &&
+  Number(raw.slice(0, AREA_CODE_LENGTH)) >= LEGACY_MIN_AREA_CODE &&
+  (raw.length !== MOBILE_LENGTH || raw.charAt(AREA_CODE_LENGTH) === LEGACY_MOBILE_FIRST_DIGIT);
+
+/**
+ * Reconstrói o telefone gravado, aceitando também o que a régua anterior a {@link parse} aceitava.
+ * @param raw - Texto lido do armazenamento.
+ * @returns O resultado de {@link parse} quando ele aceita o texto ou quando o texto não tem só dígitos,
+ *   10 ou 11, DDD a partir de 11 e celular começando com 9; senão `ok` com o texto como está.
+ */
+export const rehydrate = (raw: string): Result<Telephone, TelephoneError> => {
+  const parsed = parse(raw);
+  if (parsed.ok || !fitsLegacyRule(raw)) return parsed;
+  return ok(raw as Telephone);
+};
+
 /**
  * Diz se o telefone é celular, estreitando o tipo para {@link MobileTelephone}.
  * @param telephone - Telefone validado.

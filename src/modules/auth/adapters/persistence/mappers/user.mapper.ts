@@ -150,7 +150,7 @@ export const userFromRows = (
   }
 
   const cpfR = rehydrateProfile(userRow.cpf, Cpf.parse, 'cpf');
-  const telR = rehydrateProfile(userRow.telephone, Telephone.parse, 'telephone');
+  const telR = rehydrateProfile(userRow.telephone, Telephone.rehydrate, 'telephone');
   const photoR = rehydrateProfile(userRow.imageUrl, ProfilePhotoRef.parse, 'imageUrl');
   const profileWarnings = [cpfR.warning, telR.warning, photoR.warning].filter(
     (w): w is string => w !== null,

@@ -222,13 +222,14 @@ describe('Shared Kernel — consumo por namespace direto do módulo', () => {
     assert.deepEqual(Object.keys(CnpjModule), ['isValidCnpj', 'parse']);
   });
 
-  it('`import * as Telephone` de `telephone.ts` expõe `areaCode`, `equals`, `isLandline`, `isMobile`, `parse` e `toE164`', () => {
+  it('`import * as Telephone` de `telephone.ts` expõe `areaCode`, `equals`, `isLandline`, `isMobile`, `parse`, `rehydrate` e `toE164`', () => {
     assert.deepEqual(Object.keys(TelephoneModule), [
       'areaCode',
       'equals',
       'isLandline',
       'isMobile',
       'parse',
+      'rehydrate',
       'toE164',
     ]);
   });

@@ -327,14 +327,44 @@ describe('Getters — derivados do valor canônico', () => {
   });
 });
 
+describe('Reidratação — o telefone gravado sob a régua anterior continua carregando', () => {
+  it('o texto que o parse aceita volta igual ao parse', () => {
+    assert.deepEqual(
+      ['(85) 99999-8888', '8533334444'].map(Telephone.rehydrate),
+      ['(85) 99999-8888', '8533334444'].map(Telephone.parse),
+    );
+  });
+
+  it('só dígitos, 10 ou 11, DDD a partir de 11 e celular começando com 9 voltam como estão', () => {
+    assert.deepEqual(['8573334444', '2033334444', '20999998888'].map(Telephone.rehydrate), [
+      { ok: true, value: '8573334444' },
+      { ok: true, value: '2033334444' },
+      { ok: true, value: '20999998888' },
+    ]);
+  });
+
+  it('o que nenhuma das duas réguas aceita volta com o erro do parse', () => {
+    assert.deepEqual(
+      ['123', '1033334444', '20899998888', '(20) 3333-4444'].map(Telephone.rehydrate),
+      ['123', '1033334444', '20899998888', '(20) 3333-4444'].map(Telephone.parse),
+    );
+    assert.ok(
+      ['123', '1033334444', '20899998888', '(20) 3333-4444'].every(
+        (raw) => !Telephone.rehydrate(raw).ok,
+      ),
+    );
+  });
+});
+
 describe('Superfície e contrato', () => {
-  it('importado com `import * as Telephone`, expõe em runtime exatamente areaCode, equals, isLandline, isMobile, parse e toE164', () => {
+  it('importado com `import * as Telephone`, expõe em runtime exatamente areaCode, equals, isLandline, isMobile, parse, rehydrate e toE164', () => {
     assert.deepEqual(Object.keys(Telephone), [
       'areaCode',
       'equals',
       'isLandline',
       'isMobile',
       'parse',
+      'rehydrate',
       'toE164',
     ]);
   });
