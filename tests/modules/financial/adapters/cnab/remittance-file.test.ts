@@ -620,6 +620,46 @@ describe('Remessa Multipag — o arquivo de Pix por chave (#838)', () => {
     );
   });
 
+  const pixWithKey = (pixKeyType: string, pixKey: string): RemittancePayment => {
+    const { name, documentType, document } = payee(1);
+    return {
+      route: 'pix',
+      payee: { name, documentType, document },
+      pixKey,
+      pixKeyType,
+      paymentDate: PAYMENT_DATE,
+      valueCents: 100_00,
+    };
+  };
+
+  const g101Of = (pixKeyType: string, pixKey: string): string => {
+    const file = buildPix([pixWithKey(pixKeyType, pixKey)]);
+    assert.deepEqual(inspectRemittanceFile(file.content), [], 'o inspetor aprova o arquivo');
+    const b = linesOf(file.content).find((l) => at(l, 8, 8) === '3' && at(l, 14, 14) === 'B');
+    return at(b ?? '', 128, 226).trimEnd();
+  };
+
+  it('a chave de telefone vai para o G101 em E.164, qualquer que seja a máscara cadastrada', () => {
+    assert.equal(g101Of('phone', '(85) 99999-8888'), '+5585999998888');
+    assert.equal(g101Of('phone', '+55 85 99999-8888'), '+5585999998888');
+  });
+
+  it('a chave aleatória e a de e-mail vão para o G101 como foram cadastradas, sem mudar a caixa', () => {
+    assert.equal(
+      g101Of('random-key', '1a2b3c4d-0000-4000-8000-00000000abcd'),
+      '1a2b3c4d-0000-4000-8000-00000000abcd',
+    );
+    assert.equal(g101Of('email', 'Fulano.Tal@Exemplo.com'), 'Fulano.Tal@Exemplo.com');
+  });
+
+  it('a chave de telefone que não é celular válido não vira arquivo', () => {
+    const r = buildRemittanceFile({
+      ...base,
+      payments: [pixWithKey('phone', '8533334444')],
+    });
+    assert.equal(isErr(r) ? r.error : null, 'pix-key-unrepresentable');
+  });
+
   it('declara o arquivo como sendo de Pix no header (G021)', () => {
     const header = linesOf(buildPix([pix(1, 100_00)]).content)[0] ?? '';
     assert.equal(at(header, 172, 174), 'PIX');

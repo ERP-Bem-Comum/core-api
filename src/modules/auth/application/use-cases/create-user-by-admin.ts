@@ -2,7 +2,7 @@ import { type Result, ok, err } from '../../../../shared/primitives/result.ts';
 import type { Clock } from '../../../../shared/ports/clock.ts';
 import * as Email from '../../domain/identity/email.ts';
 import * as Cpf from '../../domain/identity/cpf.ts';
-import * as Telephone from '../../domain/identity/telephone.ts';
+import * as Telephone from '../../../../shared/kernel/telephone.ts';
 import * as UserId from '../../domain/identity/user-id.ts';
 import * as ResetToken from '../../domain/session/password-reset-token.ts';
 import * as ResetTokenId from '../../domain/session/password-reset-token-id.ts';

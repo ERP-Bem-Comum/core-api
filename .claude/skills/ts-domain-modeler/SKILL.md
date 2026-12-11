@@ -34,7 +34,7 @@ Fora daqui: use case e ports de capacidade são da skill [`ports-and-adapters`](
 | O quê | Onde |
 | --- | --- |
 | `Result`, `Brand`, `immutable`, `exhaustiveStringUnion` | `src/shared/primitives/` |
-| VO usado por mais de um módulo (`Money`, `NonZeroMoney`, `Period`, `PlainDate`, `UserRef`, `Cpf`, `Cnpj`) | `src/shared/kernel/` |
+| VO usado por mais de um módulo (`Money`, `NonZeroMoney`, `Period`, `PlainDate`, `UserRef`, `Cpf`, `Cnpj`, `Telephone`) | `src/shared/kernel/` |
 | IDs e VOs que só um módulo usa | `src/modules/<m>/domain/shared/` |
 | Tipos do agregado, um por estado | `src/modules/<m>/domain/<agregado>/types.ts` |
 | Erros do agregado | `src/modules/<m>/domain/<agregado>/errors.ts` |

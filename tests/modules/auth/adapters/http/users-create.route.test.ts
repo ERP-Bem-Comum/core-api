@@ -9,6 +9,7 @@ import {
   usersHttpPlugin,
 } from '#src/modules/auth/public-api/http.ts';
 import { syntheticCpf } from '#tests/support/synthetic-cpf.ts';
+import { INVALID_TELEPHONES } from '#tests/support/invalid-telephones.ts';
 
 const STRONG = 'Str0ng-Passphrase-2026!';
 const ADMIN = 'admin.create@example.com';
@@ -162,6 +163,24 @@ describe('AUTH-HTTP-CREATE-USER — POST /api/v1/users', () => {
       payload: { ...validBody(), email: 'outro@example.com', cpf: '11111111111' },
     });
     assert.equal(res.statusCode, 422);
+  });
+
+  it('CA6: telefone recusado responde 422 com o código da guarda violada', async () => {
+    const outcomes = await Promise.all(
+      INVALID_TELEPHONES.map(async ([telephone]) => {
+        const res = await app.inject({
+          method: 'POST',
+          url: '/api/v1/users',
+          headers: { authorization: `Bearer ${adminToken}` },
+          payload: { ...validBody(), email: 'tel.invalido@example.com', telephone },
+        });
+        return [telephone, res.statusCode, (res.json() as { error: { code: string } }).error.code];
+      }),
+    );
+    assert.deepEqual(
+      outcomes,
+      INVALID_TELEPHONES.map(([telephone, code]) => [telephone, 422, code]),
+    );
   });
 });
 

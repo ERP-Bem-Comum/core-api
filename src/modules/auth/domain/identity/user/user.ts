@@ -6,7 +6,7 @@ import type { Email } from '../email.ts';
 import type { PasswordHash } from '../../credential/password-hash.ts';
 import type { Role } from '../../authorization/role.ts';
 import type { Cpf } from '../cpf.ts';
-import type { Telephone } from '../telephone.ts';
+import type { Telephone } from '../../../../../shared/kernel/telephone.ts';
 import type { ProfilePhotoRef } from '../profile-photo-ref.ts';
 import type { ActiveUser, DisabledUser, User } from './types.ts';
 import type { UserError } from './errors.ts';

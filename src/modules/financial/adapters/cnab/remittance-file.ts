@@ -37,6 +37,7 @@ import {
   type PayeeIdentity,
 } from './multipag-segments.ts';
 import { pixInitiationFor, type PixInitiationError } from './pix-initiation.ts';
+import { pixKeyForTransmission } from '../../domain/payout/pix-key.ts';
 
 export const LINE_TERMINATOR = '\r\n';
 
@@ -199,6 +200,9 @@ const detailsOf = (
       const initiation = pixInitiationFor(payment.pixKeyType);
       if (!initiation.ok) return initiation;
 
+      const pixKey = pixKeyForTransmission(payment.pixKeyType, payment.pixKey);
+      if (!pixKey.ok) return err('pix-key-unrepresentable');
+
       const info = pixPaymentInfo({
         payeeDocument: payment.payee.document,
         accountType: PIX_ACCOUNT_TYPE_CHECKING,
@@ -226,7 +230,7 @@ const detailsOf = (
         recordNumber: firstRecordNumber + 1,
         payee: payment.payee,
         initiation: initiation.value,
-        pixKey: payment.pixKey,
+        pixKey: pixKey.value,
       });
       if (!b.ok) return b;
 

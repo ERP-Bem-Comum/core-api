@@ -9,6 +9,7 @@ import {
   usersHttpPlugin,
   meHttpPlugin,
 } from '#src/modules/auth/public-api/http.ts';
+import { INVALID_TELEPHONES } from '#tests/support/invalid-telephones.ts';
 
 const STRONG = 'Str0ng-Passphrase-2026!';
 const SELF = 'self.me@example.com';
@@ -120,6 +121,24 @@ describe('AUTH-HTTP-ME — minha conta', () => {
     const body = res.json() as { name: string; telephone: string };
     assert.equal(body.name, 'Self Nome');
     assert.equal(body.telephone, '15991111111');
+  });
+
+  it('CA3b: PUT /me com telefone recusado -> 422 com o código da guarda violada', async () => {
+    const outcomes = await Promise.all(
+      INVALID_TELEPHONES.map(async ([telephone]) => {
+        const res = await app.inject({
+          method: 'PUT',
+          url: '/api/v1/me',
+          headers: { authorization: `Bearer ${selfToken}` },
+          payload: { telephone },
+        });
+        return [telephone, res.statusCode, (res.json() as { error: { code: string } }).error.code];
+      }),
+    );
+    assert.deepEqual(
+      outcomes,
+      INVALID_TELEPHONES.map(([telephone, code]) => [telephone, 422, code]),
+    );
   });
 
   it('CA4: PUT /me sem token -> 401', async () => {

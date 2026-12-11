@@ -12,7 +12,7 @@ import * as UserAgg from '#src/modules/auth/domain/identity/user/user.ts';
 import * as UserId from '#src/modules/auth/domain/identity/user-id.ts';
 import * as Email from '#src/modules/auth/domain/identity/email.ts';
 import * as Cpf from '#src/modules/auth/domain/identity/cpf.ts';
-import * as Telephone from '#src/modules/auth/domain/identity/telephone.ts';
+import * as Telephone from '#src/shared/kernel/telephone.ts';
 import * as PasswordHash from '#src/modules/auth/domain/credential/password-hash.ts';
 import * as Role from '#src/modules/auth/domain/authorization/role.ts';
 import type { Role as RoleType } from '#src/modules/auth/domain/authorization/role.ts';
