@@ -2,9 +2,9 @@
 
 # ADR-0082: todo código de erro tem status HTTP declarado, numa tabela por módulo
 
-- **Status:** Proposed
-- **Date:** 2026-12-10
-- **Deciders:** Gabriel (tech lead / arquiteto).
+- **Status:** Accepted
+- **Date:** 2026-12-10 (aceito em 2026-12-11 pelo tech lead, depois do merge do PR #1149)
+- **Deciders:** Gabriel (tech lead / arquiteto), decisão e aceite.
 - **Estende:** [ADR-0025](./0025-http-server-fastify-core-api.md) (a borda traduz `Result` em status) · [ADR-0028](./0028-http-edge-shell-location.md) (o `sendResult` vive no shell transversal).
 
 ---
@@ -80,4 +80,4 @@ A rota declara o status padrão (`fallback: 422`) em vez do 500 implícito. Reje
 
 - `src/shared/http/reply.ts` — `sendResult` e `SendResultOptions`.
 - `src/modules/contracts/adapters/http/error-messages.ts` — `CONTRACTS_PUBLIC_MESSAGES`, o precedente da tabela exaustiva.
-- ADR-0081, o VO `Telephone` no kernel, onde o defeito apareceu (proposto na branch `bug/cnab-pix-key-format`, ainda sem merge).
+- ADR-0081, o VO `Telephone` no kernel, onde o defeito apareceu (entrou na `dev` pelo PR #1148).

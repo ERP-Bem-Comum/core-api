@@ -2,9 +2,9 @@
 
 # ADR-0081: `Telephone` no kernel e o contrato de objeto de valor verificado pelo compilador
 
-- **Status:** Proposed
-- **Date:** 2026-12-10
-- **Deciders:** Gabriel (tech lead / arquiteto).
+- **Status:** Accepted
+- **Date:** 2026-12-10 (aceito em 2026-12-11 pelo tech lead, depois do merge dos PRs #1148 e #1149)
+- **Deciders:** Gabriel (tech lead / arquiteto), decisão e aceite.
 - **Estende:** [ADR-0006](./0006-modular-monolith-core-api.md) (kernel compartilhado vs isolamento de módulos) · [ADR-0031](./0031-partners-registry-module.md) §4 (precedente de VO promovido ao kernel como fonte cross-BC) · [ADR-0044](./0044-cnpj-alphanumeric-kernel.md) (mesma forma de decisão, para o `Cnpj`).
 
 ---
