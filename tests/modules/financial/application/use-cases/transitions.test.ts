@@ -16,6 +16,7 @@ import { approveDocument } from '#src/modules/financial/application/use-cases/ap
 import { undoApproval } from '#src/modules/financial/application/use-cases/undo-approval.ts';
 import { cancelDocument } from '#src/modules/financial/application/use-cases/cancel-document.ts';
 import { submitDraft } from '#src/modules/financial/application/use-cases/submit-draft.ts';
+import { createInMemoryCedenteAccountStore } from '#src/modules/financial/adapters/persistence/repos/cedente-account-store.in-memory.ts';
 import { noDuplicateDocuments } from '#tests/support/no-duplicate-documents.ts';
 
 const SUP = '11111111-1111-4111-8111-111111111111';
@@ -195,9 +196,10 @@ describe('financial/application — submitDraft', () => {
     const id = await seedDraft(repo);
     const r = await submitDraft({
       repo,
+      cedenteAccountStore: createInMemoryCedenteAccountStore(),
       clock: CLOCK,
       documentIdentityReader: noDuplicateDocuments,
-    })({ documentId: id });
+    })({ documentId: id, expectedVersion: 0 });
     assert.equal(isOk(r), true);
     const found = await repo.findById(id as never);
     if (found.ok) {

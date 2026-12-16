@@ -15,7 +15,10 @@ import type {
 } from '#src/modules/financial/domain/document/repository.ts';
 import type { FinancialTimelineEntry } from '#src/modules/financial/domain/timeline/types.ts';
 import type { DocumentEvent } from '#src/modules/financial/domain/document/events.ts';
-import { findDuplicate } from '#src/modules/financial/domain/document/document-identity.ts';
+import {
+  findDuplicate,
+  identityReservationsOf,
+} from '#src/modules/financial/domain/document/document-identity.ts';
 import type { SupplierViewStore } from '#src/modules/financial/application/ports/supplier-view-store.ts';
 import type { FinancialOutbox } from '#src/modules/financial/application/ports/outbox.ts';
 import { createInMemoryOutbox } from '#src/modules/financial/adapters/outbox/outbox.in-memory.ts';
@@ -95,6 +98,7 @@ const toListItem = (entry: StoreEntry): DocumentListItem => ({
 export type StoreEntry = Readonly<{
   aggregate: StoredDocument;
   version: number;
+  submittedVersion: number | null;
 }>;
 
 export type DocumentStore = Map<string, StoreEntry>;
@@ -115,16 +119,20 @@ export const createInMemoryDocumentRepository = (
       const id = aggregate.document.id;
       const existing = store.get(id);
 
-      if (expectedVersion !== undefined) {
-        if (existing?.version !== expectedVersion) {
-          return err('document-version-conflict');
-        }
+      if (expectedVersion === undefined && existing !== undefined) {
+        return err('document-repository-failure');
+      }
+      if (expectedVersion !== undefined && existing?.version !== expectedVersion) {
+        return err('document-version-conflict');
       }
 
-      const duplicate = findDuplicate(
-        aggregate.document,
-        [...store.values()].map((entry) => entry.aggregate.document),
-      );
+      const occupiesIdentity = identityReservationsOf(aggregate.document).length > 0;
+      const duplicate = occupiesIdentity
+        ? findDuplicate(
+            aggregate.document,
+            [...store.values()].map((entry) => entry.aggregate.document),
+          )
+        : null;
       if (duplicate !== null) return err(duplicate.error);
 
       if (events !== undefined && events.length > 0) {
@@ -132,9 +140,13 @@ export const createInMemoryDocumentRepository = (
         if (!appended.ok) return err('document-repository-failure');
       }
 
+      const version = expectedVersion === undefined ? 0 : expectedVersion + 1;
+      const submitsDraft =
+        existing?.aggregate.document.status === 'Draft' && aggregate.document.status !== 'Draft';
       store.set(id, {
         aggregate,
-        version: expectedVersion === undefined ? 0 : expectedVersion + 1,
+        version,
+        submittedVersion: submitsDraft ? version : (existing?.submittedVersion ?? null),
       });
 
       if (timelineStore !== undefined && timelineEntries.length > 0) {
@@ -149,7 +161,11 @@ export const createInMemoryDocumentRepository = (
       const entry = store.get(id);
       return Promise.resolve(
         entry !== undefined
-          ? ok({ ...entry.aggregate, version: entry.version })
+          ? ok({
+              ...entry.aggregate,
+              version: entry.version,
+              submittedVersion: entry.submittedVersion,
+            })
           : err('document-not-found'),
       );
     },

@@ -105,6 +105,45 @@ export const documentRepositoryContract = (makeRepo: () => DocumentRepository): 
       }
     });
 
+    it('grava a versão em que o rascunho foi concluído, e ela não muda depois', async () => {
+      const repo = makeRepo();
+      const open = openNfse();
+      const draft = Document.saveDraft({ id: open.document.id, documentNumber: 'D-2' });
+      if (!draft.ok) throw new Error('saveDraft falhou');
+      const asDraft = { document: draft.value.document, payables: null };
+      const asOpen = { document: open.document, payables: open.payables };
+
+      const submittedVersions: (number | null)[] = [];
+      for (const [aggregate, expectedVersion] of [
+        [asDraft, undefined],
+        [asDraft, 0],
+        [asOpen, 1],
+        [asOpen, 2],
+      ] as const) {
+        const saved = await repo.save(aggregate, [], expectedVersion);
+        assert.ok(saved.ok, saved.ok ? '' : saved.error);
+        const found = await repo.findById(open.document.id);
+        assert.ok(found.ok);
+        submittedVersions.push(found.value.submittedVersion);
+      }
+
+      assert.deepEqual(submittedVersions, [null, null, 2, 2]);
+    });
+
+    it('criar com um id já gravado falha e mantém o que estava gravado', async () => {
+      const repo = makeRepo();
+      const open = openNfse();
+      await repo.save({ document: open.document, payables: open.payables }, []);
+      const draft = Document.saveDraft({ id: open.document.id, documentNumber: 'D-3' });
+      if (!draft.ok) throw new Error('saveDraft falhou');
+
+      const saved = await repo.save({ document: draft.value.document, payables: null }, []);
+
+      assert.deepEqual(saved, { ok: false, error: 'document-repository-failure' });
+      const found = await repo.findById(open.document.id);
+      assert.equal(found.ok && found.value.document.status, 'Open');
+    });
+
     const SUP_STATUS = '5a000000-0000-4000-8000-000000000001';
     const SUP_PAGE = '5a000000-0000-4000-8000-000000000002';
     const SUP_WINDOW = '5a000000-0000-4000-8000-000000000003';

@@ -34,6 +34,7 @@ import type { DocumentError } from './errors.ts';
 import { computeNetValue } from './financial-data.ts';
 import { allowedRetentionsFor } from './document-type-metadata.ts';
 import { normalizeAccessKey } from './document-identity.ts';
+import { missingToSubmit } from './draft-completeness.ts';
 import { checkPayoutReadiness } from '../payout/payout-readiness.ts';
 
 export type CreateDocumentInput = Readonly<{
@@ -994,6 +995,7 @@ export const submit = (
 ): Result<CreateDocumentOutput, DocumentError> => {
   const { documentNumber, type, supplier, paymentMethod, grossValue, dueDate } = draft;
   if (
+    missingToSubmit(draft).length > 0 ||
     documentNumber === null ||
     type === null ||
     supplier === null ||
@@ -1025,9 +1027,12 @@ export const submit = (
     retentions: draft.retentions,
     registeredTaxes: draft.registeredTaxes,
     dueDate,
+    issueDate: draft.issueDate,
     description: draft.description,
     approverRef: approverRefOverride ?? draft.approverRef,
-    accessKey: draft.accessKey,
+    accessKey: draft.accessKey === '' ? null : draft.accessKey,
+    competencia: draft.competencia,
+    debitAccountRef: draft.debitAccountRef,
     paymentDetail: draft.paymentDetail,
     sourceFileRef: draft.sourceFileRef,
   });

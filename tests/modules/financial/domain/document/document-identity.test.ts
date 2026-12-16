@@ -64,6 +64,14 @@ describe('normalizeFiscalText', () => {
     assert.equal(normalizeFiscalText('  ab-14 '), 'AB-14');
     assert.equal(normalizeFiscalText(null), '');
   });
+
+  it('tira os zeros à esquerda, sem mexer nos do meio e do fim; só zeros vira 0', () => {
+    assert.equal(normalizeFiscalText('00123'), '123');
+    assert.equal(normalizeFiscalText(' 001020 '), '1020');
+    assert.equal(normalizeFiscalText('00a1'), 'A1');
+    assert.equal(normalizeFiscalText('000'), '0');
+    assert.equal(normalizeFiscalText('0'), '0');
+  });
 });
 
 describe('identitiesOf', () => {
@@ -127,6 +135,13 @@ describe('identitiesOf', () => {
     );
   });
 
+  it('zeros à esquerda de número e série não mudam a identidade', () => {
+    assert.deepEqual(
+      identitiesOf(nfse({ documentNumber: '00123', series: '001' })),
+      identitiesOf(nfse({ documentNumber: '123', series: '1' })),
+    );
+  });
+
   it('rascunho sem fornecedor, tipo ou número e sem chave não tem identidade', () => {
     assert.deepEqual(identitiesOf(nfse({ status: 'Draft', supplier: null })), []);
     assert.deepEqual(identitiesOf(nfse({ status: 'Draft', type: null })), []);
@@ -185,6 +200,13 @@ describe('identityReservationsOf', () => {
 
   it('documento em Refused não reserva nada', () => {
     assert.deepEqual(identityReservationsOf(danfe({ status: 'Refused' })), []);
+  });
+
+  it('rascunho tem identidade, mas não a reserva', () => {
+    const draft = danfe({ status: 'Draft' });
+
+    assert.equal(identitiesOf(draft).length, 2);
+    assert.deepEqual(identityReservationsOf(draft), []);
   });
 });
 
@@ -329,7 +351,6 @@ describe('findDuplicate — casos que NÃO são duplicidade', () => {
 
 describe('findDuplicate — status do documento já lançado', () => {
   const blocking: readonly DocumentStatus[] = [
-    'Draft',
     'Open',
     'Approved',
     'Transmitted',
@@ -347,9 +368,11 @@ describe('findDuplicate — status do documento já lançado', () => {
     });
   }
 
-  it('existente em Refused não bloqueia o novo lançamento', () => {
-    assert.equal(findDuplicate(danfe(), [danfe({ status: 'Refused' })]), null);
-  });
+  for (const status of ['Draft', 'Refused'] as const) {
+    it(`existente em ${status} não bloqueia o novo lançamento`, () => {
+      assert.equal(findDuplicate(danfe(), [danfe({ status })]), null);
+    });
+  }
 
   it('um Refused e um Open com a mesma chave: aponta o Open', () => {
     const open = danfe();

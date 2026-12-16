@@ -85,6 +85,23 @@ const createDraft = async (): Promise<string> => {
   return (res.json() as { id: string }).id;
 };
 
+const sendWithoutVersion = async (method: 'POST' | 'PUT', id: string, path: string) =>
+  handle.app.inject({
+    method,
+    url: `/api/v2/financial/documents/${id}/${path}`,
+    headers: { authorization: `Bearer ${WRITER}` },
+    payload: { description: 'sem versão' },
+  });
+
+const readDocument = async (id: string) => {
+  const res = await handle.app.inject({
+    method: 'GET',
+    url: `/api/v2/financial/documents/${id}`,
+    headers: { authorization: `Bearer ${WRITER}` },
+  });
+  return res.json() as { status: string; version: number; description: unknown };
+};
+
 describe('financial/http — submitDraft (#91) — W0 RED', () => {
   it('POST /documents/:id/submit → 200 e o documento vira Open', async () => {
     const id = await createDraft();
@@ -92,9 +109,38 @@ describe('financial/http — submitDraft (#91) — W0 RED', () => {
       method: 'POST',
       url: `/api/v2/financial/documents/${id}/submit`,
       headers: { authorization: `Bearer ${WRITER}` },
+      payload: { version: 0 },
     });
     assert.equal(res.statusCode, 200, res.body);
     assert.equal((res.json() as { status: string }).status, 'Open');
+  });
+
+  for (const { method, path } of [
+    { method: 'POST', path: 'submit' },
+    { method: 'PUT', path: 'draft' },
+  ] as const) {
+    it(`${method} /documents/:id/${path} sem a versão aberta → 400, e o rascunho não muda`, async () => {
+      const id = await createDraft();
+
+      const res = await sendWithoutVersion(method, id, path);
+
+      assert.equal(res.statusCode, 400, res.body);
+      const body = await readDocument(id);
+      assert.equal(body.status, 'Draft');
+      assert.equal(body.version, 0);
+      assert.equal(body.description, null);
+    });
+  }
+
+  it('PUT draft sem permissão write → 403', async () => {
+    const id = await createDraft();
+    const res = await handle.app.inject({
+      method: 'PUT',
+      url: `/api/v2/financial/documents/${id}/draft`,
+      headers: { authorization: `Bearer ${READER}` },
+      payload: { version: 0 },
+    });
+    assert.equal(res.statusCode, 403, res.body);
   });
 
   it('POST submit sem permissão write → 403', async () => {
@@ -103,6 +149,7 @@ describe('financial/http — submitDraft (#91) — W0 RED', () => {
       method: 'POST',
       url: `/api/v2/financial/documents/${id}/submit`,
       headers: { authorization: `Bearer ${READER}` },
+      payload: { version: 0 },
     });
     assert.equal(res.statusCode, 403, res.body);
   });

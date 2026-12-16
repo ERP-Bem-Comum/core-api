@@ -107,7 +107,7 @@ const setup = async () => {
     const payables = entry?.aggregate.payables;
     if (entry === undefined || payables == null) throw new Error('setup: documento');
     store.set(documentId, {
-      version: entry.version,
+      ...entry,
       aggregate: {
         document: entry.aggregate.document,
         payables: {

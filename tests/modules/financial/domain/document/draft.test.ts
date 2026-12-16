@@ -82,6 +82,25 @@ describe('financial/domain/document — rascunho (US7)', () => {
     assert.equal(r.value.document.accessKey, accessKey);
   });
 
+  it('concluir trata a chave de acesso vazia como ausente', () => {
+    const draft = Document.saveDraft({
+      id: DocumentId.generate(),
+      documentNumber: 'BOL-1',
+      type: 'Boleto',
+      supplier: supplier(),
+      paymentMethod: 'PIX',
+      grossValue: money(100000),
+      dueDate: new Date('2026-07-01'),
+      accessKey: '',
+    });
+    if (!draft.ok) throw new Error('saveDraft falhou');
+
+    const r = Document.submit(draft.value.document);
+
+    assert.ok(r.ok, r.ok ? '' : r.error);
+    assert.equal(r.value.document.accessKey, null);
+  });
+
   it('rascunho com chave de acesso parcial é recusado já ao salvar', () => {
     const r = Document.saveDraft({
       id: DocumentId.generate(),

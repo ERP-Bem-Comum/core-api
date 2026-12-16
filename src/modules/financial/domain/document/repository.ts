@@ -12,7 +12,13 @@ export type StoredDocument = Readonly<{
   payables: Payables | null;
 }>;
 
-export type LoadedDocument = StoredDocument & Readonly<{ version: number }>;
+/** Um documento como está gravado, com o controle de versão. */
+export type LoadedDocument = StoredDocument &
+  Readonly<{
+    version: number;
+    /** Versão em que o rascunho foi concluído; `null` para rascunho e para lançamento direto. */
+    submittedVersion: number | null;
+  }>;
 
 /** Falhas do repositório de documentos. */
 export type DocumentRepositoryError =

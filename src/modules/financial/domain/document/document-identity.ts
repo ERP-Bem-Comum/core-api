@@ -49,15 +49,18 @@ export type IdentityReservation = Readonly<{
  */
 export const normalizeAccessKey = (raw: string): string => raw.replace(/\D/g, '');
 
+const LEADING_ZEROS = /^0+(?=[\s\S])/;
+
 /**
- * Número ou série na forma em que se comparam: sem os espaços das pontas e em caixa alta, com
- * ausente igual a vazio.
+ * Número ou série na forma em que se comparam: sem os espaços das pontas, em caixa alta e sem zeros
+ * à esquerda, com ausente igual a vazio.
  *
  * @param raw - número ou série como gravado
- * @returns o texto normalizado
+ * @returns o texto normalizado; só zeros vira `0`
+ * @see tests/modules/financial/domain/document/document-identity.test.ts
  */
 export const normalizeFiscalText = (raw: string | null): string =>
-  raw === null ? '' : raw.trim().toUpperCase();
+  raw === null ? '' : raw.trim().toUpperCase().replace(LEADING_ZEROS, '');
 
 const accessKeyIdentity = (doc: DocumentIdentityInput): DocumentIdentity | null => {
   const accessKey = doc.accessKey === null ? '' : normalizeAccessKey(doc.accessKey);
@@ -104,17 +107,22 @@ export const identityKeyOf = (identity: DocumentIdentity): string =>
     ? `access-key:${identity.accessKey}`
     : `supplier-number:${String(identity.supplier)}|${identity.type}|${escapeKeyPart(identity.documentNumber)}|${escapeKeyPart(identity.series)}`;
 
+const toReservation = (identity: DocumentIdentity): IdentityReservation => ({
+  kind: identity.kind,
+  key: identityKeyOf(identity),
+});
+
 /**
  * As reservas que o documento ocupa: uma por identidade, na ordem de {@link identitiesOf}.
  *
  * @param doc - documento gravado
- * @returns as reservas; vazio para documento em `Refused` ou sem identidade
+ * @returns as reservas; vazio para documento em `Draft`, em `Refused` ou sem identidade
  * @see tests/modules/financial/domain/document/document-identity.test.ts
  */
 export const identityReservationsOf = (
   doc: DocumentIdentityInput,
 ): readonly IdentityReservation[] =>
-  identitiesOf(doc).map((identity) => ({ kind: identity.kind, key: identityKeyOf(identity) }));
+  doc.status === 'Draft' ? [] : identitiesOf(doc).map(toReservation);
 
 /**
  * O erro de duplicidade de cada tipo de identidade.
@@ -127,10 +135,9 @@ export const duplicateErrorOf = (kind: DocumentIdentityKind): DuplicateDocumentE
   kind === 'access-key' ? 'document-duplicate-access-key' : 'document-duplicate-number';
 
 /**
- * Procura, entre os documentos já lançados, um que seja o mesmo documento fiscal do candidato:
- * basta uma identidade em comum.
- * @param candidate - documento que se quer lançar ou editar
- * @param existing - documentos já lançados
+ * Procura, entre os documentos gravados, um que já ocupe uma identidade fiscal do candidato.
+ * @param candidate - documento que se quer lançar ou editar, inclusive rascunho
+ * @param existing - documentos gravados
  * @returns a duplicidade com o id do documento existente, ou `null` quando não há
  * @see tests/modules/financial/domain/document/document-identity.test.ts
  */
@@ -145,7 +152,7 @@ export const findDuplicate = (
       keys: new Set(identityReservationsOf(other).map((r) => r.key)),
     }));
 
-  for (const reservation of identityReservationsOf(candidate)) {
+  for (const reservation of identitiesOf(candidate).map(toReservation)) {
     const match = others.find((other) => other.keys.has(reservation.key));
     if (match !== undefined) {
       return { error: duplicateErrorOf(reservation.kind), existingId: match.id };

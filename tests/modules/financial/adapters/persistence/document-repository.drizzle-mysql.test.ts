@@ -52,6 +52,9 @@ if (!process.env['MYSQL_INTEGRATION']) {
         );
       }
       handle = r.value;
+      await handle.db.delete(finRemittancePayables);
+      await handle.db.delete(finRemittances);
+      await handle.db.delete(handle.schema.finDocuments);
     });
 
     after(async () => {

@@ -23,8 +23,6 @@ import {
   escalate,
   type ApprovalError,
 } from '../../domain/document/approval-policy.ts';
-import * as CedenteAccountId from '../../domain/cedente/cedente-account-id.ts';
-import { isActive } from '../../domain/cedente/cedente-account.ts';
 import type { DocumentType, PaymentMethod, PayeeKind } from '../../domain/document/types.ts';
 import type { PayableId } from '../../domain/shared/payable-id.ts';
 import type { DocumentEvent } from '../../domain/document/events.ts';
@@ -37,10 +35,7 @@ import type {
   ContractCategorizationReadPort,
   ContractCategorizationReadError,
 } from '#src/modules/contracts/public-api/index.ts';
-import type {
-  CedenteAccountStore,
-  CedenteAccountStoreError,
-} from '../ports/cedente-account-store.ts';
+import type { CedenteAccountStore } from '../ports/cedente-account-store.ts';
 import type {
   ApproverAuthorityReader,
   ApproverAuthorityReadError,
@@ -50,6 +45,7 @@ import type {
   DocumentIdentityReader,
   DocumentIdentityReadError,
 } from '../ports/document-identity-reader.ts';
+import { ensureDebitAccountUsable, type DebitAccountError } from '../debit-account-guard.ts';
 import { ensureNotDuplicate } from '../duplicate-document-guard.ts';
 import { buildTimelineEntries } from '../timeline-recording.ts';
 
@@ -109,9 +105,7 @@ export type SaveDocumentError =
   | Retention.RetentionError
   | RegisteredTax.RegisteredTaxError
   | UserRef.UserRefError
-  | CedenteAccountStoreError
-  | 'cedente-account-not-found'
-  | 'cedente-account-closed'
+  | DebitAccountError
   | ApprovalError
   | ApproverAuthorityReadError
   | SourceFileRef.SourceFileRefError
@@ -148,14 +142,11 @@ export const saveDocument =
       if (!c.ok) return err(c.error);
       competencia = c.value;
     }
-    if (cmd.contaDebitoRef != null) {
-      const accId = CedenteAccountId.rehydrate(cmd.contaDebitoRef);
-      if (!accId.ok) return err('cedente-account-not-found');
-      const found = await deps.cedenteAccountStore.findById(accId.value);
-      if (!found.ok) return err(found.error);
-      if (found.value === null) return err('cedente-account-not-found');
-      if (!isActive(found.value)) return err('cedente-account-closed');
-    }
+    const account = await ensureDebitAccountUsable(
+      deps.cedenteAccountStore,
+      cmd.contaDebitoRef ?? null,
+    );
+    if (!account.ok) return err(account.error);
 
     let resolvedProgramRef = programRef?.value ?? null;
     let resolvedBudgetPlanRef = budgetPlanRef?.value ?? null;

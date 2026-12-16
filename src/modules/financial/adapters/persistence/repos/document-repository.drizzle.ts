@@ -168,7 +168,12 @@ export const createDrizzleDocumentRepository = (
         return err('document-repository-failure');
       }
 
-      return ok({ document: documentR.value, payables: payablesR.value, version: docRow.version });
+      return ok({
+        document: documentR.value,
+        payables: payablesR.value,
+        version: docRow.version,
+        submittedVersion: docRow.submittedVersion,
+      });
     } catch (cause) {
       process.stderr.write(`[document-repo:findById] ${describeDriverError(cause)}\n`);
       return err('document-repository-failure');
@@ -213,9 +218,10 @@ export const createDrizzleDocumentRepository = (
 
               const nextVersion = expectedVersion + 1;
               const row = mapDocumentToRow(document, nextVersion);
+              const submitsDraft = persistedRow?.status === 'Draft' && document.status !== 'Draft';
               const updateResult = await tx
                 .update(schema.finDocuments)
-                .set(row)
+                .set(submitsDraft ? { ...row, submittedVersion: nextVersion } : row)
                 .where(
                   and(
                     eq(schema.finDocuments.id, documentId),

@@ -21,7 +21,7 @@ import { mysqlTestConnectionString } from '#tests/support/mysql-conn.ts';
 
 const MIGRATION_FILE = resolve(
   import.meta.dirname,
-  '../../../../../src/modules/financial/adapters/persistence/migrations/mysql/0065_backfill_document_identities.sql',
+  '../../../../../src/modules/financial/adapters/persistence/migrations/mysql/0067_normalize_document_identities.sql',
 );
 
 type DocumentRow = FinancialMysqlHandle['schema']['finDocuments']['$inferInsert'];
@@ -67,6 +67,27 @@ const draftReceipt = (supplier: SupplierRef | null, documentNumber: string, seri
   });
   if (!draft.ok) throw new Error(`test setup: draft ${draft.error}`);
   return { document: draft.value.document, payables: null };
+};
+
+const openReceipt = (supplier: SupplierRef, documentNumber: string, series?: string) => {
+  const created = Document.create({
+    id: DocumentId.generate(),
+    documentNumber,
+    series: series ?? null,
+    type: 'Recibo',
+    supplier,
+    paymentMethod: 'TED',
+    grossValue: money(100000),
+    sourceDiscounts: Money.ZERO,
+    discounts: Money.ZERO,
+    penalty: Money.ZERO,
+    interest: Money.ZERO,
+    retentions: [],
+    registeredTaxes: [],
+    dueDate: new Date('2026-12-30'),
+  });
+  if (!created.ok) throw new Error(`test setup: create ${created.error}`);
+  return { document: created.value.document, payables: created.value.payables };
 };
 
 const openDanfe = (supplier: SupplierRef, accessKey: string, documentNumber: string) => {
@@ -147,6 +168,7 @@ if (!process.env['MYSQL_INTEGRATION']) {
       supplier: SupplierRef,
       documentNumber: string,
       createdAt: Date,
+      status: 'Open' | 'Draft' = 'Open',
     ): Promise<void> =>
       seedDoc({
         id,
@@ -154,9 +176,15 @@ if (!process.env['MYSQL_INTEGRATION']) {
         series: '1',
         type: 'Recibo',
         supplierRef: supplier as unknown as string,
-        status: 'Draft',
+        status,
         createdAt,
       });
+
+    const reserve = async (documentId: string, identityKey: string): Promise<void> => {
+      await handle.db
+        .insert(handle.schema.finDocumentIdentities)
+        .values({ identityKey, documentId, kind: 'supplier-number' });
+    };
 
     const seedDanfe = async (
       id: string,
@@ -207,14 +235,14 @@ if (!process.env['MYSQL_INTEGRATION']) {
         id: withoutSupplier,
         documentNumber: `S${String(randomInt(1_000_000))}`,
         type: 'Recibo',
-        status: 'Draft',
+        status: 'Open',
         createdAt: at,
       });
       await seedDoc({
         id: withoutType,
         documentNumber: `T${String(randomInt(1_000_000))}`,
         supplierRef: freshSupplier() as unknown as string,
-        status: 'Draft',
+        status: 'Open',
         createdAt: at,
       });
 
@@ -276,16 +304,59 @@ if (!process.env['MYSQL_INTEGRATION']) {
       await seedRaw(older, supplier, number, new Date('2026-06-01T10:00:00.000Z'));
       await seedRaw(newer, supplier, number, new Date('2026-06-02T10:00:00.000Z'));
       const key = `supplier-number:${String(supplier)}|Recibo|${number}|1`;
-      await handle.db.insert(handle.schema.finDocumentIdentities).values({
-        identityKey: key,
-        documentId: newer,
-        kind: 'supplier-number',
-      });
+      await reserve(newer, key);
 
       await runBackfill();
 
       assert.deepEqual(await reservedKeysOf(newer), [key]);
       assert.deepEqual(await reservedKeysOf(older), []);
+    });
+
+    it('solta a reserva do rascunho e a entrega ao documento lançado da mesma nota', async () => {
+      const supplier = freshSupplier();
+      const number = `D${String(randomInt(1_000_000))}`;
+      const draft = newUuid();
+      const launched = newUuid();
+      await seedRaw(draft, supplier, number, new Date('2026-06-01T10:00:00.000Z'), 'Draft');
+      await seedRaw(launched, supplier, number, new Date('2026-06-02T10:00:00.000Z'));
+      const key = `supplier-number:${String(supplier)}|Recibo|${number}|1`;
+      await reserve(draft, key);
+
+      await runBackfill();
+
+      assert.deepEqual(await reservedKeysOf(draft), []);
+      assert.deepEqual(await reservedKeysOf(launched), [key]);
+    });
+
+    it('troca a reserva com zeros à esquerda pela chave sem eles', async () => {
+      const supplier = freshSupplier();
+      const number = String(randomInt(1, 1_000_000));
+      const id = newUuid();
+      await seedRaw(id, supplier, `00${number}`, new Date('2026-06-01T10:00:00.000Z'));
+      await reserve(id, `supplier-number:${String(supplier)}|Recibo|00${number}|1`);
+
+      await runBackfill();
+
+      assert.deepEqual(await reservedKeysOf(id), [
+        `supplier-number:${String(supplier)}|Recibo|${number}|1`,
+      ]);
+    });
+
+    it('par lançado que só diferia nos zeros: um fica com a chave, o outro sem reserva', async () => {
+      const supplier = freshSupplier();
+      const number = String(randomInt(1, 1_000_000));
+      const padded = newUuid();
+      const plain = newUuid();
+      await seedRaw(padded, supplier, `00${number}`, new Date('2026-06-01T10:00:00.000Z'));
+      await seedRaw(plain, supplier, number, new Date('2026-06-02T10:00:00.000Z'));
+      const key = `supplier-number:${String(supplier)}|Recibo|${number}|1`;
+      await reserve(padded, `supplier-number:${String(supplier)}|Recibo|00${number}|1`);
+      await reserve(plain, key);
+
+      await runBackfill();
+
+      assert.deepEqual(await reservedKeysOf(plain), [key]);
+      assert.deepEqual(await reservedKeysOf(padded), []);
     });
 
     it('deriva exatamente as chaves que identityReservationsOf deriva', async () => {
@@ -300,13 +371,19 @@ if (!process.env['MYSQL_INTEGRATION']) {
       const maskedKey = `${rawKey.slice(0, 4)}.${rawKey.slice(4, 20)} ${rawKey.slice(20, 40)}`;
       const suffix = String(randomInt(1_000_000));
       const samples = [
-        draftReceipt(supplier, ` ab|c\\d${suffix} `, ' x\\y '),
-        draftReceipt(supplier, `\t7${suffix}\n`),
-        draftReceipt(supplier, `lower${suffix}`),
-        draftReceipt(supplier, `straße${suffix}`, 'ß'),
-        draftReceipt(freshSupplier(), `SEM-SERIE${suffix}`),
+        openReceipt(supplier, ` ab|c\\d${suffix} `, ' x\\y '),
+        openReceipt(supplier, `\t7${suffix}\n`),
+        openReceipt(supplier, `lower${suffix}`),
+        openReceipt(supplier, `straße${suffix}`, 'ß'),
+        openReceipt(freshSupplier(), `SEM-SERIE${suffix}`),
+        openReceipt(supplier, ` 008${suffix} `, '001'),
+        openReceipt(supplier, `00|${suffix}`, '0'),
+        openReceipt(supplier, `0\\0${suffix}`, '000'),
+        openReceipt(supplier, '000', `0${suffix}`),
+        openReceipt(supplier, `0 ${suffix}`, '0 '),
+        draftReceipt(supplier, `RASCUNHO${suffix}`),
         draftReceipt(null, `SEM-FORNECEDOR${suffix}`),
-        draftReceipt(supplier, '   '),
+        openReceipt(supplier, '   '),
         withAccessKey(openDanfe(supplier, rawKey, `D${suffix}`), maskedKey),
         openDanfe(freshSupplier(), digits(44), `E${suffix}`),
         refused,

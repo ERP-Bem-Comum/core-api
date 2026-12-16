@@ -12,6 +12,7 @@ import { createInMemoryDocumentRepository } from '#src/modules/financial/adapter
 import { createInMemoryOutbox } from '#src/modules/financial/adapters/outbox/outbox.in-memory.ts';
 import type { DocumentRepository } from '#src/modules/financial/domain/document/repository.ts';
 import { submitDraft } from '#src/modules/financial/application/use-cases/submit-draft.ts';
+import { createInMemoryCedenteAccountStore } from '#src/modules/financial/adapters/persistence/repos/cedente-account-store.in-memory.ts';
 import { noDuplicateDocuments } from '#tests/support/no-duplicate-documents.ts';
 import type { ApproverAuthority } from '#src/modules/financial/domain/document/approval-policy.ts';
 import type { ApproverAuthorityReader } from '#src/modules/financial/application/ports/approver-authority-reader.ts';
@@ -85,11 +86,13 @@ describe('financial/application — submitDraft cascata de alçada (#297)', () =
 
     const result = await submitDraft({
       repo,
+      cedenteAccountStore: createInMemoryCedenteAccountStore(),
       clock: CLOCK,
       documentIdentityReader: noDuplicateDocuments,
       approverAuthorityReader: reader,
     })({
       documentId: id,
+      expectedVersion: 0,
     });
 
     assert.equal(isOk(result), true);
@@ -116,15 +119,17 @@ describe('financial/application — submitDraft cascata de alçada (#297)', () =
 
     const result = await submitDraft({
       repo,
+      cedenteAccountStore: createInMemoryCedenteAccountStore(),
       clock: CLOCK,
       documentIdentityReader: noDuplicateDocuments,
       approverAuthorityReader: reader,
     })({
       documentId: id,
+      expectedVersion: 0,
     });
 
     assert.equal(isErr(result), true);
-    if (!result.ok) assert.equal(result.error, 'no-approver-with-sufficient-limit');
+    if (!result.ok) assert.equal(result.error.error, 'no-approver-with-sufficient-limit');
     const found = await repo.findById(id as never);
     if (found.ok) assert.equal(found.value.document.status, 'Draft');
     assert.equal(escalatedEvent(outbox), undefined);
@@ -138,11 +143,13 @@ describe('financial/application — submitDraft cascata de alçada (#297)', () =
 
     const result = await submitDraft({
       repo,
+      cedenteAccountStore: createInMemoryCedenteAccountStore(),
       clock: CLOCK,
       documentIdentityReader: noDuplicateDocuments,
       approverAuthorityReader: reader,
     })({
       documentId: id,
+      expectedVersion: 0,
     });
 
     assert.equal(isOk(result), true);

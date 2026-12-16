@@ -80,7 +80,7 @@ const transmitPayable = (store: DocumentStore, documentId: string, payableId: st
     String(p.id) === payableId ? { ...p, status: 'Transmitted' as const } : p;
 
   store.set(documentId, {
-    version: entry.version,
+    ...entry,
     aggregate: {
       document: entry.aggregate.document,
       payables: {

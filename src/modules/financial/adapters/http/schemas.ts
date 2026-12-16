@@ -123,8 +123,56 @@ export const createDocumentBodySchema = createDocumentBodyBaseSchema.superRefine
 
 export type CreateDocumentBody = z.infer<typeof createDocumentBodySchema>;
 
-export const submitDraftBodySchema = createDocumentBodyBaseSchema.extend({
-  version: z.number().int().min(0).max(Number.MAX_SAFE_INTEGER).optional(),
+/** Body de salvar de novo um rascunho: o formulário inteiro, com a versão que o usuário abriu. */
+export const updateDraftBodySchema = z
+  .object({
+    version: z.number().int().min(0).max(Number.MAX_SAFE_INTEGER).meta({
+      description: 'Versão do rascunho que o usuário abriu; outra versão gravada recusa com 409',
+    }),
+    type: documentTypeSchema.nullish(),
+    documentNumber: z.string().min(1).max(60).nullish(),
+    series: z.string().max(20).nullish(),
+    supplierRef: uuidV4().nullish(),
+    payeeKind: z.enum(['supplier', 'financier', 'act', 'collaborator']).nullish(),
+    approverRef: uuidV4().nullish(),
+    contractRef: uuidV4().nullish(),
+    budgetPlanRef: uuidV4().nullish(),
+    categoryRef: uuidV4().nullish(),
+    subcategoryRef: uuidV4().nullish(),
+    costCenterRef: uuidV4().nullish(),
+    programRef: uuidV4().nullish(),
+    paymentMethod: paymentMethodSchema.nullish(),
+    grossValueCents: centsStringSchema.nullish(),
+    sourceDiscountsCents: centsStringSchema.nullish(),
+    discountsCents: centsStringSchema.nullish(),
+    penaltyCents: centsStringSchema.nullish(),
+    interestCents: centsStringSchema.nullish(),
+    retentions: z.array(retentionItemSchema).nullish(),
+    registeredTaxes: z.array(registeredTaxItemSchema).nullish(),
+    dueDate: z.iso.date().nullish(),
+    issueDate: z.iso.date().nullish(),
+    description: z.string().max(500).nullish(),
+    accessKey: z
+      .string()
+      .transform((s) => s.replace(/\D/g, ''))
+      .nullish(),
+    competencia: z.string().nullish(),
+    contaDebitoRef: uuidV4().nullish(),
+    paymentDetail: paymentDetailInput.nullish(),
+  })
+  .meta({
+    description:
+      'Formulário inteiro do rascunho: campo ausente ou nulo fica vazio. Aceita de volta o que o ' +
+      'GET do documento devolve.',
+  });
+
+export type UpdateDraftBody = z.infer<typeof updateDraftBodySchema>;
+
+/** Body de concluir um rascunho: só a versão, ou a versão com o formulário inteiro corrigido. */
+export const submitDraftBodySchema = updateDraftBodySchema.meta({
+  description:
+    'Só `version` conclui o rascunho como está gravado. Com qualquer outro campo, o corpo é o ' +
+    'formulário inteiro corrigido: campo ausente ou nulo fica vazio.',
 });
 
 export type SubmitDraftBody = z.infer<typeof submitDraftBodySchema>;
@@ -266,6 +314,12 @@ export const documentResponseSchema = z
     programRef: z.string().nullable(),
     paymentMethod: z.string().nullable(),
     grossValueCents: centsStringSchema.nullable(),
+    sourceDiscountsCents: centsStringSchema,
+    discountsCents: centsStringSchema,
+    penaltyCents: centsStringSchema,
+    interestCents: centsStringSchema,
+    retentions: z.array(retentionItemSchema),
+    registeredTaxes: z.array(registeredTaxItemSchema),
     netValueCents: centsStringSchema.nullable(),
     dueDate: z.string().nullable(),
     issueDate: z.string().nullable(),
@@ -843,12 +897,22 @@ export const duplicateReasonSchema = z.enum(['access-key', 'number']);
 
 export type DuplicateReason = z.infer<typeof duplicateReasonSchema>;
 
+/** Motivo de um 409 nas rotas de escrita de documento. */
+export const conflictReasonSchema = z.enum(['duplicate', 'changed-by-other', 'already-submitted']);
+
+export type ConflictReason = z.infer<typeof conflictReasonSchema>;
+
 /** Envelope de erro 409 das rotas de escrita de documento. */
 export const writeConflictResponseSchema = z.object({
   error: z.object({
     code: z.string(),
     message: z.string(),
     requestId: z.string(),
+    conflictReason: conflictReasonSchema.optional().meta({
+      description:
+        'duplicate: a nota já foi lançada; changed-by-other: outra pessoa gravou depois da versão ' +
+        'aberta; already-submitted: o rascunho já foi concluído. Ausente nos demais conflitos',
+    }),
     duplicateReason: duplicateReasonSchema.optional().meta({
       description:
         'Presente só na recusa por documento duplicado: o critério de identidade fiscal que casou',
@@ -857,6 +921,45 @@ export const writeConflictResponseSchema = z.object({
       .string()
       .optional()
       .meta({ description: 'Documento já lançado com a mesma identidade fiscal' }),
+  }),
+});
+
+/** Motivo de um 422 que o front precisa tratar sem ler a mensagem. */
+export const rejectionReasonSchema = z.enum([
+  'incomplete',
+  'debit-account-closed',
+  'debit-account-not-found',
+]);
+
+export type RejectionReason = z.infer<typeof rejectionReasonSchema>;
+
+/** Campo do formulário exigido para concluir um rascunho. */
+export const missingFieldSchema = z.enum([
+  'type',
+  'documentNumber',
+  'supplierRef',
+  'paymentMethod',
+  'grossValueCents',
+  'dueDate',
+  'accessKey',
+]);
+
+export type MissingField = z.infer<typeof missingFieldSchema>;
+
+/** Envelope de erro 422 das rotas que lançam documento. */
+export const launchRejectionResponseSchema = z.object({
+  error: z.object({
+    code: z.string(),
+    message: z.string(),
+    requestId: z.string(),
+    rejectionReason: rejectionReasonSchema.optional().meta({
+      description:
+        'incomplete: faltam campos; debit-account-closed: a conta-débito está encerrada; ' +
+        'debit-account-not-found: a conta-débito não existe. Ausente nas demais recusas',
+    }),
+    missingFields: z.array(missingFieldSchema).optional().meta({
+      description: 'Presente só em `incomplete`, ao concluir um rascunho: os campos que faltam',
+    }),
   }),
 });
 
