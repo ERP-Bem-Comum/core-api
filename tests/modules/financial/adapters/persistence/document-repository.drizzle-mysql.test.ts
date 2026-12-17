@@ -3,7 +3,9 @@ import { strict as assert } from 'node:assert';
 import { eq, sql } from 'drizzle-orm';
 
 import { isOk } from '#src/shared/index.ts';
+import type { Result } from '#src/shared/primitives/result.ts';
 import * as Money from '#src/shared/kernel/money.ts';
+import * as Retention from '#src/modules/financial/domain/shared/retention.ts';
 import { newUuid } from '#src/shared/utils/id.ts';
 import { SupplierRef } from '#src/modules/partners/public-api/refs.ts';
 import { DocumentId } from '#src/modules/financial/domain/shared/ids.ts';
@@ -105,7 +107,7 @@ if (!process.env['MYSQL_INTEGRATION']) {
         });
         assert.ok(entries.length > 0, 'projeção deve gerar ao menos 1 entry');
 
-        const saved = await repo.save(
+        const saved = await repo.create(
           { document: created.value.document, payables: created.value.payables },
           entries,
         );
@@ -152,7 +154,7 @@ if (!process.env['MYSQL_INTEGRATION']) {
           dueDate: new Date('2026-07-01'),
         });
         if (!created.ok) throw new Error('test setup: create');
-        const saved = await repo.save(
+        const saved = await repo.create(
           { document: created.value.document, payables: created.value.payables },
           [],
         );
@@ -190,6 +192,117 @@ if (!process.env['MYSQL_INTEGRATION']) {
       });
     });
 
+    describe('Regra: A data de criação é a do dia em que o documento nasceu', () => {
+      const BORN = new Date('2026-03-01T12:00:00.000Z');
+
+      const backdate = async (documentId: string): Promise<void> => {
+        const { finDocuments, finPayables } = handle.schema;
+        await handle.db
+          .update(finDocuments)
+          .set({ createdAt: BORN })
+          .where(eq(finDocuments.id, documentId));
+        await handle.db
+          .update(finPayables)
+          .set({ createdAt: BORN })
+          .where(eq(finPayables.documentId, documentId));
+      };
+
+      const documentBornAt = async (documentId: string): Promise<Date | undefined> => {
+        const { finDocuments } = handle.schema;
+        const rows = await handle.db
+          .select({ createdAt: finDocuments.createdAt })
+          .from(finDocuments)
+          .where(eq(finDocuments.id, documentId));
+        return rows[0]?.createdAt;
+      };
+
+      const payablesBornAt = async (documentId: string): Promise<ReadonlyMap<string, Date>> => {
+        const { finPayables } = handle.schema;
+        const rows = await handle.db
+          .select({ id: finPayables.id, createdAt: finPayables.createdAt })
+          .from(finPayables)
+          .where(eq(finPayables.documentId, documentId));
+        return new Map(rows.map((row) => [row.id, row.createdAt]));
+      };
+
+      const must = <T, E>(r: Result<T, E>): T => {
+        if (!r.ok) throw new Error(`test setup: ${String(r.error)}`);
+        return r.value;
+      };
+
+      const retention = (type: 'ISS' | 'IRRF') =>
+        must(Retention.create({ type, baseCents: 100000, rateBps: 500, valueCents: 5000 }));
+
+      it('salvar de novo não muda a data de criação, nem concluir', async () => {
+        const repo = createDrizzleDocumentRepository(handle);
+        const draft = must(
+          Document.saveDraft({
+            id: DocumentId.generate(),
+            documentNumber: newUuid().slice(0, 8),
+            type: 'NFS-e',
+            supplier: must(SupplierRef.rehydrate(newUuid())),
+            paymentMethod: 'PIX',
+            grossValue: must(Money.fromCents(100000)),
+            dueDate: new Date('2026-12-30'),
+          }),
+        ).document;
+        const asDraft = { document: draft, payables: null };
+        must(await repo.create(asDraft, []));
+        await backdate(draft.id);
+
+        must(await repo.save(asDraft, [], 0));
+        assert.deepEqual(await documentBornAt(draft.id), BORN);
+
+        const submitted = must(Document.submit(draft));
+        must(
+          await repo.save({ document: submitted.document, payables: submitted.payables }, [], 1),
+        );
+        assert.deepEqual(await documentBornAt(draft.id), BORN);
+      });
+
+      it('o título que continua existindo mantém a data de criação', async () => {
+        const repo = createDrizzleDocumentRepository(handle);
+        const open = must(
+          Document.create({
+            id: DocumentId.generate(),
+            documentNumber: newUuid().slice(0, 8),
+            type: 'NFS-e',
+            supplier: must(SupplierRef.rehydrate(newUuid())),
+            paymentMethod: 'PIX',
+            grossValue: must(Money.fromCents(100000)),
+            sourceDiscounts: Money.ZERO,
+            discounts: Money.ZERO,
+            penalty: Money.ZERO,
+            interest: Money.ZERO,
+            retentions: [retention('ISS')],
+            registeredTaxes: [],
+            dueDate: new Date('2026-12-30'),
+          }),
+        );
+        must(await repo.create({ document: open.document, payables: open.payables }, []));
+        await backdate(open.document.id);
+        const original = await payablesBornAt(open.document.id);
+        assert.equal(original.size, 2);
+
+        const adjusted = must(
+          Document.adjust({
+            document: open.document,
+            payables: open.payables,
+            changes: { retentions: [retention('ISS'), retention('IRRF')] },
+            heldPayableIds: [],
+          }),
+        );
+        must(await repo.save({ document: adjusted.document, payables: adjusted.payables }, [], 0));
+
+        const current = await payablesBornAt(open.document.id);
+        assert.equal(current.size, 3);
+        for (const id of original.keys()) assert.deepEqual(current.get(id), BORN);
+        const added = [...current].filter(([id]) => !original.has(id));
+        assert.equal(added.length, 1);
+        assert.notDeepEqual(added[0]?.[1], BORN);
+      });
+    });
+
     describe('Optimistic lock — Drizzle + MySQL', () => {
       const OL_SUP = '5a000000-0000-4000-8000-0000000000b1';
       const build = (): Document.CreateDocumentOutput => {
@@ -221,7 +334,7 @@ if (!process.env['MYSQL_INTEGRATION']) {
         const created = build();
         const agg = { document: created.document, payables: created.payables };
 
-        const v0 = await repo.save(agg, []);
+        const v0 = await repo.create(agg, []);
         assert.equal(isOk(v0), true);
 
         const v1 = await repo.save(agg, [], 0);
@@ -269,7 +382,7 @@ if (!process.env['MYSQL_INTEGRATION']) {
         });
         if (!approvedR.ok) throw new Error('test setup: approve');
         const { document, payables } = approvedR.value;
-        assert.equal(isOk(await repo.save({ document, payables }, [])), true);
+        assert.equal(isOk(await repo.create({ document, payables }, [])), true);
 
         const remittanceId = newUuid();
         await handle.db.insert(finRemittances).values({
@@ -356,7 +469,7 @@ if (!process.env['MYSQL_INTEGRATION']) {
         const partial = build('NFS-204-PART');
         const paidOnly = build('NFS-204-PAID');
         for (const d of [full, partial, paidOnly]) {
-          const s = await repo.save({ document: d.document, payables: d.payables }, []);
+          const s = await repo.create({ document: d.document, payables: d.payables }, []);
           assert.equal(isOk(s), true);
         }
 
@@ -445,7 +558,7 @@ if (!process.env['MYSQL_INTEGRATION']) {
         });
         if (!created.ok) throw new Error('test setup: create');
         const docId = created.value.document.id as unknown as string;
-        const saved = await repo.save(
+        const saved = await repo.create(
           { document: created.value.document, payables: created.value.payables },
           [],
         );
@@ -522,7 +635,7 @@ if (!process.env['MYSQL_INTEGRATION']) {
         });
         if (!created.ok) throw new Error('test setup: create');
         const docId = created.value.document.id as unknown as string;
-        const saved = await repo.save(
+        const saved = await repo.create(
           { document: created.value.document, payables: created.value.payables },
           [],
         );
@@ -606,7 +719,7 @@ if (!process.env['MYSQL_INTEGRATION']) {
           buildDoc('F164-A2', F_SUP_A, 1500000),
         ];
         for (const d of docs) {
-          const s = await repo.save({ document: d.document, payables: d.payables }, []);
+          const s = await repo.create({ document: d.document, payables: d.payables }, []);
           assert.equal(isOk(s), true);
         }
         const ids = docs.map((d) => d.document.id as unknown as string);
@@ -690,7 +803,7 @@ if (!process.env['MYSQL_INTEGRATION']) {
         const a = buildDoc('BULK-X-A');
         const b = buildDoc('BULK-X-B');
         for (const d of [a, b]) {
-          const s = await repo.save({ document: d.document, payables: d.payables }, []);
+          const s = await repo.create({ document: d.document, payables: d.payables }, []);
           assert.equal(isOk(s), true);
         }
         const idA = a.document.id as unknown as string;

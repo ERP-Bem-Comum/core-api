@@ -27,10 +27,7 @@ import type { DocumentType, PaymentMethod, PayeeKind } from '../../domain/docume
 import type { PayableId } from '../../domain/shared/payable-id.ts';
 import type { DocumentEvent } from '../../domain/document/events.ts';
 import type { DocumentError } from '../../domain/document/errors.ts';
-import type {
-  DocumentRepository,
-  DocumentRepositoryError,
-} from '../../domain/document/repository.ts';
+import type { DocumentCreateError, DocumentRepository } from '../../domain/document/repository.ts';
 import type {
   ContractCategorizationReadPort,
   ContractCategorizationReadError,
@@ -97,7 +94,7 @@ export type SaveDocumentOutput = Readonly<{
 
 export type SaveDocumentError =
   | DocumentError
-  | DocumentRepositoryError
+  | DocumentCreateError
   | PartnerRefError
   | FinancialRefError
   | ContractCategorizationReadError
@@ -284,16 +281,15 @@ export const saveDocument =
       actor: null,
     });
 
-    const saved = await deps.repo.save(
+    const stored = await deps.repo.create(
       {
         document: outcome.document,
         payables: outcome.payables,
       },
       entries,
-      undefined,
       [...outcome.events, ...cascadeEvents],
     );
-    if (!saved.ok) return err(saved.error);
+    if (!stored.ok) return err(stored.error);
 
     return ok({
       documentId: outcome.document.id,

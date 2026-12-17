@@ -22,8 +22,11 @@ import type { RetentionInput } from '../../domain/shared/retention.ts';
 import type { DraftFields } from '../../application/draft-fields.ts';
 import type { SubmitDraftFailure } from '../../application/use-cases/submit-draft.ts';
 import type { DraftRequiredField } from '../../domain/document/draft-completeness.ts';
-import type { FindDuplicateDocumentQuery } from '../../application/use-cases/find-duplicate-document.ts';
-import type { DocumentType } from '../../domain/document/types.ts';
+import type { DuplicateFinding } from '../../domain/document/document-identity.ts';
+import {
+  duplicateQueryOf,
+  type FindDuplicateDocumentQuery,
+} from '../../application/use-cases/find-duplicate-document.ts';
 import type { RegisteredTaxInput } from '../../domain/shared/registered-tax.ts';
 import { FINANCIAL_PERMISSION } from '../../public-api/permissions.ts';
 import {
@@ -152,6 +155,7 @@ import {
   type UpdateDraftBody,
   launchRejectionResponseSchema,
   type ConflictReason,
+  type DuplicateNotice,
   type RejectionReason,
   type MissingField,
   parseDocumentQuerySchema,
@@ -194,33 +198,16 @@ const sendDomainError = (reply: FastifyReply, error: string): Promise<void> => {
 const sendNoContent = (reply: FastifyReply): Promise<void> =>
   reply.code(204).send() as unknown as Promise<void>;
 
-type DocumentIdentityFields = Readonly<{
-  type?: DocumentType | null | undefined;
-  supplierRef?: string | null | undefined;
-  documentNumber?: string | null | undefined;
-  series?: string | null | undefined;
-  accessKey?: string | null | undefined;
-}>;
-
 const DUPLICATE_REASONS: ReadonlyMap<string, DuplicateReason> = new Map([
   ['document-duplicate-access-key', 'access-key'],
   ['document-duplicate-number', 'number'],
 ]);
 
-const duplicateQueryOf = (
-  fields: DocumentIdentityFields,
-  documentId?: string,
-): FindDuplicateDocumentQuery | null =>
-  fields.type == null
-    ? null
-    : {
-        type: fields.type,
-        ...(fields.supplierRef != null ? { supplierRef: fields.supplierRef } : {}),
-        ...(fields.documentNumber != null ? { documentNumber: fields.documentNumber } : {}),
-        ...(fields.series != null ? { series: fields.series } : {}),
-        ...(fields.accessKey != null ? { accessKey: fields.accessKey } : {}),
-        ...(documentId !== undefined ? { documentId } : {}),
-      };
+const duplicateNoticeOf = (finding: DuplicateFinding): DuplicateNotice => ({
+  reason: finding.error === 'document-duplicate-access-key' ? 'access-key' : 'number',
+  existingDocumentId: String(finding.existingId),
+  message: toPublicMessage(finding.error),
+});
 
 const storedDuplicateQuery = async (
   deps: FinancialHttpDeps,
@@ -522,6 +509,8 @@ const financialRoutes =
           return reply.code(201).send({
             documentId: String(result.value.documentId),
             resolvedVia: result.value.resolvedVia,
+            duplicate:
+              result.value.duplicate === null ? null : duplicateNoticeOf(result.value.duplicate),
           }) as unknown as Promise<void>;
         },
       });
@@ -1984,12 +1973,7 @@ const financialRoutes =
         const dto: DuplicateCheckResponseDto =
           finding === null
             ? { duplicate: false, reason: null, existingDocumentId: null, message: null }
-            : {
-                duplicate: true,
-                reason: finding.error === 'document-duplicate-access-key' ? 'access-key' : 'number',
-                existingDocumentId: String(finding.existingId),
-                message: toPublicMessage(finding.error),
-              };
+            : { duplicate: true, ...duplicateNoticeOf(finding) };
         return sendResult(reply, ok(dto), { ok: 200 });
       },
     });

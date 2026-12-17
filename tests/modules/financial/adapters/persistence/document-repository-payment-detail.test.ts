@@ -82,7 +82,10 @@ if (!process.env['MYSQL_INTEGRATION']) {
       const detail = '34191.79001 01043.510047 91020.150008 9 12345678901234';
       const created = build('NFS-PD-ROUNDTRIP', detail);
 
-      const saved = await repo.save({ document: created.document, payables: created.payables }, []);
+      const saved = await repo.create(
+        { document: created.document, payables: created.payables },
+        [],
+      );
       assert.equal(isOk(saved), true);
 
       const found = await repo.findById(created.document.id);
@@ -98,7 +101,10 @@ if (!process.env['MYSQL_INTEGRATION']) {
       const repo = createDrizzleDocumentRepository(handle);
       const created = build('NFS-PD-LEGACY');
 
-      const saved = await repo.save({ document: created.document, payables: created.payables }, []);
+      const saved = await repo.create(
+        { document: created.document, payables: created.payables },
+        [],
+      );
       assert.equal(isOk(saved), true);
 
       const found = await repo.findById(created.document.id);

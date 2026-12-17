@@ -53,7 +53,7 @@ const seedDraftWithApprover = async (repo: DocumentRepository): Promise<string> 
     approverRef: approver(),
   });
   if (!d.ok) throw new Error('test setup: draft');
-  await repo.save({ document: d.value.document, payables: null }, []);
+  await repo.create({ document: d.value.document, payables: null }, []);
   return d.value.document.id;
 };
 

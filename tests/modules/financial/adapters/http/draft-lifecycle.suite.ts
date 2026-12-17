@@ -6,6 +6,7 @@ import type { preHandlerAsyncHookHandler } from 'fastify';
 import { buildApp } from '#src/shared/http/app.ts';
 import { readHttpConfig } from '#src/shared/http/config.ts';
 import { ClockFixed } from '#src/shared/adapters/clock-fixed.ts';
+import { ok, err } from '#src/shared/primitives/result.ts';
 import { createInMemoryContractCategorizationReadStore } from '#src/modules/contracts/public-api/index.ts';
 import {
   financialHttpPlugin,
@@ -20,11 +21,18 @@ import * as CedenteAccount from '#src/modules/financial/domain/cedente/cedente-a
 import * as CedenteAccountId from '#src/modules/financial/domain/cedente/cedente-account-id.ts';
 import type { CedenteAccountStatus } from '#src/modules/financial/domain/cedente/types.ts';
 import type { DocumentRepository } from '#src/modules/financial/domain/document/repository.ts';
-import type { DocumentId } from '#src/modules/financial/domain/shared/document-id.ts';
+import type { DocumentReaderResult } from '#src/modules/financial/domain/document-reader/types.ts';
+import {
+  generate as newDocumentId,
+  type DocumentId,
+} from '#src/modules/financial/domain/shared/document-id.ts';
+import { createMockDocumentReader } from '#src/modules/financial/adapters/document-reader/mock.ts';
+import { createInMemorySourceFileStorage } from '#src/modules/financial/adapters/storage/source-file-storage.in-memory.ts';
 import type { CedenteAccountStore } from '#src/modules/financial/application/ports/cedente-account-store.ts';
 import type { DocumentIdentityReader } from '#src/modules/financial/application/ports/document-identity-reader.ts';
 import { cancelDocument } from '#src/modules/financial/application/use-cases/cancel-document.ts';
 import { findDuplicateDocument } from '#src/modules/financial/application/use-cases/find-duplicate-document.ts';
+import { ingestDocument } from '#src/modules/financial/application/use-cases/ingest-document.ts';
 import { saveDocument } from '#src/modules/financial/application/use-cases/save-document.ts';
 import { saveDraft } from '#src/modules/financial/application/use-cases/save-draft.ts';
 import { submitDraft } from '#src/modules/financial/application/use-cases/submit-draft.ts';
@@ -76,6 +84,17 @@ type ErrorBody = Readonly<{
 type Answer = Readonly<{ status: number; raw: string; document: DocumentResponseDto }>;
 
 type Opened = Readonly<{ id: string; version: number }>;
+
+type IncomingFile = Readonly<{
+  content: DocumentReaderResult;
+  supplierRef: string | null;
+  lookupIsDown: boolean;
+}>;
+
+type IngestAnswer = Readonly<{
+  documentId: string;
+  duplicate: Readonly<{ reason: string; existingDocumentId: string; message: string }> | null;
+}>;
 
 const EDITABLE_FIELDS: readonly string[] = Object.keys(updateDraftBodySchema.shape).filter(
   (field) => field !== 'version',
@@ -161,7 +180,9 @@ type Motive =
   | 'excluído'
   | 'falha do sistema'
   | 'conta encerrada'
-  | 'conta inexistente';
+  | 'conta inexistente'
+  | 'versão não informada'
+  | 'nunca foi rascunho';
 
 const MOTIVES: Readonly<Record<Motive, Readonly<{ status: number; reason: Fields }>>> = {
   'nota já lançada': { status: 409, reason: { conflictReason: 'duplicate' } },
@@ -172,6 +193,8 @@ const MOTIVES: Readonly<Record<Motive, Readonly<{ status: number; reason: Fields
   'conta encerrada': { status: 422, reason: { rejectionReason: 'debit-account-closed' } },
   'conta inexistente': { status: 422, reason: { rejectionReason: 'debit-account-not-found' } },
   'falha do sistema': { status: 503, reason: {} },
+  'versão não informada': { status: 400, reason: {} },
+  'nunca foi rascunho': { status: 409, reason: {} },
 };
 
 const assertRefused = (answer: Answer, motive: Motive): ErrorBody => {
@@ -232,12 +255,29 @@ const buildHarness = async (backend: DraftLifecycleBackend) => {
     clock: CLOCK,
   };
 
+  const reading: { current: IncomingFile | null } = { current: null };
+  const readIncomingFile: (typeof base)['ingestDocument'] = async (cmd) => {
+    const file = reading.current;
+    if (file === null) throw new Error('test setup: nenhum arquivo em leitura');
+    return ingestDocument({
+      reader: createMockDocumentReader({ result: file.content }),
+      storage: createInMemorySourceFileStorage(),
+      saveDraft: saveDraft(documents),
+      idGen: newDocumentId,
+      resolveSupplierByCnpj: async () => Promise.resolve(ok(file.supplierRef)),
+      findDuplicateDocument: file.lookupIsDown
+        ? async () => Promise.resolve(err('document-identity-read-failure'))
+        : findDuplicateDocument(documents),
+    })(cmd);
+  };
+
   const app = await buildApp({
     config: readHttpConfig({ RATE_LIMIT_MAX: '10000' }),
     routes: [
       financialHttpPlugin(
         {
           ...base,
+          ingestDocument: readIncomingFile,
           saveDocument: saveDocument(documents),
           saveDraft: saveDraft(documents),
           updateDraft: updateDraft(documents),
@@ -276,7 +316,24 @@ const buildHarness = async (backend: DraftLifecycleBackend) => {
     return (JSON.parse(res.raw) as { total: number }).total;
   };
 
+  const sendFile = async (file: IncomingFile): Promise<IngestAnswer> => {
+    reading.current = file;
+    const res = await app.inject({
+      method: 'POST',
+      url: '/api/v2/financial/documents/ingest?fileName=nota.xml&mimeType=text%2Fxml',
+      headers: {
+        authorization: `Bearer ${CLERK}`,
+        'content-type': 'application/octet-stream',
+      },
+      payload: Buffer.from(XML_BASE64, 'base64'),
+    });
+    assert.equal(res.statusCode, 201, res.body);
+    return res.json() as IngestAnswer;
+  };
+
   return {
+    call,
+    sendFile,
     launch: async (fields: Fields) => call('POST', '/documents', { ...fields, asDraft: false }),
     draft: async (fields: Fields) => call('POST', '/documents', { ...fields, asDraft: true }),
     draftWithReceipt: async (fields: Fields) =>
@@ -437,6 +494,67 @@ export const draftLifecycleSuite = (makeBackend: () => Promise<DraftLifecycleBac
 
       assert.equal(saved.contaDebitoRef, CLOSED_ACCOUNT);
     });
+  });
+
+  describe('Regra: Ler o arquivo de uma nota já lançada avisa, sem impedir', () => {
+    const noteWithoutSeries = (): Fields => without(completeFields(), 'series');
+
+    const fileOf = (fields: Fields, over: Partial<IncomingFile> = {}): IncomingFile => ({
+      content: {
+        resolvedVia: 'xml',
+        type: 'NFS-e',
+        documentNumber: String(fields['documentNumber']),
+        supplier: { legalName: 'Fornecedor do arquivo', taxId: '12345678000190' },
+      },
+      supplierRef: String(fields['supplierRef']),
+      lookupIsDown: false,
+      ...over,
+    });
+
+    const draftFrom = async (answer: IngestAnswer, fields: Fields): Promise<void> => {
+      const created = assertAccepted(await suite.api.reopen(answer.documentId), 200);
+      assert.equal(created.status, 'Draft');
+      assert.equal(created.documentNumber, fields['documentNumber']);
+    };
+
+    it('a nota do arquivo já foi lançada', async () => {
+      const fields = noteWithoutSeries();
+      const existing = await newLaunch(fields);
+
+      const answer = await suite.api.sendFile(fileOf(fields));
+
+      await draftFrom(answer, fields);
+      assert.deepEqual(answer.duplicate, {
+        reason: 'number',
+        existingDocumentId: existing.id,
+        message: 'Já existe um documento lançado com este fornecedor, tipo, número e série.',
+      });
+    });
+
+    it('só existe um rascunho da nota do arquivo', async () => {
+      const fields = noteWithoutSeries();
+      await newDraft(fields);
+
+      const answer = await suite.api.sendFile(fileOf(fields));
+
+      await draftFrom(answer, fields);
+      assert.equal(answer.duplicate, null);
+    });
+
+    for (const [situation, over] of [
+      ['o fornecedor do arquivo não está cadastrado', { supplierRef: null }],
+      ['a consulta aos documentos lançados está fora do ar', { lookupIsDown: true }],
+    ] as const) {
+      it(`sem como conferir, o rascunho é criado sem aviso — ${situation}`, async () => {
+        const fields = noteWithoutSeries();
+        await newLaunch(fields);
+
+        const answer = await suite.api.sendFile(fileOf(fields, over));
+
+        await draftFrom(answer, fields);
+        assert.equal(answer.duplicate, null);
+      });
+    }
   });
 
   describe('Regra: Concluir transforma o rascunho em documento Aberto', () => {
@@ -727,5 +845,52 @@ export const draftLifecycleSuite = (makeBackend: () => Promise<DraftLifecycleBac
       const open = assertAccepted(await suite.api.reopen(mine.id), 200);
       assert.deepEqual(open.payables.map((p) => p.kind).sort(), ['Child', 'Child', 'Parent']);
     });
+
+    const withoutVersion = [
+      { name: 'salvar', method: 'PUT', path: '/draft', payload: { description: 'meu texto' } },
+      {
+        name: 'concluir',
+        method: 'POST',
+        path: '/submit',
+        payload: { description: 'meu texto' },
+      },
+      { name: 'concluir, sem corpo', method: 'POST', path: '/submit', payload: undefined },
+      { name: 'excluir', method: 'DELETE', path: '', payload: {} },
+    ] as const;
+
+    for (const { name, method, path, payload } of withoutVersion) {
+      it(`mexer no rascunho sem dizer a versão que abri — ${name}`, async () => {
+        const mine = await newDraft(completeFields());
+
+        const answer = await suite.api.call(method, `/documents/${mine.id}${path}`, payload);
+
+        assertRefused(answer, 'versão não informada');
+        assert.deepEqual(assertAccepted(await suite.api.reopen(mine.id), 200), mine);
+      });
+    }
+
+    for (const { name, attempt } of [
+      {
+        name: 'salvar',
+        attempt: async (at: Opened, fields: Fields) => suite.api.save(at, fields),
+      },
+      {
+        name: 'concluir',
+        attempt: async (at: Opened, fields: Fields) => suite.api.submit(at, fields),
+      },
+    ] as const) {
+      it(`tratar como rascunho um documento que nunca foi rascunho — ${name}`, async () => {
+        const fields = completeFields();
+        const launched = await newLaunch(fields);
+
+        const error = assertRefused(
+          await attempt(launched, { ...fields, description: 'meu texto' }),
+          'nunca foi rascunho',
+        );
+
+        assert.doesNotMatch(error.message, /rascunho/);
+        assert.deepEqual(assertAccepted(await suite.api.reopen(launched.id), 200), launched);
+      });
+    }
   });
 };

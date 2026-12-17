@@ -2,23 +2,31 @@ import { type Result, ok, err } from '../../../../shared/primitives/result.ts';
 import type { LoadedDocument } from './repository.ts';
 import type { DraftDocument } from './types.ts';
 
-/** Por que a versão que o usuário abriu não serve mais para mexer no rascunho. */
-export type StaleDraftError = 'document-already-submitted' | 'document-version-conflict';
+/** Por que o documento gravado não é o rascunho que o usuário abriu. */
+export type StaleDraftError =
+  | 'document-already-submitted'
+  | 'document-version-conflict'
+  | 'invalid-state-transition';
 
 /**
  * Confere que o documento gravado ainda é o rascunho que o usuário abriu.
  *
  * @param loaded - documento como está gravado
  * @param openedVersion - versão que o usuário abriu
- * @returns o rascunho; `document-already-submitted` quando ele já foi concluído, ou
- * `document-version-conflict` quando segue rascunho em outra versão
+ * @returns o rascunho; `document-already-submitted` quando ele já foi concluído,
+ * `invalid-state-transition` quando o documento nunca foi rascunho, ou `document-version-conflict`
+ * quando segue rascunho em outra versão
  * @see tests/modules/financial/domain/document/draft-version.test.ts
  */
 export const checkDraftVersion = (
   loaded: LoadedDocument,
   openedVersion: number,
 ): Result<DraftDocument, StaleDraftError> => {
-  if (loaded.document.status !== 'Draft') return err('document-already-submitted');
+  if (loaded.document.status !== 'Draft') {
+    return err(
+      loaded.submittedVersion === null ? 'invalid-state-transition' : 'document-already-submitted',
+    );
+  }
   if (loaded.version !== openedVersion) return err('document-version-conflict');
   return ok(loaded.document);
 };

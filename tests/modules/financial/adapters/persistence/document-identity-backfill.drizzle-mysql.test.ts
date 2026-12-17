@@ -201,6 +201,130 @@ if (!process.env['MYSQL_INTEGRATION']) {
         createdAt,
       });
 
+    const recordInTrail = async (documentId: string, ...at: readonly Date[]): Promise<void> => {
+      await handle.db.insert(handle.schema.finDocumentTimeline).values(
+        at.map((occurredAt) => ({
+          id: newUuid(),
+          eventId: newUuid(),
+          documentId,
+          targetKind: 'Document',
+          targetId: documentId,
+          eventType: 'DocumentSaved',
+          occurredAt,
+        })),
+      );
+    };
+
+    const bornAt = async (documentId: string): Promise<Date | undefined> => {
+      const { finDocuments } = handle.schema;
+      const rows = await handle.db
+        .select({ createdAt: finDocuments.createdAt })
+        .from(finDocuments)
+        .where(eq(finDocuments.id, documentId));
+      return rows[0]?.createdAt;
+    };
+
+    describe('Regra: As datas perdidas pelas versões anteriores voltam a ser as da trilha', () => {
+      const BORN = new Date('2026-03-01T12:00:00.000Z');
+      const RESAVED = new Date('2026-09-15T18:30:00.000Z');
+
+      const seedBorn = async (createdAt: Date): Promise<string> => {
+        const id = newUuid();
+        await seedRaw(id, freshSupplier(), `C${String(randomInt(1_000_000))}`, createdAt);
+        return id;
+      };
+
+      it('a data gravada é posterior ao primeiro registro da trilha', async () => {
+        const id = await seedBorn(RESAVED);
+        await recordInTrail(id, RESAVED, BORN, new Date('2026-05-10T09:00:00.000Z'));
+
+        await runBackfill();
+
+        assert.deepEqual(await bornAt(id), BORN);
+      });
+
+      it('cada título volta à data do próprio primeiro registro', async () => {
+        const ADDED = new Date('2026-05-10T09:00:00.000Z');
+        const documentId = await seedBorn(BORN);
+        const parent = newUuid();
+        const child = newUuid();
+        const untracked = newUuid();
+        const { finPayables, finDocumentTimeline } = handle.schema;
+        await handle.db.insert(finPayables).values(
+          [parent, child, untracked].map((id) => ({
+            id,
+            documentId,
+            kind: id === parent ? 'Parent' : 'Child',
+            retentionType: id === parent ? null : 'ISS',
+            status: 'Open',
+            value: 5000,
+            dueDate: new Date('2026-12-30'),
+            paymentMethod: 'PIX',
+            createdAt: RESAVED,
+          })),
+        );
+        await handle.db.insert(finDocumentTimeline).values(
+          [
+            [parent, BORN],
+            [parent, RESAVED],
+            [child, ADDED],
+          ].map(([targetId, occurredAt]) => ({
+            id: newUuid(),
+            eventId: newUuid(),
+            documentId,
+            targetKind: 'Payable',
+            targetId: targetId as string,
+            eventType: 'DocumentSaved',
+            occurredAt: occurredAt as Date,
+          })),
+        );
+
+        await runBackfill();
+
+        const rows = await handle.db
+          .select({ id: finPayables.id, createdAt: finPayables.createdAt })
+          .from(finPayables)
+          .where(eq(finPayables.documentId, documentId));
+        const dates = new Map(rows.map((row) => [row.id, row.createdAt]));
+        assert.deepEqual(dates.get(parent), BORN);
+        assert.deepEqual(dates.get(child), ADDED);
+        assert.deepEqual(dates.get(untracked), RESAVED);
+      });
+
+      it('sem data melhor na trilha, nada muda — sem trilha', async () => {
+        const id = await seedBorn(RESAVED);
+
+        await runBackfill();
+
+        assert.deepEqual(await bornAt(id), RESAVED);
+      });
+
+      it('sem data melhor na trilha, nada muda — data anterior ao primeiro registro', async () => {
+        const id = await seedBorn(BORN);
+        await recordInTrail(id, RESAVED);
+
+        await runBackfill();
+
+        assert.deepEqual(await bornAt(id), BORN);
+      });
+
+      it('a nota em disputa fica com quem nasceu primeiro', async () => {
+        const supplier = freshSupplier();
+        const number = `N${String(randomInt(1_000_000))}`;
+        const oldest = newUuid();
+        const newest = newUuid();
+        await seedRaw(oldest, supplier, number, RESAVED);
+        await recordInTrail(oldest, BORN, RESAVED);
+        await seedRaw(newest, supplier, number, new Date('2026-06-01T10:00:00.000Z'));
+        await recordInTrail(newest, new Date('2026-06-01T10:00:00.000Z'));
+
+        await runBackfill();
+
+        assert.equal((await reservedKeysOf(oldest)).length, 1);
+        assert.deepEqual(await reservedKeysOf(newest), []);
+      });
+    });
+
     it('colisão por chave de acesso: fica com ela o DANFE mais antigo', async () => {
       const accessKey = digits(44);
       const oldest = newUuid();
@@ -390,7 +514,7 @@ if (!process.env['MYSQL_INTEGRATION']) {
       ];
       for (const sample of samples) {
         seededIds.push(sample.document.id as unknown as string);
-        assert.equal((await legacyRepo.save(sample, [])).ok, true);
+        assert.equal((await legacyRepo.create(sample, [])).ok, true);
       }
 
       await runBackfill();

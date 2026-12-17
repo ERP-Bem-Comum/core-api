@@ -75,11 +75,11 @@ if (!process.env['MYSQL_INTEGRATION']) {
       const known = mkDoc(refKnown);
       const unknown = mkDoc(refUnknown);
       assert.equal(
-        (await repo.save({ document: known.document, payables: known.payables }, [])).ok,
+        (await repo.create({ document: known.document, payables: known.payables }, [])).ok,
         true,
       );
       assert.equal(
-        (await repo.save({ document: unknown.document, payables: unknown.payables }, [])).ok,
+        (await repo.create({ document: unknown.document, payables: unknown.payables }, [])).ok,
         true,
       );
 

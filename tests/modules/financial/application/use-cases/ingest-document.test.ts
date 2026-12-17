@@ -11,7 +11,11 @@ import { createMockDocumentReader } from '#src/modules/financial/adapters/docume
 import { createInMemorySourceFileStorage } from '#src/modules/financial/adapters/storage/source-file-storage.in-memory.ts';
 import type { DocumentReaderResult } from '#src/modules/financial/domain/document-reader/types.ts';
 import { readerResultToDraft } from '#src/modules/financial/application/document-reader-to-draft.ts';
-import { ingestDocument } from '#src/modules/financial/application/use-cases/ingest-document.ts';
+import type { FindDuplicateDocumentQuery } from '#src/modules/financial/application/use-cases/find-duplicate-document.ts';
+import {
+  ingestDocument,
+  type IngestDocumentDeps,
+} from '#src/modules/financial/application/use-cases/ingest-document.ts';
 import type {
   SourceFileStoragePort,
   SourceFileUploadInput,
@@ -76,6 +80,9 @@ const saveDraftSpy = () => {
   return { commands, fn };
 };
 
+const nothingLaunched: IngestDocumentDeps['findDuplicateDocument'] = () =>
+  Promise.resolve(ok(null));
+
 const INPUT = {
   bytes: new Uint8Array([0x25, 0x50, 0x44, 0x46]),
   fileName: 'nota.pdf',
@@ -113,6 +120,7 @@ describe('financial/application/use-cases/ingest-document', () => {
       storage: storage.port,
       saveDraft: save.fn,
       idGen: DocumentId.generate,
+      findDuplicateDocument: nothingLaunched,
     });
     const r = await ingest(INPUT);
     assert.equal(r.ok, true);
@@ -132,6 +140,7 @@ describe('financial/application/use-cases/ingest-document', () => {
       storage: storage.port,
       saveDraft: save.fn,
       idGen: DocumentId.generate,
+      findDuplicateDocument: nothingLaunched,
     });
     const r = await ingest(INPUT);
     assert.equal(r.ok, true);
@@ -150,6 +159,7 @@ describe('financial/application/use-cases/ingest-document', () => {
       storage: storage.port,
       saveDraft: save.fn,
       idGen: DocumentId.generate,
+      findDuplicateDocument: nothingLaunched,
     });
     const r = await ingest(INPUT);
     assert.equal(r.ok, false);
@@ -165,6 +175,7 @@ describe('financial/application/use-cases/ingest-document', () => {
       storage: storage.port,
       saveDraft: save.fn,
       idGen: DocumentId.generate,
+      findDuplicateDocument: nothingLaunched,
     });
     const r = await ingest(INPUT);
     assert.equal(r.ok, false);
@@ -191,11 +202,72 @@ describe('financial/application/use-cases/ingest-document', () => {
       storage: storage.port,
       saveDraft: failingSaveDraft,
       idGen: DocumentId.generate,
+      findDuplicateDocument: nothingLaunched,
     });
     const r = await ingest(INPUT);
     assert.equal(r.ok, false);
     assert.equal(storage.calls.length, 1);
     assert.equal(storage.removeCalls.length, 1);
+  });
+});
+
+describe('financial/application/use-cases/ingest-document — aviso de nota já lançada', () => {
+  const SUPPLIER = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+  const FINDING = {
+    error: 'document-duplicate-number',
+    existingId: DocumentId.generate(),
+  } as const;
+
+  const ingestWith = async (
+    seed: Parameters<typeof createMockDocumentReader>[0],
+    answer: Awaited<ReturnType<IngestDocumentDeps['findDuplicateDocument']>>,
+  ) => {
+    const save = saveDraftSpy();
+    const queries: FindDuplicateDocumentQuery[] = [];
+    const result = await ingestDocument({
+      reader: createMockDocumentReader(seed),
+      storage: storageSpy(ok(STORED)).port,
+      saveDraft: save.fn,
+      idGen: DocumentId.generate,
+      resolveSupplierByCnpj: () => Promise.resolve(ok(SUPPLIER)),
+      findDuplicateDocument: (query) => {
+        queries.push(query);
+        return Promise.resolve(answer);
+      },
+    })(INPUT);
+    return { output: must(result), queries, saved: save.commands.length };
+  };
+
+  it('a nota lida já foi lançada → cria o rascunho e devolve a duplicidade encontrada', async () => {
+    const { output, queries, saved } = await ingestWith({ result: SEED }, ok(FINDING));
+
+    assert.deepEqual(output.duplicate, FINDING);
+    assert.equal(saved, 1);
+    assert.deepEqual(queries, [
+      {
+        documentId: String(output.documentId),
+        type: 'NFS-e',
+        supplierRef: SUPPLIER,
+        documentNumber: '2024-0537',
+      },
+    ]);
+  });
+
+  it('a consulta falha → cria o rascunho sem aviso', async () => {
+    const { output, saved } = await ingestWith(
+      { result: SEED },
+      err('document-identity-read-failure'),
+    );
+
+    assert.equal(output.duplicate, null);
+    assert.equal(saved, 1);
+  });
+
+  it('o arquivo não diz o tipo → não consulta e não avisa', async () => {
+    const { output, queries } = await ingestWith({ error: 'scanned-unsupported' }, ok(FINDING));
+
+    assert.equal(output.duplicate, null);
+    assert.deepEqual(queries, []);
   });
 });
 
@@ -210,6 +282,7 @@ describe('financial/application/use-cases/ingest-document — auto-preenche forn
       storage: storage.port,
       saveDraft: save.fn,
       idGen: DocumentId.generate,
+      findDuplicateDocument: nothingLaunched,
       resolveSupplierByCnpj: (taxId: string) => {
         resolvedTaxIds.push(taxId);
         return Promise.resolve(ok(taxId === '12345678000199' ? SUP : null));
@@ -229,6 +302,7 @@ describe('financial/application/use-cases/ingest-document — auto-preenche forn
       storage: storage.port,
       saveDraft: save.fn,
       idGen: DocumentId.generate,
+      findDuplicateDocument: nothingLaunched,
       resolveSupplierByCnpj: () => Promise.resolve(ok(null)),
     });
     const r = await ingest(INPUT);
@@ -244,6 +318,7 @@ describe('financial/application/use-cases/ingest-document — auto-preenche forn
       storage: storage.port,
       saveDraft: save.fn,
       idGen: DocumentId.generate,
+      findDuplicateDocument: nothingLaunched,
     });
     const r = await ingest(INPUT);
     assert.equal(r.ok, true);

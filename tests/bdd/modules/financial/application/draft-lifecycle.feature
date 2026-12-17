@@ -17,15 +17,18 @@
 #   concluir        POST   /financial/documents/:id/submit  só a versão conclui como está gravado; com
 #                                                           outro campo, vale o formulário inteiro
 #   excluir         DELETE /financial/documents/:id
+#   ler um arquivo  POST   /financial/documents/ingest      cria o rascunho; "duplicate" traz o aviso
 #
 # Como cada motivo de recusa chega ao front (nunca é preciso ler a mensagem)
 #   nota já lançada      409  conflictReason "duplicate", com duplicateReason e existingDocumentId
 #   alterado por outro   409  conflictReason "changed-by-other"
 #   já concluído         409  conflictReason "already-submitted"
+#   nunca foi rascunho   409  sem conflictReason: a tela abriu a rota errada, ninguém concluiu nada
 #   excluído             404
 #   dados incompletos    422  rejectionReason "incomplete", com missingFields
 #   conta encerrada      422  rejectionReason "debit-account-closed"
 #   conta inexistente    422  rejectionReason "debit-account-not-found"
+#   versão não informada 400
 #   falha do sistema     503
 
 Funcionalidade: Ciclo de vida do rascunho
@@ -67,6 +70,32 @@ Funcionalidade: Ciclo de vida do rascunho
       Dado um rascunho com uma conta-débito encerrada
       Quando eu salvo o rascunho
       Então o rascunho é gravado
+
+  Regra: [+] Ler o arquivo de uma nota já lançada avisa, sem impedir
+
+    Cenário: a nota do arquivo já foi lançada
+      Dado que a nota "1234" já foi lançada
+      Quando eu envio o arquivo da nota "1234"
+      Então o rascunho é criado
+      E sou avisado de que a nota já foi lançada
+      E recebo qual é o documento existente
+
+    Cenário: só existe um rascunho da nota do arquivo
+      Dado que só existe um rascunho da nota "1234"
+      Quando eu envio o arquivo da nota "1234"
+      Então o rascunho é criado sem aviso
+
+    Esquema do Cenário: sem como conferir, o rascunho é criado sem aviso
+      Dado que a nota "1234" já foi lançada
+      E que <situação>
+      Quando eu envio o arquivo da nota "1234"
+      Então o rascunho é criado sem aviso
+      # a falta de aviso não prova que a nota é nova: quem recusa é a conclusão
+
+      Exemplos:
+        | situação                                          |
+        | o fornecedor do arquivo não está cadastrado       |
+        | a consulta aos documentos lançados está fora do ar |
 
   Regra: Concluir transforma o rascunho em documento Aberto
 
@@ -183,6 +212,31 @@ Funcionalidade: Ciclo de vida do rascunho
       Então só uma é aceita
       E os títulos são gerados uma única vez
 
+    Esquema do Cenário: [+] mexer no rascunho sem dizer a versão que abri
+      Dado um rascunho completo
+      Quando eu tento <ação> sem informar a versão
+      Então sou recusado por "versão não informada"
+      E o rascunho continua como estava
+
+      Exemplos:
+        | ação                    |
+        | salvar                  |
+        | concluir                |
+        | concluir, sem corpo     |
+        | excluir                 |
+
+    Esquema do Cenário: [+] tratar como rascunho um documento que nunca foi rascunho
+      Dado um documento lançado direto
+      Quando eu tento <ação> o documento
+      Então sou recusado por "nunca foi rascunho"
+      E não me dizem que um rascunho foi concluído
+      E o documento continua como estava
+
+      Exemplos:
+        | ação     |
+        | salvar   |
+        | concluir |
+
 # Perguntas (sem resposta, portanto sem cenário)
 #
 #   Nenhuma em aberto.
@@ -192,3 +246,5 @@ Funcionalidade: Ciclo de vida do rascunho
 #   P2. Conta-débito encerrada ou inexistente recusa a conclusão com a mesma verificação do
 #       lançamento direto; salvar o rascunho não confere a conta.
 #   P3. Zeros à esquerda são ignorados no número e na série.
+#   P4. Rascunho concluído antes de a versão da conclusão ser gravada não existe: até então concluir
+#       no MySQL falhava sempre, com a criação repetida do mesmo id. Por isso nenhum dado é corrigido.

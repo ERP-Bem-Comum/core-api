@@ -829,17 +829,19 @@ const makeDeps = (
           return r.ok ? ok(r.value) : err('supplier-resolve-unavailable' as const);
         }
       : undefined;
+  const findDuplicateDocumentUseCase = findDuplicateDocument({
+    documentIdentityReader: pools.documentIdentityReader,
+  });
   return {
     saveDocument: saveDocument(deps),
     saveDraft: saveDraftUseCase,
-    findDuplicateDocument: findDuplicateDocument({
-      documentIdentityReader: pools.documentIdentityReader,
-    }),
+    findDuplicateDocument: findDuplicateDocumentUseCase,
     ingestDocument: ingestDocument({
       reader: createDocumentReader(),
       storage: pools.documentStorage,
       saveDraft: saveDraftUseCase,
       idGen: DocumentIdVo.generate,
+      findDuplicateDocument: findDuplicateDocumentUseCase,
       ...(resolveSupplierByCnpj !== undefined ? { resolveSupplierByCnpj } : {}),
     }),
     parseDocument: parseDocument({

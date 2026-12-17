@@ -97,7 +97,7 @@ const setup = async () => {
     at: new Date('2026-07-10'),
   });
   if (!a.ok) throw new Error('setup: approve');
-  await repo.save({ document: a.value.document, payables: a.value.payables }, []);
+  await repo.create({ document: a.value.document, payables: a.value.payables }, []);
 
   const documentId = String(a.value.document.id);
   const parentId = String(a.value.payables.parent.id);

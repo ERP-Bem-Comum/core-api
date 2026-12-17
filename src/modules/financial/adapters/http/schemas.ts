@@ -1373,10 +1373,25 @@ export const octetStreamIngestBody = (): { content: Record<string, { schema: z.Z
   },
 });
 
+/** Aviso de que a nota já foi lançada, com o documento que a ocupa. */
+export const duplicateNoticeSchema = z.object({
+  reason: duplicateReasonSchema,
+  existingDocumentId: z.string(),
+  message: z.string().meta({ description: 'Aviso ao operador, em PT-BR' }),
+});
+
+export type DuplicateNotice = z.infer<typeof duplicateNoticeSchema>;
+
 /** Resposta 201 do ingest. */
 export const ingestDocumentResponseSchema = z.object({
   documentId: z.string(),
   resolvedVia: z.enum(['xml', 'native-text', 'unpdf']).nullable(),
+  duplicate: duplicateNoticeSchema.nullable().meta({
+    description:
+      'Aviso de que a nota do arquivo já foi lançada; o rascunho é criado do mesmo jeito. `null` ' +
+      'não garante que a nota é nova: a leitura não traz série nem chave de acesso, e quem recusa ' +
+      'a nota repetida é a conclusão do rascunho.',
+  }),
 });
 
 export const sourceFileInputSchema = z

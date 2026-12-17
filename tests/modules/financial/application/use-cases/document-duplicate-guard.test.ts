@@ -51,6 +51,11 @@ const setup = () => {
 
   const repo: DocumentRepository = {
     ...inner,
+    create: async (aggregate, timelineEntries, events) => {
+      const created = await inner.create(aggregate, timelineEntries, events);
+      if (created.ok) stored.set(aggregate.document.id, aggregate.document);
+      return created;
+    },
     save: async (aggregate, timelineEntries, expectedVersion, events) => {
       const saved = await inner.save(aggregate, timelineEntries, expectedVersion, events);
       if (saved.ok) stored.set(aggregate.document.id, aggregate.document);

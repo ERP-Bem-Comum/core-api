@@ -61,7 +61,7 @@ const CLOCK = ClockFixed(new Date('2026-06-15T12:00:00Z'));
 
 const seedOpen = async (repo: DocumentRepository): Promise<string> => {
   const c = createdNfse();
-  await repo.save({ document: c.document, payables: c.payables }, []);
+  await repo.create({ document: c.document, payables: c.payables }, []);
   return c.document.id;
 };
 const seedApproved = async (repo: DocumentRepository): Promise<string> => {
@@ -75,7 +75,7 @@ const seedApproved = async (repo: DocumentRepository): Promise<string> => {
     at: new Date('2026-07-10'),
   });
   if (!a.ok) throw new Error('setup approve');
-  await repo.save({ document: a.value.document, payables: a.value.payables }, []);
+  await repo.create({ document: a.value.document, payables: a.value.payables }, []);
   return a.value.document.id;
 };
 const seedDraft = async (repo: DocumentRepository): Promise<string> => {
@@ -89,7 +89,7 @@ const seedDraft = async (repo: DocumentRepository): Promise<string> => {
     dueDate: new Date('2026-07-01'),
   });
   if (!d.ok) throw new Error('setup draft');
-  await repo.save({ document: d.value.document, payables: null }, []);
+  await repo.create({ document: d.value.document, payables: null }, []);
   return d.value.document.id;
 };
 

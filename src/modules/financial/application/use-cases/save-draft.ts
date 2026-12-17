@@ -2,10 +2,7 @@ import { type Result, ok, err } from '../../../../shared/primitives/result.ts';
 import type { Clock } from '../../../../shared/ports/clock.ts';
 import * as DocumentId from '../../domain/shared/document-id.ts';
 import * as SourceFileRef from '../../domain/document/source-file-ref.ts';
-import type {
-  DocumentRepository,
-  DocumentRepositoryError,
-} from '../../domain/document/repository.ts';
+import type { DocumentCreateError, DocumentRepository } from '../../domain/document/repository.ts';
 import { buildDraft, type DraftFields, type DraftFieldsError } from '../draft-fields.ts';
 import { buildTimelineEntries } from '../timeline-recording.ts';
 
@@ -25,7 +22,7 @@ export type SaveDraftOutput = Readonly<{ documentId: DocumentId.DocumentId }>;
 export type SaveDraftError =
   | SourceFileRef.SourceFileRefError
   | DraftFieldsError
-  | DocumentRepositoryError;
+  | DocumentCreateError;
 
 export const saveDraft =
   (deps: SaveDraftDeps) =>
@@ -48,13 +45,12 @@ export const saveDraft =
       actor: null,
     });
 
-    const saved = await deps.repo.save(
+    const created = await deps.repo.create(
       { document: draft.value.document, payables: null },
       entries,
-      undefined,
       draft.value.events,
     );
-    if (!saved.ok) return err(saved.error);
+    if (!created.ok) return err(created.error);
 
     return ok({ documentId: id });
   };

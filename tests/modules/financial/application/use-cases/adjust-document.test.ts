@@ -86,7 +86,7 @@ const createdNfse = (
 };
 const seedOpen = async (repo: DocumentRepository) => {
   const c = createdNfse();
-  await repo.save({ document: c.document, payables: c.payables }, []);
+  await repo.create({ document: c.document, payables: c.payables }, []);
   return c.document.id;
 };
 const seedApproved = async (
@@ -109,7 +109,7 @@ const seedApproved = async (
     parent: { ...a.value.payables.parent, status: parentStatus },
     children: a.value.payables.children,
   };
-  await repo.save({ document: a.value.document, payables }, []);
+  await repo.create({ document: a.value.document, payables }, []);
   return a.value.document.id;
 };
 

@@ -56,9 +56,14 @@ describe('checkDraftVersion', () => {
     assert.equal(staleDraftReason(storedDraft(4), 3), 'document-version-conflict');
   });
 
-  it('documento que não é mais rascunho é document-already-submitted, em qualquer versão', () => {
+  it('rascunho que já foi concluído é document-already-submitted, em qualquer versão', () => {
     assert.equal(staleDraftReason(storedOpen(4, 4), 3), 'document-already-submitted');
     assert.equal(staleDraftReason(storedOpen(4, 4), 4), 'document-already-submitted');
+  });
+
+  it('documento que nunca foi rascunho é invalid-state-transition, em qualquer versão', () => {
+    assert.equal(staleDraftReason(storedOpen(4, null), 3), 'invalid-state-transition');
+    assert.equal(staleDraftReason(storedOpen(4, null), 4), 'invalid-state-transition');
   });
 });
 

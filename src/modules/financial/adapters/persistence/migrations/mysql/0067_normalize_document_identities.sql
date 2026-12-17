@@ -4,13 +4,35 @@
 -- Gerada por `pnpm exec drizzle-kit generate --config db/drizzle/financial.ts --custom`; só o SQL
 -- abaixo foi escrito à mão.
 --
--- 1. Solta as reservas que a regra nova muda: as de rascunho e as de número ou série com zero à
+-- 1. Devolve a created_at de fin_documents e de fin_payables a data do primeiro registro da trilha,
+--    quando ela é anterior: a gravação do documento regravava a coluna com a hora do momento. O passo 3
+--    desempata pela do documento.
+-- 2. Solta as reservas que a regra nova muda: as de rascunho e as de número ou série com zero à
 --    esquerda. As demais já estão na forma certa e seguem com o dono atual.
--- 2. Reserva de novo, como a migration 0065, para todo documento lançado que ficou sem a chave. O
+-- 3. Reserva de novo, como a migration 0065, para todo documento lançado que ficou sem a chave. O
 --    formato é o de identityKeyOf (document-identity.ts), com o mesmo limite de paridade da 0065.
 --
 -- Na colisão fica com a chave quem já a tem; entre os que não têm, o mais antigo (created_at, depois
 -- id). Os demais ficam sem reserva, como o par legado da 0065, e seguem editáveis. Pode rodar de novo.
+UPDATE `fin_documents` AS `d`
+INNER JOIN (
+	SELECT `document_id`, MIN(`occurred_at`) AS `born_at`
+	FROM `fin_document_timeline`
+	GROUP BY `document_id`
+) AS `trail` ON `trail`.`document_id` = `d`.`id`
+SET `d`.`created_at` = `trail`.`born_at`
+WHERE `trail`.`born_at` < `d`.`created_at`;
+--> statement-breakpoint
+UPDATE `fin_payables` AS `p`
+INNER JOIN (
+	SELECT `target_id`, MIN(`occurred_at`) AS `born_at`
+	FROM `fin_document_timeline`
+	WHERE `target_kind` = 'Payable'
+	GROUP BY `target_id`
+) AS `trail` ON `trail`.`target_id` = `p`.`id`
+SET `p`.`created_at` = `trail`.`born_at`
+WHERE `trail`.`born_at` < `p`.`created_at`;
+--> statement-breakpoint
 DELETE `i`
 FROM `fin_document_identities` AS `i`
 INNER JOIN `fin_documents` AS `d` ON `d`.`id` = `i`.`document_id`

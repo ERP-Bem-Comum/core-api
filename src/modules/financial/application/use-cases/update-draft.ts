@@ -39,8 +39,8 @@ export type UpdateDraftError =
  * Salva de novo um rascunho já gravado, trocando o formulário inteiro e mantendo o comprovante.
  *
  * @param deps - repositório de documentos e relógio
- * @returns `ok`; `document-not-found`, `document-already-submitted`, `document-version-conflict` ou o
- * erro do primeiro valor inválido
+ * @returns `ok`; `document-not-found`, `document-already-submitted`, `document-version-conflict`,
+ * `invalid-state-transition` ou o erro do primeiro valor inválido
  * @see tests/modules/financial/adapters/http/draft-lifecycle.http.test.ts
  */
 export const updateDraft =

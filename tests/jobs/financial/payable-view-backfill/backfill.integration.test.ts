@@ -60,10 +60,9 @@ if (!process.env['MYSQL_INTEGRATION']) {
       const parentId = String(created.value.payables.parent.id);
 
       const repo = createDrizzleDocumentRepository(handle);
-      const saved = await repo.save(
+      const saved = await repo.create(
         { document: created.value.document, payables: created.value.payables },
         [],
-        undefined,
         created.value.events,
       );
       assert.equal(saved.ok, true);
