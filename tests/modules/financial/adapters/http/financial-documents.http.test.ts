@@ -323,7 +323,7 @@ describe('FIN-DOCUMENTO-TITULOS — líquido acima do limite monetário seguro',
       ...overrides,
     });
 
-  it('regressão: entrada realista devolve exatamente o mesmo 201 e corpo de antes da mudança', async () => {
+  it('regressão: entrada realista devolve 201 com exatamente este corpo', async () => {
     const res = await postDocument(
       WRITER,
       probeBody({
@@ -352,6 +352,12 @@ describe('FIN-DOCUMENTO-TITULOS — líquido acima do limite monetário seguro',
       programRef: null,
       paymentMethod: 'PIX',
       grossValueCents: '100000',
+      sourceDiscountsCents: '0',
+      discountsCents: '50',
+      penaltyCents: '250',
+      interestCents: '100',
+      retentions: [],
+      registeredTaxes: [],
       netValueCents: '100300',
       dueDate: '2026-12-31',
       issueDate: null,

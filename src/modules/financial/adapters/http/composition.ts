@@ -183,6 +183,7 @@ import { undoApproval } from '../../application/use-cases/undo-approval.ts';
 import { undoManualPayment } from '../../application/use-cases/undo-manual-payment.ts';
 import { cancelDocument } from '../../application/use-cases/cancel-document.ts';
 import { submitDraft } from '../../application/use-cases/submit-draft.ts';
+import { updateDraft } from '../../application/use-cases/update-draft.ts';
 import { getDocumentTimeline } from '../../application/use-cases/get-document-timeline.ts';
 import { importBankStatement } from '../../application/use-cases/import-bank-statement.ts';
 import { deleteBankStatement } from '../../application/use-cases/delete-bank-statement.ts';
@@ -287,6 +288,8 @@ export type FinancialHttpDeps = Readonly<{
   /** POST /documents/:id/payables/:payableId/undo-manual-payment (Pago → status anterior). */
   undoManualPayment: ReturnType<typeof undoManualPayment>;
   cancelDocument: ReturnType<typeof cancelDocument>;
+  /** Salva de novo um rascunho — PUT /documents/:id/draft. */
+  updateDraft: ReturnType<typeof updateDraft>;
   submitDraft: ReturnType<typeof submitDraft>;
   /** Leitura direta do repositório — usado pelo GET /documents/:id. */
   findDocumentById: DocumentRepository['findById'];
@@ -532,7 +535,11 @@ const buildMemoryPools = (
   const costCenterReader = createInMemoryCostCenterReadStore(seededCostCenters());
   const programReader = createInMemoryProgramReadStore(seededProgramsStub());
   const documentSource = (): readonly LoadedDocument[] =>
-    [...documentStore.values()].map((e) => ({ ...e.aggregate, version: e.version }));
+    [...documentStore.values()].map((e) => ({
+      ...e.aggregate,
+      version: e.version,
+      submittedVersion: e.submittedVersion,
+    }));
   return {
     contractCategorizationReader: createInMemoryContractCategorizationReadStore(),
     documentStorage: createInMemorySourceFileStorage(),
@@ -822,17 +829,19 @@ const makeDeps = (
           return r.ok ? ok(r.value) : err('supplier-resolve-unavailable' as const);
         }
       : undefined;
+  const findDuplicateDocumentUseCase = findDuplicateDocument({
+    documentIdentityReader: pools.documentIdentityReader,
+  });
   return {
     saveDocument: saveDocument(deps),
     saveDraft: saveDraftUseCase,
-    findDuplicateDocument: findDuplicateDocument({
-      documentIdentityReader: pools.documentIdentityReader,
-    }),
+    findDuplicateDocument: findDuplicateDocumentUseCase,
     ingestDocument: ingestDocument({
       reader: createDocumentReader(),
       storage: pools.documentStorage,
       saveDraft: saveDraftUseCase,
       idGen: DocumentIdVo.generate,
+      findDuplicateDocument: findDuplicateDocumentUseCase,
       ...(resolveSupplierByCnpj !== undefined ? { resolveSupplierByCnpj } : {}),
     }),
     parseDocument: parseDocument({
@@ -859,6 +868,7 @@ const makeDeps = (
       remittances: pools.remittanceRepo,
     }),
     cancelDocument: cancelDocument({ repo: pools.repo }),
+    updateDraft: updateDraft(deps),
     submitDraft: submitDraft(deps),
     findDocumentById: pools.repo.findById,
     downloadSourceFile: pools.documentStorage.download,

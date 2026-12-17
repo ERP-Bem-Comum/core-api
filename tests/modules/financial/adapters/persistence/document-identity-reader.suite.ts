@@ -64,7 +64,7 @@ const saveOpen = async (repo: DocumentRepository, spec: OpenSpec) => {
     accessKey: spec.accessKey ?? null,
   });
   if (!created.ok) throw new Error(`test setup: create ${created.error}`);
-  const saved = await repo.save(
+  const saved = await repo.create(
     { document: created.value.document, payables: created.value.payables },
     [],
   );
@@ -82,7 +82,7 @@ const saveDraft = async (repo: DocumentRepository, spec: OpenSpec) => {
     accessKey: spec.accessKey ?? null,
   });
   if (!draft.ok) throw new Error(`test setup: draft ${draft.error}`);
-  const saved = await repo.save({ document: draft.value.document, payables: null }, []);
+  const saved = await repo.create({ document: draft.value.document, payables: null }, []);
   if (!saved.ok) throw new Error(`test setup: save ${saved.error}`);
   return draft.value.document;
 };

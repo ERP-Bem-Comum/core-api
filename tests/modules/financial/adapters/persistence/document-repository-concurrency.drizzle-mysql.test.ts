@@ -97,7 +97,7 @@ if (!process.env['MYSQL_INTEGRATION']) {
       );
 
       for (const d of docs) {
-        const created = await repo.save({ document: d.document, payables: d.payables }, []);
+        const created = await repo.create({ document: d.document, payables: d.payables }, []);
         assert.equal(isOk(created), true, 'setup: criação sequencial deveria passar');
       }
 
@@ -126,7 +126,7 @@ if (!process.env['MYSQL_INTEGRATION']) {
             makeDocumentWithRetentions(1000 + round * CONCURRENCY + i),
           );
           const results = await Promise.all(
-            docs.map((d) => repo.save({ document: d.document, payables: d.payables }, [])),
+            docs.map((d) => repo.create({ document: d.document, payables: d.payables }, [])),
           );
           outcomes.push(...results.map((r) => (r.ok ? 'ok' : r.error)));
         }
@@ -149,7 +149,7 @@ if (!process.env['MYSQL_INTEGRATION']) {
           makeDocumentWithRetentions(round * CONCURRENCY + i),
         );
         for (const d of docs) {
-          await repo.save({ document: d.document, payables: d.payables }, []);
+          await repo.create({ document: d.document, payables: d.payables }, []);
         }
         const results = await Promise.all(
           docs.map((d) => repo.save({ document: d.document, payables: d.payables }, [], 0)),

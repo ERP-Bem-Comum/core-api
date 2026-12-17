@@ -51,7 +51,7 @@ export const documentRepositoryContract = (makeRepo: () => DocumentRepository): 
     it('save + findById faz round-trip de um documento Open com payables', async () => {
       const repo = makeRepo();
       const open = openNfse();
-      const saved = await repo.save({ document: open.document, payables: open.payables }, []);
+      const saved = await repo.create({ document: open.document, payables: open.payables }, []);
       assert.equal(isOk(saved), true);
 
       const found = await repo.findById(open.document.id);
@@ -74,7 +74,7 @@ export const documentRepositoryContract = (makeRepo: () => DocumentRepository): 
     it('delete remove o agregado (findById passa a falhar)', async () => {
       const repo = makeRepo();
       const open = openNfse();
-      await repo.save({ document: open.document, payables: open.payables }, []);
+      await repo.create({ document: open.document, payables: open.payables }, []);
       const del = await repo.delete(open.document.id, 0);
       assert.equal(isOk(del), true);
       const found = await repo.findById(open.document.id);
@@ -84,7 +84,7 @@ export const documentRepositoryContract = (makeRepo: () => DocumentRepository): 
     it('delete com versão defasada → document-version-conflict (não remove) — #55', async () => {
       const repo = makeRepo();
       const open = openNfse();
-      await repo.save({ document: open.document, payables: open.payables }, []);
+      await repo.create({ document: open.document, payables: open.payables }, []);
       const del = await repo.delete(open.document.id, 999);
       assert.equal(del.ok, false);
       if (!del.ok) assert.equal(del.error, 'document-version-conflict');
@@ -96,13 +96,65 @@ export const documentRepositoryContract = (makeRepo: () => DocumentRepository): 
       const repo = makeRepo();
       const draft = Document.saveDraft({ id: DocumentId.generate(), documentNumber: 'D-1' });
       if (!draft.ok) throw new Error('saveDraft falhou');
-      const saved = await repo.save({ document: draft.value.document, payables: null }, []);
+      const saved = await repo.create({ document: draft.value.document, payables: null }, []);
       assert.equal(isOk(saved), true);
       const found = await repo.findById(draft.value.document.id);
       if (found.ok) {
         assert.equal(found.value.document.status, 'Draft');
         assert.equal(found.value.payables, null);
       }
+    });
+
+    it('grava a versão em que o rascunho foi concluído, e ela não muda depois', async () => {
+      const repo = makeRepo();
+      const open = openNfse();
+      const draft = Document.saveDraft({ id: open.document.id, documentNumber: 'D-2' });
+      if (!draft.ok) throw new Error('saveDraft falhou');
+      const asDraft = { document: draft.value.document, payables: null };
+      const asOpen = { document: open.document, payables: open.payables };
+
+      const submittedVersions: (number | null)[] = [];
+      for (const write of [
+        async () => repo.create(asDraft, []),
+        async () => repo.save(asDraft, [], 0),
+        async () => repo.save(asOpen, [], 1),
+        async () => repo.save(asOpen, [], 2),
+      ]) {
+        const written = await write();
+        assert.ok(written.ok, written.ok ? '' : written.error);
+        const found = await repo.findById(open.document.id);
+        assert.ok(found.ok);
+        submittedVersions.push(found.value.submittedVersion);
+      }
+
+      assert.deepEqual(submittedVersions, [null, null, 2, 2]);
+    });
+
+    it('atualizar um documento que não existe é recusado, e nada é criado', async () => {
+      const repo = makeRepo();
+      const open = openNfse();
+
+      const saved = await repo.save({ document: open.document, payables: open.payables }, [], 0);
+
+      assert.deepEqual(saved, { ok: false, error: 'document-version-conflict' });
+      assert.deepEqual(await repo.findById(open.document.id), {
+        ok: false,
+        error: 'document-not-found',
+      });
+    });
+
+    it('criar com um id já gravado falha e mantém o que estava gravado', async () => {
+      const repo = makeRepo();
+      const open = openNfse();
+      await repo.create({ document: open.document, payables: open.payables }, []);
+      const draft = Document.saveDraft({ id: open.document.id, documentNumber: 'D-3' });
+      if (!draft.ok) throw new Error('saveDraft falhou');
+
+      const created = await repo.create({ document: draft.value.document, payables: null }, []);
+
+      assert.deepEqual(created, { ok: false, error: 'document-already-exists' });
+      const found = await repo.findById(open.document.id);
+      assert.equal(found.ok && found.value.document.status, 'Open');
     });
 
     const SUP_STATUS = '5a000000-0000-4000-8000-000000000001';
@@ -147,7 +199,7 @@ export const documentRepositoryContract = (makeRepo: () => DocumentRepository): 
       const repo = makeRepo();
       const s = sup(SUP_STATUS);
       const openOne = openAt(s, '2026-07-01');
-      await repo.save({ document: openOne.document, payables: openOne.payables }, []);
+      await repo.create({ document: openOne.document, payables: openOne.payables }, []);
       const toApprove = openAt(s, '2026-07-02');
       const approved = Document.approve({
         document: toApprove.document,
@@ -156,7 +208,10 @@ export const documentRepositoryContract = (makeRepo: () => DocumentRepository): 
         at: new Date('2026-07-03'),
       });
       if (!approved.ok) throw new Error('test setup: approve');
-      await repo.save({ document: approved.value.document, payables: approved.value.payables }, []);
+      await repo.create(
+        { document: approved.value.document, payables: approved.value.payables },
+        [],
+      );
 
       const openPage = await repo.findPaged({ status: 'Open', supplierRef: SUP_STATUS }, 1, 10);
       assert.equal(isOk(openPage), true);
@@ -187,7 +242,7 @@ export const documentRepositoryContract = (makeRepo: () => DocumentRepository): 
       const s = sup(SUP_PAGE);
       for (let i = 1; i <= 5; i++) {
         const d = openAt(s, `2026-08-0${String(i)}`);
-        await repo.save({ document: d.document, payables: d.payables }, []);
+        await repo.create({ document: d.document, payables: d.payables }, []);
       }
       const page = await repo.findPaged({ supplierRef: SUP_PAGE }, 2, 2);
       assert.equal(isOk(page), true);
@@ -204,8 +259,8 @@ export const documentRepositoryContract = (makeRepo: () => DocumentRepository): 
       const s = sup(SUP_WINDOW);
       const inside = openAt(s, '2026-09-20');
       const outside = openAt(s, '2026-09-30');
-      await repo.save({ document: inside.document, payables: inside.payables }, []);
-      await repo.save({ document: outside.document, payables: outside.payables }, []);
+      await repo.create({ document: inside.document, payables: inside.payables }, []);
+      await repo.create({ document: outside.document, payables: outside.payables }, []);
 
       const byWindow = await repo.findPaged(
         { supplierRef: SUP_WINDOW, dueFrom: new Date('2026-09-15'), dueTo: new Date('2026-09-25') },
@@ -221,8 +276,8 @@ export const documentRepositoryContract = (makeRepo: () => DocumentRepository): 
       const s = sup(SUP_ISSUE_WINDOW);
       const inside = openAt(s, '2026-10-10', '2026-09-20');
       const outside = openAt(s, '2026-10-11', '2026-09-30');
-      await repo.save({ document: inside.document, payables: inside.payables }, []);
-      await repo.save({ document: outside.document, payables: outside.payables }, []);
+      await repo.create({ document: inside.document, payables: inside.payables }, []);
+      await repo.create({ document: outside.document, payables: outside.payables }, []);
 
       const byIssue = await repo.findPaged(
         {
@@ -286,11 +341,11 @@ export const documentRepositoryContract = (makeRepo: () => DocumentRepository): 
       };
 
       const dC = mkDoc(idC);
-      await repo.save({ document: dC.document, payables: dC.payables }, []);
+      await repo.create({ document: dC.document, payables: dC.payables }, []);
       const dA = mkDoc(idA);
-      await repo.save({ document: dA.document, payables: dA.payables }, []);
+      await repo.create({ document: dA.document, payables: dA.payables }, []);
       const dB = mkDoc(idB);
-      await repo.save({ document: dB.document, payables: dB.payables }, []);
+      await repo.create({ document: dB.document, payables: dB.payables }, []);
 
       const page = await repo.findPaged({ supplierRef: SUP_STABLE_ORDER }, 1, 10);
       assert.equal(isOk(page), true);
@@ -307,7 +362,7 @@ export const documentRepositoryContract = (makeRepo: () => DocumentRepository): 
       const s = sup(SUP_DRAFT_NULL);
 
       const withDue = openAt(s, '2026-11-01');
-      await repo.save({ document: withDue.document, payables: withDue.payables }, []);
+      await repo.create({ document: withDue.document, payables: withDue.payables }, []);
 
       const draft = Document.saveDraft({
         id: DocumentId.generate(),
@@ -315,7 +370,7 @@ export const documentRepositoryContract = (makeRepo: () => DocumentRepository): 
         supplier: s,
       });
       if (!draft.ok) throw new Error('test setup: draft');
-      await repo.save({ document: draft.value.document, payables: null }, []);
+      await repo.create({ document: draft.value.document, payables: null }, []);
 
       const page = await repo.findPaged({ supplierRef: SUP_DRAFT_NULL }, 1, 10);
       assert.equal(isOk(page), true);

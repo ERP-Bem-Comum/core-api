@@ -52,7 +52,7 @@ describe('findPaged in-memory — fornecedor resolvido via read-model (US2)', ()
     });
     const repo = createInMemoryDocumentRepository(undefined, viewStore);
     const doc = openDoc();
-    await repo.save({ document: doc.document, payables: doc.payables }, []);
+    await repo.create({ document: doc.document, payables: doc.payables }, []);
 
     const r = await repo.findPaged({}, 1, 10);
     assert.equal(isOk(r), true);
@@ -67,7 +67,7 @@ describe('findPaged in-memory — fornecedor resolvido via read-model (US2)', ()
     const viewStore = createInMemorySupplierViewStore();
     const repo = createInMemoryDocumentRepository(undefined, viewStore);
     const doc = openDoc();
-    await repo.save({ document: doc.document, payables: doc.payables }, []);
+    await repo.create({ document: doc.document, payables: doc.payables }, []);
 
     const r = await repo.findPaged({}, 1, 10);
     if (r.ok) {

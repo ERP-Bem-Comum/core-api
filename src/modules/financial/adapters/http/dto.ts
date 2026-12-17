@@ -1,4 +1,5 @@
 import type { TransactionReconciledTitles } from '../../application/use-cases/get-statement-reconciled-titles.ts';
+import type { Money } from '../../../../shared/kernel/money.ts';
 import type { Document } from '../../domain/document/types.ts';
 import * as Competencia from '../../domain/document/competencia.ts';
 import type { ParseDocumentOutput } from '../../application/use-cases/parse-document.ts';
@@ -191,6 +192,46 @@ export const documentBatchItemToDto = (row: DocumentSummaryRow): DocumentBatchIt
   dueDate: row.dueDate !== null ? row.dueDate.toISOString().slice(0, 10) : null,
 });
 
+type TaxLine<T extends string> = Readonly<{
+  type: T;
+  base: Money;
+  rateBps: number;
+  value: Money;
+}>;
+
+type TaxLineDto<T extends string> = Readonly<{
+  type: T;
+  baseCents: string;
+  rateBps: number;
+  valueCents: string;
+}>;
+
+type AdjustmentsDto = Pick<
+  DocumentResponseDto,
+  | 'sourceDiscountsCents'
+  | 'discountsCents'
+  | 'penaltyCents'
+  | 'interestCents'
+  | 'retentions'
+  | 'registeredTaxes'
+>;
+
+const taxLineToDto = <T extends string>(line: TaxLine<T>): TaxLineDto<T> => ({
+  type: line.type,
+  baseCents: moneyToCentsString(line.base.cents),
+  rateBps: line.rateBps,
+  valueCents: moneyToCentsString(line.value.cents),
+});
+
+const adjustmentsToDto = (document: Document): AdjustmentsDto => ({
+  sourceDiscountsCents: moneyToCentsString(document.sourceDiscounts?.cents ?? 0),
+  discountsCents: moneyToCentsString(document.discounts?.cents ?? 0),
+  penaltyCents: moneyToCentsString(document.penalty?.cents ?? 0),
+  interestCents: moneyToCentsString(document.interest?.cents ?? 0),
+  retentions: document.retentions.map(taxLineToDto),
+  registeredTaxes: document.registeredTaxes.map(taxLineToDto),
+});
+
 /** Mapeia um StoredDocument (Document + Payables | null) para o DTO de resposta completo. */
 export const documentToDto = (
   document: Document,
@@ -242,6 +283,7 @@ export const documentToDto = (
       paymentMethod: document.paymentMethod,
       grossValueCents:
         document.grossValue !== null ? moneyToCentsString(document.grossValue.cents) : null,
+      ...adjustmentsToDto(document),
       netValueCents: null,
       dueDate: document.dueDate !== null ? document.dueDate.toISOString().slice(0, 10) : null,
       issueDate: document.issueDate !== null ? document.issueDate.toISOString().slice(0, 10) : null,
@@ -275,6 +317,7 @@ export const documentToDto = (
     programRef: document.programRef,
     paymentMethod: document.paymentMethod,
     grossValueCents: moneyToCentsString(document.grossValue.cents),
+    ...adjustmentsToDto(document),
     netValueCents: moneyToCentsString(document.netValue.cents),
     dueDate: document.dueDate.toISOString().slice(0, 10),
     issueDate: document.issueDate !== null ? document.issueDate.toISOString().slice(0, 10) : null,

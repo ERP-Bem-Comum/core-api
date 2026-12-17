@@ -23,6 +23,38 @@ export type FindDuplicateDocumentQuery = Readonly<{
   accessKey?: string;
 }>;
 
+/** Os mesmos dados antes de se saber quais foram preenchidos. */
+export type DocumentIdentityFields = Readonly<{
+  type?: DocumentType | null | undefined;
+  supplierRef?: string | null | undefined;
+  documentNumber?: string | null | undefined;
+  series?: string | null | undefined;
+  accessKey?: string | null | undefined;
+}>;
+
+/**
+ * Monta a consulta de duplicidade só com os campos preenchidos.
+ *
+ * @param fields - dados de identidade, cada um podendo faltar
+ * @param documentId - documento que não conta como duplicata de si mesmo
+ * @returns a consulta, ou `null` quando falta o tipo do documento
+ * @see tests/modules/financial/application/use-cases/find-duplicate-document.test.ts
+ */
+export const duplicateQueryOf = (
+  fields: DocumentIdentityFields,
+  documentId?: string,
+): FindDuplicateDocumentQuery | null =>
+  fields.type == null
+    ? null
+    : {
+        type: fields.type,
+        ...(fields.supplierRef != null ? { supplierRef: fields.supplierRef } : {}),
+        ...(fields.documentNumber != null ? { documentNumber: fields.documentNumber } : {}),
+        ...(fields.series != null ? { series: fields.series } : {}),
+        ...(fields.accessKey != null ? { accessKey: fields.accessKey } : {}),
+        ...(documentId !== undefined ? { documentId } : {}),
+      };
+
 export type FindDuplicateDocumentError =
   | PartnerRefError
   | DocumentId.DocumentIdError

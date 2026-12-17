@@ -16,6 +16,7 @@ import { approveDocument } from '#src/modules/financial/application/use-cases/ap
 import { undoApproval } from '#src/modules/financial/application/use-cases/undo-approval.ts';
 import { cancelDocument } from '#src/modules/financial/application/use-cases/cancel-document.ts';
 import { submitDraft } from '#src/modules/financial/application/use-cases/submit-draft.ts';
+import { createInMemoryCedenteAccountStore } from '#src/modules/financial/adapters/persistence/repos/cedente-account-store.in-memory.ts';
 import { noDuplicateDocuments } from '#tests/support/no-duplicate-documents.ts';
 
 const SUP = '11111111-1111-4111-8111-111111111111';
@@ -60,7 +61,7 @@ const CLOCK = ClockFixed(new Date('2026-06-15T12:00:00Z'));
 
 const seedOpen = async (repo: DocumentRepository): Promise<string> => {
   const c = createdNfse();
-  await repo.save({ document: c.document, payables: c.payables }, []);
+  await repo.create({ document: c.document, payables: c.payables }, []);
   return c.document.id;
 };
 const seedApproved = async (repo: DocumentRepository): Promise<string> => {
@@ -74,7 +75,7 @@ const seedApproved = async (repo: DocumentRepository): Promise<string> => {
     at: new Date('2026-07-10'),
   });
   if (!a.ok) throw new Error('setup approve');
-  await repo.save({ document: a.value.document, payables: a.value.payables }, []);
+  await repo.create({ document: a.value.document, payables: a.value.payables }, []);
   return a.value.document.id;
 };
 const seedDraft = async (repo: DocumentRepository): Promise<string> => {
@@ -88,7 +89,7 @@ const seedDraft = async (repo: DocumentRepository): Promise<string> => {
     dueDate: new Date('2026-07-01'),
   });
   if (!d.ok) throw new Error('setup draft');
-  await repo.save({ document: d.value.document, payables: null }, []);
+  await repo.create({ document: d.value.document, payables: null }, []);
   return d.value.document.id;
 };
 
@@ -195,9 +196,10 @@ describe('financial/application — submitDraft', () => {
     const id = await seedDraft(repo);
     const r = await submitDraft({
       repo,
+      cedenteAccountStore: createInMemoryCedenteAccountStore(),
       clock: CLOCK,
       documentIdentityReader: noDuplicateDocuments,
-    })({ documentId: id });
+    })({ documentId: id, expectedVersion: 0 });
     assert.equal(isOk(r), true);
     const found = await repo.findById(id as never);
     if (found.ok) {

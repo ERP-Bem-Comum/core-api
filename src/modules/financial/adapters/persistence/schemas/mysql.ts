@@ -82,6 +82,7 @@ export const finDocuments = mysqlTable(
     divergenceDetected: boolean('divergence_detected').notNull().default(false),
 
     version: int('version').notNull().default(0),
+    submittedVersion: int('submitted_version'),
 
     createdAt: datetime('created_at', { mode: 'date', fsp: 3 }).notNull(),
     approvedAt: datetime('approved_at', { mode: 'date', fsp: 3 }),

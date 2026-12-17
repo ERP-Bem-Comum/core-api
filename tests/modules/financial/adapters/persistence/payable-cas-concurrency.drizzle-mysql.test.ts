@@ -84,7 +84,7 @@ if (!process.env['MYSQL_INTEGRATION']) {
       );
 
       const docRepo = createDrizzleDocumentRepository(handle);
-      const seeded = await docRepo.save(
+      const seeded = await docRepo.create(
         { document: approved.document, payables: approved.payables },
         [],
       );

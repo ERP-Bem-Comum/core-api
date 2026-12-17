@@ -5,7 +5,6 @@ import type { preHandlerAsyncHookHandler } from 'fastify';
 
 import { buildApp } from '#src/shared/http/app.ts';
 import { readHttpConfig } from '#src/shared/http/config.ts';
-import { err, ok } from '#src/shared/primitives/result.ts';
 import {
   financialHttpPlugin,
   buildFinancialHttpDeps,
@@ -66,6 +65,7 @@ interface ErrorBody {
     code: string;
     message: string;
     requestId: string;
+    conflictReason?: string;
     duplicateReason?: string;
     existingDocumentId?: string;
   };
@@ -127,6 +127,7 @@ describe('financial/http — documento duplicado', () => {
     const body = second.json() as ErrorBody;
     assert.equal(body.error.code, 'conflict');
     assert.equal(body.error.message, 'Já existe um documento lançado com esta chave de acesso.');
+    assert.equal(body.error.conflictReason, 'duplicate');
     assert.equal(body.error.duplicateReason, 'access-key');
     assert.equal(body.error.existingDocumentId, existingId);
     assert.equal(await totalDocuments(), totalBefore);
@@ -150,19 +151,6 @@ describe('financial/http — documento duplicado', () => {
     assert.equal(body.error.existingDocumentId, undefined);
   });
 
-  it('rascunho de DANFE sem chave com o quarteto de DANFE já lançada → 409 pelo número', async () => {
-    const supplier = randomUUID();
-    const first = await post(danfeBody(supplier, freshAccessKey()));
-    assert.equal(first.statusCode, 201, first.body);
-
-    const draft = await post({ ...danfeBody(supplier, ''), asDraft: true });
-
-    assert.equal(draft.statusCode, 409, draft.body);
-    const body = draft.json() as ErrorBody;
-    assert.equal(body.error.duplicateReason, 'number');
-    assert.equal(body.error.existingDocumentId, (first.json() as { id: string }).id);
-  });
-
   it('finalizar rascunho com os campos de documento já lançado → 409 com o id dele', async () => {
     const supplier = randomUUID();
     const first = await post(nfseBody(supplier));
@@ -175,7 +163,7 @@ describe('financial/http — documento duplicado', () => {
       method: 'POST',
       url: `/api/v2/financial/documents/${draftId}/submit`,
       headers: { authorization: `Bearer ${WRITER}` },
-      payload: nfseBody(supplier),
+      payload: { ...nfseBody(supplier), version: 0 },
     });
 
     assert.equal(res.statusCode, 409, res.body);
@@ -221,66 +209,22 @@ describe('financial/http — documento duplicado', () => {
     assert.equal(second.statusCode, 201, second.body);
   });
 
-  it('rascunho com a chave de documento já lançado → 409', async () => {
+  it('lançar direto com comprovante também informa o motivo e o documento existente', async () => {
     const supplier = randomUUID();
-    const key = freshAccessKey();
-    assert.equal((await post(danfeBody(supplier, key))).statusCode, 201);
+    const first = await post(nfseBody(supplier));
+    assert.equal(first.statusCode, 201, first.body);
 
-    const draft = await post({ ...danfeBody(supplier, key), asDraft: true });
-
-    assert.equal(draft.statusCode, 409, draft.body);
-  });
-});
-
-describe('financial/http — ingestão de documento duplicado', () => {
-  it('409 com duplicateReason e o id do documento já lançado, lido do próprio arquivo', async () => {
-    const deps = await buildFinancialHttpDeps({ driver: 'memory' });
-    const supplier = randomUUID();
-    const ingestApp = await buildApp({
-      config: readHttpConfig({ RATE_LIMIT_MAX: '10000' }),
-      routes: [
-        financialHttpPlugin(
-          {
-            ...deps,
-            ingestDocument: () => Promise.resolve(err('document-duplicate-number')),
-            parseDocument: () =>
-              Promise.resolve(
-                ok({
-                  resolvedVia: 'native-text',
-                  supplierRef: supplier,
-                  supplier: null,
-                  result: { resolvedVia: 'native-text', type: 'NFS-e', documentNumber: '14' },
-                }),
-              ),
-          },
-          { requireAuth, authorize },
-        ),
-      ],
+    const second = await app.inject({
+      method: 'POST',
+      url: '/api/v2/financial/documents/with-source-file',
+      headers: { authorization: `Bearer ${WRITER}` },
+      payload: nfseBody(supplier),
     });
-    try {
-      const first = await ingestApp.inject({
-        method: 'POST',
-        url: '/api/v2/financial/documents',
-        headers: { authorization: `Bearer ${WRITER}` },
-        payload: nfseBody(supplier, { series: undefined }),
-      });
-      assert.equal(first.statusCode, 201, first.body);
 
-      const res = await ingestApp.inject({
-        method: 'POST',
-        url: '/api/v2/financial/documents/ingest?mimeType=application/pdf&fileName=nota.pdf',
-        headers: { authorization: `Bearer ${WRITER}`, 'content-type': 'application/octet-stream' },
-        payload: Buffer.from('%PDF-1.4\n%%EOF\n'),
-      });
-
-      assert.equal(res.statusCode, 409, res.body);
-      const body = res.json() as ErrorBody;
-      assert.equal(body.error.duplicateReason, 'number');
-      assert.equal(body.error.existingDocumentId, (first.json() as { id: string }).id);
-    } finally {
-      await ingestApp.close();
-      await deps.shutdown();
-    }
+    assert.equal(second.statusCode, 409, second.body);
+    const body = second.json() as ErrorBody;
+    assert.equal(body.error.conflictReason, 'duplicate');
+    assert.equal(body.error.existingDocumentId, (first.json() as { id: string }).id);
   });
 });
 

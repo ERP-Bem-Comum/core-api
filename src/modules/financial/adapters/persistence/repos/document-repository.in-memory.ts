@@ -8,6 +8,7 @@ import type {
   Page,
 } from '#src/modules/financial/domain/document/query.ts';
 import type {
+  DocumentCreateError,
   DocumentRepository,
   LoadedDocument,
   StoredDocument,
@@ -15,7 +16,10 @@ import type {
 } from '#src/modules/financial/domain/document/repository.ts';
 import type { FinancialTimelineEntry } from '#src/modules/financial/domain/timeline/types.ts';
 import type { DocumentEvent } from '#src/modules/financial/domain/document/events.ts';
-import { findDuplicate } from '#src/modules/financial/domain/document/document-identity.ts';
+import {
+  findDuplicate,
+  identityReservationsOf,
+} from '#src/modules/financial/domain/document/document-identity.ts';
 import type { SupplierViewStore } from '#src/modules/financial/application/ports/supplier-view-store.ts';
 import type { FinancialOutbox } from '#src/modules/financial/application/ports/outbox.ts';
 import { createInMemoryOutbox } from '#src/modules/financial/adapters/outbox/outbox.in-memory.ts';
@@ -95,6 +99,7 @@ const toListItem = (entry: StoreEntry): DocumentListItem => ({
 export type StoreEntry = Readonly<{
   aggregate: StoredDocument;
   version: number;
+  submittedVersion: number | null;
 }>;
 
 export type DocumentStore = Map<string, StoreEntry>;
@@ -105,51 +110,69 @@ export const createInMemoryDocumentRepository = (
   outbox: FinancialOutbox = createInMemoryOutbox().port,
   store: DocumentStore = new Map<string, StoreEntry>(),
 ): DocumentRepository => {
+  const write = async (
+    entry: StoreEntry,
+    timelineEntries: readonly FinancialTimelineEntry[],
+    events: readonly DocumentEvent[],
+  ): Promise<Result<void, DocumentRepositoryError>> => {
+    const { document } = entry.aggregate;
+    const occupiesIdentity = identityReservationsOf(document).length > 0;
+    const duplicate = occupiesIdentity
+      ? findDuplicate(
+          document,
+          [...store.values()].map((stored) => stored.aggregate.document),
+        )
+      : null;
+    if (duplicate !== null) return err(duplicate.error);
+
+    if (events.length > 0) {
+      const appended = await outbox.append(events);
+      if (!appended.ok) return err('document-repository-failure');
+    }
+
+    store.set(document.id, entry);
+    if (timelineStore !== undefined) {
+      for (const timelineEntry of timelineEntries) {
+        const key = timelineEntry.documentId as unknown as string;
+        timelineStore.getOrInsert(key, []).push(timelineEntry);
+      }
+    }
+    return ok(undefined);
+  };
+
   return immutable<DocumentRepository>({
+    create: async (
+      aggregate: StoredDocument,
+      timelineEntries: readonly FinancialTimelineEntry[],
+      events: readonly DocumentEvent[] = [],
+    ): Promise<Result<void, DocumentCreateError>> =>
+      store.has(aggregate.document.id)
+        ? err('document-already-exists')
+        : write({ aggregate, version: 0, submittedVersion: null }, timelineEntries, events),
     save: async (
       aggregate: StoredDocument,
       timelineEntries: readonly FinancialTimelineEntry[],
-      expectedVersion?: number,
-      events?: readonly DocumentEvent[],
+      expectedVersion: number,
+      events: readonly DocumentEvent[] = [],
     ): Promise<Result<void, DocumentRepositoryError>> => {
-      const id = aggregate.document.id;
-      const existing = store.get(id);
+      const existing = store.get(aggregate.document.id);
+      if (existing?.version !== expectedVersion) return err('document-version-conflict');
 
-      if (expectedVersion !== undefined) {
-        if (existing?.version !== expectedVersion) {
-          return err('document-version-conflict');
-        }
-      }
-
-      const duplicate = findDuplicate(
-        aggregate.document,
-        [...store.values()].map((entry) => entry.aggregate.document),
-      );
-      if (duplicate !== null) return err(duplicate.error);
-
-      if (events !== undefined && events.length > 0) {
-        const appended = await outbox.append(events);
-        if (!appended.ok) return err('document-repository-failure');
-      }
-
-      store.set(id, {
-        aggregate,
-        version: expectedVersion === undefined ? 0 : expectedVersion + 1,
-      });
-
-      if (timelineStore !== undefined && timelineEntries.length > 0) {
-        for (const entry of timelineEntries) {
-          const key = entry.documentId as unknown as string;
-          timelineStore.getOrInsert(key, []).push(entry);
-        }
-      }
-      return Promise.resolve(ok(undefined));
+      const version = expectedVersion + 1;
+      const submitsDraft =
+        existing.aggregate.document.status === 'Draft' && aggregate.document.status !== 'Draft';
+      const submittedVersion = submitsDraft ? version : existing.submittedVersion;
+      return write({ aggregate, version, submittedVersion }, timelineEntries, events);
     },
     findById: async (id: DocumentId): Promise<Result<LoadedDocument, DocumentRepositoryError>> => {
       const entry = store.get(id);
       return Promise.resolve(
         entry !== undefined
-          ? ok({ ...entry.aggregate, version: entry.version })
+          ? ok({
+              ...entry.aggregate,
+              version: entry.version,
+              submittedVersion: entry.submittedVersion,
+            })
           : err('document-not-found'),
       );
     },

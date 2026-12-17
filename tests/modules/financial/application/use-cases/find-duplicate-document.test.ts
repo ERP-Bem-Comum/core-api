@@ -2,7 +2,10 @@ import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 
 import { err, ok } from '#src/shared/primitives/result.ts';
-import { findDuplicateDocument } from '#src/modules/financial/application/use-cases/find-duplicate-document.ts';
+import {
+  duplicateQueryOf,
+  findDuplicateDocument,
+} from '#src/modules/financial/application/use-cases/find-duplicate-document.ts';
 import type { DocumentIdentityReader } from '#src/modules/financial/application/ports/document-identity-reader.ts';
 import type { DocumentIdentityInput } from '#src/modules/financial/domain/document/document-identity.ts';
 import * as DocumentId from '#src/modules/financial/domain/shared/document-id.ts';
@@ -29,6 +32,36 @@ const existing: DocumentIdentityInput = {
 
 const readerOf = (docs: readonly DocumentIdentityInput[]): DocumentIdentityReader => ({
   findByIdentities: () => Promise.resolve(ok(docs)),
+});
+
+describe('duplicateQueryOf', () => {
+  it('leva só os campos preenchidos, com o documento que não conta como duplicata', () => {
+    assert.deepEqual(
+      duplicateQueryOf({ type: 'NFS-e', supplierRef: null, documentNumber: '14' }, existing.id),
+      { type: 'NFS-e', documentNumber: '14', documentId: existing.id },
+    );
+    assert.deepEqual(
+      duplicateQueryOf({
+        type: 'DANFE',
+        supplierRef: AUDITAR,
+        documentNumber: '1245',
+        series: '1',
+        accessKey: ACCESS_KEY,
+      }),
+      {
+        type: 'DANFE',
+        supplierRef: AUDITAR,
+        documentNumber: '1245',
+        series: '1',
+        accessKey: ACCESS_KEY,
+      },
+    );
+  });
+
+  it('sem o tipo do documento não há consulta', () => {
+    assert.equal(duplicateQueryOf({ documentNumber: '14' }), null);
+    assert.equal(duplicateQueryOf({ type: null, documentNumber: '14' }), null);
+  });
 });
 
 describe('findDuplicateDocument', () => {

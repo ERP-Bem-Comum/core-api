@@ -4,6 +4,7 @@ import process from 'node:process';
 import { type Result, ok, err } from '../../../../../shared/primitives/result.ts';
 import * as Money from '../../../../../shared/kernel/money.ts';
 import type {
+  DocumentCreateError,
   DocumentRepository,
   DocumentRepositoryError,
   LoadedDocument,
@@ -31,10 +32,12 @@ import {
   mapRegisteredTaxesToRows,
 } from '../mappers/document.mapper.ts';
 import { mapEntryToRows } from '../mappers/timeline.mapper.ts';
+import type { NewDocumentRow } from '../schemas/mysql.ts';
 import { appendFinOutboxInTx } from './fin-outbox-helpers.ts';
 import {
   describeDriverError,
   isDuplicateEntry,
+  readDriverError,
 } from '../../../../../shared/persistence/driver-error.ts';
 import {
   DEFAULT_DEADLOCK_RETRY,
@@ -74,6 +77,33 @@ const duplicateIdentityKindOf = (cause: unknown): DocumentIdentityKind | null =>
   return kind === 'access-key' || kind === 'supplier-number' ? kind : null;
 };
 
+/** A PK de `fin_documents`, como aparece na mensagem do `ER_DUP_ENTRY`. */
+const DOCUMENT_PRIMARY_KEY = 'fin_documents.PRIMARY';
+
+const isDocumentIdCollision = (cause: unknown): boolean =>
+  isDuplicateEntry(cause) &&
+  (readDriverError(cause)?.sqlMessage?.includes(DOCUMENT_PRIMARY_KEY) ?? false);
+
+const writeErrorOf = (ctx: 'create' | 'save', cause: unknown): DocumentRepositoryError => {
+  if (isVersionConflict(cause)) return 'document-version-conflict';
+  const duplicateKind = duplicateIdentityKindOf(cause);
+  if (duplicateKind !== null) return duplicateErrorOf(duplicateKind);
+  process.stderr.write(`[document-repo:${ctx}] ${describeDriverError(cause)}\n`);
+  return 'document-repository-failure';
+};
+
+/**
+ * Colunas que o UPDATE do `save` grava: todas as da linha, menos a PK e a data de criação.
+ *
+ * @param row - a linha completa, vinda de `mapDocumentToRow`
+ * @returns a linha sem `id` e sem `createdAt`
+ * @see tests/modules/financial/adapters/persistence/document-repository.drizzle-mysql.test.ts
+ */
+const updatableColumnsOf = (row: NewDocumentRow): Omit<NewDocumentRow, 'id' | 'createdAt'> => {
+  const { id: _id, createdAt: _createdAt, ...updatable } = row;
+  return updatable;
+};
+
 type PersistedIdentityColumns = Readonly<{
   status: string;
   type: string | null;
@@ -110,6 +140,14 @@ const persistedIdentityKeysOf = (
     }).map((r) => r.key),
   );
 };
+
+/** O que se grava junto com a linha do documento, na mesma transação. */
+type DependentWrites = Readonly<{
+  aggregate: StoredDocument;
+  timelineEntries: readonly FinancialTimelineEntry[];
+  events: readonly DocumentEvent[];
+  persistedKeys: ReadonlySet<string>;
+}>;
 
 /** Opções do repositório Drizzle de documentos. */
 export type DrizzleDocumentRepositoryOptions = Readonly<{
@@ -168,223 +206,257 @@ export const createDrizzleDocumentRepository = (
         return err('document-repository-failure');
       }
 
-      return ok({ document: documentR.value, payables: payablesR.value, version: docRow.version });
+      return ok({
+        document: documentR.value,
+        payables: payablesR.value,
+        version: docRow.version,
+        submittedVersion: docRow.submittedVersion,
+      });
     } catch (cause) {
       process.stderr.write(`[document-repo:findById] ${describeDriverError(cause)}\n`);
       return err('document-repository-failure');
     }
   };
 
-  const save = async (
+  const writeDependents = async (
+    tx: Parameters<Parameters<typeof db.transaction>[0]>[0],
+    { aggregate, timelineEntries, events, persistedKeys }: DependentWrites,
+  ): Promise<void> => {
+    const { document, payables } = aggregate;
+    const documentId = document.id as unknown as string;
+
+    if (reserveIdentities) {
+      const ids = schema.finDocumentIdentities;
+      const wanted = identityReservationsOf(document);
+      const current = await tx
+        .select({ identityKey: ids.identityKey })
+        .from(ids)
+        .where(eq(ids.documentId, documentId));
+
+      const wantedKeys = new Set(wanted.map((r) => r.key));
+      const stale = current.map((r) => r.identityKey).filter((k) => !wantedKeys.has(k));
+      if (stale.length > 0) await tx.delete(ids).where(inArray(ids.identityKey, stale));
+
+      const currentKeys = new Set(current.map((r) => r.identityKey));
+      for (const reservation of wanted) {
+        if (currentKeys.has(reservation.key)) continue;
+        try {
+          await tx
+            .insert(ids)
+            .values({ identityKey: reservation.key, documentId, kind: reservation.kind });
+        } catch (cause) {
+          if (!isDuplicateEntry(cause)) throw cause;
+          if (!persistedKeys.has(reservation.key)) {
+            throw makeDuplicateIdentity(reservation.kind);
+          }
+          process.stderr.write(
+            `[document-repo:save] identidade gravada já reservada por outro documento: documentId=${documentId} kind=${reservation.kind}\n`,
+          );
+        }
+      }
+    }
+
+    const existingPayables = await tx
+      .select({
+        id: schema.finPayables.id,
+        kind: schema.finPayables.kind,
+        retentionType: schema.finPayables.retentionType,
+        status: schema.finPayables.status,
+        value: schema.finPayables.value,
+        dueDate: schema.finPayables.dueDate,
+        paymentMethod: schema.finPayables.paymentMethod,
+        paymentDetail: schema.finPayables.paymentDetail,
+        paidAt: schema.finPayables.paidAt,
+        paymentMethodChangedAt: schema.finPayables.paymentMethodChangedAt,
+        createdAt: schema.finPayables.createdAt,
+      })
+      .from(schema.finPayables)
+      .where(eq(schema.finPayables.documentId, documentId));
+
+    const payableRows = payables !== null ? mapPayablesToRows(payables, documentId) : [];
+
+    if (!sameRowSet(existingPayables, payableRows, payableKey)) {
+      if (sameIdSet(existingPayables, payableRows)) {
+        const existingKeys = new Set(existingPayables.map(payableKey));
+        for (const row of payableRows) {
+          if (existingKeys.has(payableKey(row))) continue;
+          const { id: rowId, createdAt: _createdAt, ...cols } = row;
+          await tx.update(schema.finPayables).set(cols).where(eq(schema.finPayables.id, rowId));
+        }
+      } else {
+        if (existingPayables.length > 0) {
+          await tx.delete(schema.finPayables).where(
+            inArray(
+              schema.finPayables.id,
+              existingPayables.map((r) => r.id),
+            ),
+          );
+        }
+        if (payableRows.length > 0) {
+          const bornAt = new Map(existingPayables.map((r) => [r.id, r.createdAt]));
+          await tx.insert(schema.finPayables).values(
+            payableRows.map((row) => ({
+              ...row,
+              createdAt: bornAt.get(row.id) ?? row.createdAt,
+            })),
+          );
+        }
+      }
+    }
+
+    const existingRetentions = await tx
+      .select({
+        id: schema.finRetentions.id,
+        type: schema.finRetentions.type,
+        base: schema.finRetentions.base,
+        rateBps: schema.finRetentions.rateBps,
+        value: schema.finRetentions.value,
+      })
+      .from(schema.finRetentions)
+      .where(eq(schema.finRetentions.documentId, documentId));
+
+    const retentionRows = mapRetentionsToRows(document.retentions, documentId);
+
+    if (!sameRowSet(existingRetentions, retentionRows, taxLikeKey)) {
+      if (existingRetentions.length > 0) {
+        await tx.delete(schema.finRetentions).where(
+          inArray(
+            schema.finRetentions.id,
+            existingRetentions.map((r) => r.id),
+          ),
+        );
+      }
+      if (retentionRows.length > 0) {
+        await tx.insert(schema.finRetentions).values([...retentionRows]);
+      }
+    }
+
+    const existingTaxes = await tx
+      .select({
+        id: schema.finRegisteredTaxes.id,
+        type: schema.finRegisteredTaxes.type,
+        base: schema.finRegisteredTaxes.base,
+        rateBps: schema.finRegisteredTaxes.rateBps,
+        value: schema.finRegisteredTaxes.value,
+      })
+      .from(schema.finRegisteredTaxes)
+      .where(eq(schema.finRegisteredTaxes.documentId, documentId));
+
+    const taxRows = mapRegisteredTaxesToRows(document.registeredTaxes, documentId);
+
+    if (!sameRowSet(existingTaxes, taxRows, taxLikeKey)) {
+      if (existingTaxes.length > 0) {
+        await tx.delete(schema.finRegisteredTaxes).where(
+          inArray(
+            schema.finRegisteredTaxes.id,
+            existingTaxes.map((r) => r.id),
+          ),
+        );
+      }
+      if (taxRows.length > 0) {
+        await tx.insert(schema.finRegisteredTaxes).values([...taxRows]);
+      }
+    }
+
+    if (timelineEntries.length > 0) {
+      const mapped = timelineEntries.map(mapEntryToRows);
+      const entryRows = mapped.map((m) => m.entryRow);
+      await tx.insert(schema.finDocumentTimeline).values([...entryRows]);
+
+      const changeRows = mapped.flatMap((m) => [...m.changeRows]);
+      if (changeRows.length > 0) {
+        await tx.insert(schema.finTimelineFieldChanges).values(changeRows);
+      }
+    }
+
+    await appendFinOutboxInTx(tx, events);
+  };
+
+  const create = async (
     aggregate: StoredDocument,
     timelineEntries: readonly FinancialTimelineEntry[],
-    expectedVersion?: number,
-    events?: readonly DocumentEvent[],
-  ): Promise<Result<void, DocumentRepositoryError>> => {
+    events: readonly DocumentEvent[] = [],
+  ): Promise<Result<void, DocumentCreateError>> => {
     try {
-      const { document, payables } = aggregate;
-      const documentId = document.id as unknown as string;
-
       await withDeadlockRetry(
         async () =>
           db.transaction(async (tx) => {
-            let persistedKeys: ReadonlySet<string> = new Set<string>();
+            await tx.insert(schema.finDocuments).values(mapDocumentToRow(aggregate.document, 0));
+            await writeDependents(tx, {
+              aggregate,
+              timelineEntries,
+              events,
+              persistedKeys: new Set(),
+            });
+          }),
+        DEFAULT_DEADLOCK_RETRY,
+        { label: 'fin-document-repository.create' },
+      );
+      return ok(undefined);
+    } catch (cause) {
+      return err(
+        isDocumentIdCollision(cause) ? 'document-already-exists' : writeErrorOf('create', cause),
+      );
+    }
+  };
 
-            if (expectedVersion === undefined) {
-              const row = mapDocumentToRow(document, 0);
-              await tx.insert(schema.finDocuments).values(row);
-            } else {
-              const persisted = await tx
-                .select({
-                  status: schema.finDocuments.status,
-                  type: schema.finDocuments.type,
-                  supplierRef: schema.finDocuments.supplierRef,
-                  documentNumber: schema.finDocuments.documentNumber,
-                  series: schema.finDocuments.series,
-                  accessKey: schema.finDocuments.accessKey,
-                })
-                .from(schema.finDocuments)
-                .where(eq(schema.finDocuments.id, documentId))
-                .for('update');
-              const persistedRow = persisted[0];
-              if (persistedRow !== undefined) {
-                persistedKeys = persistedIdentityKeysOf(document.id, persistedRow);
-              }
-
-              const nextVersion = expectedVersion + 1;
-              const row = mapDocumentToRow(document, nextVersion);
-              const updateResult = await tx
-                .update(schema.finDocuments)
-                .set(row)
-                .where(
-                  and(
-                    eq(schema.finDocuments.id, documentId),
-                    eq(schema.finDocuments.version, expectedVersion),
-                  ),
-                );
-
-              const affectedRows = (updateResult as unknown as [{ affectedRows: number }])[0]
-                .affectedRows;
-              if (affectedRows === 0) {
-                throw makeVersionConflict(documentId, expectedVersion);
-              }
-            }
-
-            if (reserveIdentities) {
-              const ids = schema.finDocumentIdentities;
-              const wanted = identityReservationsOf(document);
-              const current = await tx
-                .select({ identityKey: ids.identityKey })
-                .from(ids)
-                .where(eq(ids.documentId, documentId));
-
-              const wantedKeys = new Set(wanted.map((r) => r.key));
-              const stale = current.map((r) => r.identityKey).filter((k) => !wantedKeys.has(k));
-              if (stale.length > 0) await tx.delete(ids).where(inArray(ids.identityKey, stale));
-
-              const currentKeys = new Set(current.map((r) => r.identityKey));
-              for (const reservation of wanted) {
-                if (currentKeys.has(reservation.key)) continue;
-                try {
-                  await tx
-                    .insert(ids)
-                    .values({ identityKey: reservation.key, documentId, kind: reservation.kind });
-                } catch (cause) {
-                  if (!isDuplicateEntry(cause)) throw cause;
-                  if (!persistedKeys.has(reservation.key)) {
-                    throw makeDuplicateIdentity(reservation.kind);
-                  }
-                  process.stderr.write(
-                    `[document-repo:save] identidade gravada já reservada por outro documento: documentId=${documentId} kind=${reservation.kind}\n`,
-                  );
-                }
-              }
-            }
-
-            const existingPayables = await tx
+  const save = async (
+    aggregate: StoredDocument,
+    timelineEntries: readonly FinancialTimelineEntry[],
+    expectedVersion: number,
+    events: readonly DocumentEvent[] = [],
+  ): Promise<Result<void, DocumentRepositoryError>> => {
+    const { document } = aggregate;
+    const documentId = document.id as unknown as string;
+    const nextVersion = expectedVersion + 1;
+    try {
+      await withDeadlockRetry(
+        async () =>
+          db.transaction(async (tx) => {
+            const persisted = await tx
               .select({
-                id: schema.finPayables.id,
-                kind: schema.finPayables.kind,
-                retentionType: schema.finPayables.retentionType,
-                status: schema.finPayables.status,
-                value: schema.finPayables.value,
-                dueDate: schema.finPayables.dueDate,
-                paymentMethod: schema.finPayables.paymentMethod,
-                paymentDetail: schema.finPayables.paymentDetail,
-                paidAt: schema.finPayables.paidAt,
-                paymentMethodChangedAt: schema.finPayables.paymentMethodChangedAt,
+                status: schema.finDocuments.status,
+                type: schema.finDocuments.type,
+                supplierRef: schema.finDocuments.supplierRef,
+                documentNumber: schema.finDocuments.documentNumber,
+                series: schema.finDocuments.series,
+                accessKey: schema.finDocuments.accessKey,
               })
-              .from(schema.finPayables)
-              .where(eq(schema.finPayables.documentId, documentId));
+              .from(schema.finDocuments)
+              .where(eq(schema.finDocuments.id, documentId))
+              .for('update');
+            const persistedRow = persisted[0];
 
-            const payableRows = payables !== null ? mapPayablesToRows(payables, documentId) : [];
-
-            if (!sameRowSet(existingPayables, payableRows, payableKey)) {
-              if (sameIdSet(existingPayables, payableRows)) {
-                const existingKeys = new Set(existingPayables.map(payableKey));
-                for (const row of payableRows) {
-                  if (existingKeys.has(payableKey(row))) continue;
-                  const { id: rowId, createdAt: _createdAt, ...cols } = row;
-                  await tx
-                    .update(schema.finPayables)
-                    .set(cols)
-                    .where(eq(schema.finPayables.id, rowId));
-                }
-              } else {
-                if (existingPayables.length > 0) {
-                  await tx.delete(schema.finPayables).where(
-                    inArray(
-                      schema.finPayables.id,
-                      existingPayables.map((r) => r.id),
-                    ),
-                  );
-                }
-                if (payableRows.length > 0) {
-                  await tx.insert(schema.finPayables).values([...payableRows]);
-                }
-              }
+            const columns = updatableColumnsOf(mapDocumentToRow(document, nextVersion));
+            const submitsDraft = persistedRow?.status === 'Draft' && document.status !== 'Draft';
+            const updateResult = await tx
+              .update(schema.finDocuments)
+              .set(submitsDraft ? { ...columns, submittedVersion: nextVersion } : columns)
+              .where(
+                and(
+                  eq(schema.finDocuments.id, documentId),
+                  eq(schema.finDocuments.version, expectedVersion),
+                ),
+              );
+            const affectedRows = (updateResult as unknown as [{ affectedRows: number }])[0]
+              .affectedRows;
+            if (persistedRow === undefined || affectedRows === 0) {
+              throw makeVersionConflict(documentId, expectedVersion);
             }
 
-            const existingRetentions = await tx
-              .select({
-                id: schema.finRetentions.id,
-                type: schema.finRetentions.type,
-                base: schema.finRetentions.base,
-                rateBps: schema.finRetentions.rateBps,
-                value: schema.finRetentions.value,
-              })
-              .from(schema.finRetentions)
-              .where(eq(schema.finRetentions.documentId, documentId));
-
-            const retentionRows = mapRetentionsToRows(document.retentions, documentId);
-
-            if (!sameRowSet(existingRetentions, retentionRows, taxLikeKey)) {
-              if (existingRetentions.length > 0) {
-                await tx.delete(schema.finRetentions).where(
-                  inArray(
-                    schema.finRetentions.id,
-                    existingRetentions.map((r) => r.id),
-                  ),
-                );
-              }
-              if (retentionRows.length > 0) {
-                await tx.insert(schema.finRetentions).values([...retentionRows]);
-              }
-            }
-
-            const existingTaxes = await tx
-              .select({
-                id: schema.finRegisteredTaxes.id,
-                type: schema.finRegisteredTaxes.type,
-                base: schema.finRegisteredTaxes.base,
-                rateBps: schema.finRegisteredTaxes.rateBps,
-                value: schema.finRegisteredTaxes.value,
-              })
-              .from(schema.finRegisteredTaxes)
-              .where(eq(schema.finRegisteredTaxes.documentId, documentId));
-
-            const taxRows = mapRegisteredTaxesToRows(document.registeredTaxes, documentId);
-
-            if (!sameRowSet(existingTaxes, taxRows, taxLikeKey)) {
-              if (existingTaxes.length > 0) {
-                await tx.delete(schema.finRegisteredTaxes).where(
-                  inArray(
-                    schema.finRegisteredTaxes.id,
-                    existingTaxes.map((r) => r.id),
-                  ),
-                );
-              }
-              if (taxRows.length > 0) {
-                await tx.insert(schema.finRegisteredTaxes).values([...taxRows]);
-              }
-            }
-
-            if (timelineEntries.length > 0) {
-              const mapped = timelineEntries.map(mapEntryToRows);
-              const entryRows = mapped.map((m) => m.entryRow);
-              await tx.insert(schema.finDocumentTimeline).values([...entryRows]);
-
-              const changeRows = mapped.flatMap((m) => [...m.changeRows]);
-              if (changeRows.length > 0) {
-                await tx.insert(schema.finTimelineFieldChanges).values(changeRows);
-              }
-            }
-
-            await appendFinOutboxInTx(tx, events ?? []);
+            await writeDependents(tx, {
+              aggregate,
+              timelineEntries,
+              events,
+              persistedKeys: persistedIdentityKeysOf(document.id, persistedRow),
+            });
           }),
         DEFAULT_DEADLOCK_RETRY,
         { label: 'fin-document-repository.save' },
       );
-
       return ok(undefined);
     } catch (cause) {
-      if (isVersionConflict(cause)) {
-        return err('document-version-conflict');
-      }
-      const duplicateKind = duplicateIdentityKindOf(cause);
-      if (duplicateKind !== null) return err(duplicateErrorOf(duplicateKind));
-      process.stderr.write(`[document-repo:save] ${describeDriverError(cause)}\n`);
-      return err('document-repository-failure');
+      return err(writeErrorOf('save', cause));
     }
   };
 
@@ -592,6 +664,8 @@ export const createDrizzleDocumentRepository = (
 
   return {
     findById,
+
+    create,
 
     save,
 

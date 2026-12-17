@@ -23,6 +23,8 @@ const CONFLICT_CODES: ReadonlySet<string> = new Set([
   'document-duplicate-number',
   'invalid-state-transition',
   'document-version-conflict',
+  'document-already-submitted',
+  'document-already-exists',
   'payable-payment-conflict',
   'payable-reschedule-conflict',
   'payable-payment-undo-conflict',
@@ -185,6 +187,9 @@ const SLUG_MESSAGES: Readonly<Record<string, string>> = {
   'timeline-document-not-found': 'Documento não encontrado.',
   'document-version-conflict':
     'O documento foi modificado por outra operação. Atualize e tente novamente.',
+  'document-already-submitted':
+    'Este rascunho já foi concluído. Abra o documento para ver como ele ficou.',
+  'document-already-exists': 'Já existe um documento com este identificador.',
   'payable-payment-conflict':
     'Este título já não estava aprovado quando a baixa foi gravada — outra operação o alterou antes. Atualize e confira se a baixa já foi registrada.',
   'payable-reschedule-conflict':
@@ -211,7 +216,7 @@ const SLUG_MESSAGES: Readonly<Record<string, string>> = {
   'document-id-invalid': 'Identificador de documento inválido.',
   'source-file-not-found': 'Documento sem arquivo anexado.',
   'document-incomplete':
-    'Dados insuficientes: a data de vencimento é obrigatória para documentos em aberto.',
+    'Dados insuficientes: preencha os campos obrigatórios para lançar o documento.',
   'net-value-not-positive': 'O valor líquido do documento deve ser positivo.',
   'retention-not-allowed-for-type': 'Retenção não permitida para este tipo de documento.',
   'retention-type-invalid': 'Tipo de retenção inválido.',

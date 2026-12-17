@@ -11,6 +11,7 @@ import * as Document from '#src/modules/financial/domain/document/document.ts';
 import { createInMemoryDocumentRepository } from '#src/modules/financial/adapters/persistence/repos/document-repository.in-memory.ts';
 import type { DocumentRepository } from '#src/modules/financial/domain/document/repository.ts';
 import { submitDraft } from '#src/modules/financial/application/use-cases/submit-draft.ts';
+import { createInMemoryCedenteAccountStore } from '#src/modules/financial/adapters/persistence/repos/cedente-account-store.in-memory.ts';
 import { noDuplicateDocuments } from '#tests/support/no-duplicate-documents.ts';
 import type { ApproverAuthority } from '#src/modules/financial/domain/document/approval-policy.ts';
 import type { ApproverAuthorityReader } from '#src/modules/financial/application/ports/approver-authority-reader.ts';
@@ -52,7 +53,7 @@ const seedDraftWithApprover = async (repo: DocumentRepository): Promise<string> 
     approverRef: approver(),
   });
   if (!d.ok) throw new Error('test setup: draft');
-  await repo.save({ document: d.value.document, payables: null }, []);
+  await repo.create({ document: d.value.document, payables: null }, []);
   return d.value.document.id;
 };
 
@@ -64,15 +65,17 @@ describe('financial/application — submitDraft valida alçada do aprovador (CA7
 
     const result = await submitDraft({
       repo,
+      cedenteAccountStore: createInMemoryCedenteAccountStore(),
       clock: CLOCK,
       documentIdentityReader: noDuplicateDocuments,
       approverAuthorityReader: reader,
     })({
       documentId: id,
+      expectedVersion: 0,
     });
 
     assert.equal(isErr(result), true);
-    if (!result.ok) assert.equal(result.error, 'approver-limit-exceeded');
+    if (!result.ok) assert.equal(result.error.error, 'approver-limit-exceeded');
     const found = await repo.findById(id as never);
     if (found.ok) assert.equal(found.value.document.status, 'Draft');
   });
@@ -84,11 +87,13 @@ describe('financial/application — submitDraft valida alçada do aprovador (CA7
 
     const result = await submitDraft({
       repo,
+      cedenteAccountStore: createInMemoryCedenteAccountStore(),
       clock: CLOCK,
       documentIdentityReader: noDuplicateDocuments,
       approverAuthorityReader: reader,
     })({
       documentId: id,
+      expectedVersion: 0,
     });
 
     assert.equal(isOk(result), true);
@@ -102,9 +107,10 @@ describe('financial/application — submitDraft valida alçada do aprovador (CA7
 
     const result = await submitDraft({
       repo,
+      cedenteAccountStore: createInMemoryCedenteAccountStore(),
       clock: CLOCK,
       documentIdentityReader: noDuplicateDocuments,
-    })({ documentId: id });
+    })({ documentId: id, expectedVersion: 0 });
 
     assert.equal(isOk(result), true);
   });

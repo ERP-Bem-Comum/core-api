@@ -55,6 +55,27 @@ const openDanfe = (supplier: SupplierRef, accessKey: string, documentNumber = '1
   return { document: created.value.document, payables: created.value.payables };
 };
 
+const openReceipt = (supplier: SupplierRef, documentNumber: string, series = '') => {
+  const created = Document.create({
+    id: DocumentId.generate(),
+    documentNumber,
+    series,
+    type: 'Recibo',
+    supplier,
+    paymentMethod: 'TED',
+    grossValue: money(100000),
+    sourceDiscounts: Money.ZERO,
+    discounts: Money.ZERO,
+    penalty: Money.ZERO,
+    interest: Money.ZERO,
+    retentions: [],
+    registeredTaxes: [],
+    dueDate: new Date('2026-12-30'),
+  });
+  if (!created.ok) throw new Error(`test setup: create ${created.error}`);
+  return { document: created.value.document, payables: created.value.payables };
+};
+
 const draftReceipt = (supplier: SupplierRef, documentNumber: string) => {
   const draft = Document.saveDraft({
     id: DocumentId.generate(),
@@ -109,7 +130,7 @@ if (!process.env['MYSQL_INTEGRATION']) {
       const a = openDanfe(freshSupplier(), accessKey, '1');
       const b = openDanfe(freshSupplier(), accessKey, '2');
 
-      const results = await Promise.all([repoA.save(a, []), repoB.save(b, [])]);
+      const results = await Promise.all([repoA.create(a, []), repoB.create(b, [])]);
 
       assert.equal(results.filter((r) => r.ok).length, 1, JSON.stringify(results));
       assert.deepEqual(
@@ -124,8 +145,8 @@ if (!process.env['MYSQL_INTEGRATION']) {
       const supplier = freshSupplier();
 
       const results = await Promise.all([
-        repoA.save(draftReceipt(supplier, '77'), []),
-        repoB.save(draftReceipt(supplier, ' 77 '), []),
+        repoA.create(openReceipt(supplier, '77'), []),
+        repoB.create(openReceipt(supplier, ' 77 '), []),
       ]);
 
       assert.equal(results.filter((r) => r.ok).length, 1, JSON.stringify(results));
@@ -142,9 +163,9 @@ if (!process.env['MYSQL_INTEGRATION']) {
         openDanfe(freshSupplier(), accessKey, String(i + 1)),
       );
 
-      let results: Awaited<ReturnType<typeof repo.save>>[] = [];
+      let results: Awaited<ReturnType<typeof repo.create>>[] = [];
       const deadlocks = await countDeadlocksDuring(handle.db, async () => {
-        results = await Promise.all(docs.map(async (d) => repo.save(d, [])));
+        results = await Promise.all(docs.map(async (d) => repo.create(d, [])));
       });
 
       assert.deepEqual(
@@ -160,9 +181,9 @@ if (!process.env['MYSQL_INTEGRATION']) {
       const accessKey = freshAccessKey();
       const docs = Array.from({ length: 8 }, () => openDanfe(supplier, accessKey, '900'));
 
-      let results: Awaited<ReturnType<typeof repo.save>>[] = [];
+      let results: Awaited<ReturnType<typeof repo.create>>[] = [];
       const deadlocks = await countDeadlocksDuring(handle.db, async () => {
-        results = await Promise.all(docs.map(async (d) => repo.save(d, [])));
+        results = await Promise.all(docs.map(async (d) => repo.create(d, [])));
       });
 
       assert.equal(results.filter((r) => r.ok).length, 1, JSON.stringify(results));
@@ -180,10 +201,10 @@ if (!process.env['MYSQL_INTEGRATION']) {
     it('a recusa reverte a transação inteira: o documento recusado não fica gravado', async () => {
       const repo = createDrizzleDocumentRepository(handle);
       const accessKey = freshAccessKey();
-      assert.equal((await repo.save(openDanfe(freshSupplier(), accessKey, '1'), [])).ok, true);
+      assert.equal((await repo.create(openDanfe(freshSupplier(), accessKey, '1'), [])).ok, true);
       const loser = openDanfe(freshSupplier(), accessKey, '2');
 
-      const saved = await repo.save(loser, []);
+      const saved = await repo.create(loser, []);
 
       assert.deepEqual(saved, { ok: false, error: 'document-duplicate-access-key' });
       assert.deepEqual(await repo.findById(loser.document.id), {
@@ -196,7 +217,7 @@ if (!process.env['MYSQL_INTEGRATION']) {
       const repo = createDrizzleDocumentRepository(handle);
       const doc = openDanfe(freshSupplier(), freshAccessKey());
 
-      assert.equal((await repo.save(doc, [])).ok, true);
+      assert.equal((await repo.create(doc, [])).ok, true);
 
       const kinds = (await reservationsOf(doc.document.id)).map((r) => r.kind).sort();
       assert.deepEqual(kinds, ['access-key', 'supplier-number']);
@@ -206,26 +227,26 @@ if (!process.env['MYSQL_INTEGRATION']) {
       const repo = createDrizzleDocumentRepository(handle);
       const accessKey = freshAccessKey();
       const first = openDanfe(freshSupplier(), accessKey, '1');
-      assert.equal((await repo.save(first, [])).ok, true);
+      assert.equal((await repo.create(first, [])).ok, true);
       const refused = { ...first.document, status: 'Refused' } as unknown as AnyDocument;
 
       assert.equal((await repo.save({ document: refused, payables: null }, [], 0)).ok, true);
 
       assert.deepEqual(await reservationsOf(first.document.id), []);
-      assert.equal((await repo.save(openDanfe(freshSupplier(), accessKey, '2'), [])).ok, true);
+      assert.equal((await repo.create(openDanfe(freshSupplier(), accessKey, '2'), [])).ok, true);
     });
 
     it('mudar a identidade de um documento libera a antiga e reserva a nova', async () => {
       const repo = createDrizzleDocumentRepository(handle);
       const supplier = freshSupplier();
-      const draft = draftReceipt(supplier, '14');
-      assert.equal((await repo.save(draft, [])).ok, true);
-      const renumbered = { ...draft.document, documentNumber: '15' };
+      const { document, payables } = openReceipt(supplier, '14');
+      assert.equal((await repo.create({ document, payables }, [])).ok, true);
+      const renumbered = { ...document, documentNumber: '15' };
 
-      assert.equal((await repo.save({ document: renumbered, payables: null }, [], 0)).ok, true);
+      assert.equal((await repo.save({ document: renumbered, payables }, [], 0)).ok, true);
 
-      assert.equal((await repo.save(draftReceipt(supplier, '14'), [])).ok, true);
-      assert.deepEqual(await repo.save(draftReceipt(supplier, '15'), []), {
+      assert.equal((await repo.create(openReceipt(supplier, '14'), [])).ok, true);
+      assert.deepEqual(await repo.create(openReceipt(supplier, '15'), []), {
         ok: false,
         error: 'document-duplicate-number',
       });
@@ -236,10 +257,10 @@ if (!process.env['MYSQL_INTEGRATION']) {
         const legacyRepo = createDrizzleDocumentRepository(handle, { identityReservation: 'skip' });
         const supplier = freshSupplier();
         const number = `L${String(randomInt(1_000_000))}`;
-        const a = draftReceipt(supplier, number);
-        const b = draftReceipt(supplier, number);
-        assert.equal((await legacyRepo.save(a, [])).ok, true);
-        assert.equal((await legacyRepo.save(b, [])).ok, true);
+        const a = openReceipt(supplier, number);
+        const b = openReceipt(supplier, number);
+        assert.equal((await legacyRepo.create(a, [])).ok, true);
+        assert.equal((await legacyRepo.create(b, [])).ok, true);
         return { supplier, number, a, b };
       };
 
@@ -270,8 +291,8 @@ if (!process.env['MYSQL_INTEGRATION']) {
         const accessKey = freshAccessKey();
         const a = openDanfe(freshSupplier(), accessKey, '1');
         const b = openDanfe(freshSupplier(), accessKey, '2');
-        assert.equal((await legacyRepo.save(a, [])).ok, true);
-        assert.equal((await legacyRepo.save(b, [])).ok, true);
+        assert.equal((await legacyRepo.create(a, [])).ok, true);
+        assert.equal((await legacyRepo.create(b, [])).ok, true);
         assert.equal((await repo.save(a, [], 0)).ok, true);
         const refused = { ...a.document, status: 'Refused' } as unknown as AnyDocument;
         assert.equal((await repo.save({ document: refused, payables: null }, [], 1)).ok, true);
@@ -280,7 +301,7 @@ if (!process.env['MYSQL_INTEGRATION']) {
 
         const kinds = (await reservationsOf(b.document.id)).map((r) => r.kind);
         assert.ok(kinds.includes('access-key'));
-        assert.deepEqual(await repo.save(openDanfe(freshSupplier(), accessKey, '3'), []), {
+        assert.deepEqual(await repo.create(openDanfe(freshSupplier(), accessKey, '3'), []), {
           ok: false,
           error: 'document-duplicate-access-key',
         });
@@ -330,7 +351,7 @@ if (!process.env['MYSQL_INTEGRATION']) {
       it('a chave de acesso segue protegida: outro documento a ocupando recusa o save', async () => {
         const repo = createDrizzleDocumentRepository(handle);
         const accessKey = freshAccessKey();
-        assert.equal((await repo.save(openDanfe(freshSupplier(), accessKey, '1'), [])).ok, true);
+        assert.equal((await repo.create(openDanfe(freshSupplier(), accessKey, '1'), [])).ok, true);
         const stored = await unreadableRow(accessKey);
 
         assert.deepEqual(await repo.save(stored, [], 0), {
@@ -344,10 +365,10 @@ if (!process.env['MYSQL_INTEGRATION']) {
       it('documento novo com a chave de um documento reservado é recusado', async () => {
         const repo = createDrizzleDocumentRepository(handle);
         const supplier = freshSupplier();
-        const first = draftReceipt(supplier, '501');
-        assert.equal((await repo.save(first, [])).ok, true);
+        const first = openReceipt(supplier, '501');
+        assert.equal((await repo.create(first, [])).ok, true);
 
-        assert.deepEqual(await repo.save(draftReceipt(supplier, '501'), []), {
+        assert.deepEqual(await repo.create(openReceipt(supplier, '501'), []), {
           ok: false,
           error: 'document-duplicate-number',
         });
@@ -356,13 +377,14 @@ if (!process.env['MYSQL_INTEGRATION']) {
       it('mudar para uma chave já reservada por outro documento é recusado', async () => {
         const repo = createDrizzleDocumentRepository(handle);
         const supplier = freshSupplier();
-        const first = draftReceipt(supplier, '601');
-        const second = draftReceipt(supplier, '602');
-        assert.equal((await repo.save(first, [])).ok, true);
-        assert.equal((await repo.save(second, [])).ok, true);
+        const first = openReceipt(supplier, '601');
+        const second = openReceipt(supplier, '602');
+        assert.equal((await repo.create(first, [])).ok, true);
+        assert.equal((await repo.create(second, [])).ok, true);
         const renumbered = { ...second.document, documentNumber: '601' };
+        const { payables } = second;
 
-        const saved = await repo.save({ document: renumbered, payables: null }, [], 0);
+        const saved = await repo.save({ document: renumbered, payables }, [], 0);
 
         assert.deepEqual(saved, { ok: false, error: 'document-duplicate-number' });
       });
@@ -370,11 +392,12 @@ if (!process.env['MYSQL_INTEGRATION']) {
       it('mudar para uma chave livre reserva a nova e solta a antiga', async () => {
         const repo = createDrizzleDocumentRepository(handle);
         const supplier = freshSupplier();
-        const doc = draftReceipt(supplier, '701');
-        assert.equal((await repo.save(doc, [])).ok, true);
+        const doc = openReceipt(supplier, '701');
+        assert.equal((await repo.create(doc, [])).ok, true);
         const renumbered = { ...doc.document, documentNumber: '702' };
+        const { payables } = doc;
 
-        assert.equal((await repo.save({ document: renumbered, payables: null }, [], 0)).ok, true);
+        assert.equal((await repo.save({ document: renumbered, payables }, [], 0)).ok, true);
 
         const keys = (await reservationsOf(doc.document.id)).map((r) => r.identityKey);
         assert.equal(keys.length, 1);
@@ -382,10 +405,52 @@ if (!process.env['MYSQL_INTEGRATION']) {
       });
     });
 
+    it('rascunho não reserva: dois da mesma nota convivem com o documento já lançado', async () => {
+      const repo = createDrizzleDocumentRepository(handle);
+      const supplier = freshSupplier();
+      const mine = draftReceipt(supplier, '801');
+      const theirs = draftReceipt(supplier, '801');
+
+      assert.equal((await repo.create(openReceipt(supplier, '801'), [])).ok, true);
+      assert.equal((await repo.create(mine, [])).ok, true);
+      assert.equal((await repo.create(theirs, [])).ok, true);
+
+      assert.deepEqual(await reservationsOf(mine.document.id), []);
+    });
+
+    it('o rascunho reserva a nota ao ser concluído', async () => {
+      const repo = createDrizzleDocumentRepository(handle);
+      const supplier = freshSupplier();
+      const draft = draftReceipt(supplier, '802');
+      assert.equal((await repo.create(draft, [])).ok, true);
+      const { document, payables } = openReceipt(supplier, '802');
+
+      const concluded = { ...document, id: draft.document.id };
+      assert.equal((await repo.save({ document: concluded, payables }, [], 0)).ok, true);
+
+      assert.equal((await reservationsOf(draft.document.id)).length, 1);
+    });
+
+    it('zeros à esquerda de número e série não criam outra reserva', async () => {
+      const repo = createDrizzleDocumentRepository(handle);
+      const supplier = freshSupplier();
+      assert.equal((await repo.create(openReceipt(supplier, '123', '1'), [])).ok, true);
+
+      for (const [number, series] of [
+        ['00123', '1'],
+        ['123', '001'],
+      ] as const) {
+        assert.deepEqual(await repo.create(openReceipt(supplier, number, series), []), {
+          ok: false,
+          error: 'document-duplicate-number',
+        });
+      }
+    });
+
     it('apagar o documento apaga as reservas dele', async () => {
       const repo = createDrizzleDocumentRepository(handle);
       const doc = openDanfe(freshSupplier(), freshAccessKey());
-      assert.equal((await repo.save(doc, [])).ok, true);
+      assert.equal((await repo.create(doc, [])).ok, true);
 
       assert.equal((await repo.delete(doc.document.id, 0)).ok, true);
 
@@ -398,8 +463,8 @@ if (!process.env['MYSQL_INTEGRATION']) {
       const a = openDanfe(freshSupplier(), accessKey, '1');
       const b = openDanfe(freshSupplier(), accessKey, '2');
 
-      assert.equal((await repo.save(a, [])).ok, true);
-      assert.equal((await repo.save(b, [])).ok, true);
+      assert.equal((await repo.create(a, [])).ok, true);
+      assert.equal((await repo.create(b, [])).ok, true);
 
       assert.deepEqual(await reservationsOf(a.document.id), []);
       assert.deepEqual(await reservationsOf(b.document.id), []);

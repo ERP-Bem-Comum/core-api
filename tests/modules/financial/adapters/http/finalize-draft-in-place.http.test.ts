@@ -69,12 +69,12 @@ const post = (url: string, body: Record<string, unknown>) =>
     payload: body,
   });
 
-const submit = (id: string, body?: Record<string, unknown>) =>
+const submit = (id: string, body: Record<string, unknown> = {}) =>
   handle.app.inject({
     method: 'POST',
     url: `/api/v2/financial/documents/${id}/submit`,
     headers: { authorization: `Bearer ${WRITER}` },
-    ...(body !== undefined ? { payload: body } : {}),
+    payload: { version: 0, ...body },
   });
 
 const getDoc = (id: string) =>
@@ -125,7 +125,7 @@ describe('FIN-FINALIZE-DRAFT-IN-PLACE — submit promove no lugar (#579)', () =>
     assert.notEqual((detail.json() as { attachment: unknown }).attachment, null);
   });
 
-  it('CA3 — submit SEM corpo (rascunho já completo) → promove como está (backward-compat)', async () => {
+  it('CA3 — submit só com a versão (rascunho já completo) → promove como está', async () => {
     const created = await post('/documents', { asDraft: true, ...reviewedOpenFields() });
     assert.equal(created.statusCode, 201, created.body);
     const draftId = (created.json() as { id: string }).id;

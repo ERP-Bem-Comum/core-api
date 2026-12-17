@@ -43,7 +43,12 @@ const storedNfse = (): LoadedDocument => {
     dueDate: new Date('2026-07-01'),
   });
   if (!r.ok) throw new Error('setup: create');
-  return { document: r.value.document, payables: r.value.payables, version: 0 };
+  return {
+    document: r.value.document,
+    payables: r.value.payables,
+    version: 0,
+    submittedVersion: null,
+  };
 };
 
 describe('financial/adapters — payable-list-view.in-memory (#221)', () => {
@@ -107,7 +112,12 @@ const storedWithIssue = (
     issueDate,
   });
   if (!r.ok) throw new Error('setup: create');
-  return { document: r.value.document, payables: r.value.payables, version: 0 };
+  return {
+    document: r.value.document,
+    payables: r.value.payables,
+    version: 0,
+    submittedVersion: null,
+  };
 };
 
 const issuedFixture = (): readonly LoadedDocument[] => [
