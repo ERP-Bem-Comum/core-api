@@ -13,7 +13,7 @@ import {
 import * as schema from '#src/modules/auth/adapters/persistence/schemas/mysql.ts';
 import * as Email from '#src/modules/auth/domain/identity/email.ts';
 import * as Cpf from '#src/modules/auth/domain/identity/cpf.ts';
-import * as Telephone from '#src/modules/auth/domain/identity/telephone.ts';
+import * as Telephone from '#src/shared/kernel/telephone.ts';
 
 /** Normaliza CPF: extrai so digitos, trunca em 11. */
 const normalizeCpf = (raw: string): string => raw.replace(/\D/g, '').slice(0, 11);

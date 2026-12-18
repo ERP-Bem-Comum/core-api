@@ -6,6 +6,7 @@ import {
   GENDER_IDENTITY_DESCRIPTION_MAX_LENGTH,
 } from '../../domain/collaborator/personal-data.ts';
 import { PWD_OTHER_DESCRIPTION_MAX_LENGTH } from '../../domain/collaborator/pwd.ts';
+import { pixKeyReadSchema } from './pix-key-read.ts';
 
 const LIST_LIMIT_MAX = 100;
 const LIST_LIMIT_DEFAULT = 5;
@@ -188,7 +189,7 @@ export const collaboratorDetailSchema = z.object({
   leaveRenewalDuration: z.string().nullable(),
   publicSectorExperienceDuration: z.string().nullable(),
   bankAccount: bankAccountSchema.nullable(),
-  pixKey: pixKeySchema.nullable(),
+  pixKey: pixKeyReadSchema.nullable(),
   territory: territorySchema.nullable(),
   active: z.boolean(),
   createdAt: z.string(),

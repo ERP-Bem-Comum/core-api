@@ -88,6 +88,18 @@ describe('segmentBPix — o Segmento B com a régua da modalidade Pix (#838)', (
     assert.equal(body.includes('000000000001'), false, 'conta não pertence a este registro');
   });
 
+  it('grava a chave sem mudar a caixa nem transliterar', () => {
+    const line = build({ pixKey: '1a2b3c4d-0000-4000-8000-00000000abcd' });
+    assert.equal(at(line, 128, 226).trimEnd(), '1a2b3c4d-0000-4000-8000-00000000abcd');
+  });
+
+  it('recusa chave com caractere fora do ASCII imprimível, em vez de substituir em silêncio', () => {
+    for (const bad of ['joão@exemplo.com', 'a\tb']) {
+      const r = segmentBPix(input({ pixKey: bad }));
+      assert.equal(isOk(r) ? null : r.error, 'pix-key-unrepresentable', JSON.stringify(bad));
+    }
+  });
+
   it('recusa chave que não cabe no campo, em vez de truncar', () => {
     const r = segmentBPix(input({ pixKey: 'K'.repeat(100) }));
     assert.equal(isOk(r), false);

@@ -20,7 +20,7 @@ Cadastro de contrapartes ([ADR-0031](../../handbook/architecture/adr/0031-partne
 
 - **`Collaborator` tem duas dimensões de estado ORTOGONAIS — e é dele, não do `Act`.** `registrationStatus` (`PreRegistration` → `Complete`) é o avanço do cadastro; `active`/`deactivated_at` é o soft-delete. Um colaborador pode estar `Complete` e inativo, ou `PreRegistration` e ativo. O `Act` tem apenas `status` (`Active`/`Inactive`). Na borda HTTP o campo `status` carrega o `registrationStatus` e `active` viaja separado, por fidelidade ao contrato legado.
 
-- **VOs no shared kernel: `Cpf`, `Cnpj`, `Money`, `NonZeroMoney`, `Period`, `PlainDate`, `UserRef`.** **`Email` NÃO está lá** — vive em `auth/domain/identity/email.ts`, e alcançá-lo daqui atravessaria a fronteira do ADR-0006. Para o CNPJ alfanumérico, ver [ADR-0044](../../handbook/architecture/adr/0044-cnpj-alphanumeric-kernel.md).
+- **VOs no shared kernel: `Cpf`, `Cnpj`, `Money`, `NonZeroMoney`, `Period`, `PlainDate`, `UserRef`, `Telephone`.** **`Email` NÃO está lá** — vive em `auth/domain/identity/email.ts`, e alcançá-lo daqui atravessaria a fronteira do ADR-0006. Para o CNPJ alfanumérico, ver [ADR-0044](../../handbook/architecture/adr/0044-cnpj-alphanumeric-kernel.md).
 
 - **Enum legado vira string literal union EN kebab-case, com quatro exceções literais.** `race` e `genderIdentity` espelham categorias oficiais do IBGE (traduzir distorce a semântica); `serviceCategory` inclui **o typo legado `ONGANIZACAO_DE_EVENTOS`**; `occupationArea` são siglas internas (`PARC`/`DDI`/`DCE`/`EPV`). O typo é intencional: o valor é o que está gravado e o que o contrato legado expõe, então corrigi-lo é migração de dado e mudança de contrato, não rename.
 

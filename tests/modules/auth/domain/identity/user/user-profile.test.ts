@@ -6,7 +6,7 @@ import * as UserId from '#src/modules/auth/domain/identity/user-id.ts';
 import * as Email from '#src/modules/auth/domain/identity/email.ts';
 import * as PasswordHash from '#src/modules/auth/domain/credential/password-hash.ts';
 import * as Cpf from '#src/modules/auth/domain/identity/cpf.ts';
-import * as Telephone from '#src/modules/auth/domain/identity/telephone.ts';
+import * as Telephone from '#src/shared/kernel/telephone.ts';
 import * as ProfilePhotoRef from '#src/modules/auth/domain/identity/profile-photo-ref.ts';
 
 const email = (raw: string): Email.Email => {

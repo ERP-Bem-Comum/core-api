@@ -59,7 +59,7 @@ export const createInMemoryPayableRepository = (
     }
 
     store.set(found.documentId, {
-      version: found.entry.version,
+      ...found.entry,
       aggregate: {
         document: found.entry.aggregate.document,
         payables: immutable<Payables>({

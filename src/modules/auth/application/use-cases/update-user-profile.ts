@@ -2,7 +2,7 @@ import { type Result, ok, err } from '#src/shared/primitives/result.ts';
 import type { Clock } from '#src/shared/ports/clock.ts';
 import * as Email from '#src/modules/auth/domain/identity/email.ts';
 import * as Cpf from '#src/modules/auth/domain/identity/cpf.ts';
-import * as Telephone from '#src/modules/auth/domain/identity/telephone.ts';
+import * as Telephone from '#src/shared/kernel/telephone.ts';
 import * as UserId from '#src/modules/auth/domain/identity/user-id.ts';
 import * as User from '#src/modules/auth/domain/identity/user/user.ts';
 import { authorizeActor } from '#src/modules/auth/application/authorize-actor.ts';

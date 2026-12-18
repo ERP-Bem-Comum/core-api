@@ -12,7 +12,7 @@ verify:
       - 'src/shared/kernel/cnpj.ts'
 ---
 
-Domínio puro: zero infra, zero framework, zero I/O. Abrange `src/modules/*/domain/` e o shared kernel (`src/shared/kernel/` — `Money`, `NonZeroMoney`, `Period`, `PlainDate`, `UserRef`, `Cpf`, `Cnpj`).
+Domínio puro: zero infra, zero framework, zero I/O. Abrange `src/modules/*/domain/` e o shared kernel (`src/shared/kernel/` — `Money`, `NonZeroMoney`, `Period`, `PlainDate`, `UserRef`, `Cpf`, `Cnpj`, `Telephone`).
 
 O que já é cobrado por mecanismo e **não** se repete aqui: `throw` (`tests/cleanup/domain-no-throw.test.ts`), `class` (`tests/cleanup/lint-gaps.test.ts`), `any` (`no-explicit-any`), `switch` exaustivo (`switch-exhaustiveness-check` + `noFallthroughCasesInSwitch`), parâmetro mutável (`prefer-readonly-parameter-types`) e cast para tipo brandado fora do arquivo que o declara, direto ou dentro de união, interseção, array, tupla ou argumento de tipo (`tests/cleanup/brand-cast-ownership.test.ts`). Esse gate **não** vê o tipo brandado que só aparece como membro de type literal (`raw as { total: Money }`) nem o cast feito dentro de helper genérico (`x as T` chamado como `cast<Money>(…)`): esses dois seguem no julgamento do item "smart constructor" abaixo. As primitivas `Result`, `Brand`, `immutable` e `exhaustiveStringUnion` vivem em `src/shared/primitives/` e têm rule própria — [`shared-primitives.md`](./shared-primitives.md).
 

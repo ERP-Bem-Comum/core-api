@@ -463,6 +463,20 @@
       "when": 1796384282721,
       "tag": "0065_backfill_document_identities",
       "breakpoints": true
+    },
+    {
+      "idx": 66,
+      "version": "5",
+      "when": 1797453255369,
+      "tag": "0066_lying_magus",
+      "breakpoints": true
+    },
+    {
+      "idx": 67,
+      "version": "5",
+      "when": 1797453256198,
+      "tag": "0067_normalize_document_identities",
+      "breakpoints": true
     }
   ]
 }

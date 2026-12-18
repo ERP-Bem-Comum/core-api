@@ -19,9 +19,14 @@ import * as UserRef from '../../../../shared/kernel/user-ref.ts';
 import type { CedenteAccount } from '../../domain/cedente/types.ts';
 import { allMetadata } from '../../domain/document/document-type-metadata.ts';
 import type { RetentionInput } from '../../domain/shared/retention.ts';
-import type { SaveDraftCommand } from '../../application/use-cases/save-draft.ts';
-import type { FindDuplicateDocumentQuery } from '../../application/use-cases/find-duplicate-document.ts';
-import type { DocumentType } from '../../domain/document/types.ts';
+import type { DraftFields } from '../../application/draft-fields.ts';
+import type { SubmitDraftFailure } from '../../application/use-cases/submit-draft.ts';
+import type { DraftRequiredField } from '../../domain/document/draft-completeness.ts';
+import type { DuplicateFinding } from '../../domain/document/document-identity.ts';
+import {
+  duplicateQueryOf,
+  type FindDuplicateDocumentQuery,
+} from '../../application/use-cases/find-duplicate-document.ts';
 import type { RegisteredTaxInput } from '../../domain/shared/registered-tax.ts';
 import { FINANCIAL_PERMISSION } from '../../public-api/permissions.ts';
 import {
@@ -146,7 +151,13 @@ import {
   octetStreamIngestBody,
   createDocumentWithSourceFileBodySchema,
   submitDraftBodySchema,
-  type SubmitDraftBody,
+  updateDraftBodySchema,
+  type UpdateDraftBody,
+  launchRejectionResponseSchema,
+  type ConflictReason,
+  type DuplicateNotice,
+  type RejectionReason,
+  type MissingField,
   parseDocumentQuerySchema,
   parseDocumentResponseSchema,
   ingestDocumentResponseSchema,
@@ -184,40 +195,19 @@ const sendDomainError = (reply: FastifyReply, error: string): Promise<void> => {
     ) as unknown as Promise<void>;
 };
 
-const sendBadRequest = (reply: FastifyReply, message: string): Promise<void> =>
-  reply
-    .code(400)
-    .send(
-      toErrorEnvelope('validation', message, currentCorrelationId() ?? reply.request.id),
-    ) as unknown as Promise<void>;
-
-type DocumentIdentityFields = Readonly<{
-  type?: DocumentType | null | undefined;
-  supplierRef?: string | null | undefined;
-  documentNumber?: string | null | undefined;
-  series?: string | null | undefined;
-  accessKey?: string | null | undefined;
-}>;
+const sendNoContent = (reply: FastifyReply): Promise<void> =>
+  reply.code(204).send() as unknown as Promise<void>;
 
 const DUPLICATE_REASONS: ReadonlyMap<string, DuplicateReason> = new Map([
   ['document-duplicate-access-key', 'access-key'],
   ['document-duplicate-number', 'number'],
 ]);
 
-const duplicateQueryOf = (
-  fields: DocumentIdentityFields,
-  documentId?: string,
-): FindDuplicateDocumentQuery | null =>
-  fields.type == null
-    ? null
-    : {
-        type: fields.type,
-        ...(fields.supplierRef != null ? { supplierRef: fields.supplierRef } : {}),
-        ...(fields.documentNumber != null ? { documentNumber: fields.documentNumber } : {}),
-        ...(fields.series != null ? { series: fields.series } : {}),
-        ...(fields.accessKey != null ? { accessKey: fields.accessKey } : {}),
-        ...(documentId !== undefined ? { documentId } : {}),
-      };
+const duplicateNoticeOf = (finding: DuplicateFinding): DuplicateNotice => ({
+  reason: finding.error === 'document-duplicate-access-key' ? 'access-key' : 'number',
+  existingDocumentId: String(finding.existingId),
+  message: toPublicMessage(finding.error),
+});
 
 const storedDuplicateQuery = async (
   deps: FinancialHttpDeps,
@@ -240,28 +230,58 @@ const storedDuplicateQuery = async (
   );
 };
 
-const ingestDuplicateQuery = async (
-  deps: FinancialHttpDeps,
-  bytes: Uint8Array,
-  mimeType: string,
-): Promise<FindDuplicateDocumentQuery | null> => {
-  const parsed = await deps.parseDocument({ bytes, mimeType });
-  if (!parsed.ok) return null;
-  return duplicateQueryOf({
-    type: parsed.value.result?.type ?? null,
-    supplierRef: parsed.value.supplierRef,
-    documentNumber: parsed.value.result?.documentNumber ?? null,
-  });
+const CONFLICT_REASONS: ReadonlyMap<string, ConflictReason> = new Map([
+  ['document-duplicate-access-key', 'duplicate'],
+  ['document-duplicate-number', 'duplicate'],
+  ['document-version-conflict', 'changed-by-other'],
+  ['document-already-submitted', 'already-submitted'],
+]);
+
+const REJECTION_REASONS: ReadonlyMap<string, RejectionReason> = new Map([
+  ['cedente-account-closed', 'debit-account-closed'],
+  ['cedente-account-not-found', 'debit-account-not-found'],
+]);
+
+const MISSING_FIELD_NAMES: Readonly<Record<DraftRequiredField, MissingField>> = {
+  type: 'type',
+  documentNumber: 'documentNumber',
+  supplier: 'supplierRef',
+  paymentMethod: 'paymentMethod',
+  grossValue: 'grossValueCents',
+  dueDate: 'dueDate',
+  accessKey: 'accessKey',
+};
+
+type WriteErrorReasons = Readonly<{
+  conflictReason?: ConflictReason;
+  duplicateReason?: DuplicateReason;
+  existingDocumentId?: string;
+  rejectionReason?: RejectionReason;
+  missingFields?: readonly MissingField[];
+}>;
+
+const sendReasonedError = (
+  reply: FastifyReply,
+  error: string,
+  reasons: WriteErrorReasons,
+): Promise<void> => {
+  const requestId = currentCorrelationId() ?? reply.request.id;
+  const status = writeErrorStatus(error);
+  reply.request.log.debug({ errorCode: error, status, requestId }, 'financial-domain-error-4xx');
+  const envelope = toErrorEnvelope(toPublicCode(error), toPublicMessage(error), requestId);
+  return reply
+    .code(status)
+    .send({ error: { ...envelope.error, ...reasons } }) as unknown as Promise<void>;
 };
 
 /**
- * Erro de escrita de documento.
+ * Erro de escrita de documento, com o motivo legível por máquina quando ele tem um.
  * @param deps - dependências HTTP do módulo
  * @param reply - resposta Fastify
  * @param error - slug interno do erro
  * @param identity - identidade do documento recusado, ou `null` quando não se conhece
  * @returns a resposta enviada
- * @see tests/modules/financial/adapters/http/document-duplicate.http.test.ts
+ * @see tests/modules/financial/adapters/http/draft-lifecycle.http.test.ts
  */
 const sendWriteError = async (
   deps: FinancialHttpDeps,
@@ -269,22 +289,40 @@ const sendWriteError = async (
   error: string,
   identity: FindDuplicateDocumentQuery | null,
 ): Promise<void> => {
+  const conflictReason = CONFLICT_REASONS.get(error);
+  const rejectionReason = REJECTION_REASONS.get(error);
+  if (rejectionReason !== undefined) return sendReasonedError(reply, error, { rejectionReason });
+  if (conflictReason === undefined) return sendDomainError(reply, error);
+
   const duplicateReason = DUPLICATE_REASONS.get(error);
-  if (duplicateReason === undefined) return sendDomainError(reply, error);
+  if (duplicateReason === undefined) return sendReasonedError(reply, error, { conflictReason });
 
   const found = identity === null ? null : await deps.findDuplicateDocument(identity);
   const existingId = found?.ok === true && found.value !== null ? found.value.existingId : null;
+  return sendReasonedError(reply, error, {
+    conflictReason,
+    duplicateReason,
+    ...(existingId !== null ? { existingDocumentId: String(existingId) } : {}),
+  });
+};
 
-  const requestId = currentCorrelationId() ?? reply.request.id;
-  reply.request.log.debug({ errorCode: error, requestId }, 'financial-domain-error-4xx');
-  const envelope = toErrorEnvelope(toPublicCode(error), toPublicMessage(error), requestId);
-  return reply.code(writeErrorStatus(error)).send({
-    error: {
-      ...envelope.error,
-      duplicateReason,
-      ...(existingId !== null ? { existingDocumentId: String(existingId) } : {}),
-    },
-  }) as unknown as Promise<void>;
+const sendSubmitFailure = async (
+  deps: FinancialHttpDeps,
+  reply: FastifyReply,
+  failure: SubmitDraftFailure,
+  identityOf: () => Promise<FindDuplicateDocumentQuery | null>,
+): Promise<void> => {
+  switch (failure.kind) {
+    case 'incomplete':
+      return sendReasonedError(reply, failure.error, {
+        rejectionReason: 'incomplete',
+        missingFields: failure.missingFields.map((field) => MISSING_FIELD_NAMES[field]),
+      });
+    case 'plain': {
+      const identity = DUPLICATE_REASONS.has(failure.error) ? await identityOf() : null;
+      return sendWriteError(deps, reply, failure.error, identity);
+    }
+  }
 };
 
 const loadAndSerialize = async (
@@ -342,14 +380,12 @@ const toRegisteredTaxInputs = (
     valueCents: Number(t.valueCents),
   }));
 
-const buildSaveDraftCommand = (
-  body: SubmitDraftBody,
-): Omit<SaveDraftCommand, 'id' | 'sourceFile'> => ({
+const toDraftFields = (body: Omit<UpdateDraftBody, 'version'>): DraftFields => ({
   documentNumber: body.documentNumber ?? null,
   series: body.series ?? null,
   type: body.type ?? null,
   supplierRef: body.supplierRef ?? null,
-  ...(body.payeeKind !== undefined ? { payeeKind: body.payeeKind } : {}),
+  payeeKind: body.payeeKind ?? null,
   approverRef: body.approverRef ?? null,
   contractRef: body.contractRef ?? null,
   budgetPlanRef: body.budgetPlanRef ?? null,
@@ -358,15 +394,15 @@ const buildSaveDraftCommand = (
   costCenterRef: body.costCenterRef ?? null,
   programRef: body.programRef ?? null,
   paymentMethod: body.paymentMethod ?? null,
-  grossValueCents: body.grossValueCents !== undefined ? Number(body.grossValueCents) : null,
-  sourceDiscountsCents: Number(body.sourceDiscountsCents),
-  discountsCents: Number(body.discountsCents),
-  penaltyCents: Number(body.penaltyCents),
-  interestCents: Number(body.interestCents),
-  retentions: toRetentionInputs(body.retentions),
-  registeredTaxes: toRegisteredTaxInputs(body.registeredTaxes),
-  dueDate: body.dueDate !== undefined ? new Date(body.dueDate) : null,
-  issueDate: body.issueDate !== undefined ? new Date(body.issueDate) : null,
+  grossValueCents: body.grossValueCents == null ? null : Number(body.grossValueCents),
+  sourceDiscountsCents: Number(body.sourceDiscountsCents ?? 0),
+  discountsCents: Number(body.discountsCents ?? 0),
+  penaltyCents: Number(body.penaltyCents ?? 0),
+  interestCents: Number(body.interestCents ?? 0),
+  retentions: toRetentionInputs(body.retentions ?? []),
+  registeredTaxes: toRegisteredTaxInputs(body.registeredTaxes ?? []),
+  dueDate: body.dueDate == null ? null : new Date(body.dueDate),
+  issueDate: body.issueDate == null ? null : new Date(body.issueDate),
   description: body.description ?? null,
   accessKey: body.accessKey ?? null,
   competencia: body.competencia ?? null,
@@ -455,7 +491,7 @@ const financialRoutes =
         schema: {
           querystring: ingestDocumentQuerySchema,
           body: octetStreamIngestBody(),
-          response: { 201: ingestDocumentResponseSchema, 409: writeConflictResponseSchema },
+          response: { 201: ingestDocumentResponseSchema },
         } satisfies FastifyZodOpenApiSchema,
         handler: async (req, reply) => {
           const bytes = req.body as unknown as Buffer;
@@ -469,15 +505,12 @@ const financialRoutes =
             mimeType: q.mimeType,
             uploadedBy: req.userId,
           });
-          if (!result.ok) {
-            const identity = DUPLICATE_REASONS.has(result.error)
-              ? await ingestDuplicateQuery(deps, bytes, q.mimeType)
-              : null;
-            return sendWriteError(deps, reply, result.error, identity);
-          }
+          if (!result.ok) return sendDomainError(reply, result.error);
           return reply.code(201).send({
             documentId: String(result.value.documentId),
             resolvedVia: result.value.resolvedVia,
+            duplicate:
+              result.value.duplicate === null ? null : duplicateNoticeOf(result.value.duplicate),
           }) as unknown as Promise<void>;
         },
       });
@@ -512,7 +545,11 @@ const financialRoutes =
         preHandler: [hooks.requireAuth, hooks.authorize(FINANCIAL_PERMISSION.write)],
         schema: {
           body: createDocumentWithSourceFileBodySchema,
-          response: { 201: documentResponseSchema, 409: writeConflictResponseSchema },
+          response: {
+            201: documentResponseSchema,
+            409: writeConflictResponseSchema,
+            422: launchRejectionResponseSchema,
+          },
         } satisfies FastifyZodOpenApiSchema,
         handler: async (req, reply) => {
           const body = req.body;
@@ -551,39 +588,12 @@ const financialRoutes =
           if (body.asDraft) {
             const result = await deps.saveDraft({
               id: documentId,
-              documentNumber: body.documentNumber ?? null,
-              series: body.series ?? null,
-              type: body.type ?? null,
-              supplierRef: body.supplierRef ?? null,
-              ...(body.payeeKind !== undefined ? { payeeKind: body.payeeKind } : {}),
-              approverRef: body.approverRef ?? null,
-              contractRef: body.contractRef ?? null,
-              budgetPlanRef: body.budgetPlanRef ?? null,
-              categoryRef: body.categoryRef ?? null,
-              subcategoryRef: body.subcategoryRef ?? null,
-              costCenterRef: body.costCenterRef ?? null,
-              programRef: body.programRef ?? null,
-              paymentMethod: body.paymentMethod ?? null,
-              grossValueCents:
-                body.grossValueCents !== undefined ? Number(body.grossValueCents) : null,
-              sourceDiscountsCents: Number(body.sourceDiscountsCents),
-              discountsCents: Number(body.discountsCents),
-              penaltyCents: Number(body.penaltyCents),
-              interestCents: Number(body.interestCents),
-              retentions: toRetentionInputs(body.retentions),
-              registeredTaxes: toRegisteredTaxInputs(body.registeredTaxes),
-              dueDate: body.dueDate !== undefined ? new Date(body.dueDate) : null,
-              issueDate: body.issueDate !== undefined ? new Date(body.issueDate) : null,
-              description: body.description ?? null,
-              accessKey: body.accessKey ?? null,
-              competencia: body.competencia ?? null,
-              contaDebitoRef: body.contaDebitoRef ?? null,
-              paymentDetail: body.paymentDetail ?? null,
+              ...toDraftFields(body),
               ...(sourceFileInput !== undefined ? { sourceFile: sourceFileInput } : {}),
             });
             if (!result.ok) {
               await compensate();
-              return sendWriteError(deps, reply, result.error, duplicateQueryOf(body));
+              return sendDomainError(reply, result.error);
             }
             const idStr = String(result.value.documentId);
             reply.header('location', `/api/v2/financial/documents/${idStr}`);
@@ -651,45 +661,18 @@ const financialRoutes =
       preHandler: [hooks.requireAuth, hooks.authorize(FINANCIAL_PERMISSION.write)],
       schema: {
         body: createDocumentBodySchema,
-        response: { 201: documentResponseSchema, 409: writeConflictResponseSchema },
+        response: {
+          201: documentResponseSchema,
+          409: writeConflictResponseSchema,
+          422: launchRejectionResponseSchema,
+        },
       } satisfies FastifyZodOpenApiSchema,
       handler: async (req, reply) => {
         const body = req.body;
 
         if (body.asDraft) {
-          const result = await deps.saveDraft({
-            documentNumber: body.documentNumber ?? null,
-            series: body.series ?? null,
-            type: body.type ?? null,
-            supplierRef: body.supplierRef ?? null,
-            ...(body.payeeKind !== undefined ? { payeeKind: body.payeeKind } : {}),
-            approverRef: body.approverRef ?? null,
-            contractRef: body.contractRef ?? null,
-            budgetPlanRef: body.budgetPlanRef ?? null,
-            categoryRef: body.categoryRef ?? null,
-            subcategoryRef: body.subcategoryRef ?? null,
-            costCenterRef: body.costCenterRef ?? null,
-            programRef: body.programRef ?? null,
-            paymentMethod: body.paymentMethod ?? null,
-            grossValueCents:
-              body.grossValueCents !== undefined ? Number(body.grossValueCents) : null,
-            sourceDiscountsCents: Number(body.sourceDiscountsCents),
-            discountsCents: Number(body.discountsCents),
-            penaltyCents: Number(body.penaltyCents),
-            interestCents: Number(body.interestCents),
-            retentions: toRetentionInputs(body.retentions),
-            registeredTaxes: toRegisteredTaxInputs(body.registeredTaxes),
-            dueDate: body.dueDate !== undefined ? new Date(body.dueDate) : null,
-            issueDate: body.issueDate !== undefined ? new Date(body.issueDate) : null,
-            description: body.description ?? null,
-            accessKey: body.accessKey ?? null,
-            competencia: body.competencia ?? null,
-            contaDebitoRef: body.contaDebitoRef ?? null,
-            paymentDetail: body.paymentDetail ?? null,
-          });
-          if (!result.ok) {
-            return sendWriteError(deps, reply, result.error, duplicateQueryOf(body));
-          }
+          const result = await deps.saveDraft(toDraftFields(body));
+          if (!result.ok) return sendDomainError(reply, result.error);
           const idStr = String(result.value.documentId);
           reply.header('location', `/api/v2/financial/documents/${idStr}`);
           reply.code(201);
@@ -918,54 +901,54 @@ const financialRoutes =
     });
 
     scope.route({
+      method: 'PUT',
+      url: '/financial/documents/:id/draft',
+      preHandler: [hooks.requireAuth, hooks.authorize(FINANCIAL_PERMISSION.write)],
+      schema: {
+        params: documentIdParamSchema,
+        body: updateDraftBodySchema,
+        response: { 200: documentResponseSchema, 409: writeConflictResponseSchema },
+      } satisfies FastifyZodOpenApiSchema,
+      handler: async (req, reply) => {
+        const { version, ...form } = req.body;
+        const result = await deps.updateDraft({
+          documentId: req.params.id,
+          expectedVersion: version,
+          actor: req.userId,
+          fields: toDraftFields(form),
+        });
+        if (!result.ok) return sendWriteError(deps, reply, result.error, null);
+        return loadAndSerialize(deps, reply, req.params.id);
+      },
+    });
+
+    scope.route({
       method: 'POST',
       url: '/financial/documents/:id/submit',
       preHandler: [hooks.requireAuth, hooks.authorize(FINANCIAL_PERMISSION.write)],
       schema: {
         params: documentIdParamSchema,
-        response: { 200: documentResponseSchema, 409: writeConflictResponseSchema },
+        body: submitDraftBodySchema,
+        response: {
+          200: documentResponseSchema,
+          409: writeConflictResponseSchema,
+          422: launchRejectionResponseSchema,
+        },
       } satisfies FastifyZodOpenApiSchema,
       handler: async (req, reply) => {
-        const raw = req.body;
-        const hasFields = raw != null && typeof raw === 'object' && Object.keys(raw).length > 0;
-        if (hasFields) {
-          const parsed = submitDraftBodySchema.safeParse(raw);
-          if (!parsed.success) {
-            return sendBadRequest(reply, 'Corpo inválido para finalizar o rascunho.');
-          }
-          const idR = DocumentId.rehydrate(req.params.id);
-          if (!idR.ok) return sendDomainError(reply, 'document-id-invalid');
-          const found = await deps.findDocumentById(idR.value);
-          if (!found.ok) return sendDomainError(reply, found.error);
-
-          const ref = found.value.document.sourceFileRef;
-          const draftResult = await deps.saveDraft({
-            id: idR.value,
-            ...buildSaveDraftCommand(parsed.data),
-            ...(ref !== null
-              ? {
-                  sourceFile: {
-                    bucket: ref.bucket,
-                    key: ref.key,
-                    hashSha256: ref.hashSha256,
-                    sizeBytes: ref.sizeBytes,
-                    mimeType: ref.mimeType,
-                  },
-                }
-              : {}),
-          });
-          if (!draftResult.ok) {
-            const identity = duplicateQueryOf(parsed.data, req.params.id);
-            return sendWriteError(deps, reply, draftResult.error, identity);
-          }
-        }
-
-        const result = await deps.submitDraft({ documentId: req.params.id });
+        const { version, ...form } = req.body;
+        const hasCorrections = Object.keys(form).length > 0;
+        const result = await deps.submitDraft({
+          documentId: req.params.id,
+          expectedVersion: version,
+          ...(hasCorrections ? { corrections: toDraftFields(form) } : {}),
+        });
         if (!result.ok) {
-          const identity = DUPLICATE_REASONS.has(result.error)
-            ? await storedDuplicateQuery(deps, req.params.id)
-            : null;
-          return sendWriteError(deps, reply, result.error, identity);
+          return sendSubmitFailure(deps, reply, result.error, async () =>
+            hasCorrections
+              ? Promise.resolve(duplicateQueryOf(form, req.params.id))
+              : storedDuplicateQuery(deps, req.params.id),
+          );
         }
         return loadAndSerialize(deps, reply, req.params.id);
       },
@@ -978,14 +961,18 @@ const financialRoutes =
       schema: {
         params: documentIdParamSchema,
         body: cancelDocumentBodySchema,
+        response: {
+          204: { description: 'Documento excluído' },
+          409: writeConflictResponseSchema,
+        },
       } satisfies FastifyZodOpenApiSchema,
       handler: async (req, reply) => {
         const result = await deps.cancelDocument({
           documentId: req.params.id,
           expectedVersion: req.body.version,
         });
-        if (!result.ok) return sendDomainError(reply, result.error);
-        return reply.code(204).send() as unknown as Promise<void>;
+        if (!result.ok) return sendWriteError(deps, reply, result.error, null);
+        return sendNoContent(reply);
       },
     });
 
@@ -1986,12 +1973,7 @@ const financialRoutes =
         const dto: DuplicateCheckResponseDto =
           finding === null
             ? { duplicate: false, reason: null, existingDocumentId: null, message: null }
-            : {
-                duplicate: true,
-                reason: finding.error === 'document-duplicate-access-key' ? 'access-key' : 'number',
-                existingDocumentId: String(finding.existingId),
-                message: toPublicMessage(finding.error),
-              };
+            : { duplicate: true, ...duplicateNoticeOf(finding) };
         return sendResult(reply, ok(dto), { ok: 200 });
       },
     });

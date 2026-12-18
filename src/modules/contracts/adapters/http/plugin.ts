@@ -6,10 +6,8 @@ import type {
 } from 'fastify-zod-openapi';
 
 import { ok, err, type Result } from '#src/shared/primitives/result.ts';
-import { sendResult, type SendResultOptions } from '#src/shared/http/reply.ts';
-import { toErrorEnvelope } from '#src/shared/http/errors.ts';
-import { publicMessageResolver } from '#src/shared/http/public-message.ts';
-import { currentCorrelationId } from '#src/shared/observability/correlation.ts';
+import { sendCodedError, sendResult } from '#src/shared/http/reply.ts';
+import { type ErrorCodeOf, publicMessageResolver } from '#src/shared/http/public-message.ts';
 import { replaceAsciiControl } from '#src/shared/utils/string.ts';
 
 import type { ContractsHttpDeps } from './composition.ts';
@@ -18,6 +16,7 @@ import {
   type ContractsErrorCode,
   type ContractsHttpError,
 } from './error-messages.ts';
+import { CONTRACTS_ERROR_STATUS } from './error-status.ts';
 import type { ContractorId } from '../../domain/shared/contractor.ts';
 import { contractToListItem, contractToDetailDto } from './contract-dto.ts';
 import { programBlockFromSnapshots } from './program-composition.ts';
@@ -58,63 +57,8 @@ export type ContractsHttpHooks = Readonly<{
   authorize: (permissionName: string) => preHandlerAsyncHookHandler;
 }>;
 
-const toErrorCode = (e: ContractsHttpError): ContractsErrorCode =>
-  typeof e === 'string' ? e : e.tag;
-
-const BAD_REQUEST_CODES: ReadonlySet<string> = new Set([
-  'contract-id-invalid',
-  'amendment-id-invalid',
-  'document-id-invalid',
-]);
-
-const CONFLICT_CODES: ReadonlySet<string> = new Set([
-  'contract-sequential-number-duplicated',
-  'contract-not-pending',
-  'amendment-contract-mismatch',
-  'activate-contract-no-signed-document',
-  'amendment-retroactive-to-contract-start',
-  'ContractNotActive',
-  'ContractNotPending',
-  'contract-repo-conflict',
-  'amendment-repo-conflict',
-  'contract-repo-duplicate',
-  'amendment-repo-duplicate',
-  'document-already-deleted',
-  'document-already-superseded',
-  'document-contract-mismatch',
-]);
-const NOT_FOUND_CODES: ReadonlySet<string> = new Set([
-  'contract-not-found',
-  'amendment-not-found',
-  'contract-repo-not-found',
-  'amendment-repo-not-found',
-  'parent-not-found',
-  'signed-document-not-found',
-  'document-not-found',
-  'supersede-target-not-found',
-  'storage-not-found',
-  'document-not-owned',
-]);
-const REPO_UNAVAILABLE_CODES: ReadonlySet<string> = new Set([
-  'contract-repo-unavailable',
-  'contract-sequential-number-generation-exhausted',
-  'amendment-repo-unavailable',
-  'document-repository-unavailable',
-  'storage-unavailable',
-]);
-const STORAGE_BAD_GATEWAY_CODES: ReadonlySet<string> = new Set([
-  'storage-upload-failed',
-  'storage-permission-denied',
-]);
-
-const writeErrorStatus = (code: string): number => {
-  if (BAD_REQUEST_CODES.has(code)) return 400;
-  if (NOT_FOUND_CODES.has(code)) return 404;
-  if (CONFLICT_CODES.has(code)) return 409;
-  if (REPO_UNAVAILABLE_CODES.has(code)) return 503;
-  if (STORAGE_BAD_GATEWAY_CODES.has(code)) return 502;
-  return 422;
-};
+const toErrorCode = <E extends ContractsHttpError>(e: E): ErrorCodeOf<E> =>
+  (typeof e === 'string' ? e : e.tag) as ErrorCodeOf<E>;
 
 const MAX_UPLOAD_BYTES = 20 * 1024 * 1024;
 
@@ -132,22 +76,22 @@ const sanitizeFilename = (name: string): string => {
 
 const publicMessage = publicMessageResolver(CONTRACTS_PUBLIC_MESSAGES);
 
-/** `sendResult` com a mensagem pública da tabela do contracts nas respostas de erro. */
+/** `sendResult` com o status e a mensagem pública das tabelas do contracts, e o mapa da rota por cima. */
 const sendContractsResult = <T, E extends ContractsErrorCode>(
   reply: FastifyReply,
   result: Result<T, E>,
-  opts: Omit<SendResultOptions<E>, 'publicMessage'> = {},
-): Promise<void> => sendResult(reply, result, { ...opts, publicMessage });
+  opts: Readonly<{ ok?: number; errors?: Readonly<Partial<Record<E, number>>> }> = {},
+): Promise<void> =>
+  sendResult(reply, result, {
+    ...(opts.ok !== undefined ? { ok: opts.ok } : {}),
+    errors: { ...CONTRACTS_ERROR_STATUS, ...opts.errors },
+    publicMessage,
+  });
 
 const sendDomainError = (reply: FastifyReply, error: ContractsHttpError): Promise<void> => {
   const code = toErrorCode(error);
-  const requestId = currentCorrelationId() ?? reply.request.id;
-  const status = writeErrorStatus(code);
-  return reply
-    .code(status)
-    .send(
-      toErrorEnvelope(code, publicMessage(code, status), requestId),
-    ) as unknown as Promise<void>;
+  const status = CONTRACTS_ERROR_STATUS[code];
+  return sendCodedError(reply, code, status, publicMessage(code, status));
 };
 
 const contractsRoutes =

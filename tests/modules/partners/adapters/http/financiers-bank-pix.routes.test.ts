@@ -126,7 +126,7 @@ describe('FINANCIERS — banco/PIX (US1)', () => {
     assert.equal(detail.statusCode, 200);
     const body = detail.json() as { bankAccount: unknown; pixKey: unknown };
     assert.deepEqual(body.bankAccount, BANK);
-    assert.deepEqual(body.pixKey, PIX);
+    assert.deepEqual(body.pixKey, { ...PIX, needsCorrection: false });
     await teardown();
   });
 

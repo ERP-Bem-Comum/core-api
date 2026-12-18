@@ -53,7 +53,7 @@ const seedOpen = async (repo: DocumentRepository): Promise<string> => {
     dueDate: new Date('2026-08-01'),
   });
   if (!c.ok) throw new Error('setup create');
-  await repo.save({ document: c.value.document, payables: c.value.payables }, []);
+  await repo.create({ document: c.value.document, payables: c.value.payables }, []);
   return c.value.document.id;
 };
 

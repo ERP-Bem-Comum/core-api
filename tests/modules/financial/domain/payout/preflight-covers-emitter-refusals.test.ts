@@ -57,6 +57,20 @@ const COVERAGE: Record<CnabTranslateError, Coverage> = {
         }),
         'chave Pix acima de 99 posições (G101)',
       );
+      blocks(
+        readinessOf({
+          paymentMethod: 'PIX',
+          payee: target({ pixKey: { keyType: 'phone', key: '8533334444' } }),
+        }),
+        'chave de telefone que não é celular válido, sem forma E.164',
+      );
+      blocks(
+        readinessOf({
+          paymentMethod: 'PIX',
+          payee: target({ pixKey: { keyType: 'email', key: 'joão@exemplo.com' } }),
+        }),
+        'chave com caractere fora do ASCII imprimível',
+      );
     },
   },
   'cnab-pix-key-type-unsupported': {

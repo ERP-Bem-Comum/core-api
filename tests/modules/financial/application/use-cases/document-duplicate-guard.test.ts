@@ -51,6 +51,11 @@ const setup = () => {
 
   const repo: DocumentRepository = {
     ...inner,
+    create: async (aggregate, timelineEntries, events) => {
+      const created = await inner.create(aggregate, timelineEntries, events);
+      if (created.ok) stored.set(aggregate.document.id, aggregate.document);
+      return created;
+    },
     save: async (aggregate, timelineEntries, expectedVersion, events) => {
       const saved = await inner.save(aggregate, timelineEntries, expectedVersion, events);
       if (saved.ok) stored.set(aggregate.document.id, aggregate.document);
@@ -159,58 +164,21 @@ describe('saveDocument — documento duplicado', () => {
 });
 
 describe('saveDraft — documento duplicado', () => {
-  it('rascunho com a chave de um documento já lançado não é salvo', async () => {
+  it('rascunho com a chave de um documento já lançado é salvo', async () => {
     const t = setup();
     await saveDocument({ ...t.base, documentIdentityReader: t.reader })(danfeCommand());
 
-    const draft = await saveDraft({
-      repo: t.repo,
-      clock: CLOCK,
-      documentIdentityReader: t.reader,
-    })(danfeCommand());
-
-    assert.deepEqual(draft, { ok: false, error: 'document-duplicate-access-key' });
-    assert.equal(t.stored.size, 1);
-  });
-
-  it('atualizar o próprio rascunho não acusa duplicidade com ele mesmo', async () => {
-    const t = setup();
-    const save = saveDraft({ repo: t.repo, clock: CLOCK, documentIdentityReader: t.reader });
-    const first = await save(danfeCommand());
-    assert.ok(first.ok);
-
-    const again = await save({
-      ...danfeCommand(),
-      id: first.value.documentId,
-      description: 'revisado',
-    });
-
-    assert.equal(again.ok, true);
-    assert.equal(t.stored.size, 1);
-  });
-
-  it('rascunho sem fornecedor ainda não tem identidade e é salvo', async () => {
-    const t = setup();
-    await saveDocument({ ...t.base, documentIdentityReader: t.reader })(nfseCommand());
-
-    const draft = await saveDraft({
-      repo: t.repo,
-      clock: CLOCK,
-      documentIdentityReader: t.reader,
-    })({ ...nfseCommand(), supplierRef: null });
+    const draft = await saveDraft(t.base)(danfeCommand());
 
     assert.equal(draft.ok, true);
+    assert.equal(t.stored.size, 2);
   });
 });
 
 describe('submitDraft — documento duplicado', () => {
   it('rascunho que virou duplicata de outro lançamento não é promovido', async () => {
     const t = setup();
-    const draft = await saveDraft({
-      repo: t.repo,
-      clock: CLOCK,
-      documentIdentityReader: noDuplicateDocuments,
-    })(danfeCommand());
+    const draft = await saveDraft(t.base)(danfeCommand());
     assert.ok(draft.ok);
     const stored = t.stored.get(draft.value.documentId);
     assert.ok(stored !== undefined);
@@ -219,30 +187,48 @@ describe('submitDraft — documento duplicado', () => {
         Promise.resolve(ok([{ ...stored, id: DocumentId.generate(), status: 'Open' as const }])),
     };
 
-    const submitted = await submitDraft({
-      repo: t.repo,
-      clock: CLOCK,
-      documentIdentityReader: otherLaunch,
-    })({ documentId: draft.value.documentId });
+    const submitted = await submitDraft({ ...t.base, documentIdentityReader: otherLaunch })({
+      documentId: draft.value.documentId,
+      expectedVersion: 0,
+    });
 
-    assert.deepEqual(submitted, { ok: false, error: 'document-duplicate-access-key' });
+    assert.deepEqual(submitted, {
+      ok: false,
+      error: { kind: 'plain', error: 'document-duplicate-access-key' },
+    });
+    assert.equal(t.stored.get(draft.value.documentId)?.status, 'Draft');
+  });
+
+  it('a checagem prévia cega (corrida) ainda esbarra na reserva do repositório', async () => {
+    const t = setup();
+    const draft = await saveDraft(t.base)(danfeCommand());
+    assert.ok(draft.ok);
+    const launched = await saveDocument({ ...t.base, documentIdentityReader: t.reader })(
+      danfeCommand(),
+    );
+    assert.equal(launched.ok, true);
+
+    const submitted = await submitDraft({
+      ...t.base,
+      documentIdentityReader: noDuplicateDocuments,
+    })({ documentId: draft.value.documentId, expectedVersion: 0 });
+
+    assert.deepEqual(submitted, {
+      ok: false,
+      error: { kind: 'plain', error: 'document-duplicate-access-key' },
+    });
     assert.equal(t.stored.get(draft.value.documentId)?.status, 'Draft');
   });
 
   it('rascunho sem duplicata é promovido normalmente', async () => {
     const t = setup();
-    const draft = await saveDraft({
-      repo: t.repo,
-      clock: CLOCK,
-      documentIdentityReader: t.reader,
-    })(danfeCommand());
+    const draft = await saveDraft(t.base)(danfeCommand());
     assert.ok(draft.ok);
 
-    const submitted = await submitDraft({
-      repo: t.repo,
-      clock: CLOCK,
-      documentIdentityReader: t.reader,
-    })({ documentId: draft.value.documentId });
+    const submitted = await submitDraft({ ...t.base, documentIdentityReader: t.reader })({
+      documentId: draft.value.documentId,
+      expectedVersion: 0,
+    });
 
     assert.equal(submitted.ok, true);
     assert.equal(t.stored.get(draft.value.documentId)?.status, 'Open');

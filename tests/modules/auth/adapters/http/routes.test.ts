@@ -2,6 +2,7 @@ import { describe, it, before } from 'node:test';
 import { strict as assert } from 'node:assert';
 
 import { buildApp } from '#src/shared/http/app.ts';
+import { err } from '#src/shared/primitives/result.ts';
 import { authHttpPlugin, buildAuthHttpDeps } from '#src/modules/auth/public-api/http.ts';
 
 const STRONG = 'Str0ng-Passphrase-2026!';
@@ -273,6 +274,84 @@ describe('AUTH-HTTP-ROUTES — forgot-password (BE-REC-003)', () => {
     assert.equal(res.statusCode, 400);
     assert.equal((res.json() as { error: { code: string } }).error.code, 'reset-token-invalid');
     await app.close();
+  });
+});
+
+describe('AUTH-HTTP-ROUTES — status declarado de todo erro', () => {
+  const makeAppWith = async (
+    override: (
+      deps: Awaited<ReturnType<typeof buildAuthHttpDeps>>,
+    ) => Awaited<ReturnType<typeof buildAuthHttpDeps>>,
+  ) => {
+    const deps = await buildAuthHttpDeps({ driver: 'memory' });
+    return buildApp({ routes: [authHttpPlugin(override(deps))] });
+  };
+
+  const errorOf = async (
+    app: Awaited<ReturnType<typeof makeAppWith>>,
+    url: string,
+    payload: Record<string, string>,
+    headers: Record<string, string> = {},
+  ) => {
+    const res = await app.inject({ method: 'POST', url, payload, headers });
+    await app.close();
+    return {
+      status: res.statusCode,
+      code: (res.json() as { error: { code: string } }).error.code,
+    };
+  };
+
+  it('logout com o repositório de refresh token fora do ar -> 503 internal', async () => {
+    const app = await makeAppWith((deps) => ({
+      ...deps,
+      revokeSession: () => Promise.resolve(err('refresh-token-repo-unavailable' as const)),
+    }));
+    assert.deepEqual(await errorOf(app, '/api/v2/auth/logout', { refreshToken: 'qualquer' }), {
+      status: 503,
+      code: 'internal',
+    });
+  });
+
+  it('revoke-all com o repositório de refresh token fora do ar -> 503 internal', async () => {
+    const app = await makeAppWith((deps) => ({
+      ...deps,
+      revokeAllSessionsForUser: () =>
+        Promise.resolve(err('refresh-token-repo-unavailable' as const)),
+    }));
+    await app.inject({
+      method: 'POST',
+      url: '/api/v2/auth/register',
+      payload: { email: EMAIL, password: STRONG },
+    });
+    const login = await app.inject({
+      method: 'POST',
+      url: '/api/v2/auth/login',
+      payload: { email: EMAIL, password: STRONG },
+    });
+    const { accessToken } = login.json() as { accessToken: string };
+    assert.deepEqual(
+      await errorOf(
+        app,
+        '/api/v2/auth/sessions/revoke-all',
+        {},
+        { authorization: `Bearer ${accessToken}` },
+      ),
+      { status: 503, code: 'internal' },
+    );
+  });
+
+  it('reset-password não revela se a conta do token existe: user-not-found -> 500 internal', async () => {
+    const app = await makeAppWith((deps) => ({
+      ...deps,
+      confirmPasswordReset: () => Promise.resolve(err('user-not-found' as const)),
+    }));
+    assert.deepEqual(
+      await errorOf(app, '/api/v2/auth/reset-password', {
+        token: 'qualquer',
+        newPassword: 'New-Str0ng-Phrase-2027!',
+      }),
+      { status: 500, code: 'internal' },
+    );
   });
 });
 

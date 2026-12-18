@@ -92,14 +92,47 @@ describe('checkPayoutReadiness — PIX exige a chave, e só ela (#945)', () => {
   });
 
   it('aceita todo tipo de chave que o emissor sabe traduzir', () => {
-    for (const keyType of ['phone', 'email', 'cpf', 'cnpj', 'random-key']) {
+    const keys = [
+      ['phone', '(85) 99999-8888'],
+      ['email', 'x'],
+      ['cpf', 'x'],
+      ['cnpj', 'x'],
+      ['random-key', 'x'],
+    ] as const;
+    for (const [keyType, key] of keys) {
       const r = checkPayoutReadiness(
         candidate({
           paymentMethod: 'PIX',
-          payee: target({ ...fullAccount(), pixKey: { keyType, key: 'x' } }),
+          payee: target({ ...fullAccount(), pixKey: { keyType, key } }),
         }),
       );
       assert.equal(r.status, whenDataIsGood('pix'), keyType);
+    }
+  });
+
+  it('recusa como malformada a chave de telefone que não é celular válido, antes de queimar o NSA', () => {
+    for (const key of ['8533334444', 'x', '(85) 9999-888', '(20) 99999-8888']) {
+      const r = checkPayoutReadiness(
+        candidate({
+          paymentMethod: 'PIX',
+          payee: target({ ...fullAccount(), pixKey: { keyType: 'phone', key } }),
+        }),
+      );
+      assert.equal(r.status, 'incomplete', key);
+      assert.equal(reasonFor(r, 'pix-key'), 'malformed', key);
+    }
+  });
+
+  it('recusa como malformada a chave com caractere fora do ASCII imprimível', () => {
+    for (const key of ['joão@exemplo.com', 'chave\taleatoria']) {
+      const r = checkPayoutReadiness(
+        candidate({
+          paymentMethod: 'PIX',
+          payee: target({ ...fullAccount(), pixKey: { keyType: 'email', key } }),
+        }),
+      );
+      assert.equal(r.status, 'incomplete', key);
+      assert.equal(reasonFor(r, 'pix-key'), 'malformed', key);
     }
   });
 

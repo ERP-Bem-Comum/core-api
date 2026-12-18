@@ -57,6 +57,20 @@ const paymentCentsOf = (line: string): number | null => {
 const NON_ASCII = /[^\x20-\x7E]/;
 const LOWERCASE = /[a-z]/;
 
+const PIX_KEY_INITIATIONS: ReadonlySet<string> = new Set(['01 ', '02 ', '03 ', '04 ']);
+const PIX_KEY_FROM = 128;
+const PIX_KEY_TO = 226;
+
+const isSegmentBPixKey = (line: string): boolean =>
+  recordType(line) === '3' && segment(line) === 'B' && PIX_KEY_INITIATIONS.has(at(line, 15, 17));
+
+const withoutPixKey = (line: string): string =>
+  isSegmentBPixKey(line)
+    ? line.slice(0, PIX_KEY_FROM - 1) +
+      ' '.repeat(PIX_KEY_TO - PIX_KEY_FROM + 1) +
+      line.slice(PIX_KEY_TO)
+    : line;
+
 interface OpenBatch {
   headerLine: number;
   detailCount: number;
@@ -92,7 +106,7 @@ export const inspectRemittanceFile = (content: string): readonly RemittanceDefec
       add(i + 1, 'non-ascii-character', `caractere não-ASCII na posição ${String(nonAscii + 1)}`);
     }
 
-    const lower = line.search(LOWERCASE);
+    const lower = withoutPixKey(line).search(LOWERCASE);
     if (lower !== -1) {
       add(i + 1, 'lowercase-character', `minúscula na posição ${String(lower + 1)}`);
     }

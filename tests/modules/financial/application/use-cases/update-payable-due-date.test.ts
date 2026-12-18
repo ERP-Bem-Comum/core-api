@@ -69,7 +69,7 @@ const makeRepo = (): Repos => {
 };
 const seedOpen = async (repo: DocumentRepository) => {
   const c = createdNfse();
-  await repo.save({ document: c.document, payables: c.payables }, []);
+  await repo.create({ document: c.document, payables: c.payables }, []);
   return c.document.id;
 };
 const iso = (d: Date): string => d.toISOString();

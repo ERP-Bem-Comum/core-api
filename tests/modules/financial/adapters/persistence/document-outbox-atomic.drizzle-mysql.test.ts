@@ -84,10 +84,9 @@ if (!process.env['MYSQL_INTEGRATION']) {
       const out = build('NFS-OUTBOX-OK');
       const id = out.document.id as unknown as string;
 
-      const saved = await repo.save(
+      const saved = await repo.create(
         { document: out.document, payables: out.payables },
         [],
-        undefined,
         out.events,
       );
       assert.equal(isOk(saved), true, 'save deve suceder');
@@ -107,10 +106,9 @@ if (!process.env['MYSQL_INTEGRATION']) {
         documentId: out.document.id,
       } as unknown as DocumentEvent;
 
-      const saved = await repo.save(
+      const saved = await repo.create(
         { document: out.document, payables: out.payables },
         [],
-        undefined,
         [badEvent],
       );
       assert.equal(saved.ok, false, 'save deve falhar (outbox rejeitado)');

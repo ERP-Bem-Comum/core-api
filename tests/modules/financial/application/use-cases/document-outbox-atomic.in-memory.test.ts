@@ -100,7 +100,7 @@ describe('financial/application — atomicidade documento+outbox (in-memory)', (
   it('CA3: falha no outbox durante cancelDocument (delete) preserva o documento', async () => {
     const repo = createInMemoryDocumentRepository(undefined, undefined, failingOutbox);
     const c = createdNfse();
-    const seeded = await repo.save({ document: c.document, payables: c.payables }, []);
+    const seeded = await repo.create({ document: c.document, payables: c.payables }, []);
     assert.equal(seeded.ok, true);
 
     const result = await cancelDocument({ repo })({

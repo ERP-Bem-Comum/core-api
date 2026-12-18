@@ -82,7 +82,7 @@ const pixFromRow = (
   row: Readonly<ActRow>,
 ): Result<PixKey | null, 'act-mapper-invalid-payment-target'> => {
   if (row.pixKey === null) return ok(null);
-  const r = PaymentTarget.createPixKey({ keyType: row.pixKeyType ?? '', key: row.pixKey });
+  const r = PaymentTarget.rehydratePixKey({ keyType: row.pixKeyType ?? '', key: row.pixKey });
   return r.ok ? { ok: true, value: r.value } : err('act-mapper-invalid-payment-target');
 };
 

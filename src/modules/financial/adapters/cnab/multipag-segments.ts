@@ -204,6 +204,8 @@ const isPixInitiation = (raw: string): boolean =>
 
 const PIX_KEY_WIDTH = PIX_KEY_MAX_WIDTH;
 
+const PRINTABLE_ASCII = /^[\x20-\x7E]+$/;
+
 const PIX_ISPB_ZEROS = '00000000';
 
 export const segmentBPix = (input: SegmentBPixInput): Result<string, CnabSegmentError> => {
@@ -212,7 +214,9 @@ export const segmentBPix = (input: SegmentBPixInput): Result<string, CnabSegment
   if (!isPixInitiation(input.initiation)) return err('numeric-field-invalid');
 
   const key = input.pixKey.trim();
-  if (key === '' || key.length > PIX_KEY_WIDTH) return err('pix-key-unrepresentable');
+  if (key === '' || key.length > PIX_KEY_WIDTH || !PRINTABLE_ASCII.test(key)) {
+    return err('pix-key-unrepresentable');
+  }
 
   return joinFields([
     num(input.bankCode, 3),
@@ -225,7 +229,7 @@ export const segmentBPix = (input: SegmentBPixInput): Result<string, CnabSegment
     inscription(p.document, 14),
     blanks(35),
     blanks(60),
-    text(key, PIX_KEY_WIDTH),
+    ok(key.padEnd(PIX_KEY_WIDTH, ' ')),
     num(0, 6),
     digits(PIX_ISPB_ZEROS, 8),
   ]);

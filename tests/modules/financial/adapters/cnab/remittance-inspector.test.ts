@@ -245,6 +245,42 @@ describe('Inspetor — arquivo de vários lotes (#711, CA6)', () => {
     assert.match(found[0]?.detail ?? '', /posição 44/);
   });
 
+  const pixFile = (pixKey: string): string => {
+    const r = buildRemittanceFile({
+      cedente: CEDENTE,
+      bankName: 'BRADESCO',
+      nsa: 7,
+      generatedAt: new Date(Date.UTC(2026, 7, 10, 14, 5, 9)),
+      payments: [
+        {
+          route: 'pix' as const,
+          payee: { name: 'FORNECEDOR PIX', documentType: '2', document: '98765432000111' },
+          pixKey,
+          pixKeyType: 'random-key',
+          paymentDate: new Date(Date.UTC(2026, 7, 12)),
+          valueCents: 1000,
+        },
+      ],
+    });
+    assert.ok(isOk(r));
+    return r.value.content;
+  };
+
+  it('não acusa minúscula na chave do Segmento B Pix (128-226), que vai como foi cadastrada', () => {
+    assert.ok(
+      !codes(pixFile('1a2b3c4d-0000-4000-8000-00000000abcd')).includes('lowercase-character'),
+    );
+  });
+
+  it('acusa minúscula no Segmento B Pix fora da chave', () => {
+    const file = pixFile('00000000-0000-4000-8000-000000000000');
+    assert.ok(codes(patch(file, 3, 68, 'abc')).includes('lowercase-character'));
+  });
+
+  it('acusa minúscula nas posições 128-226 de Segmento B que não é Pix', () => {
+    assert.ok(codes(patch(validFile(1), 3, 128, 'abc')).includes('lowercase-character'));
+  });
+
   it('não acusa ASCII nem caixa no arquivo bem formado', () => {
     const found = codes(validFile(2));
 

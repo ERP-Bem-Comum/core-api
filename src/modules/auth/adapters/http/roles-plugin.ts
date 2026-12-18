@@ -34,6 +34,7 @@ import {
   userPermissionsResponseSchema,
   userRoleParamSchema,
 } from './roles-schemas.ts';
+import { AUTH_ERROR_STATUS } from './error-status.ts';
 
 export type RolesHttpDeps = Readonly<{
   /** Use cases ja instanciados pela composition — nao re-instanciar aqui. */
@@ -267,6 +268,7 @@ const rolesRoutes =
         return sendResult(reply, shaped, {
           ok: 200,
           errors: {
+            ...AUTH_ERROR_STATUS,
             forbidden: 403,
             'user-not-found': 404,
             'role-not-found': 404,
@@ -309,6 +311,7 @@ const rolesRoutes =
         return sendResult(reply, shaped, {
           ok: 200,
           errors: {
+            ...AUTH_ERROR_STATUS,
             forbidden: 403,
             'user-not-found': 404,
             'user-disabled': 422,

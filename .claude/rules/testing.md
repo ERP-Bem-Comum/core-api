@@ -24,7 +24,7 @@ Runner: o test runner nativo do Node, executando `.ts` direto, sem flag de type 
 | `.test.ts` | **sim** | o teste |
 | `.suite.ts` · `.contract.ts` | não, por desenho | suíte parametrizada: exporta `(makeImpl) => void`, que o adapter consome dentro do próprio `describe()` |
 | `.e2e.pl` | **não** | smoke caixa-preta contra servidor real, em Perl e só HTTP, por `pnpm run test:e2e:*`; vive só em `tests/e2e/` |
-| `.md` · `.log` | não | cenário BDD e artefato forense, em `tests/bdd/` e `tests/reports/` |
+| `.md` · `.feature` · `.log` | não | cenário BDD (prosa ou Gherkin) e artefato forense, em `tests/bdd/` e `tests/reports/`; o `.feature` espelha o caminho do código que especifica |
 
 Um e2e escrito esperando que o gate o execute fica sem cobertura e sem aviso; `tests/cleanup/test-discovery.test.ts` exige que todo `.e2e.pl` seja rodado por um orquestrador.
 

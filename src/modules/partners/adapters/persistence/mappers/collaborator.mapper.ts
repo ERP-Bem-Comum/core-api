@@ -112,7 +112,7 @@ const pixFromRow = (
   row: Readonly<CollaboratorRow>,
 ): Result<PixKey | null, 'collaborator-mapper-invalid-payment-target'> => {
   if (row.pixKey === null) return ok(null);
-  const r = PaymentTarget.createPixKey({ keyType: row.pixKeyType ?? '', key: row.pixKey });
+  const r = PaymentTarget.rehydratePixKey({ keyType: row.pixKeyType ?? '', key: row.pixKey });
   return r.ok ? { ok: true, value: r.value } : err('collaborator-mapper-invalid-payment-target');
 };
 

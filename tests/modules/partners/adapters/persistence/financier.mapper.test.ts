@@ -91,6 +91,11 @@ describe('financier.mapper — financierFromRow', () => {
     }
   });
 
+  it('reconstrói com a chave de telefone gravada antes da régua de entrada, sem convertê-la', () => {
+    const r = financierFromRow({ ...baseRow, pixKeyType: 'phone', pixKey: '(85) 3333-4444' });
+    assert.deepEqual(r.ok ? r.value.pixKey : r.error, { keyType: 'phone', key: '(85) 3333-4444' });
+  });
+
   it('rejeita id inválido', () => {
     const r = financierFromRow({ ...baseRow, id: 'not-a-uuid' });
     assert.equal(isErr(r), true);

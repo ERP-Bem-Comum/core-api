@@ -54,7 +54,10 @@ if (!process.env['MYSQL_INTEGRATION']) {
       }),
     );
     const repo = createDrizzleDocumentRepository(handle);
-    const saved = await repo.save({ document: approved.document, payables: approved.payables }, []);
+    const saved = await repo.create(
+      { document: approved.document, payables: approved.payables },
+      [],
+    );
     assert.equal(saved.ok, true, JSON.stringify(saved));
     return String(approved.payables.parent.id);
   };
