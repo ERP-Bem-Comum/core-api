@@ -4,28 +4,34 @@ import { strict as assert } from 'node:assert';
 import Fastify from 'fastify';
 
 import { ok, err } from '#src/shared/primitives/result.ts';
-import type { HttpGuards } from '#src/shared/http/auth-guards.ts';
+import type { AuthContext, HttpGuards } from '#src/shared/http/auth-guards.ts';
 import { authContextOf, toFastifyGuards } from '#src/shared/http/fastify-guards.ts';
 import { request } from '#tests/support/http-client.ts';
 
 const USER = '11111111-1111-4111-8111-111111111111';
 
 const wiredPermissions: string[] = [];
+const issuedContexts = new WeakSet<AuthContext>();
+const checkedContexts: AuthContext[] = [];
 
 const guards: HttpGuards = {
-  authenticate: (authorization) =>
-    Promise.resolve(
-      authorization === 'Bearer good' || authorization === 'Bearer reader'
-        ? ok({ userId: USER })
-        : err('unauthenticated'),
-    ),
+  authenticate: (authorization) => {
+    if (authorization !== 'Bearer good' && authorization !== 'Bearer reader') {
+      return Promise.resolve(err('unauthenticated'));
+    }
+    const ctx: AuthContext = { userId: USER };
+    issuedContexts.add(ctx);
+    return Promise.resolve(ok(ctx));
+  },
   requirePermission: (permissionName) => {
     wiredPermissions.push(permissionName);
     if (permissionName === 'ghost:read') return () => Promise.resolve(err('unauthenticated'));
-    return (ctx) =>
-      Promise.resolve(
+    return (ctx) => {
+      checkedContexts.push(ctx);
+      return Promise.resolve(
         ctx.userId === USER && permissionName === 'doc:read' ? ok(undefined) : err('forbidden'),
       );
+    };
   },
   hasPermission: (ctx, permissionName) =>
     Promise.resolve(ctx.userId === USER && permissionName === 'doc:read'),
@@ -86,6 +92,13 @@ describe('toFastifyGuards', () => {
     const body = res.json() as ErrBody;
     assert.equal(body.error.code, 'forbidden');
     assert.equal(body.error.message, 'Forbidden');
+  });
+
+  it('authorize recebe o mesmo AuthContext que o authenticate devolveu', async () => {
+    checkedContexts.length = 0;
+    await request(app).get('/read', { token: 'reader' });
+    assert.equal(checkedContexts.length, 1);
+    assert.ok(issuedContexts.has(checkedContexts[0]!));
   });
 
   it('authorize responde 401 quando a checagem não reconhece mais o usuário', async () => {

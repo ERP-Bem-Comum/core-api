@@ -33,14 +33,17 @@ const deny = (req: FastifyRequest, reply: FastifyReply, failure: GuardFailure): 
   return reply.code(status).send(toErrorEnvelope(code, message, currentCorrelationId() ?? req.id));
 };
 
+const contexts = new WeakMap<FastifyRequest, AuthContext>();
+
 /**
- * Contexto de autenticação da requisição que passou pelo `requireAuth`.
+ * Contexto de autenticação da requisição: o mesmo objeto que o `authenticate` devolveu.
  *
  * @param req - requisição Fastify autenticada
  * @returns o {@link AuthContext} da requisição
  * @see tests/shared/http/fastify-guards.test.ts
  */
-export const authContextOf = (req: FastifyRequest): AuthContext => ({ userId: req.userId });
+export const authContextOf = (req: FastifyRequest): AuthContext =>
+  contexts.get(req) ?? { userId: req.userId };
 
 /**
  * `preHandler` que autentica a requisição pelo cabeçalho `Authorization`.
@@ -54,6 +57,7 @@ export const fastifyRequireAuth =
   async (req, reply) => {
     const result = await authenticate(req.headers.authorization);
     if (!result.ok) return deny(req, reply, result.error);
+    contexts.set(req, result.value);
     req.userId = result.value.userId;
     return undefined;
   };
