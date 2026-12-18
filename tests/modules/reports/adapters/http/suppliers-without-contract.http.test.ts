@@ -1,6 +1,6 @@
 import { describe, it, before, after } from 'node:test';
 import { strict as assert } from 'node:assert';
-import type { preHandlerAsyncHookHandler, LightMyRequestResponse } from 'fastify';
+import type { preHandlerAsyncHookHandler } from 'fastify';
 
 import { ok } from '#src/shared/primitives/result.ts';
 import { buildApp } from '#src/shared/http/app.ts';
@@ -11,6 +11,7 @@ import type {
   SuppliersWithoutContractFilter,
 } from '#src/modules/reports/application/ports/suppliers-without-contract-read.ts';
 
+import { request, type HttpTestResponse } from '#tests/support/http-client.ts';
 const PLAN_A = 'aa111111-1111-4111-8111-111111111111';
 const LABEL_A = 'Cenário Base 2026';
 
@@ -85,17 +86,13 @@ after(async () => {
   await handle.teardown();
 });
 
-const get = (perm: string, query = ''): Promise<LightMyRequestResponse> =>
-  handle.app.inject({
-    method: 'GET',
-    url: `/api/v2/reports/suppliers-without-contract${query}`,
-    headers: { authorization: `Bearer ${perm}` },
-  });
+const get = (perm: string, query = ''): Promise<HttpTestResponse> =>
+  request(handle.app).get(`/api/v2/reports/suppliers-without-contract${query}`, { token: perm });
 
 describe('reports/http — GET /reports/suppliers-without-contract (REP-2 · #240)', () => {
   it('CA1: 200 com quebra por fornecedor×plano; rótulo do plano costurado (#694)', async () => {
     const res = await get(READER);
-    assert.equal(res.statusCode, 200, res.body);
+    assert.equal(res.status, 200, res.text);
     const body = res.json() as {
       suppliers: (SupplierWithoutContract & { budgetPlanName: string | null })[];
     };
@@ -114,7 +111,7 @@ describe('reports/http — GET /reports/suppliers-without-contract (REP-2 · #24
 
   it('CA2: RBAC — sem fiscal-document:read → 403', async () => {
     const res = await get(NO_PERM);
-    assert.equal(res.statusCode, 403, res.body);
+    assert.equal(res.status, 403, res.text);
   });
 
   it('CA3: contrato de saída fechado (6 colunas por item, #694)', async () => {
@@ -141,7 +138,7 @@ describe('reports/http — GET /reports/suppliers-without-contract (REP-2 · #24
       READER,
       `?programId=${PROGRAM}&budgetPlanId=${BUDGET}&categoryId=${CATEGORY}&dueFrom=2026-07-01&dueTo=2026-09-01`,
     );
-    assert.equal(res.statusCode, 200, res.body);
+    assert.equal(res.status, 200, res.text);
     assert.equal(lastFilter?.programRef, PROGRAM);
     assert.equal(lastFilter?.budgetPlanRef, BUDGET);
     assert.equal(lastFilter?.categoryRef, CATEGORY);

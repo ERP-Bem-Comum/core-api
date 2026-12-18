@@ -1,6 +1,6 @@
 import { describe, it, before, after } from 'node:test';
 import { strict as assert } from 'node:assert';
-import type { preHandlerAsyncHookHandler, LightMyRequestResponse } from 'fastify';
+import type { preHandlerAsyncHookHandler } from 'fastify';
 
 import { ok } from '#src/shared/primitives/result.ts';
 import { buildApp } from '#src/shared/http/app.ts';
@@ -11,6 +11,7 @@ import type {
   AnalysisFilter,
 } from '#src/modules/reports/application/ports/analysis-read.ts';
 
+import { request, type HttpTestResponse } from '#tests/support/http-client.ts';
 const READER = 'fiscal-document:read';
 const NO_PERM = 'reconciliation:read';
 const TEST_USER_ID = '99999999-9999-4999-8999-999999999999';
@@ -105,8 +106,8 @@ after(async () => {
   await handle.teardown();
 });
 
-const get = (url: string, perm: string): Promise<LightMyRequestResponse> =>
-  handle.app.inject({ method: 'GET', url, headers: { authorization: `Bearer ${perm}` } });
+const get = (url: string, perm: string): Promise<HttpTestResponse> =>
+  request(handle.app).get(url, { token: perm });
 
 const PAYABLES = '/api/v2/reports/analysis/payables?dueStart=2026-07-01&dueEnd=2026-09-01';
 const CHART = '/api/v2/reports/analysis/chart?dueStart=2026-07-01&dueEnd=2026-09-01';
@@ -133,7 +134,7 @@ const byMonth = (x: readonly (string | number)[], y: readonly (string | number)[
 describe('reports/http — analysis (REP-3 · #446 — raiz = Plano Orçamentário)', () => {
   it('CA1: analysis/payables → AnalysisReport aninhado por Plano Orçamentário', async () => {
     const res = await get(PAYABLES, READER);
-    assert.equal(res.statusCode, 200, res.body);
+    assert.equal(res.status, 200, res.text);
     const body = res.json() as AnalysisReport;
     assert.equal(body.totalValueOfPeriod, 200000, '100000+50000+30000+20000');
     assert.equal(body.data.length, 3, 'plano A + plano B + sem-plano');
@@ -175,9 +176,9 @@ describe('reports/http — analysis (REP-3 · #446 — raiz = Plano Orçamentár
   });
 
   it('CA2: RBAC 403 sem permissão + 400 sem dueStart/dueEnd', async () => {
-    assert.equal((await get(PAYABLES, NO_PERM)).statusCode, 403);
+    assert.equal((await get(PAYABLES, NO_PERM)).status, 403);
     const bad = await get('/api/v2/reports/analysis/payables', READER);
-    assert.equal(bad.statusCode, 400, bad.body);
+    assert.equal(bad.status, 400, bad.text);
   });
 
   it('#682: aceita programId/accountId/categoryId/subCategoryId (sem 400) e mapeia para o filtro', async () => {
@@ -189,7 +190,7 @@ describe('reports/http — analysis (REP-3 · #446 — raiz = Plano Orçamentár
       `${PAYABLES}&programId=${PROGRAM}&accountId=${ACCOUNT}&categoryId=${CATEGORY}&subCategoryId=${SUBCATEGORY}`,
       READER,
     );
-    assert.equal(res.statusCode, 200, res.body);
+    assert.equal(res.status, 200, res.text);
     assert.equal(lastFilter?.programRef, PROGRAM);
     assert.equal(lastFilter?.debitAccountRef, ACCOUNT);
     assert.equal(lastFilter?.categoryRef, CATEGORY);
@@ -198,13 +199,13 @@ describe('reports/http — analysis (REP-3 · #446 — raiz = Plano Orçamentár
 
   it('#682: chart também aceita os filtros de servidor (mesmo schema)', async () => {
     const res = await get(`${CHART}&categoryId=ee333333-3333-4333-8333-333333333333`, READER);
-    assert.equal(res.statusCode, 200, res.body);
+    assert.equal(res.status, 200, res.text);
     assert.equal(lastFilter?.categoryRef, 'ee333333-3333-4333-8333-333333333333');
   });
 
   it('CA3: analysis/chart → [{id,name,total}] por Plano Orçamentário', async () => {
     const res = await get(CHART, READER);
-    assert.equal(res.statusCode, 200, res.body);
+    assert.equal(res.status, 200, res.text);
     const body = res.json() as { id: string | null; name: string | null; total: number }[];
     assert.equal(body.length, 3);
     const a = body.find((c) => c.id === PLAN_A)!;

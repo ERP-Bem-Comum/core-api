@@ -1,6 +1,6 @@
 import { describe, it, before, after } from 'node:test';
 import { strict as assert } from 'node:assert';
-import type { preHandlerAsyncHookHandler, LightMyRequestResponse } from 'fastify';
+import type { preHandlerAsyncHookHandler } from 'fastify';
 
 import { ok, err } from '#src/shared/primitives/result.ts';
 import { buildApp } from '#src/shared/http/app.ts';
@@ -9,6 +9,7 @@ import { buildReportsHttpDeps, reportsHttpPlugin } from '#src/modules/reports/pu
 import type { DashboardRealizedChart } from '#src/modules/reports/application/ports/dashboard-realized-read.ts';
 import { FINANCIAL_PERMISSION } from '#src/modules/financial/public-api/permissions.ts';
 
+import { request, type HttpTestResponse } from '#tests/support/http-client.ts';
 const REF_READ = FINANCIAL_PERMISSION.referenceRead;
 const OTHER = 'collaborator:read';
 const PLAN = '10000000-0000-4000-8000-000000000001';
@@ -75,15 +76,15 @@ after(async () => {
   await broken.teardown();
 });
 
-const get = (handle: AppHandle, url: string, perms: string): Promise<LightMyRequestResponse> =>
-  handle.app.inject({ method: 'GET', url, headers: { authorization: `Bearer ${perms}` } });
+const get = (handle: AppHandle, url: string, perms: string): Promise<HttpTestResponse> =>
+  request(handle.app).get(url, { token: perms });
 
 const base = `/api/v2/reports/dashboard/realized`;
 
 describe('reports/http - GET /reports/dashboard/realized (shape)', () => {
   it('200 com { budgetPlanId, year, chart:[12] } sob reference:read', async () => {
     const res = await get(happy, `${base}?budgetPlanId=${PLAN}&year=2026`, REF_READ);
-    assert.equal(res.statusCode, 200, res.body);
+    assert.equal(res.status, 200, res.text);
     const body = res.json() as DashboardRealizedChart;
     assert.deepEqual(Object.keys(body).sort(), ['budgetPlanId', 'chart', 'year']);
     assert.equal(body.budgetPlanId, PLAN);
@@ -112,45 +113,45 @@ describe('reports/http - GET /reports/dashboard/realized (shape)', () => {
 describe('reports/http - GET /reports/dashboard/realized (validacao Zod strict)', () => {
   it('sem budgetPlanId -> 400', async () => {
     const res = await get(happy, `${base}?year=2026`, REF_READ);
-    assert.equal(res.statusCode, 400, res.body);
+    assert.equal(res.status, 400, res.text);
   });
 
   it('budgetPlanId nao-uuid -> 400', async () => {
     const res = await get(happy, `${base}?budgetPlanId=not-a-uuid&year=2026`, REF_READ);
-    assert.equal(res.statusCode, 400, res.body);
+    assert.equal(res.status, 400, res.text);
   });
 
   it('sem year -> 400', async () => {
     const res = await get(happy, `${base}?budgetPlanId=${PLAN}`, REF_READ);
-    assert.equal(res.statusCode, 400, res.body);
+    assert.equal(res.status, 400, res.text);
   });
 
   it('year nao-inteiro -> 400', async () => {
     const res = await get(happy, `${base}?budgetPlanId=${PLAN}&year=abc`, REF_READ);
-    assert.equal(res.statusCode, 400, res.body);
+    assert.equal(res.status, 400, res.text);
   });
 
   it('parametro desconhecido -> 400 (querystring .strict())', async () => {
     const res = await get(happy, `${base}?budgetPlanId=${PLAN}&year=2026&foo=bar`, REF_READ);
-    assert.equal(res.statusCode, 400, res.body);
+    assert.equal(res.status, 400, res.text);
   });
 });
 
 describe('reports/http - GET /reports/dashboard/realized (gate reference:read)', () => {
   it('sem reference:read -> 403', async () => {
     const res = await get(happy, `${base}?budgetPlanId=${PLAN}&year=2026`, OTHER);
-    assert.equal(res.statusCode, 403, res.body);
+    assert.equal(res.status, 403, res.text);
   });
 
   it('com reference:read -> 200', async () => {
     const res = await get(happy, `${base}?budgetPlanId=${PLAN}&year=2026`, REF_READ);
-    assert.equal(res.statusCode, 200, res.body);
+    assert.equal(res.status, 200, res.text);
   });
 });
 
 describe('reports/http - GET /reports/dashboard/realized (fail-closed)', () => {
   it('fonte indisponivel -> 503', async () => {
     const res = await get(broken, `${base}?budgetPlanId=${PLAN}&year=2026`, REF_READ);
-    assert.equal(res.statusCode, 503, res.body);
+    assert.equal(res.status, 503, res.text);
   });
 });

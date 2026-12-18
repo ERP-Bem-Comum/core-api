@@ -1,6 +1,6 @@
 import { describe, it, before, after } from 'node:test';
 import { strict as assert } from 'node:assert';
-import type { preHandlerAsyncHookHandler, LightMyRequestResponse } from 'fastify';
+import type { preHandlerAsyncHookHandler } from 'fastify';
 
 import { ok } from '#src/shared/primitives/result.ts';
 import { buildApp } from '#src/shared/http/app.ts';
@@ -11,6 +11,7 @@ import type {
   CashflowChartRow,
 } from '#src/modules/reports/application/ports/cashflow-read.ts';
 
+import { request, type HttpTestResponse } from '#tests/support/http-client.ts';
 const READER = 'fiscal-document:read';
 const NO_PERM = 'reconciliation:read';
 const TEST_USER_ID = '99999999-9999-4999-8999-999999999999';
@@ -86,12 +87,8 @@ after(async () => {
   await handle.teardown();
 });
 
-const get = (perm: string, query = ''): Promise<LightMyRequestResponse> =>
-  handle.app.inject({
-    method: 'GET',
-    url: `/api/v2/reports/cashflow/chart${query}`,
-    headers: { authorization: `Bearer ${perm}` },
-  });
+const get = (perm: string, query = ''): Promise<HttpTestResponse> =>
+  request(handle.app).get(`/api/v2/reports/cashflow/chart${query}`, { token: perm });
 
 const U = {
   program: 'a0000000-0000-4000-8000-00000000a001',
@@ -106,7 +103,7 @@ const U = {
 describe('reports/http — GET /reports/cashflow/chart (REP · #590 · Slice B)', () => {
   it('CA1: 200 com array de linhas datadas (shape legado + Installments_dueDate)', async () => {
     const res = await get(READER);
-    assert.equal(res.statusCode, 200, res.body);
+    assert.equal(res.status, 200, res.text);
     const body = res.json() as Record<string, unknown>[];
     assert.equal(Array.isArray(body), true);
     assert.equal(body.length, 3);
@@ -126,7 +123,7 @@ describe('reports/http — GET /reports/cashflow/chart (REP · #590 · Slice B)'
 
   it('CA2: RBAC — sem fiscal-document:read → 403', async () => {
     const res = await get(NO_PERM);
-    assert.equal(res.statusCode, 403, res.body);
+    assert.equal(res.status, 403, res.text);
   });
 
   it('CA3: contrato de saída legado fechado (7 colunas por linha, com o mês)', async () => {
@@ -159,7 +156,7 @@ describe('reports/http — GET /reports/cashflow/chart (REP · #590 · Slice B)'
       `&entityId=${U.entity}` +
       `&status=Reconciled`;
     const res = await get(READER, query);
-    assert.equal(res.statusCode, 200, res.body);
+    assert.equal(res.status, 200, res.text);
     assert.deepEqual(lastFilter, {
       programRef: U.program,
       budgetPlanRef: U.budgetPlan,
@@ -177,19 +174,19 @@ describe('reports/http — GET /reports/cashflow/chart (REP · #590 · Slice B)'
   it('CA5: sem query → filtro vazio (nenhuma chave)', async () => {
     lastFilter = undefined;
     const res = await get(READER);
-    assert.equal(res.statusCode, 200, res.body);
+    assert.equal(res.status, 200, res.text);
     assert.deepEqual(lastFilter, {});
   });
 
   it('CA6: status fora dos 6 (Draft/Refused/lixo) → 400', async () => {
     for (const status of ['Draft', 'Refused', 'Nope']) {
       const res = await get(READER, `?status=${status}`);
-      assert.equal(res.statusCode, 400, `${status}: ${res.body}`);
+      assert.equal(res.status, 400, `${status}: ${res.text}`);
     }
   });
 
   it('CA7: ref malformada / data inválida → 400', async () => {
-    assert.equal((await get(READER, '?categoryId=not-a-uuid')).statusCode, 400);
-    assert.equal((await get(READER, '?dueFrom=2026-13-99')).statusCode, 400);
+    assert.equal((await get(READER, '?categoryId=not-a-uuid')).status, 400);
+    assert.equal((await get(READER, '?dueFrom=2026-13-99')).status, 400);
   });
 });

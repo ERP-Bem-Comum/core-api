@@ -1,6 +1,6 @@
 import { describe, it, before, after } from 'node:test';
 import { strict as assert } from 'node:assert';
-import type { preHandlerAsyncHookHandler, LightMyRequestResponse, FastifyRequest } from 'fastify';
+import type { preHandlerAsyncHookHandler, FastifyRequest } from 'fastify';
 
 import { ok } from '#src/shared/primitives/result.ts';
 import { buildApp } from '#src/shared/http/app.ts';
@@ -14,6 +14,7 @@ import type {
   GeneralReportRow,
 } from '#src/modules/reports/application/ports/general-report-read.ts';
 
+import { request, type HttpTestResponse } from '#tests/support/http-client.ts';
 const READER = 'fiscal-document:read';
 const NO_PERM = 'reconciliation:read';
 const TEST_USER_ID = '99999999-9999-4999-8999-999999999999';
@@ -115,12 +116,8 @@ after(async () => {
   await handle.teardown();
 });
 
-const get = (perm: string, query = ''): Promise<LightMyRequestResponse> =>
-  handle.app.inject({
-    method: 'GET',
-    url: `/api/v2/reports/generalReport${query}`,
-    headers: { authorization: `Bearer ${perm}` },
-  });
+const get = (perm: string, query = ''): Promise<HttpTestResponse> =>
+  request(handle.app).get(`/api/v2/reports/generalReport${query}`, { token: perm });
 
 const U = {
   program: 'a0000000-0000-4000-8000-00000000a001',
@@ -135,7 +132,7 @@ const U = {
 describe('reports/http — GET /reports/generalReport (REP-6 · #442 · Slice A)', () => {
   it('CA1: 200 com página { items, page, pageSize, total }', async () => {
     const res = await get(READER);
-    assert.equal(res.statusCode, 200, res.body);
+    assert.equal(res.status, 200, res.text);
     const body = res.json() as {
       items: GeneralReportRow[];
       page: number;
@@ -150,7 +147,7 @@ describe('reports/http — GET /reports/generalReport (REP-6 · #442 · Slice A)
 
   it('CA2: RBAC — sem fiscal-document:read → 403', async () => {
     const res = await get(NO_PERM);
-    assert.equal(res.statusCode, 403, res.body);
+    assert.equal(res.status, 403, res.text);
   });
 
   it('CA3: tipo sempre a-pagar; code = document_number; status exibido; shape A+B+C+D+status (22 chaves)', async () => {
@@ -195,7 +192,7 @@ describe('reports/http — GET /reports/generalReport (REP-6 · #442 · Slice A)
   it('CA4: page/limit da querystring viram a paginação repassada ao reader', async () => {
     lastPagination = undefined;
     const res = await get(READER, '?page=3&limit=10');
-    assert.equal(res.statusCode, 200, res.body);
+    assert.equal(res.status, 200, res.text);
     assert.deepEqual(lastPagination, { page: 3, limit: 10 });
     const body = res.json() as { page: number; pageSize: number };
     assert.equal(body.page, 3);
@@ -205,7 +202,7 @@ describe('reports/http — GET /reports/generalReport (REP-6 · #442 · Slice A)
   it('CA4b: sem page/limit → defaults (page 1, limit 50)', async () => {
     lastPagination = undefined;
     const res = await get(READER);
-    assert.equal(res.statusCode, 200, res.body);
+    assert.equal(res.status, 200, res.text);
     assert.deepEqual(lastPagination, { page: 1, limit: 50 });
   });
 
@@ -222,7 +219,7 @@ describe('reports/http — GET /reports/generalReport (REP-6 · #442 · Slice A)
       `&entityId=${U.entity}` +
       `&status=Reconciled`;
     const res = await get(READER, query);
-    assert.equal(res.statusCode, 200, res.body);
+    assert.equal(res.status, 200, res.text);
     assert.deepEqual(lastFilter, {
       programRef: U.program,
       budgetPlanRef: U.budgetPlan,
@@ -243,7 +240,7 @@ describe('reports/http — GET /reports/generalReport (REP-6 · #442 · Slice A)
       READER,
       `?entityId=${U.entity}&status=Paid&search=nota&order=dueDate:asc`,
     );
-    assert.equal(res.statusCode, 200, res.body);
+    assert.equal(res.status, 200, res.text);
     assert.deepEqual(lastFilter, {
       supplierRef: U.entity,
       status: 'Paid',
@@ -262,32 +259,32 @@ describe('reports/http — GET /reports/generalReport (REP-6 · #442 · Slice A)
       'Reconciled',
     ]) {
       const res = await get(READER, `?status=${status}`);
-      assert.equal(res.statusCode, 200, `${status}: ${res.body}`);
+      assert.equal(res.status, 200, `${status}: ${res.text}`);
     }
   });
 
   it('CA8: status fora dos 6 (Draft/Refused/lixo) → 400', async () => {
     for (const status of ['Draft', 'Refused', 'Nope']) {
       const res = await get(READER, `?status=${status}`);
-      assert.equal(res.statusCode, 400, `${status}: ${res.body}`);
+      assert.equal(res.status, 400, `${status}: ${res.text}`);
     }
   });
 
   it('CA9: ref malformada (uuid inválido) → 400', async () => {
     const res = await get(READER, '?entityId=not-a-uuid');
-    assert.equal(res.statusCode, 400, res.body);
+    assert.equal(res.status, 400, res.text);
   });
 
   it('CA10: data malformada em dueFrom → 400', async () => {
     const res = await get(READER, '?dueFrom=2026-13-99');
-    assert.equal(res.statusCode, 400, res.body);
+    assert.equal(res.status, 400, res.text);
   });
 
   it('CA11: columns CSV válido é aceito; token fora do catálogo → 400', async () => {
     const okRes = await get(READER, '?columns=code,dueDate,value,financier');
-    assert.equal(okRes.statusCode, 200, okRes.body);
+    assert.equal(okRes.status, 200, okRes.text);
     const badRes = await get(READER, '?columns=code,unknownColumn');
-    assert.equal(badRes.statusCode, 400, badRes.body);
+    assert.equal(badRes.status, 400, badRes.text);
   });
 });
 
@@ -345,12 +342,10 @@ describe('reports/http — GET /reports/generalReport (REP-6 · #442 · Slice B:
   });
 
   it('shape de 22 chaves + preenchimento por kind (financier/collaborator/supplier)', async () => {
-    const res = await kindHandle.app.inject({
-      method: 'GET',
-      url: '/api/v2/reports/generalReport',
-      headers: { authorization: `Bearer ${READER}` },
+    const res = await request(kindHandle.app).get('/api/v2/reports/generalReport', {
+      token: READER,
     });
-    assert.equal(res.statusCode, 200, res.body);
+    assert.equal(res.status, 200, res.text);
     const body = res.json() as { items: Record<string, unknown>[] };
     assert.equal(body.items.length, 3);
 
@@ -417,17 +412,13 @@ describe('reports/http — GET /reports/generalReport (REP-6 · #442 · Slice C:
     await cHandle.teardown();
   });
 
-  const getC = (perm: string): Promise<LightMyRequestResponse> =>
-    cHandle.app.inject({
-      method: 'GET',
-      url: '/api/v2/reports/generalReport',
-      headers: { authorization: `Bearer ${perm}` },
-    });
+  const getC = (perm: string): Promise<HttpTestResponse> =>
+    request(cHandle.app).get('/api/v2/reports/generalReport', { token: perm });
 
   it('(a) COM bank-account:read → linha supplier traz pixKey/bankAccount', async () => {
     grantBank = true;
     const res = await getC(READER);
-    assert.equal(res.statusCode, 200, res.body);
+    assert.equal(res.status, 200, res.text);
     const body = res.json() as { items: Record<string, unknown>[] };
     const [sup, fin] = body.items;
     assert.deepEqual(sup!['pixKey'], PIX_KEY);
@@ -440,7 +431,7 @@ describe('reports/http — GET /reports/generalReport (REP-6 · #442 · Slice C:
   it('(b) SEM bank-account:read → pixKey/bankAccount null em todas as linhas, 200', async () => {
     grantBank = false;
     const res = await getC(READER);
-    assert.equal(res.statusCode, 200, res.body);
+    assert.equal(res.status, 200, res.text);
     const body = res.json() as { items: Record<string, unknown>[] };
     for (const line of body.items) {
       assert.equal(line['pixKey'], null);
@@ -463,7 +454,7 @@ describe('reports/http — GET /reports/generalReport (REP-6 · #442 · Slice C:
 
   it('(e) endpoint ainda exige fiscal-document:read (403 sem ele)', async () => {
     const res = await getC(NO_PERM);
-    assert.equal(res.statusCode, 403, res.body);
+    assert.equal(res.status, 403, res.text);
   });
 });
 
@@ -498,12 +489,8 @@ describe('reports/http — GET /reports/generalReport (REP-6 · #442 · Slice D:
   });
 
   it('linha com contrato → contractNumber; linha sem contractRef → null (22 chaves)', async () => {
-    const res = await dHandle.app.inject({
-      method: 'GET',
-      url: '/api/v2/reports/generalReport',
-      headers: { authorization: `Bearer ${READER}` },
-    });
-    assert.equal(res.statusCode, 200, res.body);
+    const res = await request(dHandle.app).get('/api/v2/reports/generalReport', { token: READER });
+    assert.equal(res.status, 200, res.text);
     const body = res.json() as { items: Record<string, unknown>[] };
     assert.equal(body.items.length, 2);
     for (const line of body.items) {

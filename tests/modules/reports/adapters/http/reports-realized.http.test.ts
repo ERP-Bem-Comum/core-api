@@ -1,6 +1,6 @@
 import { describe, it, before, after } from 'node:test';
 import { strict as assert } from 'node:assert';
-import type { preHandlerAsyncHookHandler, LightMyRequestResponse } from 'fastify';
+import type { preHandlerAsyncHookHandler } from 'fastify';
 
 import { ok } from '#src/shared/primitives/result.ts';
 import { buildApp } from '#src/shared/http/app.ts';
@@ -10,6 +10,7 @@ import type { RealizedReport } from '#src/modules/reports/application/ports/real
 import { BUDGET_PLAN_PERMISSION } from '#src/modules/budget-plans/public-api/permissions.ts';
 import { FINANCIAL_PERMISSION } from '#src/modules/financial/public-api/permissions.ts';
 
+import { request, type HttpTestResponse } from '#tests/support/http-client.ts';
 const BUDGET_READ = BUDGET_PLAN_PERMISSION.read;
 const FIN_READ = FINANCIAL_PERMISSION.read;
 const BOTH = `${BUDGET_READ},${FIN_READ}`;
@@ -103,13 +104,13 @@ after(async () => {
   await handle.teardown();
 });
 
-const get = (url: string, perms: string): Promise<LightMyRequestResponse> =>
-  handle.app.inject({ method: 'GET', url, headers: { authorization: `Bearer ${perms}` } });
+const get = (url: string, perms: string): Promise<HttpTestResponse> =>
+  request(handle.app).get(url, { token: perms });
 
 describe('reports/http - GET /reports/realized (CA1 arvore + shape)', () => {
   it('CA1: 200 com totais gerais + arvore de 3 niveis; months[12] em categoria e subcategoria', async () => {
     const res = await get('/api/v2/reports/realized?year=2026', BOTH);
-    assert.equal(res.statusCode, 200, res.body);
+    assert.equal(res.status, 200, res.text);
 
     const body = res.json() as RealizedReport;
     assert.deepEqual(Object.keys(body).sort(), [
@@ -163,46 +164,46 @@ describe('reports/http - GET /reports/realized (CA1 arvore + shape)', () => {
 describe('reports/http - GET /reports/realized (CA8 Zod strict: year obrigatorio)', () => {
   it('sem year -> 400 (Zod strict)', async () => {
     const res = await get('/api/v2/reports/realized', BOTH);
-    assert.equal(res.statusCode, 400, res.body);
+    assert.equal(res.status, 400, res.text);
   });
 
   it('year presente -> 200', async () => {
     const res = await get('/api/v2/reports/realized?year=2026', BOTH);
-    assert.equal(res.statusCode, 200, res.body);
+    assert.equal(res.status, 200, res.text);
   });
 
   it('parametro desconhecido -> 400 (querystring .strict())', async () => {
     const res = await get('/api/v2/reports/realized?year=2026&foo=bar', BOTH);
-    assert.equal(res.statusCode, 400, res.body);
+    assert.equal(res.status, 400, res.text);
   });
 });
 
 describe('reports/http - GET /reports/realized (CA11 gate: budget-plan:read AND fiscal-document:read)', () => {
   it('sem permissao nenhuma -> 403', async () => {
     const res = await get('/api/v2/reports/realized?year=2026', COLLAB_READ);
-    assert.equal(res.statusCode, 403, res.body);
+    assert.equal(res.status, 403, res.text);
   });
 
   it('so budget-plan:read (falta o financial) -> 403', async () => {
     const res = await get('/api/v2/reports/realized?year=2026', BUDGET_READ);
-    assert.equal(res.statusCode, 403, res.body);
+    assert.equal(res.status, 403, res.text);
   });
 
   it('so fiscal-document:read (falta o orcado) -> 403', async () => {
     const res = await get('/api/v2/reports/realized?year=2026', FIN_READ);
-    assert.equal(res.statusCode, 403, res.body);
+    assert.equal(res.status, 403, res.text);
   });
 
   it('as DUAS permissoes -> 200', async () => {
     const res = await get('/api/v2/reports/realized?year=2026', BOTH);
-    assert.equal(res.statusCode, 200, res.body);
+    assert.equal(res.status, 200, res.text);
   });
 });
 
 describe('reports/http - CA10 regressao zero nos relatorios existentes', () => {
   it('GET /reports/team segue 200 sob collaborator:read', async () => {
     const res = await get('/api/v2/reports/team', COLLAB_READ);
-    assert.equal(res.statusCode, 200, res.body);
+    assert.equal(res.status, 200, res.text);
   });
 
   it('GET /reports/analysis/chart segue 200 sob fiscal-document:read', async () => {
@@ -210,6 +211,6 @@ describe('reports/http - CA10 regressao zero nos relatorios existentes', () => {
       '/api/v2/reports/analysis/chart?dueStart=2026-01-01&dueEnd=2026-12-31',
       FIN_READ,
     );
-    assert.equal(res.statusCode, 200, res.body);
+    assert.equal(res.status, 200, res.text);
   });
 });
