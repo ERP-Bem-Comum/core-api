@@ -8,6 +8,7 @@ import {
   authHttpPlugin,
   buildAuthHttpDeps,
   makeRequireAuth,
+  rbacAuthorization,
   usersHttpPlugin,
   rolesHttpPlugin,
 } from '#src/modules/auth/public-api/http.ts';
@@ -88,7 +89,7 @@ if (!integrationEnabled()) {
     const authDeps = await buildAuthHttpDeps({
       driver: 'mysql',
       connectionString: CONN,
-      rbacMode: 'enforced',
+      authorization: rbacAuthorization,
       activationBaseUrl: ACTIVATION_BASE,
       sensitiveRateLimit: { max: 1000, timeWindow: '1 minute' },
       seed: {

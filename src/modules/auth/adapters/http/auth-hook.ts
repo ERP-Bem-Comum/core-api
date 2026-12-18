@@ -16,7 +16,6 @@ import {
   parse as parsePermission,
 } from '../../domain/authorization/permission.ts';
 import { authorize } from '../../domain/authorization/authorize.ts';
-import type { RbacMode } from '../../domain/authorization/rbac-mode.ts';
 import * as UserId from '../../domain/identity/user-id.ts';
 import * as User from '../../domain/identity/user/user.ts';
 
@@ -63,14 +62,12 @@ export type HttpGuardsDeps = Readonly<{
   verifyAccessToken: TokenIssuer['verifyAccessToken'];
   /** Leitura do usuário dono do token. */
   userReader: UserReader;
-  /** Modo do RBAC. */
-  rbacMode: RbacMode;
 }>;
 
 /**
  * Guards HTTP do `auth`: Bearer token na autenticação e RBAC por permissão na autorização.
  *
- * @param deps - verificador do token, leitura do usuário e modo do RBAC
+ * @param deps - verificador do token e leitura do usuário
  * @returns os {@link HttpGuards} que os plugins dos módulos recebem
  * @throws Error quando uma rota é montada com permissão que não existe
  * @see tests/modules/auth/adapters/http/http-guards.test.ts
@@ -79,16 +76,30 @@ export const makeHttpGuards = (deps: HttpGuardsDeps): HttpGuards => ({
   authenticate: authenticateBearer(deps.verifyAccessToken),
   requirePermission: (permissionName) => {
     const required = parseWiredPermission(permissionName);
-    return deps.rbacMode === 'bypass'
-      ? ALLOW
-      : (ctx) => checkPermission(deps.userReader, ctx, required);
+    return (ctx) => checkPermission(deps.userReader, ctx, required);
   },
   hasPermission: async (ctx, permissionName) => {
-    if (deps.rbacMode === 'bypass') return true;
     const required = parsePermission(permissionName);
     if (!required.ok) return false;
     return (await checkPermission(deps.userReader, ctx, required.value)).ok;
   },
+});
+
+/**
+ * Decorator que libera toda permissão e mantém a autenticação e a checagem de montagem dos guards.
+ *
+ * @param guards - os guards decorados
+ * @returns guards que autenticam como `guards` e autorizam todo contexto
+ * @throws Error quando uma rota é montada com permissão que não existe
+ * @see tests/modules/auth/adapters/http/http-guards.test.ts
+ */
+export const allowAllPermissions = (guards: HttpGuards): HttpGuards => ({
+  authenticate: guards.authenticate,
+  requirePermission: (permissionName) => {
+    guards.requirePermission(permissionName);
+    return ALLOW;
+  },
+  hasPermission: () => Promise.resolve(true),
 });
 
 export const makeRequireAuth = (

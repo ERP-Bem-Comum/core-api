@@ -125,7 +125,7 @@ import {
 } from './payee-bank-composition.ts';
 import { resolveUserName } from './user-name-composition.ts';
 import { createAuthApproverAuthorityReader } from '../read/approver-authority-reader.auth.ts';
-import { withRbacBypass } from '../read/approver-authority-reader.rbac-bypass.ts';
+import type { ApproverAuthorityReader } from '../../application/ports/approver-authority-reader.ts';
 import { createInMemoryCategoryReadStore } from '../persistence/repos/category-read.in-memory.ts';
 import { createDrizzleCategoryReadStore } from '../persistence/repos/category-read.drizzle.ts';
 import { REFERENCE_CATEGORY_SEED } from '../persistence/seed/reference-categories.ts';
@@ -234,6 +234,9 @@ import type { PayableViewStore } from '../../application/ports/payable-view-stor
 
 export type FinancialDriver = 'memory' | 'mysql';
 
+/** Proxy sobre o leitor de alçada do aprovador. */
+export type ApproverAuthorityProxy = (reader: ApproverAuthorityReader) => ApproverAuthorityReader;
+
 export type FinancialCompositionConfig = Readonly<{
   driver: FinancialDriver;
   /** URL de conexão MySQL (obrigatório para driver mysql). */
@@ -242,10 +245,8 @@ export type FinancialCompositionConfig = Readonly<{
   contractorReadPort?: ContractorReadPort;
   /** Port de leitura do NOME de usuário + alçada do aprovador. */
   authUserReadPort?: AuthUserReadPort & ApproverAuthorityReadPort;
-  /**
-   * `AUTH_RBAC_MODE=bypass` — o processo roda com a autorização por permissão desligada.
-   */
-  rbacBypass?: boolean;
+  /** Proxy que o composition root aplica ao leitor de alçada só na aprovação; sem ele, vale a alçada lida. */
+  approverAuthorityProxy?: ApproverAuthorityProxy;
   /** Read-port do `budget-plans` que valida o CAMINHO da taxonomia no confirm da conciliação. */
   budgetPlansReadPort?: BudgetPlansReadPort;
   /** Atalho para os testes (memory): os caminhos de taxonomia aceitos como válidos. */
@@ -787,7 +788,7 @@ const buildMysqlPools = async (config: FinancialCompositionConfig): Promise<Pool
 const makeDeps = (
   pools: Pools,
   clock: Clock = ClockReal(),
-  rbacBypass = false,
+  approverAuthorityProxy: ApproverAuthorityProxy = (reader) => reader,
 ): FinancialHttpDeps => {
   const contentHasher = ContentHasherNode();
   const approverAuthorityReader =
@@ -804,8 +805,8 @@ const makeDeps = (
     ...(approverAuthorityReader !== undefined ? { approverAuthorityReader } : {}),
   };
   const depsForApprove =
-    approverAuthorityReader !== undefined && rbacBypass
-      ? { ...deps, approverAuthorityReader: withRbacBypass(approverAuthorityReader) }
+    approverAuthorityReader !== undefined
+      ? { ...deps, approverAuthorityReader: approverAuthorityProxy(approverAuthorityReader) }
       : deps;
   const record = recordManualEntry({
     reconciliationRepo: pools.reconciliationRepo,
@@ -1079,12 +1080,12 @@ export const buildFinancialHttpDeps = async (
         ...(config.taxonomyPaths !== undefined ? { taxonomyPaths: config.taxonomyPaths } : {}),
       }),
       config.clock,
-      config.rbacBypass ?? false,
+      config.approverAuthorityProxy,
     );
   }
 
   if (config.writerUrl === undefined || config.writerUrl.length === 0) {
     throw new Error('financial-composition: driver mysql exige writerUrl');
   }
-  return makeDeps(await buildMysqlPools(config), config.clock, config.rbacBypass ?? false);
+  return makeDeps(await buildMysqlPools(config), config.clock, config.approverAuthorityProxy);
 };

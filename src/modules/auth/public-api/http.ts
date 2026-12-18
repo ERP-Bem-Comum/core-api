@@ -2,6 +2,11 @@ export { authHttpPlugin } from '../adapters/http/plugin.ts';
 export { buildAuthHttpDeps } from '../adapters/http/composition.ts';
 export { makeRequireAuth, makeHttpGuards } from '../adapters/http/auth-hook.ts';
 export {
+  allowAllAuthorization,
+  rbacAuthorization,
+  type AuthAuthorization,
+} from '../adapters/http/authorization.ts';
+export {
   readAuthJwtKeys,
   type AuthJwtKeys,
   type AuthJwtKeyConfig,

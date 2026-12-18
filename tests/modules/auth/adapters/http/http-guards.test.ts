@@ -2,7 +2,7 @@ import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 
 import { ok, err } from '#src/shared/primitives/result.ts';
-import { makeHttpGuards } from '#src/modules/auth/adapters/http/auth-hook.ts';
+import { allowAllPermissions, makeHttpGuards } from '#src/modules/auth/adapters/http/auth-hook.ts';
 import type { UserReader } from '#src/modules/auth/domain/identity/user/repository.ts';
 import type { TokenIssuer } from '#src/modules/auth/application/ports/token-issuer.ts';
 import * as User from '#src/modules/auth/domain/identity/user/user.ts';
@@ -51,8 +51,8 @@ const verifyAccessToken: TokenIssuer['verifyAccessToken'] = (token) => {
   return Promise.resolve(err('token-invalid'));
 };
 
-const enforced = makeHttpGuards({ verifyAccessToken, userReader, rbacMode: 'enforced' });
-const bypass = makeHttpGuards({ verifyAccessToken, userReader, rbacMode: 'bypass' });
+const enforced = makeHttpGuards({ verifyAccessToken, userReader });
+const bypass = allowAllPermissions(enforced);
 
 describe('makeHttpGuards — authenticate', () => {
   it('autentica o Bearer válido e devolve o id do usuário', async () => {
@@ -77,6 +77,10 @@ describe('makeHttpGuards — authenticate', () => {
 
   it('o bypass de RBAC não dispensa a autenticação', async () => {
     assert.deepEqual(await bypass.authenticate('Bearer forjado'), err('unauthenticated'));
+  });
+
+  it('o bypass de RBAC autentica como os guards decorados', async () => {
+    assert.deepEqual(await bypass.authenticate('Bearer reader'), ok({ userId: reader.id }));
   });
 });
 

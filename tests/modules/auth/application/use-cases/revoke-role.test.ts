@@ -2,6 +2,11 @@ import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 
 import { revokeRole } from '#src/modules/auth/application/use-cases/revoke-role.ts';
+import {
+  type AuthorizationPolicy,
+  allowAllPolicy,
+  rbacPolicy,
+} from '#src/modules/auth/application/authorization-policy.ts';
 import { registerUser } from '#src/modules/auth/application/use-cases/register-user.ts';
 import { makeInMemoryUserStore } from '#src/modules/auth/adapters/persistence/repos/user-repository.in-memory.ts';
 import { makeInMemoryRoleStore } from '#src/modules/auth/adapters/persistence/repos/role-repository.in-memory.ts';
@@ -31,7 +36,7 @@ const makeRole = (name: string, permissions: readonly string[]): RoleType => {
   return r.value;
 };
 
-const makeCtx = () => {
+const makeCtx = (authorizationPolicy: AuthorizationPolicy = rbacPolicy) => {
   const userStore = makeInMemoryUserStore();
   const roleStore = makeInMemoryRoleStore();
   const passwordHasher = makeFakePasswordHasher();
@@ -55,7 +60,7 @@ const makeCtx = () => {
     userRepo: repository,
     roleRepo: roleStore.repository,
     clock: ClockFixed(AT),
-    rbacMode: 'enforced',
+    authorizationPolicy,
   });
   return { userStore, roleStore, register, revoke, saves: () => saveCount };
 };
@@ -192,6 +197,17 @@ describe('revokeRole (spec 006 US4)', () => {
       roles.some((role) => role.id === managementRole.id),
       true,
     );
+  });
+
+  it('CA6 sob a política libera-tudo: o auto-lockout continua recusado, sem save', async () => {
+    const ctx = makeCtx(allowAllPolicy);
+    const { actorId, managementRole } = await makeAuthorizedActor(ctx, ADMIN_EMAIL);
+    const before = ctx.saves();
+
+    const r = await ctx.revoke({ actorId, targetUserId: actorId, roleId: managementRole.id });
+
+    assert.deepEqual(r.ok ? 'ok' : r.error, 'cannot-self-lockout');
+    assert.equal(ctx.saves(), before);
   });
 
   it('CA7: ator revoga de SI um role que NAO afeta a gestao -> ok (mantem user:assign-role)', async () => {

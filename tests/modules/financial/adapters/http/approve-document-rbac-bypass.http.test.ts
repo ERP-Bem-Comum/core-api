@@ -12,6 +12,8 @@ import {
 import {
   financialHttpPlugin,
   buildFinancialHttpDeps,
+  withRbacBypass,
+  type ApproverAuthorityProxy,
 } from '#src/modules/financial/public-api/http.ts';
 import type {
   AuthUserReadPort,
@@ -38,7 +40,7 @@ const withoutApproverRole = (): AuthUserReadPort & ApproverAuthorityReadPort => 
 });
 
 const makeApp = async (
-  rbacBypass: boolean,
+  approverAuthorityProxy?: ApproverAuthorityProxy,
 ): Promise<{ app: AppHandle; teardown: () => Promise<void> }> => {
   const authDeps = await buildAuthHttpDeps({
     driver: 'memory',
@@ -48,7 +50,7 @@ const makeApp = async (
   const finDeps = await buildFinancialHttpDeps({
     driver: 'memory',
     authUserReadPort: withoutApproverRole(),
-    rbacBypass,
+    ...(approverAuthorityProxy !== undefined ? { approverAuthorityProxy } : {}),
   });
 
   const requireAuth = makeRequireAuth(authDeps.verifyAccessToken);
@@ -119,7 +121,7 @@ describe('ADR-0052 — a alçada sob bypass do RBAC (borda HTTP)', () => {
     let teardown: () => Promise<void>;
 
     before(async () => {
-      ({ app, teardown } = await makeApp(true));
+      ({ app, teardown } = await makeApp(withRbacBypass));
     });
     after(async () => {
       await teardown();
@@ -158,7 +160,7 @@ describe('ADR-0052 — a alçada sob bypass do RBAC (borda HTTP)', () => {
     let teardown: () => Promise<void>;
 
     before(async () => {
-      ({ app, teardown } = await makeApp(false));
+      ({ app, teardown } = await makeApp());
     });
     after(async () => {
       await teardown();

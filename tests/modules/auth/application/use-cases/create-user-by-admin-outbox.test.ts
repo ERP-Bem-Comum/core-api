@@ -3,6 +3,7 @@ import { strict as assert } from 'node:assert';
 
 import { err } from '#src/shared/primitives/result.ts';
 import { createUserByAdmin } from '#src/modules/auth/application/use-cases/create-user-by-admin.ts';
+import { rbacPolicy } from '#src/modules/auth/application/authorization-policy.ts';
 import type { PasswordResetTokenMinter } from '#src/modules/auth/application/ports/password-reset-token-minter.ts';
 import { makeInMemoryUserStore } from '#src/modules/auth/adapters/persistence/repos/user-repository.in-memory.ts';
 import { makeInMemoryRoleStore } from '#src/modules/auth/adapters/persistence/repos/role-repository.in-memory.ts';
@@ -44,7 +45,7 @@ const makeCtx = (over?: {
     resetTokenRepo: resetStore.repository,
     minter,
     clock: ClockFixed(AT),
-    rbacMode: 'enforced',
+    authorizationPolicy: rbacPolicy,
     unusablePasswordHash: unusableHash(),
     inviteTtlSeconds: TTL,
     activationBaseUrl: BASE_URL,

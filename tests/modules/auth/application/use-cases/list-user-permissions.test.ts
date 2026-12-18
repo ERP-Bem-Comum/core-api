@@ -3,6 +3,7 @@ import { strict as assert } from 'node:assert';
 
 import { ok } from '#src/shared/primitives/result.ts';
 import { listUserPermissions } from '#src/modules/auth/application/use-cases/list-user-permissions.ts';
+import { allowAllPolicy, rbacPolicy } from '#src/modules/auth/application/authorization-policy.ts';
 import type { UserReader } from '#src/modules/auth/domain/identity/user/repository.ts';
 import type { User } from '#src/modules/auth/domain/identity/user/types.ts';
 import * as UserAgg from '#src/modules/auth/domain/identity/user/user.ts';
@@ -47,9 +48,10 @@ const reader = (users: readonly User[]): UserReader => ({
 describe('listUserPermissions — bypass devolve o catalogo (AUTH-BYPASS-ME-PERMISSIONS)', () => {
   it('CA1: bypass + usuario SEM papeis -> catalogo completo (nao lista vazia)', async () => {
     const u = mkUser();
-    const r = await listUserPermissions({ userReader: reader([u]), rbacMode: 'bypass' })(
-      String(u.id),
-    );
+    const r = await listUserPermissions({
+      userReader: reader([u]),
+      authorizationPolicy: allowAllPolicy,
+    })(String(u.id));
 
     assert.equal(r.ok, true);
     if (!r.ok) return;
@@ -62,9 +64,10 @@ describe('listUserPermissions — bypass devolve o catalogo (AUTH-BYPASS-ME-PERM
 
   it('CA2: enforced -> exatamente as permissoes dos papeis (inalterado)', async () => {
     const u = mkUser({ roles: [roleWith(['contract:read'])] });
-    const r = await listUserPermissions({ userReader: reader([u]), rbacMode: 'enforced' })(
-      String(u.id),
-    );
+    const r = await listUserPermissions({
+      userReader: reader([u]),
+      authorizationPolicy: rbacPolicy,
+    })(String(u.id));
 
     assert.equal(r.ok, true);
     if (!r.ok) return;
@@ -73,8 +76,12 @@ describe('listUserPermissions — bypass devolve o catalogo (AUTH-BYPASS-ME-PERM
 
   it('CA3: degradacao graciosa nos DOIS modos — inexistente/inativo/id invalido -> []', async () => {
     const inactive = mkUser({ disabled: true });
-    for (const mode of ['bypass', 'enforced'] as const) {
-      const deps = { userReader: reader([inactive]), rbacMode: mode };
+    const policies = [
+      ['bypass', allowAllPolicy],
+      ['enforced', rbacPolicy],
+    ] as const;
+    for (const [mode, authorizationPolicy] of policies) {
+      const deps = { userReader: reader([inactive]), authorizationPolicy };
 
       const invalid = await listUserPermissions(deps)('nao-e-uuid');
       assert.equal(invalid.ok && invalid.value.length, 0, `id invalido (${mode}) deve dar []`);

@@ -3,6 +3,7 @@ import { strict as assert } from 'node:assert';
 
 import { requestPasswordReset } from '#src/modules/auth/application/use-cases/request-password-reset.ts';
 import { createUserByAdmin } from '#src/modules/auth/application/use-cases/create-user-by-admin.ts';
+import { rbacPolicy } from '#src/modules/auth/application/authorization-policy.ts';
 import { registerUser } from '#src/modules/auth/application/use-cases/register-user.ts';
 import { makeInMemoryUserStore } from '#src/modules/auth/adapters/persistence/repos/user-repository.in-memory.ts';
 import { makeInMemoryRoleStore } from '#src/modules/auth/adapters/persistence/repos/role-repository.in-memory.ts';
@@ -72,7 +73,7 @@ describe('CA5/CA7 — sem duplicacao de envio (corte do caminho antigo)', () => 
       resetTokenRepo: resetStore.repository,
       minter: minter(),
       clock: ClockFixed(AT),
-      rbacMode: 'enforced',
+      authorizationPolicy: rbacPolicy,
       unusablePasswordHash: unusableHash(),
       inviteTtlSeconds: 604_800,
       activationBaseUrl: 'https://app.local/activate',

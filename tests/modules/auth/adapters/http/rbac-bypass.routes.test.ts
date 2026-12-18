@@ -3,9 +3,11 @@ import { strict as assert } from 'node:assert';
 
 import { buildApp } from '#src/shared/http/app.ts';
 import {
+  allowAllAuthorization,
   authHttpPlugin,
   buildAuthHttpDeps,
   makeRequireAuth,
+  rbacAuthorization,
 } from '#src/modules/auth/public-api/http.ts';
 import {
   budgetPlansHttpPlugin,
@@ -18,10 +20,10 @@ const STRONG = 'Str0ng-Passphrase-2026!';
 const PROGRAM_ETI = '11111111-1111-4111-8111-111111111111';
 const READER_EMAIL = 'rbac.reader@example.com';
 
-const makeApp = async (rbacMode: 'enforced' | 'bypass') => {
+const makeApp = async (mode: 'enforced' | 'bypass') => {
   const authDeps = await buildAuthHttpDeps({
     driver: 'memory',
-    rbacMode,
+    authorization: mode === 'bypass' ? allowAllAuthorization : rbacAuthorization,
     seed: {
       users: [
         { email: READER_EMAIL, password: STRONG, permissions: [BUDGET_PLAN_PERMISSION.read] },

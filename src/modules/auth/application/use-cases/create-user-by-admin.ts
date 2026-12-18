@@ -7,8 +7,7 @@ import * as UserId from '../../domain/identity/user-id.ts';
 import * as ResetToken from '../../domain/session/password-reset-token.ts';
 import * as ResetTokenId from '../../domain/session/password-reset-token-id.ts';
 import * as User from '../../domain/identity/user/user.ts';
-import { authorizeActor } from '../authorize-actor.ts';
-import type { RbacMode } from '../../domain/authorization/rbac-mode.ts';
+import type { AuthorizationPolicy } from '../authorization-policy.ts';
 import type { ActiveUser } from '../../domain/identity/user/types.ts';
 import type { UserCreated } from '../../domain/identity/user/events.ts';
 import type { UserId as UserIdType } from '../../domain/identity/user-id.ts';
@@ -70,19 +69,19 @@ type Deps = Readonly<{
   inviteTtlSeconds: number;
   /** Origem confiavel do link (config). */
   activationBaseUrl: string;
-  /** Em bypass, conceder a alçada de aprovação não exige `user:assign-role`. */
-  rbacMode: RbacMode;
+  /** Política que decide se o ator pode conceder a alçada de aprovação. */
+  authorizationPolicy: AuthorizationPolicy;
 }>;
 
 const authorizeMassApproval = async (
-  deps: Pick<Deps, 'userReader' | 'rbacMode'>,
+  deps: Pick<Deps, 'userReader' | 'authorizationPolicy'>,
   actorId: UserIdType,
 ): Promise<Result<true, 'forbidden'>> => {
   const actor = await deps.userReader.findById(actorId);
   if (!actor.ok || actor.value === null) return err('forbidden');
   const activeActor = User.parseActive(actor.value);
   if (!activeActor.ok) return err('forbidden');
-  if (!authorizeActor(deps.rbacMode, activeActor.value, 'user:assign-role').ok) {
+  if (!deps.authorizationPolicy.authorize(activeActor.value, 'user:assign-role').ok) {
     return err('forbidden');
   }
   return ok(true);

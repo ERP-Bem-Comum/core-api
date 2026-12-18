@@ -81,7 +81,7 @@ import * as Permission from '../../domain/authorization/permission.ts';
 import * as Role from '../../domain/authorization/role.ts';
 import * as User from '../../domain/identity/user/user.ts';
 import { makeHttpGuards } from './auth-hook.ts';
-import type { RbacMode } from '../../domain/authorization/rbac-mode.ts';
+import { type AuthAuthorization, rbacAuthorization } from './authorization.ts';
 
 export type AuthDriver = 'memory' | 'mysql';
 
@@ -116,8 +116,8 @@ export type AuthCompositionConfig = Readonly<{
   activationBaseUrl?: string;
   /** TTL do token de ativação em segundos (spec 005 US3). */
   inviteTtlSeconds?: number;
-  /** Modo do RBAC. */
-  rbacMode?: RbacMode;
+  /** Autorização escolhida pelo composition root; sem ela, RBAC. */
+  authorization?: AuthAuthorization;
   /** Par ES256 já resolvido do ambiente pelo composition root. */
   jwtKeys?: AuthJwtKeys;
 }>;
@@ -360,7 +360,8 @@ export const buildAuthHttpDeps = async (config: AuthCompositionConfig): Promise<
   const issuer = config.issuer ?? DEFAULT_ISSUER;
   const accessTtlSeconds = config.accessTtlSeconds ?? DEFAULT_ACCESS_TTL;
   const refreshTtlSeconds = config.refreshTtlSeconds ?? DEFAULT_REFRESH_TTL;
-  const rbacMode: RbacMode = config.rbacMode ?? 'enforced';
+  const authorization = config.authorization ?? rbacAuthorization;
+  const authorizationPolicy = authorization.policy;
 
   const stores = await buildStores(config);
   const keys = await resolveKeys(config.jwtKeys);
@@ -395,11 +396,12 @@ export const buildAuthHttpDeps = async (config: AuthCompositionConfig): Promise<
     });
   }
 
-  const guards = makeHttpGuards({
-    verifyAccessToken: tokenIssuer.verifyAccessToken,
-    userReader: stores.userReader,
-    rbacMode,
-  });
+  const guards = authorization.guards(
+    makeHttpGuards({
+      verifyAccessToken: tokenIssuer.verifyAccessToken,
+      userReader: stores.userReader,
+    }),
+  );
   const guardHooks = toFastifyGuards(guards);
 
   return {
@@ -434,7 +436,10 @@ export const buildAuthHttpDeps = async (config: AuthCompositionConfig): Promise<
       refreshTokenRepo: stores.refreshTokenRepo,
       clock,
     }),
-    listUserPermissions: listUserPermissions({ userReader: stores.userReader, rbacMode }),
+    listUserPermissions: listUserPermissions({
+      userReader: stores.userReader,
+      authorizationPolicy,
+    }),
     getUserPermissions: getUserPermissions({ userReader: stores.userReader }),
     listPermissionCatalog: listPermissionCatalog(),
     listRoles: listRoles({ roleRepository: stores.roleRepo }),
@@ -446,14 +451,14 @@ export const buildAuthHttpDeps = async (config: AuthCompositionConfig): Promise<
       userRepo: stores.userRepo,
       roleRepo: stores.roleRepo,
       clock,
-      rbacMode,
+      authorizationPolicy,
     }),
     revokeRole: revokeRole({
       userReader: stores.userReader,
       userRepo: stores.userRepo,
       roleRepo: stores.roleRepo,
       clock,
-      rbacMode,
+      authorizationPolicy,
     }),
     changePassword: changePassword({
       userReader: stores.userReader,
@@ -496,14 +501,14 @@ export const buildAuthHttpDeps = async (config: AuthCompositionConfig): Promise<
       unusablePasswordHash: dummyPasswordHash,
       inviteTtlSeconds,
       activationBaseUrl,
-      rbacMode,
+      authorizationPolicy,
     }),
     updateUserProfile: updateUserProfile({
       userReader: stores.userReader,
       userRepo: stores.userRepo,
       roleRepo: stores.roleRepo,
       clock,
-      rbacMode,
+      authorizationPolicy,
     }),
     activateUser: activateUser({
       userReader: stores.userReader,

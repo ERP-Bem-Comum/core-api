@@ -17,8 +17,10 @@ import {
   readAuthorizationMode,
 } from '#src/shared/runtime/authorization-mode-config.ts';
 import {
+  allowAllAuthorization,
   authHttpPlugin,
   buildAuthHttpDeps,
+  rbacAuthorization,
   makeRequireAuth,
   readAuthJwtKeys,
   parseE2eAuthSeed,
@@ -56,6 +58,7 @@ import {
   financialHttpPlugin,
   buildFinancialHttpDeps,
   buildVanSandboxPlugin,
+  withRbacBypass,
 } from '#src/modules/financial/public-api/http.ts';
 import {
   budgetPlansHttpPlugin,
@@ -117,7 +120,7 @@ const main = async (): Promise<void> => {
   }
   const authDeps = await buildAuthHttpDeps({
     driver: 'mysql',
-    rbacMode: authorizationMode.value,
+    authorization: authorizationBypassed ? allowAllAuthorization : rbacAuthorization,
     connectionString: modules.auth.connectionString,
     ...(authSeed !== undefined ? { seed: authSeed } : {}),
     ...(sensitiveRateLimit !== undefined ? { sensitiveRateLimit } : {}),
@@ -175,7 +178,7 @@ const main = async (): Promise<void> => {
   const financialDeps = await buildFinancialHttpDeps({
     driver: 'mysql',
     writerUrl: financial.connectionString,
-    rbacBypass: authorizationBypassed,
+    ...(authorizationBypassed ? { approverAuthorityProxy: withRbacBypass } : {}),
   });
 
   const budgetPlans = modules.budgetPlans;

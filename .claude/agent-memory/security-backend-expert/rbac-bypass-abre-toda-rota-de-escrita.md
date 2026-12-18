@@ -6,8 +6,8 @@ metadata:
 ---
 
 `AUTH_RBAC_MODE=bypass` desliga a autorização por permissão e mantém só a autenticação
-(`src/modules/auth/adapters/http/rbac-mode.ts`; decisão no ADR-0052, com a parte de aprovação
-substituída pelo ADR-0069). O `compose.yaml` o liga. Enquanto estiver ligado, **qualquer usuário
+(lido em `src/shared/runtime/authorization-mode-config.ts` e escolhido em `src/server.ts`; decisão no
+ADR-0052, com a parte de aprovação substituída pelo ADR-0069 e o lugar do modo pelo ADR-0083). O `compose.yaml` o liga. Enquanto estiver ligado, **qualquer usuário
 autenticado dispara qualquer rota de escrita**, inclusive as que movem dinheiro (gerar remessa,
 aprovar título).
 
