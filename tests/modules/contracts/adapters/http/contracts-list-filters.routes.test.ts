@@ -14,6 +14,7 @@ import {
 
 import { buildContract, buildExpiredContract } from '../persistence/fixtures.ts';
 
+import { request } from '#tests/support/http-client.ts';
 const STRONG = 'Str0ng-Passphrase-2026!';
 const READER_EMAIL = 'reader@example.com';
 
@@ -70,15 +71,11 @@ const makeApp = async () => {
 };
 
 const login = async (app: Awaited<ReturnType<typeof buildApp>>): Promise<string> => {
-  const res = await app.inject({
-    method: 'POST',
-    url: '/api/v2/auth/login',
-    payload: { email: READER_EMAIL, password: STRONG },
+  const res = await request(app).post('/api/v2/auth/login', {
+    json: { email: READER_EMAIL, password: STRONG },
   });
   return (res.json() as { accessToken: string }).accessToken;
 };
-
-const bearer = (token: string): Record<string, string> => ({ authorization: `Bearer ${token}` });
 
 interface PagedBody {
   items: readonly { sequentialNumber: string; status: string }[];
@@ -95,12 +92,8 @@ describe('CTR-HTTP-CONTRACT-LIST-FILTERS — GET /api/v2/contracts (paginado)', 
   it('CA1: default sem query → 200 com { items, meta } e todos os contratos', async () => {
     const { app, teardown } = await makeApp();
     const token = await login(app);
-    const res = await app.inject({
-      method: 'GET',
-      url: '/api/v2/contracts',
-      headers: bearer(token),
-    });
-    assert.equal(res.statusCode, 200);
+    const res = await request(app).get('/api/v2/contracts', { token });
+    assert.equal(res.status, 200);
     const body = res.json() as PagedBody;
     assert.ok(Array.isArray(body.items), 'items deve ser array');
     assert.equal(body.meta.totalItems, 4);
@@ -112,12 +105,8 @@ describe('CTR-HTTP-CONTRACT-LIST-FILTERS — GET /api/v2/contracts (paginado)', 
   it('CA1: ?page=1&limit=2 retorna 2 itens + meta correta', async () => {
     const { app, teardown } = await makeApp();
     const token = await login(app);
-    const res = await app.inject({
-      method: 'GET',
-      url: '/api/v2/contracts?page=1&limit=2',
-      headers: bearer(token),
-    });
-    assert.equal(res.statusCode, 200);
+    const res = await request(app).get('/api/v2/contracts?page=1&limit=2', { token });
+    assert.equal(res.status, 200);
     const body = res.json() as PagedBody;
     assert.equal(body.items.length, 2);
     assert.deepEqual(body.meta, {
@@ -133,12 +122,8 @@ describe('CTR-HTTP-CONTRACT-LIST-FILTERS — GET /api/v2/contracts (paginado)', 
   it('CA2: ?search= filtra por texto', async () => {
     const { app, teardown } = await makeApp();
     const token = await login(app);
-    const res = await app.inject({
-      method: 'GET',
-      url: '/api/v2/contracts?search=limpeza',
-      headers: bearer(token),
-    });
-    assert.equal(res.statusCode, 200);
+    const res = await request(app).get('/api/v2/contracts?search=limpeza', { token });
+    assert.equal(res.status, 200);
     const body = res.json() as PagedBody;
     assert.equal(body.meta.totalItems, 1);
     assert.equal(body.items[0]?.sequentialNumber, '001/2026');
@@ -148,12 +133,8 @@ describe('CTR-HTTP-CONTRACT-LIST-FILTERS — GET /api/v2/contracts (paginado)', 
   it('CA3: ?status=Expired filtra por estado', async () => {
     const { app, teardown } = await makeApp();
     const token = await login(app);
-    const res = await app.inject({
-      method: 'GET',
-      url: '/api/v2/contracts?status=Expired',
-      headers: bearer(token),
-    });
-    assert.equal(res.statusCode, 200);
+    const res = await request(app).get('/api/v2/contracts?status=Expired', { token });
+    assert.equal(res.status, 200);
     const body = res.json() as PagedBody;
     assert.equal(body.meta.totalItems, 1);
     assert.equal(body.items[0]?.status, 'Expired');
@@ -163,12 +144,8 @@ describe('CTR-HTTP-CONTRACT-LIST-FILTERS — GET /api/v2/contracts (paginado)', 
   it('CA4: ?order=DESC inverte a ordem', async () => {
     const { app, teardown } = await makeApp();
     const token = await login(app);
-    const res = await app.inject({
-      method: 'GET',
-      url: '/api/v2/contracts?order=DESC',
-      headers: bearer(token),
-    });
-    assert.equal(res.statusCode, 200);
+    const res = await request(app).get('/api/v2/contracts?order=DESC', { token });
+    assert.equal(res.status, 200);
     const body = res.json() as PagedBody;
     assert.equal(body.items[0]?.sequentialNumber, '004/2026');
     await teardown();
@@ -177,49 +154,37 @@ describe('CTR-HTTP-CONTRACT-LIST-FILTERS — GET /api/v2/contracts (paginado)', 
   it('CA5: page=0 → 400 (Zod, page>=1)', async () => {
     const { app, teardown } = await makeApp();
     const token = await login(app);
-    const res = await app.inject({
-      method: 'GET',
-      url: '/api/v2/contracts?page=0',
-      headers: bearer(token),
-    });
-    assert.equal(res.statusCode, 400);
+    const res = await request(app).get('/api/v2/contracts?page=0', { token });
+    assert.equal(res.status, 400);
     await teardown();
   });
 
   it('CA5: limit acima do teto → 400', async () => {
     const { app, teardown } = await makeApp();
     const token = await login(app);
-    const res = await app.inject({
-      method: 'GET',
-      url: '/api/v2/contracts?limit=9999',
-      headers: bearer(token),
-    });
-    assert.equal(res.statusCode, 400);
+    const res = await request(app).get('/api/v2/contracts?limit=9999', { token });
+    assert.equal(res.status, 400);
     await teardown();
   });
 
   it('CA5: status inválido → 400', async () => {
     const { app, teardown } = await makeApp();
     const token = await login(app);
-    const res = await app.inject({
-      method: 'GET',
-      url: '/api/v2/contracts?status=Nope',
-      headers: bearer(token),
-    });
-    assert.equal(res.statusCode, 400);
+    const res = await request(app).get('/api/v2/contracts?status=Nope', { token });
+    assert.equal(res.status, 400);
     await teardown();
   });
 
   it('CA1: sem Authorization → 401 (regressão)', async () => {
     const { app, teardown } = await makeApp();
-    const res = await app.inject({ method: 'GET', url: '/api/v2/contracts?page=1' });
-    assert.equal(res.statusCode, 401);
+    const res = await request(app).get('/api/v2/contracts?page=1');
+    assert.equal(res.status, 401);
     await teardown();
   });
 
   it('CA7: /docs/json documenta query params de /api/v2/contracts', async () => {
     const { app, teardown } = await makeApp();
-    const res = await app.inject({ method: 'GET', url: '/docs/json' });
+    const res = await request(app).get('/docs/json');
     const doc = res.json() as {
       paths: Record<string, { get?: { parameters?: readonly { name: string }[] } }>;
     };

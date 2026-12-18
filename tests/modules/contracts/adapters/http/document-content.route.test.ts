@@ -14,6 +14,7 @@ import {
 
 import { buildContract, buildPendingAmendmentWithoutDoc } from '../persistence/fixtures.ts';
 
+import { request } from '#tests/support/http-client.ts';
 const STRONG = 'Str0ng-Passphrase-2026!';
 const OPERATOR_EMAIL = 'operator@example.com';
 const READER_EMAIL = 'reader@example.com';
@@ -23,7 +24,9 @@ const CONTRACT_A = '11111111-1111-4111-8111-111111111111';
 const CONTRACT_B = '22222222-2222-4222-8222-222222222222';
 const AMEND_A = '33333333-3333-4333-8333-333333333333';
 
-const PDF_BYTES = Buffer.from('%PDF-1.4\n1 0 obj\n<< /Type /Catalog >>\nendobj\n%%EOF\n');
+const PDF_BYTES = new TextEncoder().encode(
+  '%PDF-1.4\n1 0 obj\n<< /Type /Catalog >>\nendobj\n%%EOF\n',
+);
 
 const makeApp = async () => {
   const authDeps = await buildAuthHttpDeps({
@@ -69,20 +72,12 @@ const makeApp = async () => {
 type App = Awaited<ReturnType<typeof buildApp>>;
 
 const loginSeeded = async (app: App, email: string): Promise<string> => {
-  const res = await app.inject({
-    method: 'POST',
-    url: '/api/v2/auth/login',
-    payload: { email, password: STRONG },
-  });
+  const res = await request(app).post('/api/v2/auth/login', { json: { email, password: STRONG } });
   return (res.json() as { accessToken: string }).accessToken;
 };
 
 const registerAndLogin = async (app: App, email: string): Promise<string> => {
-  await app.inject({
-    method: 'POST',
-    url: '/api/v2/auth/register',
-    payload: { email, password: STRONG },
-  });
+  await request(app).post('/api/v2/auth/register', { json: { email, password: STRONG } });
   return loginSeeded(app, email);
 };
 
@@ -99,13 +94,11 @@ const uploadContractDoc = async (
   contractId: string,
   fileName: string,
 ): Promise<string> => {
-  const res = await app.inject({
-    method: 'POST',
-    url: `/api/v2/contracts/${contractId}/documents${uploadQuery(fileName)}`,
-    headers: { 'content-type': 'application/octet-stream', ...bearer(token) },
-    payload: PDF_BYTES,
-  });
-  assert.equal(res.statusCode, 201, `upload contrato falhou: ${res.body}`);
+  const res = await request(app).post(
+    `/api/v2/contracts/${contractId}/documents${uploadQuery(fileName)}`,
+    { headers: { 'content-type': 'application/octet-stream', ...bearer(token) }, body: PDF_BYTES },
+  );
+  assert.equal(res.status, 201, `upload contrato falhou: ${res.text}`);
   return (res.json() as { id: string }).id;
 };
 
@@ -117,13 +110,11 @@ const uploadAmendmentDoc = async (
   amendmentId: string,
   fileName: string,
 ): Promise<string> => {
-  const res = await app.inject({
-    method: 'POST',
-    url: `/api/v2/contracts/${contractId}/amendments/${amendmentId}/documents${uploadQuery(fileName)}`,
-    headers: { 'content-type': 'application/octet-stream', ...bearer(token) },
-    payload: PDF_BYTES,
-  });
-  assert.equal(res.statusCode, 201, `upload aditivo falhou: ${res.body}`);
+  const res = await request(app).post(
+    `/api/v2/contracts/${contractId}/amendments/${amendmentId}/documents${uploadQuery(fileName)}`,
+    { headers: { 'content-type': 'application/octet-stream', ...bearer(token) }, body: PDF_BYTES },
+  );
+  assert.equal(res.status, 201, `upload aditivo falhou: ${res.text}`);
   return (res.json() as { id: string }).id;
 };
 
@@ -136,15 +127,11 @@ describe('CTR-HTTP-DOCUMENT-CONTENT — sucesso (200 + headers)', () => {
     const token = await loginSeeded(app, OPERATOR_EMAIL);
     const documentId = await uploadContractDoc(app, token, CONTRACT_A, 'contrato.pdf');
 
-    const res = await app.inject({
-      method: 'GET',
-      url: contentUrl(CONTRACT_A, documentId),
-      headers: bearer(token),
-    });
+    const res = await request(app).get(contentUrl(CONTRACT_A, documentId), { token });
 
-    assert.equal(res.statusCode, 200);
+    assert.equal(res.status, 200);
     assert.match(res.headers['content-type'] ?? '', /application\/pdf/);
-    assert.deepEqual(res.rawPayload, PDF_BYTES);
+    assert.deepEqual(res.bytes, PDF_BYTES);
     await teardown();
   });
 
@@ -153,13 +140,9 @@ describe('CTR-HTTP-DOCUMENT-CONTENT — sucesso (200 + headers)', () => {
     const token = await loginSeeded(app, OPERATOR_EMAIL);
     const documentId = await uploadContractDoc(app, token, CONTRACT_A, 'contrato-assinado.pdf');
 
-    const res = await app.inject({
-      method: 'GET',
-      url: contentUrl(CONTRACT_A, documentId),
-      headers: bearer(token),
-    });
+    const res = await request(app).get(contentUrl(CONTRACT_A, documentId), { token });
 
-    assert.equal(res.statusCode, 200);
+    assert.equal(res.status, 200);
     const cd = res.headers['content-disposition'] ?? '';
     assert.equal(typeof cd, 'string');
     assert.match(cd, /attachment/);
@@ -174,13 +157,9 @@ describe('CTR-HTTP-DOCUMENT-CONTENT — documento de aditivo', () => {
     const token = await loginSeeded(app, OPERATOR_EMAIL);
     const documentId = await uploadAmendmentDoc(app, token, CONTRACT_A, AMEND_A, 'aditivo.pdf');
 
-    const res = await app.inject({
-      method: 'GET',
-      url: contentUrl(CONTRACT_A, documentId),
-      headers: bearer(token),
-    });
+    const res = await request(app).get(contentUrl(CONTRACT_A, documentId), { token });
 
-    assert.equal(res.statusCode, 200);
+    assert.equal(res.status, 200);
     assert.match(res.headers['content-type'] ?? '', /application\/pdf/);
     await teardown();
   });
@@ -192,14 +171,10 @@ describe('CTR-HTTP-DOCUMENT-CONTENT — ownership (404)', () => {
     const token = await loginSeeded(app, OPERATOR_EMAIL);
     const documentId = await uploadContractDoc(app, token, CONTRACT_A, 'contrato.pdf');
 
-    const res = await app.inject({
-      method: 'GET',
-      url: contentUrl(CONTRACT_B, documentId),
-      headers: bearer(token),
-    });
+    const res = await request(app).get(contentUrl(CONTRACT_B, documentId), { token });
 
-    assert.equal(res.statusCode, 404);
-    assert.notDeepEqual(res.rawPayload, PDF_BYTES);
+    assert.equal(res.status, 404);
+    assert.notDeepEqual(res.bytes, PDF_BYTES);
     await teardown();
   });
 
@@ -208,25 +183,20 @@ describe('CTR-HTTP-DOCUMENT-CONTENT — ownership (404)', () => {
     const token = await loginSeeded(app, OPERATOR_EMAIL);
     const documentId = await uploadAmendmentDoc(app, token, CONTRACT_A, AMEND_A, 'aditivo.pdf');
 
-    const res = await app.inject({
-      method: 'GET',
-      url: contentUrl(CONTRACT_B, documentId),
-      headers: bearer(token),
-    });
+    const res = await request(app).get(contentUrl(CONTRACT_B, documentId), { token });
 
-    assert.equal(res.statusCode, 404);
+    assert.equal(res.status, 404);
     await teardown();
   });
 
   it('documento inexistente -> 404', async () => {
     const { app, teardown } = await makeApp();
     const token = await loginSeeded(app, OPERATOR_EMAIL);
-    const res = await app.inject({
-      method: 'GET',
-      url: contentUrl(CONTRACT_A, 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'),
-      headers: bearer(token),
-    });
-    assert.equal(res.statusCode, 404);
+    const res = await request(app).get(
+      contentUrl(CONTRACT_A, 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'),
+      { token },
+    );
+    assert.equal(res.status, 404);
     await teardown();
   });
 });
@@ -238,13 +208,9 @@ describe('CTR-HTTP-DOCUMENT-CONTENT — authz (403)', () => {
     const documentId = await uploadContractDoc(app, operatorToken, CONTRACT_A, 'contrato.pdf');
 
     const bareToken = await registerAndLogin(app, BARE_EMAIL);
-    const res = await app.inject({
-      method: 'GET',
-      url: contentUrl(CONTRACT_A, documentId),
-      headers: bearer(bareToken),
-    });
+    const res = await request(app).get(contentUrl(CONTRACT_A, documentId), { token: bareToken });
 
-    assert.equal(res.statusCode, 403);
+    assert.equal(res.status, 403);
     await teardown();
   });
 
@@ -254,13 +220,9 @@ describe('CTR-HTTP-DOCUMENT-CONTENT — authz (403)', () => {
     const documentId = await uploadContractDoc(app, operatorToken, CONTRACT_A, 'contrato.pdf');
 
     const readerToken = await loginSeeded(app, READER_EMAIL);
-    const res = await app.inject({
-      method: 'GET',
-      url: contentUrl(CONTRACT_A, documentId),
-      headers: bearer(readerToken),
-    });
+    const res = await request(app).get(contentUrl(CONTRACT_A, documentId), { token: readerToken });
 
-    assert.equal(res.statusCode, 200);
+    assert.equal(res.status, 200);
     await teardown();
   });
 });
@@ -268,11 +230,10 @@ describe('CTR-HTTP-DOCUMENT-CONTENT — authz (403)', () => {
 describe('CTR-HTTP-DOCUMENT-CONTENT — auth (401)', () => {
   it('DOC-6: sem Authorization -> 401', async () => {
     const { app, teardown } = await makeApp();
-    const res = await app.inject({
-      method: 'GET',
-      url: contentUrl(CONTRACT_A, '99999999-9999-4999-8999-999999999999'),
-    });
-    assert.equal(res.statusCode, 401);
+    const res = await request(app).get(
+      contentUrl(CONTRACT_A, '99999999-9999-4999-8999-999999999999'),
+    );
+    assert.equal(res.status, 401);
     await teardown();
   });
 });

@@ -14,6 +14,7 @@ import {
 } from '#src/modules/contracts/public-api/http.ts';
 import type { ProgramReadPort, ProgramView } from '#src/modules/programs/public-api/index.ts';
 
+import { request } from '#tests/support/http-client.ts';
 const STRONG = 'Str0ng-Passphrase-2026!';
 const WRITER_EMAIL = 'writer@example.com';
 const PROG_A = '77777777-7777-4777-8777-777777777777';
@@ -74,15 +75,11 @@ const makeApp = async (programReadPort?: ProgramReadPort) => {
 type App = Awaited<ReturnType<typeof buildApp>>;
 
 const login = async (app: App): Promise<string> => {
-  const res = await app.inject({
-    method: 'POST',
-    url: '/api/v2/auth/login',
-    payload: { email: WRITER_EMAIL, password: STRONG },
+  const res = await request(app).post('/api/v2/auth/login', {
+    json: { email: WRITER_EMAIL, password: STRONG },
   });
   return (res.json() as { accessToken: string }).accessToken;
 };
-
-const bearer = (t: string): Record<string, string> => ({ authorization: `Bearer ${t}` });
 
 const createPendingBody = (over: Record<string, unknown> = {}) => ({
   mode: 'Pending',
@@ -100,11 +97,9 @@ describe('CTR-NUMBER-PROGRAM — POST /contracts aceita classification + metadad
     const { app, teardown } = await makeApp();
     try {
       const token = await login(app);
-      const res = await app.inject({
-        method: 'POST',
-        url: '/api/v2/contracts',
-        headers: bearer(token),
-        payload: createPendingBody({
+      const res = await request(app).post('/api/v2/contracts', {
+        token,
+        json: createPendingBody({
           classification: 'OS',
           programId: PROG_A,
           budgetPlanId: '66666666-6666-4666-8666-666666666666',
@@ -112,7 +107,7 @@ describe('CTR-NUMBER-PROGRAM — POST /contracts aceita classification + metadad
           centroDeCusto: 'CC-042',
         }),
       });
-      assert.equal(res.statusCode, 201, res.body);
+      assert.equal(res.status, 201, res.text);
       const body = res.json() as Record<string, unknown>;
       assert.equal(body['classification'], 'OS');
       assert.equal(body['programId'], PROG_A);
@@ -128,13 +123,11 @@ describe('CTR-NUMBER-PROGRAM — POST /contracts aceita classification + metadad
     const { app, teardown } = await makeApp();
     try {
       const token = await login(app);
-      const res = await app.inject({
-        method: 'POST',
-        url: '/api/v2/contracts',
-        headers: bearer(token),
-        payload: createPendingBody(),
+      const res = await request(app).post('/api/v2/contracts', {
+        token,
+        json: createPendingBody(),
       });
-      assert.equal(res.statusCode, 201, res.body);
+      assert.equal(res.status, 201, res.text);
       const body = res.json() as Record<string, unknown>;
       assert.equal(body['classification'], 'CT');
       assert.equal(body['programId'], null);
@@ -151,32 +144,19 @@ describe('CTR-NUMBER-PROGRAM — GET /contracts compõe bloco program em batch',
     const { app, teardown } = await makeApp(port);
     try {
       const token = await login(app);
-      await app.inject({
-        method: 'POST',
-        url: '/api/v2/contracts',
-        headers: bearer(token),
-        payload: createPendingBody({ programId: PROG_A }),
+      await request(app).post('/api/v2/contracts', {
+        token,
+        json: createPendingBody({ programId: PROG_A }),
       });
-      await app.inject({
-        method: 'POST',
-        url: '/api/v2/contracts',
-        headers: bearer(token),
-        payload: createPendingBody({ programId: PROG_A }),
+      await request(app).post('/api/v2/contracts', {
+        token,
+        json: createPendingBody({ programId: PROG_A }),
       });
-      await app.inject({
-        method: 'POST',
-        url: '/api/v2/contracts',
-        headers: bearer(token),
-        payload: createPendingBody(),
-      });
+      await request(app).post('/api/v2/contracts', { token, json: createPendingBody() });
 
       const callsBefore = calls();
-      const res = await app.inject({
-        method: 'GET',
-        url: '/api/v2/contracts',
-        headers: bearer(token),
-      });
-      assert.equal(res.statusCode, 200, res.body);
+      const res = await request(app).get('/api/v2/contracts', { token });
+      assert.equal(res.status, 200, res.text);
       const body = res.json() as { items: { programId: string | null; program: unknown }[] };
 
       const withProgram = body.items.filter((i) => i.programId === PROG_A);
@@ -201,18 +181,12 @@ describe('CTR-NUMBER-PROGRAM — GET /contracts compõe bloco program em batch',
     const { app, teardown } = await makeApp();
     try {
       const token = await login(app);
-      await app.inject({
-        method: 'POST',
-        url: '/api/v2/contracts',
-        headers: bearer(token),
-        payload: createPendingBody({ programId: PROG_A }),
+      await request(app).post('/api/v2/contracts', {
+        token,
+        json: createPendingBody({ programId: PROG_A }),
       });
-      const res = await app.inject({
-        method: 'GET',
-        url: '/api/v2/contracts',
-        headers: bearer(token),
-      });
-      assert.equal(res.statusCode, 200, res.body);
+      const res = await request(app).get('/api/v2/contracts', { token });
+      assert.equal(res.status, 200, res.text);
       const body = res.json() as { items: { programId: string | null; program: unknown }[] };
       const item = body.items.find((i) => i.programId === PROG_A);
       assert.ok(item !== undefined);
@@ -229,19 +203,13 @@ describe('CTR-NUMBER-PROGRAM — GET /contracts/:id compõe bloco program (singl
     const { app, teardown } = await makeApp(port);
     try {
       const token = await login(app);
-      const created = await app.inject({
-        method: 'POST',
-        url: '/api/v2/contracts',
-        headers: bearer(token),
-        payload: createPendingBody({ programId: PROG_A }),
+      const created = await request(app).post('/api/v2/contracts', {
+        token,
+        json: createPendingBody({ programId: PROG_A }),
       });
       const id = (created.json() as { id: string }).id;
-      const res = await app.inject({
-        method: 'GET',
-        url: `/api/v2/contracts/${id}`,
-        headers: bearer(token),
-      });
-      assert.equal(res.statusCode, 200, res.body);
+      const res = await request(app).get(`/api/v2/contracts/${id}`, { token });
+      assert.equal(res.status, 200, res.text);
       const body = res.json() as { program: unknown };
       assert.deepEqual(body.program, {
         id: PROG_A,

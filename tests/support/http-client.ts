@@ -31,13 +31,21 @@ export type HttpTestResponse = Readonly<{
 
 type HttpCall = (path: string, options?: HttpRequestOptions) => Promise<HttpTestResponse>;
 
-/** Cliente HTTP de teste, um método por verbo. */
+/** Verbo HTTP aceito pelo {@link HttpClient}. */
+export type HttpMethod = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
+
+/** Cliente HTTP de teste, um método por verbo e o `send` para o verbo que vem de uma variável. */
 export type HttpClient = Readonly<{
   get: HttpCall;
   post: HttpCall;
   put: HttpCall;
   patch: HttpCall;
   delete: HttpCall;
+  send: (
+    method: HttpMethod,
+    path: string,
+    options?: HttpRequestOptions,
+  ) => Promise<HttpTestResponse>;
 }>;
 
 const TEST_ORIGIN = 'http://core-api.test';
@@ -81,16 +89,22 @@ const readResponse = async (response: Response): Promise<HttpTestResponse> => {
  * @see tests/support/http-client.test.ts
  */
 export const httpClient = (handler: HttpHandler): HttpClient => {
+  const send = async (
+    method: HttpMethod,
+    path: string,
+    options: HttpRequestOptions = {},
+  ): Promise<HttpTestResponse> => readResponse(await handler(toRequest(method, path, options)));
   const call =
-    (method: string): HttpCall =>
-    async (path, options = {}) =>
-      readResponse(await handler(toRequest(method, path, options)));
+    (method: HttpMethod): HttpCall =>
+    (path, options) =>
+      send(method, path, options);
   return {
     get: call('GET'),
     post: call('POST'),
     put: call('PUT'),
     patch: call('PATCH'),
     delete: call('DELETE'),
+    send,
   };
 };
 

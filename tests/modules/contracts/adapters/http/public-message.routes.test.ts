@@ -25,6 +25,7 @@ import {
 import type { ContractsHttpDeps } from '#src/modules/contracts/adapters/http/composition.ts';
 import { buildContract } from '../persistence/fixtures.ts';
 
+import { request } from '#tests/support/http-client.ts';
 const STRONG = 'Str0ng-Passphrase-2026!';
 const USER_EMAIL = 'public.message@example.com';
 const CONTRACT_ID = '11111111-1111-4111-8111-111111111111';
@@ -52,10 +53,8 @@ const makeApp = async (withDeps: (deps: ContractsHttpDeps) => ContractsHttpDeps)
       }),
     ],
   });
-  const login = await app.inject({
-    method: 'POST',
-    url: '/api/v2/auth/login',
-    payload: { email: USER_EMAIL, password: STRONG },
+  const login = await request(app).post('/api/v2/auth/login', {
+    json: { email: USER_EMAIL, password: STRONG },
   });
   const token = (login.json() as { accessToken: string }).accessToken;
   const teardown = async (): Promise<void> => {
@@ -76,12 +75,11 @@ describe('contracts — 5xx nunca mostra frase específica', () => {
       ...d,
       getDocumentContent: () => Promise.resolve(err('storage-permission-denied')),
     }));
-    const res = await app.inject({
-      method: 'GET',
-      url: `/api/v2/contracts/${CONTRACT_ID}/documents/${DOCUMENT_ID}/content`,
-      headers: { authorization: `Bearer ${token}` },
-    });
-    assert.equal(res.statusCode, 502, res.body);
+    const res = await request(app).get(
+      `/api/v2/contracts/${CONTRACT_ID}/documents/${DOCUMENT_ID}/content`,
+      { token },
+    );
+    assert.equal(res.status, 502, res.text);
     const body = res.json() as ErrorBody;
     assert.equal(body.error.code, 'storage-permission-denied');
     assert.equal(body.error.message, GENERIC_PUBLIC_MESSAGES.internal);
@@ -93,12 +91,8 @@ describe('contracts — 5xx nunca mostra frase específica', () => {
       ...d,
       cancelContract: () => Promise.resolve(err('contract-repo-unavailable')),
     }));
-    const res = await app.inject({
-      method: 'DELETE',
-      url: `/api/v2/contracts/${CONTRACT_ID}`,
-      headers: { authorization: `Bearer ${token}` },
-    });
-    assert.equal(res.statusCode, 503, res.body);
+    const res = await request(app).delete(`/api/v2/contracts/${CONTRACT_ID}`, { token });
+    assert.equal(res.status, 503, res.text);
     const body = res.json() as ErrorBody;
     assert.equal(body.error.code, 'contract-repo-unavailable');
     assert.equal(body.error.message, GENERIC_PUBLIC_MESSAGES.internal);
@@ -110,12 +104,8 @@ describe('contracts — 5xx nunca mostra frase específica', () => {
       ...d,
       cancelContract: () => Promise.resolve(err({ tag: 'OutboxAppendUnavailable' } as const)),
     }));
-    const res = await app.inject({
-      method: 'DELETE',
-      url: `/api/v2/contracts/${CONTRACT_ID}`,
-      headers: { authorization: `Bearer ${token}` },
-    });
-    assert.equal(res.statusCode, 503, res.body);
+    const res = await request(app).delete(`/api/v2/contracts/${CONTRACT_ID}`, { token });
+    assert.equal(res.status, 503, res.text);
     await teardown();
   });
 
@@ -124,12 +114,8 @@ describe('contracts — 5xx nunca mostra frase específica', () => {
       ...d,
       getContractDetail: () => Promise.resolve(err({ tag: 'OutboxAppendUnavailable' } as const)),
     }));
-    const res = await app.inject({
-      method: 'GET',
-      url: `/api/v2/contracts/${CONTRACT_ID}`,
-      headers: { authorization: `Bearer ${token}` },
-    });
-    assert.equal(res.statusCode, 503, res.body);
+    const res = await request(app).get(`/api/v2/contracts/${CONTRACT_ID}`, { token });
+    assert.equal(res.status, 503, res.text);
     await teardown();
   });
 });
@@ -280,15 +266,10 @@ describe('contracts — respostas de erro via sendResult usam a tabela do módul
   for (const c of SEND_RESULT_CASES) {
     it(`${c.name}: message PT-BR, nunca o código interno`, async () => {
       const { app, token, teardown } = await makeApp(c.withDeps);
-      const res = await app.inject({
-        method: c.method,
-        url: c.url,
-        headers: { authorization: `Bearer ${token}` },
-        ...(c.payload !== undefined ? { payload: c.payload } : {}),
-      });
+      const res = await request(app).send(c.method, c.url, { token, json: c.payload });
       const body = res.json() as ErrorBody;
       assert.deepEqual(
-        { status: res.statusCode, code: body.error.code, message: body.error.message },
+        { status: res.status, code: body.error.code, message: body.error.message },
         { status: c.status, code: c.code, message: c.message },
       );
       assert.notEqual(body.error.message, c.code);

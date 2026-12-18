@@ -14,6 +14,7 @@ import {
 
 import { buildContract } from '../persistence/fixtures.ts';
 
+import { request } from '#tests/support/http-client.ts';
 const STRONG = 'Str0ng-Passphrase-2026!';
 const WRITER_EMAIL = 'writer@example.com';
 const ACTIVE_ID = '11111111-1111-4111-8111-111111111111';
@@ -49,10 +50,8 @@ const makeApp = async () => {
 type App = Awaited<ReturnType<typeof buildApp>>;
 
 const login = async (app: App): Promise<string> => {
-  const res = await app.inject({
-    method: 'POST',
-    url: '/api/v2/auth/login',
-    payload: { email: WRITER_EMAIL, password: STRONG },
+  const res = await request(app).post('/api/v2/auth/login', {
+    json: { email: WRITER_EMAIL, password: STRONG },
   });
   return (res.json() as { accessToken: string }).accessToken;
 };
@@ -65,16 +64,12 @@ describe('CTR-HTTP-UPLOAD-SCOPE — CA1 (regressão): upload octet-stream contin
   it('POST /contracts/:id/documents com PDF pequeno + auth -> 201', async () => {
     const { app, teardown } = await makeApp();
     const token = await login(app);
-    const res = await app.inject({
-      method: 'POST',
-      url: uploadUrl(ACTIVE_ID),
-      headers: {
-        'content-type': 'application/octet-stream',
-        authorization: `Bearer ${token}`,
-      },
-      payload: PDF_BYTES,
+    const res = await request(app).post(uploadUrl(ACTIVE_ID), {
+      token,
+      headers: { 'content-type': 'application/octet-stream' },
+      body: PDF_BYTES,
     });
-    assert.equal(res.statusCode, 201);
+    assert.equal(res.status, 201);
     await teardown();
   });
 });
@@ -83,15 +78,13 @@ describe('CTR-HTTP-UPLOAD-SCOPE — CA2 (o fix): parser octet-stream NÃO deve v
   it('DELETE /contracts/:id (sem schema.body) + octet-stream ~2 MiB SEM token -> 413/415, NUNCA 401', async () => {
     const { app, teardown } = await makeApp();
     const oversized = Buffer.alloc(2 * 1024 * 1024, 0x41);
-    const res = await app.inject({
-      method: 'DELETE',
-      url: `/api/v2/contracts/${ACTIVE_ID}`,
+    const res = await request(app).delete(`/api/v2/contracts/${ACTIVE_ID}`, {
       headers: { 'content-type': 'application/octet-stream' },
-      payload: oversized,
+      body: oversized,
     });
     assert.ok(
-      res.statusCode === 413 || res.statusCode === 415,
-      `esperado 413 ou 415 (rejeitado ANTES do preHandler); recebido ${res.statusCode} — ` +
+      res.status === 413 || res.status === 415,
+      `esperado 413 ou 415 (rejeitado ANTES do preHandler); recebido ${res.status} — ` +
         'evidencia de que o parser de 20 MiB vazou p/ rota não-upload (alocação pré-auth, CWE-770)',
     );
     await teardown();
@@ -103,16 +96,12 @@ describe('CTR-HTTP-UPLOAD-SCOPE — CA3 (limite, já GREEN): corpo > 20 MiB em r
     const { app, teardown } = await makeApp();
     const token = await login(app);
     const oversized = Buffer.alloc(21 * 1024 * 1024, 0x42);
-    const res = await app.inject({
-      method: 'POST',
-      url: uploadUrl(ACTIVE_ID),
-      headers: {
-        'content-type': 'application/octet-stream',
-        authorization: `Bearer ${token}`,
-      },
-      payload: oversized,
+    const res = await request(app).post(uploadUrl(ACTIVE_ID), {
+      token,
+      headers: { 'content-type': 'application/octet-stream' },
+      body: oversized,
     });
-    assert.equal(res.statusCode, 413);
+    assert.equal(res.status, 413);
     await teardown();
   });
 });

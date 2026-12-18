@@ -15,6 +15,7 @@ import {
 import { buildContract } from '../persistence/fixtures.ts';
 import type { Contract } from '#src/modules/contracts/domain/contract/types.ts';
 
+import { request } from '#tests/support/http-client.ts';
 const STRONG = 'Str0ng-Passphrase-2026!';
 const READER_EMAIL = 'reader@example.com';
 const PLAIN_EMAIL = 'plain@example.com';
@@ -55,32 +56,22 @@ const makeApp = async (seedContracts: readonly Contract[]) => {
 type App = Awaited<ReturnType<typeof buildApp>>;
 
 const loginSeeded = async (app: App, email: string): Promise<string> => {
-  const res = await app.inject({
-    method: 'POST',
-    url: '/api/v2/auth/login',
-    payload: { email, password: STRONG },
-  });
+  const res = await request(app).post('/api/v2/auth/login', { json: { email, password: STRONG } });
   return (res.json() as { accessToken: string }).accessToken;
 };
 
 const registerAndLogin = async (app: App, email: string): Promise<string> => {
-  await app.inject({
-    method: 'POST',
-    url: '/api/v2/auth/register',
-    payload: { email, password: STRONG },
-  });
+  await request(app).post('/api/v2/auth/register', { json: { email, password: STRONG } });
   return loginSeeded(app, email);
 };
-
-const bearer = (token: string): Record<string, string> => ({ authorization: `Bearer ${token}` });
 
 describe('CONTRACTS-HTTP-EXPORT-CSV (C4) — GET /contracts/export.csv', () => {
   it('CA1: sem Authorization -> 401', async () => {
     const { app, teardown } = await makeApp([
       buildContract({ id: '11111111-1111-4111-8111-111111111111' }),
     ]);
-    const res = await app.inject({ method: 'GET', url: EXPORT_URL });
-    assert.equal(res.statusCode, 401);
+    const res = await request(app).get(EXPORT_URL);
+    assert.equal(res.status, 401);
     await teardown();
   });
 
@@ -89,8 +80,8 @@ describe('CONTRACTS-HTTP-EXPORT-CSV (C4) — GET /contracts/export.csv', () => {
       buildContract({ id: '11111111-1111-4111-8111-111111111111' }),
     ]);
     const token = await registerAndLogin(app, PLAIN_EMAIL);
-    const res = await app.inject({ method: 'GET', url: EXPORT_URL, headers: bearer(token) });
-    assert.equal(res.statusCode, 403);
+    const res = await request(app).get(EXPORT_URL, { token });
+    assert.equal(res.status, 403);
     await teardown();
   });
 
@@ -100,14 +91,14 @@ describe('CONTRACTS-HTTP-EXPORT-CSV (C4) — GET /contracts/export.csv', () => {
       buildContract({ id: '22222222-2222-4222-8222-222222222222', sequentialNumber: '002/2026' }),
     ]);
     const token = await loginSeeded(app, READER_EMAIL);
-    const res = await app.inject({ method: 'GET', url: EXPORT_URL, headers: bearer(token) });
+    const res = await request(app).get(EXPORT_URL, { token });
 
-    assert.equal(res.statusCode, 200);
+    assert.equal(res.status, 200);
     assert.match(res.headers['content-type'] ?? '', /text\/csv/);
     assert.match(res.headers['content-disposition'] ?? '', /attachment/);
     assert.match(res.headers['content-disposition'] ?? '', /contracts\.csv/);
 
-    const body = res.body;
+    const body = res.text;
     assert.ok(body.startsWith(BOM), 'CSV deve iniciar com BOM UTF-8');
     const lines = body
       .slice(BOM.length)
@@ -121,9 +112,9 @@ describe('CONTRACTS-HTTP-EXPORT-CSV (C4) — GET /contracts/export.csv', () => {
   it('CA3: lista vazia -> 200 com só o cabeçalho', async () => {
     const { app, teardown } = await makeApp([]);
     const token = await loginSeeded(app, READER_EMAIL);
-    const res = await app.inject({ method: 'GET', url: EXPORT_URL, headers: bearer(token) });
-    assert.equal(res.statusCode, 200);
-    const lines = res.body
+    const res = await request(app).get(EXPORT_URL, { token });
+    assert.equal(res.status, 200);
+    const lines = res.text
       .slice(BOM.length)
       .split('\r\n')
       .filter((l) => l.length > 0);
@@ -137,10 +128,10 @@ describe('CONTRACTS-HTTP-EXPORT-CSV (C4) — GET /contracts/export.csv', () => {
       buildContract({ id: '11111111-1111-4111-8111-111111111111', title: '=SOMA(A1:A9)' }),
     ]);
     const token = await loginSeeded(app, READER_EMAIL);
-    const res = await app.inject({ method: 'GET', url: EXPORT_URL, headers: bearer(token) });
-    assert.equal(res.statusCode, 200);
+    const res = await request(app).get(EXPORT_URL, { token });
+    assert.equal(res.status, 200);
     assert.ok(
-      res.body.includes("'=SOMA(A1:A9)"),
+      res.text.includes("'=SOMA(A1:A9)"),
       'célula de fórmula deve ser prefixada com aspa simples',
     );
     await teardown();
@@ -158,9 +149,9 @@ describe('CONTRACTS-HTTP-EXPORT-CSV (C4) — GET /contracts/export.csv', () => {
       }),
     ]);
     const token = await loginSeeded(app, READER_EMAIL);
-    const res = await app.inject({ method: 'GET', url: EXPORT_URL, headers: bearer(token) });
-    assert.equal(res.statusCode, 200);
-    const dataLine = res.body
+    const res = await request(app).get(EXPORT_URL, { token });
+    assert.equal(res.status, 200);
+    const dataLine = res.text
       .slice(BOM.length)
       .split('\r\n')
       .filter((l) => l.length > 0)[1];
@@ -183,10 +174,10 @@ describe('CONTRACTS-HTTP-EXPORT-CSV (C4) — GET /contracts/export.csv', () => {
       }),
     ]);
     const token = await loginSeeded(app, READER_EMAIL);
-    const res = await app.inject({ method: 'GET', url: EXPORT_URL, headers: bearer(token) });
-    assert.equal(res.statusCode, 200);
+    const res = await request(app).get(EXPORT_URL, { token });
+    assert.equal(res.status, 200);
     assert.ok(
-      res.body.includes('"Reforma da ""ala leste"", fase 1"'),
+      res.text.includes('"Reforma da ""ala leste"", fase 1"'),
       'campo com vírgula/aspas deve ser quotado RFC 4180',
     );
     await teardown();
@@ -196,7 +187,7 @@ describe('CONTRACTS-HTTP-EXPORT-CSV (C4) — GET /contracts/export.csv', () => {
 describe('CONTRACTS-HTTP-EXPORT-CSV (C4) — OpenAPI + roteamento + regressão', () => {
   it('CA6: /docs/json contém /api/v2/contracts/export.csv com response text/csv', async () => {
     const { app, teardown } = await makeApp([]);
-    const res = await app.inject({ method: 'GET', url: '/docs/json' });
+    const res = await request(app).get('/docs/json');
     const doc = res.json() as {
       paths: Record<
         string,
@@ -217,8 +208,8 @@ describe('CONTRACTS-HTTP-EXPORT-CSV (C4) — OpenAPI + roteamento + regressão',
       buildContract({ id: '11111111-1111-4111-8111-111111111111' }),
     ]);
     const token = await loginSeeded(app, READER_EMAIL);
-    const res = await app.inject({ method: 'GET', url: EXPORT_URL, headers: bearer(token) });
-    assert.equal(res.statusCode, 200);
+    const res = await request(app).get(EXPORT_URL, { token });
+    assert.equal(res.status, 200);
     assert.match(res.headers['content-type'] ?? '', /text\/csv/);
     await teardown();
   });
@@ -228,12 +219,8 @@ describe('CONTRACTS-HTTP-EXPORT-CSV (C4) — OpenAPI + roteamento + regressão',
       buildContract({ id: '11111111-1111-4111-8111-111111111111' }),
     ]);
     const token = await loginSeeded(app, READER_EMAIL);
-    const res = await app.inject({
-      method: 'GET',
-      url: '/api/v2/contracts',
-      headers: bearer(token),
-    });
-    assert.equal(res.statusCode, 200);
+    const res = await request(app).get('/api/v2/contracts', { token });
+    assert.equal(res.status, 200);
     await teardown();
   });
 });

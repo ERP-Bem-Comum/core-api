@@ -12,6 +12,7 @@ import {
   buildContractsHttpDeps,
 } from '#src/modules/contracts/public-api/http.ts';
 
+import { request } from '#tests/support/http-client.ts';
 const STRONG = 'Str0ng-Passphrase-2026!';
 const EMAIL = 'operador@example.com';
 
@@ -37,10 +38,8 @@ const makeApp = async () => {
 };
 
 const login = async (app: Awaited<ReturnType<typeof buildApp>>): Promise<string> => {
-  const res = await app.inject({
-    method: 'POST',
-    url: '/api/v2/auth/login',
-    payload: { email: EMAIL, password: STRONG },
+  const res = await request(app).post('/api/v2/auth/login', {
+    json: { email: EMAIL, password: STRONG },
   });
   return (res.json() as { accessToken: string }).accessToken;
 };
@@ -48,31 +47,25 @@ const login = async (app: Awaited<ReturnType<typeof buildApp>>): Promise<string>
 describe('CONTRACTS-HTTP (C0) — GET /api/v2/contracts', () => {
   it('CA1: sem Authorization -> 401', async () => {
     const { app, teardown } = await makeApp();
-    const res = await app.inject({ method: 'GET', url: '/api/v2/contracts' });
-    assert.equal(res.statusCode, 401);
+    const res = await request(app).get('/api/v2/contracts');
+    assert.equal(res.status, 401);
     await teardown();
   });
 
   it('CA1: Bearer inválido -> 401', async () => {
     const { app, teardown } = await makeApp();
-    const res = await app.inject({
-      method: 'GET',
-      url: '/api/v2/contracts',
+    const res = await request(app).get('/api/v2/contracts', {
       headers: { authorization: 'Bearer not-a-jwt' },
     });
-    assert.equal(res.statusCode, 401);
+    assert.equal(res.status, 401);
     await teardown();
   });
 
   it('CA2: com Bearer <accessToken válido> -> 200 e { items, meta } (vazio em memory é válido)', async () => {
     const { app, teardown } = await makeApp();
     const token = await login(app);
-    const res = await app.inject({
-      method: 'GET',
-      url: '/api/v2/contracts',
-      headers: { authorization: `Bearer ${token}` },
-    });
-    assert.equal(res.statusCode, 200);
+    const res = await request(app).get('/api/v2/contracts', { token });
+    assert.equal(res.status, 200);
     const body = res.json() as { items: unknown[]; meta: { totalItems: number } };
     assert.ok(Array.isArray(body.items));
     assert.equal(body.meta.totalItems, 0);
@@ -81,7 +74,7 @@ describe('CONTRACTS-HTTP (C0) — GET /api/v2/contracts', () => {
 
   it('CA3: /docs/json contém o path /api/v2/contracts', async () => {
     const { app, teardown } = await makeApp();
-    const res = await app.inject({ method: 'GET', url: '/docs/json' });
+    const res = await request(app).get('/docs/json');
     const doc = res.json() as { paths: Record<string, unknown> };
     assert.ok(Object.prototype.hasOwnProperty.call(doc.paths, '/api/v2/contracts'));
     await teardown();

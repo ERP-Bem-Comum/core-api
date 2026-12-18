@@ -23,6 +23,7 @@ import {
 
 import { buildContract, buildPendingContract } from '../persistence/fixtures.ts';
 
+import { request } from '#tests/support/http-client.ts';
 const STRONG = 'Str0ng-Passphrase-2026!';
 const WRITER_EMAIL = 'writer@example.com';
 const PLAIN_EMAIL = 'plain@example.com';
@@ -115,62 +116,44 @@ const makeApp = async () => {
 type App = Awaited<ReturnType<typeof buildApp>>;
 
 const loginSeeded = async (app: App, email: string): Promise<string> => {
-  const res = await app.inject({
-    method: 'POST',
-    url: '/api/v2/auth/login',
-    payload: { email, password: STRONG },
-  });
+  const res = await request(app).post('/api/v2/auth/login', { json: { email, password: STRONG } });
   return (res.json() as { accessToken: string }).accessToken;
 };
 
 const registerAndLogin = async (app: App, email: string): Promise<string> => {
-  await app.inject({
-    method: 'POST',
-    url: '/api/v2/auth/register',
-    payload: { email, password: STRONG },
-  });
+  await request(app).post('/api/v2/auth/register', { json: { email, password: STRONG } });
   return loginSeeded(app, email);
 };
-
-const bearer = (token: string): Record<string, string> => ({ authorization: `Bearer ${token}` });
 
 const endUrl = (id: string): string => `/api/v2/contracts/${id}/end`;
 
 describe('CONTRACTS-HTTP-END (C2) — POST /contracts/:id/end', () => {
   it('CA7: sem Authorization -> 401', async () => {
     const { app, teardown } = await makeApp();
-    const res = await app.inject({
-      method: 'POST',
-      url: endUrl(ACTIVE_TERMINATE_ID),
-      payload: terminateBody(),
-    });
-    assert.equal(res.statusCode, 401);
+    const res = await request(app).post(endUrl(ACTIVE_TERMINATE_ID), { json: terminateBody() });
+    assert.equal(res.status, 401);
     await teardown();
   });
 
   it('CA7: token sem contract:write -> 403', async () => {
     const { app, teardown } = await makeApp();
     const token = await registerAndLogin(app, PLAIN_EMAIL);
-    const res = await app.inject({
-      method: 'POST',
-      url: endUrl(ACTIVE_TERMINATE_ID),
-      headers: bearer(token),
-      payload: terminateBody(),
+    const res = await request(app).post(endUrl(ACTIVE_TERMINATE_ID), {
+      token,
+      json: terminateBody(),
     });
-    assert.equal(res.statusCode, 403);
+    assert.equal(res.status, 403);
     await teardown();
   });
 
   it('CA1: Terminate sobre Active -> 200 + status Terminated', async () => {
     const { app, teardown } = await makeApp();
     const token = await loginSeeded(app, WRITER_EMAIL);
-    const res = await app.inject({
-      method: 'POST',
-      url: endUrl(ACTIVE_TERMINATE_ID),
-      headers: bearer(token),
-      payload: terminateBody(),
+    const res = await request(app).post(endUrl(ACTIVE_TERMINATE_ID), {
+      token,
+      json: terminateBody(),
     });
-    assert.equal(res.statusCode, 200);
+    assert.equal(res.status, 200);
     const body = res.json() as { status: string; terminationReason?: string | null };
     assert.equal(body.status, 'Terminated');
     assert.equal(body.terminationReason, 'Distrato por acordo entre as partes — teste');
@@ -180,13 +163,11 @@ describe('CONTRACTS-HTTP-END (C2) — POST /contracts/:id/end', () => {
   it('CA2: Expire sobre Active com data fim no passado -> 200 + status Expired', async () => {
     const { app, teardown } = await makeApp();
     const token = await loginSeeded(app, WRITER_EMAIL);
-    const res = await app.inject({
-      method: 'POST',
-      url: endUrl(ACTIVE_PAST_ID),
-      headers: bearer(token),
-      payload: { kind: 'Expire' },
+    const res = await request(app).post(endUrl(ACTIVE_PAST_ID), {
+      token,
+      json: { kind: 'Expire' },
     });
-    assert.equal(res.statusCode, 200);
+    assert.equal(res.status, 200);
     assert.equal((res.json() as { status: string }).status, 'Expired');
     await teardown();
   });
@@ -194,65 +175,49 @@ describe('CONTRACTS-HTTP-END (C2) — POST /contracts/:id/end', () => {
   it('CA3: kind ausente -> 400 (Zod)', async () => {
     const { app, teardown } = await makeApp();
     const token = await loginSeeded(app, WRITER_EMAIL);
-    const res = await app.inject({
-      method: 'POST',
-      url: endUrl(ACTIVE_TERMINATE_ID),
-      headers: bearer(token),
-      payload: {},
-    });
-    assert.equal(res.statusCode, 400);
+    const res = await request(app).post(endUrl(ACTIVE_TERMINATE_ID), { token, json: {} });
+    assert.equal(res.status, 400);
     await teardown();
   });
 
   it('CA3: kind fora do enum -> 400 (Zod)', async () => {
     const { app, teardown } = await makeApp();
     const token = await loginSeeded(app, WRITER_EMAIL);
-    const res = await app.inject({
-      method: 'POST',
-      url: endUrl(ACTIVE_TERMINATE_ID),
-      headers: bearer(token),
-      payload: { kind: 'Cancel' },
+    const res = await request(app).post(endUrl(ACTIVE_TERMINATE_ID), {
+      token,
+      json: { kind: 'Cancel' },
     });
-    assert.equal(res.statusCode, 400);
+    assert.equal(res.status, 400);
     await teardown();
   });
 
   it('CA4: contrato inexistente -> 404', async () => {
     const { app, teardown } = await makeApp();
     const token = await loginSeeded(app, WRITER_EMAIL);
-    const res = await app.inject({
-      method: 'POST',
-      url: endUrl(MISSING_CONTRACT_ID),
-      headers: bearer(token),
-      payload: terminateBody(),
+    const res = await request(app).post(endUrl(MISSING_CONTRACT_ID), {
+      token,
+      json: terminateBody(),
     });
-    assert.equal(res.statusCode, 404);
+    assert.equal(res.status, 404);
     await teardown();
   });
 
   it('CA5: contrato não-Active (Pending) -> 409', async () => {
     const { app, teardown } = await makeApp();
     const token = await loginSeeded(app, WRITER_EMAIL);
-    const res = await app.inject({
-      method: 'POST',
-      url: endUrl(PENDING_ID),
-      headers: bearer(token),
-      payload: terminateBody(),
-    });
-    assert.equal(res.statusCode, 409);
+    const res = await request(app).post(endUrl(PENDING_ID), { token, json: terminateBody() });
+    assert.equal(res.status, 409);
     await teardown();
   });
 
   it('CA6: Expire antes da data fim -> 422 (ContractCannotExpireYet)', async () => {
     const { app, teardown } = await makeApp();
     const token = await loginSeeded(app, WRITER_EMAIL);
-    const res = await app.inject({
-      method: 'POST',
-      url: endUrl(ACTIVE_FUTURE_ID),
-      headers: bearer(token),
-      payload: { kind: 'Expire' },
+    const res = await request(app).post(endUrl(ACTIVE_FUTURE_ID), {
+      token,
+      json: { kind: 'Expire' },
     });
-    assert.equal(res.statusCode, 422);
+    assert.equal(res.status, 422);
     await teardown();
   });
 });
@@ -260,7 +225,7 @@ describe('CONTRACTS-HTTP-END (C2) — POST /contracts/:id/end', () => {
 describe('CONTRACTS-HTTP-END (C2) — OpenAPI', () => {
   it('CA8: documento OpenAPI expõe POST /api/v2/contracts/{id}/end', async () => {
     const { app, teardown } = await makeApp();
-    const res = await app.inject({ method: 'GET', url: '/docs/json' });
+    const res = await request(app).get('/docs/json');
     const doc = res.json() as { paths: Record<string, { post?: unknown }> };
     const path = doc.paths['/api/v2/contracts/{id}/end'];
     assert.ok(path?.post !== undefined, 'POST /api/v2/contracts/{id}/end ausente no OpenAPI');

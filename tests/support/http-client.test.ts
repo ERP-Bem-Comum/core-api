@@ -78,6 +78,12 @@ describe('httpClient sobre fastifyHandler', () => {
     }
   });
 
+  it('send usa o verbo recebido como argumento', async () => {
+    const res = await http.send('PATCH', '/echo', { json: { a: 1 } });
+    assert.equal(res.headers['x-seen-method'], 'PATCH');
+    assert.deepEqual((res.json() as { body: unknown }).body, { a: 1 });
+  });
+
   it('envia e recebe bytes sem alterá-los', async () => {
     const res = await http.post('/bytes', { body: PNG, headers: { 'content-type': 'image/png' } });
     assert.equal(res.status, 200);
