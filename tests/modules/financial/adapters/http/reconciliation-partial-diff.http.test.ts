@@ -34,6 +34,7 @@ import { confirmReconciliation } from '#src/modules/financial/application/use-ca
 import { searchPaidPayables } from '#src/modules/financial/application/use-cases/search-paid-payables.ts';
 import { m2DepsStub } from '../../../../support/reconciliation-m2-deps.ts';
 
+import { request } from '#tests/support/http-client.ts';
 const WRITER = 'reconciliation:write,reconciliation:read';
 const TEST_USER_ID = '99999999-9999-4999-8999-999999999999';
 
@@ -197,32 +198,28 @@ after(async () => {
 
 describe('financial/http — conciliação parcial + diferença classificada (#141/#247)', () => {
   it('CA5: Discount com valueCents > 0 → 422 (difference-sign-invalid não vaza)', async () => {
-    const res = await handle.app.inject({
-      method: 'POST',
-      url: '/api/v2/financial/reconciliations',
-      headers: { authorization: `Bearer ${WRITER}` },
-      payload: {
+    const res = await request(handle.app).post('/api/v2/financial/reconciliations', {
+      token: WRITER,
+      json: {
         transactionId: TX_DISCOUNT_ID,
         payableIds: [String(PAYABLE_DISCOUNT)],
         difference: { valueCents: 999, treatment: 'Discount' },
       },
     });
-    assert.equal(res.statusCode, 422, res.body);
+    assert.equal(res.status, 422, res.text);
   });
 
   it('CA4: parcial (Partial −2000, allocations 6000) → 201, Partial, reconciledValueCents = 6000', async () => {
-    const res = await handle.app.inject({
-      method: 'POST',
-      url: '/api/v2/financial/reconciliations',
-      headers: { authorization: `Bearer ${WRITER}` },
-      payload: {
+    const res = await request(handle.app).post('/api/v2/financial/reconciliations', {
+      token: WRITER,
+      json: {
         transactionId: TX_PARTIAL_ID,
         payableIds: [String(PAYABLE_PARTIAL)],
         allocations: [{ payableId: String(PAYABLE_PARTIAL), reconciledValueCents: PARTIAL_VALUE }],
         difference: { valueCents: -(PAYABLE_VALUE - PARTIAL_VALUE), treatment: 'Partial' },
       },
     });
-    assert.equal(res.statusCode, 201, res.body);
+    assert.equal(res.status, 201, res.text);
     const body = res.json() as { reconciliationId: string; type: string };
     assert.equal(body.type, 'Partial');
 
@@ -232,11 +229,9 @@ describe('financial/http — conciliação parcial + diferença classificada (#1
   });
 
   it('CA3: diferença classificada (Discount −400, centro de custo + nota) → 201 + ManualEntry vinculado', async () => {
-    const res = await handle.app.inject({
-      method: 'POST',
-      url: '/api/v2/financial/reconciliations',
-      headers: { authorization: `Bearer ${WRITER}` },
-      payload: {
+    const res = await request(handle.app).post('/api/v2/financial/reconciliations', {
+      token: WRITER,
+      json: {
         transactionId: TX_DISCOUNT_ID,
         payableIds: [String(PAYABLE_DISCOUNT)],
         difference: {
@@ -247,7 +242,7 @@ describe('financial/http — conciliação parcial + diferença classificada (#1
         },
       },
     });
-    assert.equal(res.statusCode, 201, res.body);
+    assert.equal(res.status, 201, res.text);
     const body = res.json() as { reconciliationId: string; type: string };
     assert.equal(body.type, 'Partial');
 

@@ -38,6 +38,7 @@ import { saveDraft } from '#src/modules/financial/application/use-cases/save-dra
 import { submitDraft } from '#src/modules/financial/application/use-cases/submit-draft.ts';
 import { updateDraft } from '#src/modules/financial/application/use-cases/update-draft.ts';
 
+import { request } from '#tests/support/http-client.ts';
 /** O armazenamento de documentos sobre o qual a suíte roda. */
 export type DraftLifecycleBackend = Readonly<{
   repo: DocumentRepository;
@@ -297,16 +298,14 @@ const buildHarness = async (backend: DraftLifecycleBackend) => {
     path: string,
     payload?: Fields,
   ): Promise<Answer> => {
-    const res = await app.inject({
-      method,
-      url: `/api/v2/financial${path}`,
-      headers: { authorization: `Bearer ${CLERK}` },
-      ...(payload === undefined ? {} : { payload }),
+    const res = await request(app).send(method, `/api/v2/financial${path}`, {
+      token: CLERK,
+      json: payload,
     });
     return {
-      status: res.statusCode,
-      raw: res.body,
-      document: (res.body === '' ? null : JSON.parse(res.body)) as DocumentResponseDto,
+      status: res.status,
+      raw: res.text,
+      document: (res.text === '' ? null : JSON.parse(res.text)) as DocumentResponseDto,
     };
   };
 
@@ -318,16 +317,15 @@ const buildHarness = async (backend: DraftLifecycleBackend) => {
 
   const sendFile = async (file: IncomingFile): Promise<IngestAnswer> => {
     reading.current = file;
-    const res = await app.inject({
-      method: 'POST',
-      url: '/api/v2/financial/documents/ingest?fileName=nota.xml&mimeType=text%2Fxml',
-      headers: {
-        authorization: `Bearer ${CLERK}`,
-        'content-type': 'application/octet-stream',
+    const res = await request(app).post(
+      '/api/v2/financial/documents/ingest?fileName=nota.xml&mimeType=text%2Fxml',
+      {
+        token: CLERK,
+        headers: { 'content-type': 'application/octet-stream' },
+        body: Buffer.from(XML_BASE64, 'base64'),
       },
-      payload: Buffer.from(XML_BASE64, 'base64'),
-    });
-    assert.equal(res.statusCode, 201, res.body);
+    );
+    assert.equal(res.status, 201, res.text);
     return res.json() as IngestAnswer;
   };
 

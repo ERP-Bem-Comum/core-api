@@ -7,12 +7,14 @@ import {
   adaptersFor,
 } from '#src/deploy/capability-adapters.ts';
 import { CATALOGUED_ENVS, envDoc, type EnvDoc } from '#src/deploy/env-catalog.ts';
-import { WORKLOADS } from '#src/deploy/workloads.ts';
+import { WORKLOADS, type Capability, type Workload } from '#src/deploy/workloads.ts';
+import YAML from 'yaml';
 
 const ROOT = resolve(import.meta.dirname, '..', '..');
 
 const ENV_EXAMPLE = '.env.example';
 const DOC = 'handbook/infrastructure/14-environment-variables.md';
+const CONTRACT = 'handbook/infrastructure/environment-contract.yaml';
 
 type Category = 'required' | 'withDefault' | 'productionOnly' | 'constraintOnly' | 'adapter';
 
@@ -148,6 +150,8 @@ const envExampleContent = (): string => {
       const d = docOf(name);
       out.push(asComment(d.description));
       out.push(`# lida em: src/${d.readBy}`);
+      if (d.allowedValues !== undefined)
+        out.push(`# valores aceitos: ${d.allowedValues.join(' | ')}`);
       if (d.defaultValue !== undefined) out.push(`# default no código: ${d.defaultValue}`);
       if (d.inlinePerProcess !== undefined) {
         out.push(asComment(`NÃO declare aqui — ${d.inlinePerProcess}`));
@@ -238,6 +242,8 @@ const docContent = (): string => {
     for (const name of names) {
       const d = docOf(name);
       out.push(`**\`${name}\`** — ${d.description}`);
+      if (d.allowedValues !== undefined)
+        out.push(`<br>Valores aceitos: ${d.allowedValues.map((v) => `\`${v}\``).join(', ')}.`);
       if (d.defaultValue !== undefined) out.push(`<br>Default no código: \`${d.defaultValue}\`.`);
       if (d.inlinePerProcess !== undefined)
         out.push(`<br>⚠️ Não vai no \`.env\`: ${d.inlinePerProcess}`);
@@ -326,9 +332,79 @@ const docContent = (): string => {
   return `${out.join('\n').trimEnd()}\n`;
 };
 
+type ContractRequirement = 'required' | 'required-in-production' | 'optional';
+
+const contractVariable = (
+  name: string,
+  requirement: ContractRequirement,
+): Record<string, unknown> => {
+  const d = docOf(name);
+  return {
+    name,
+    requirement,
+    ...(d.allowedValues !== undefined ? { allowedValues: [...d.allowedValues] } : {}),
+    ...(d.defaultValue !== undefined ? { default: d.defaultValue } : {}),
+    example: d.example,
+    readBy: `src/${d.readBy}`,
+    description: d.description,
+    ...(d.inlinePerProcess !== undefined ? { inlinePerProcess: d.inlinePerProcess } : {}),
+  };
+};
+
+const contractCapability = (capability: Capability): Record<string, unknown> => ({
+  kind: capability.kind,
+  ...('version' in capability ? { version: capability.version } : {}),
+  adapters: adaptersFor(capability.kind).map((a) => ({
+    name: a.name,
+    selectedBy: a.selectedBy === undefined ? null : `${a.selectedBy.env}=${a.selectedBy.value}`,
+    ...(a.notComposed !== undefined ? { notComposed: a.notComposed } : {}),
+    variables: [
+      ...a.env.map((n) => contractVariable(n, 'required')),
+      ...a.envWithDefault.map((n) => contractVariable(n, 'optional')),
+    ],
+  })),
+});
+
+const contractUnit = (w: Workload): Record<string, unknown> => ({
+  name: w.name,
+  kind: w.kind,
+  provisioning: w.provisioning,
+  ...(w.retired !== undefined ? { retired: w.retired } : {}),
+  command: w.command.join(' '),
+  dependsOn: [...w.dependsOn],
+  variables: [
+    ...w.env.map((n) => contractVariable(n, 'required')),
+    ...w.envProductionOnly.map((n) => contractVariable(n, 'required-in-production')),
+    ...w.envWithDefault.map((n) => contractVariable(n, 'optional')),
+  ],
+  constraints: w.constraints.map((c) => ({ rule: c.rule, envs: [...c.envs], because: c.because })),
+  capabilities: w.requires.map(contractCapability),
+});
+
+const contractContent = (): string => {
+  const doc = new YAML.Document({
+    version: 1,
+    requirements: {
+      required: 'ausente ou vazia, o processo não sobe e diz qual variável falta (ADR-0068)',
+      'required-in-production': 'exigida sob NODE_ENV=production; fora dela, ausência não derruba',
+      optional: 'tem default no código; declarar é opcional',
+    },
+    units: WORKLOADS.map(contractUnit),
+  });
+  doc.commentBefore = [
+    ' ARQUIVO GERADO — não editar à mão.',
+    ' Contrato de ambiente de cada unidade de deploy, para a infraestrutura.',
+    ' Fonte: src/deploy/env-catalog.ts + src/deploy/workloads.ts + src/deploy/capability-adapters.ts',
+    ' Regenerar: pnpm run env:generate · Conferido por: tests/cleanup/env-artifacts-generated.test.ts',
+    ' Os exemplos são de DESENVOLVIMENTO: nunca credencial nem dado real.',
+  ].join('\n');
+  return doc.toString({ lineWidth: 100 });
+};
+
 const ARTIFACTS: readonly { readonly path: string; readonly build: () => string }[] = [
   { path: ENV_EXAMPLE, build: envExampleContent },
   { path: DOC, build: docContent },
+  { path: CONTRACT, build: contractContent },
 ];
 
 const args = process.argv.slice(2);

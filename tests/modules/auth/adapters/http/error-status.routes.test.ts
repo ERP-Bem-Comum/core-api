@@ -6,6 +6,7 @@ import { err } from '#src/shared/primitives/result.ts';
 import { authHttpPlugin, buildAuthHttpDeps } from '#src/modules/auth/public-api/http.ts';
 import type { AuthErrorCode } from '#src/modules/auth/adapters/http/error-status.ts';
 
+import { request } from '#tests/support/http-client.ts';
 const loginRespondingWith = async (
   code: AuthErrorCode,
 ): Promise<Readonly<{ status: number; code: string }>> => {
@@ -18,15 +19,13 @@ const loginRespondingWith = async (
       }),
     ],
   });
-  const res = await app.inject({
-    method: 'POST',
-    url: '/api/v2/auth/login',
-    payload: { email: 'qualquer@example.com', password: 'Str0ng-Passphrase-2026!' },
+  const res = await request(app).post('/api/v2/auth/login', {
+    json: { email: 'qualquer@example.com', password: 'Str0ng-Passphrase-2026!' },
   });
   const body = res.json() as { error: { code: string } };
   await app.close();
   await authDeps.shutdown();
-  return { status: res.statusCode, code: body.error.code };
+  return { status: res.status, code: body.error.code };
 };
 
 describe('auth — status de erro pela tabela do módulo', () => {

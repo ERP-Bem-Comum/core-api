@@ -13,6 +13,7 @@ import {
 } from '#src/modules/programs/public-api/http.ts';
 import { PROGRAM_PERMISSION } from '#src/modules/programs/public-api/permissions.ts';
 
+import { request } from '#tests/support/http-client.ts';
 const STRONG = 'Str0ng-Passphrase-2026!';
 const WRITER_EMAIL = 'programs.editor@example.com';
 const NOPERM_EMAIL = 'sem.permissao@example.com';
@@ -50,11 +51,7 @@ const makeApp = async () => {
 };
 
 const login = async (app: Awaited<ReturnType<typeof buildApp>>, email: string): Promise<string> => {
-  const res = await app.inject({
-    method: 'POST',
-    url: '/api/v2/auth/login',
-    payload: { email, password: STRONG },
-  });
+  const res = await request(app).post('/api/v2/auth/login', { json: { email, password: STRONG } });
   return (res.json() as { accessToken: string }).accessToken;
 };
 
@@ -62,11 +59,7 @@ const registerAndLogin = async (
   app: Awaited<ReturnType<typeof buildApp>>,
   email: string,
 ): Promise<string> => {
-  await app.inject({
-    method: 'POST',
-    url: '/api/v2/auth/register',
-    payload: { email, password: STRONG },
-  });
+  await request(app).post('/api/v2/auth/register', { json: { email, password: STRONG } });
   return login(app, email);
 };
 
@@ -74,11 +67,9 @@ const createOne = async (
   app: Awaited<ReturnType<typeof buildApp>>,
   token: string,
 ): Promise<string> => {
-  const res = await app.inject({
-    method: 'POST',
-    url: '/api/v1/programs',
-    headers: { authorization: `Bearer ${token}` },
-    payload: {
+  const res = await request(app).post('/api/v1/programs', {
+    token,
+    json: {
       name: 'Escola Para a Vida',
       sigla: 'EPV',
       director: null,
@@ -94,26 +85,22 @@ const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0
 describe('PROGRAMS-HTTP-LOGO — POST /programs/:id/logo', () => {
   it('CA: sem Authorization -> 401', async () => {
     const { app, teardown } = await makeApp();
-    const res = await app.inject({
-      method: 'POST',
-      url: '/api/v1/programs/00000000-0000-4000-8000-000000000000/logo',
-      headers: { 'content-type': 'image/png' },
-      payload: PNG,
-    });
-    assert.equal(res.statusCode, 401);
+    const res = await request(app).post(
+      '/api/v1/programs/00000000-0000-4000-8000-000000000000/logo',
+      { headers: { 'content-type': 'image/png' }, body: PNG },
+    );
+    assert.equal(res.status, 401);
     await teardown();
   });
 
   it('CA: sem program:write -> 403', async () => {
     const { app, teardown } = await makeApp();
     const token = await registerAndLogin(app, NOPERM_EMAIL);
-    const res = await app.inject({
-      method: 'POST',
-      url: '/api/v1/programs/00000000-0000-4000-8000-000000000000/logo',
-      headers: { authorization: `Bearer ${token}`, 'content-type': 'image/png' },
-      payload: PNG,
-    });
-    assert.equal(res.statusCode, 403);
+    const res = await request(app).post(
+      '/api/v1/programs/00000000-0000-4000-8000-000000000000/logo',
+      { token, headers: { 'content-type': 'image/png' }, body: PNG },
+    );
+    assert.equal(res.status, 403);
     await teardown();
   });
 
@@ -121,13 +108,12 @@ describe('PROGRAMS-HTTP-LOGO — POST /programs/:id/logo', () => {
     const { app, teardown } = await makeApp();
     const token = await login(app, WRITER_EMAIL);
     const id = await createOne(app, token);
-    const res = await app.inject({
-      method: 'POST',
-      url: `/api/v1/programs/${id}/logo`,
-      headers: { authorization: `Bearer ${token}`, 'content-type': 'image/png' },
-      payload: PNG,
+    const res = await request(app).post(`/api/v1/programs/${id}/logo`, {
+      token,
+      headers: { 'content-type': 'image/png' },
+      body: PNG,
     });
-    assert.equal(res.statusCode, 200);
+    assert.equal(res.status, 200);
     const body = res.json() as { logoKey: string };
     assert.equal(typeof body.logoKey, 'string');
     assert.equal(body.logoKey.startsWith('programs/'), true);
@@ -138,13 +124,12 @@ describe('PROGRAMS-HTTP-LOGO — POST /programs/:id/logo', () => {
     const { app, teardown } = await makeApp();
     const token = await login(app, WRITER_EMAIL);
     const id = await createOne(app, token);
-    const res = await app.inject({
-      method: 'POST',
-      url: `/api/v1/programs/${id}/logo`,
-      headers: { authorization: `Bearer ${token}`, 'content-type': 'application/pdf' },
-      payload: Buffer.from('%PDF-1.4'),
+    const res = await request(app).post(`/api/v1/programs/${id}/logo`, {
+      token,
+      headers: { 'content-type': 'application/pdf' },
+      body: Buffer.from('%PDF-1.4'),
     });
-    assert.equal(res.statusCode, 415);
+    assert.equal(res.status, 415);
     await teardown();
   });
 
@@ -152,13 +137,12 @@ describe('PROGRAMS-HTTP-LOGO — POST /programs/:id/logo', () => {
     const { app, teardown } = await makeApp();
     const token = await login(app, WRITER_EMAIL);
     const id = await createOne(app, token);
-    const res = await app.inject({
-      method: 'POST',
-      url: `/api/v1/programs/${id}/logo`,
-      headers: { authorization: `Bearer ${token}`, 'content-type': 'image/png' },
-      payload: Buffer.alloc(6 * 1024 * 1024, 1),
+    const res = await request(app).post(`/api/v1/programs/${id}/logo`, {
+      token,
+      headers: { 'content-type': 'image/png' },
+      body: Buffer.alloc(6 * 1024 * 1024, 1),
     });
-    assert.equal(res.statusCode, 413);
+    assert.equal(res.status, 413);
     await teardown();
   });
 });

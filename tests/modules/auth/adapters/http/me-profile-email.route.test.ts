@@ -10,6 +10,7 @@ import {
   meHttpPlugin,
 } from '#src/modules/auth/public-api/http.ts';
 
+import { request } from '#tests/support/http-client.ts';
 const STRONG = 'Str0ng-Passphrase-2026!';
 const SELF = 'self.profile@example.com';
 const OTHER = 'other.profile@example.com';
@@ -54,12 +55,8 @@ const makeApp = async (): Promise<{ app: AppHandle; teardown: () => Promise<void
 };
 
 const login = async (app: AppHandle, email: string): Promise<string> => {
-  const res = await app.inject({
-    method: 'POST',
-    url: '/api/v2/auth/login',
-    payload: { email, password: STRONG },
-  });
-  assert.equal(res.statusCode, 200);
+  const res = await request(app).post('/api/v2/auth/login', { json: { email, password: STRONG } });
+  assert.equal(res.status, 200);
   return (res.json() as { accessToken: string }).accessToken;
 };
 
@@ -93,38 +90,25 @@ describe('USR-ME-PROFILE-FIELDS — PUT /me (CA2/CA3/CA4)', () => {
   });
 
   it('CA2: PUT /me altera email -> 200; GET /me reflete', async () => {
-    const put = await app.inject({
-      method: 'PUT',
-      url: '/api/v1/me',
-      headers: { authorization: `Bearer ${selfToken}` },
-      payload: { email: 'self.novo@example.com' },
+    const put = await request(app).put('/api/v1/me', {
+      token: selfToken,
+      json: { email: 'self.novo@example.com' },
     });
-    assert.equal(put.statusCode, 200);
-    const get = await app.inject({
-      method: 'GET',
-      url: '/api/v1/me',
-      headers: { authorization: `Bearer ${selfToken}` },
-    });
+    assert.equal(put.status, 200);
+    const get = await request(app).get('/api/v1/me', { token: selfToken });
     assert.equal((get.json() as { email: string }).email, 'self.novo@example.com');
   });
 
   it('CA3: PUT /me com email malformado -> 422', async () => {
-    const res = await app.inject({
-      method: 'PUT',
-      url: '/api/v1/me',
-      headers: { authorization: `Bearer ${selfToken}` },
-      payload: { email: 'nao-eh-email' },
+    const res = await request(app).put('/api/v1/me', {
+      token: selfToken,
+      json: { email: 'nao-eh-email' },
     });
-    assert.equal(res.statusCode, 422);
+    assert.equal(res.status, 422);
   });
 
   it('CA4: PUT /me com email de outro usuário -> 409', async () => {
-    const res = await app.inject({
-      method: 'PUT',
-      url: '/api/v1/me',
-      headers: { authorization: `Bearer ${selfToken}` },
-      payload: { email: OTHER },
-    });
-    assert.equal(res.statusCode, 409);
+    const res = await request(app).put('/api/v1/me', { token: selfToken, json: { email: OTHER } });
+    assert.equal(res.status, 409);
   });
 });

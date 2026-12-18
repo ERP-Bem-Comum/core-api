@@ -9,6 +9,7 @@ import {
   buildFinancialHttpDeps,
 } from '#src/modules/financial/public-api/http.ts';
 
+import { request } from '#tests/support/http-client.ts';
 const WRITER = 'fiscal-document:write,fiscal-document:read,fiscal-document:cancel';
 const TEST_USER_ID = '99999999-9999-4999-8999-999999999999';
 
@@ -84,31 +85,20 @@ after(async () => {
   await handle.teardown();
 });
 
-const bearer = (perms: string) => ({ authorization: `Bearer ${perms}` });
-
 const postDocument = (perms: string, body: Record<string, unknown>) =>
-  handle.app.inject({
-    method: 'POST',
-    url: '/api/v2/financial/documents',
-    headers: bearer(perms),
-    payload: body,
-  });
+  request(handle.app).post('/api/v2/financial/documents', { token: perms, json: body });
 
 const getDocument = (perms: string, id: string) =>
-  handle.app.inject({
-    method: 'GET',
-    url: `/api/v2/financial/documents/${id}`,
-    headers: bearer(perms),
-  });
+  request(handle.app).get(`/api/v2/financial/documents/${id}`, { token: perms });
 
 describe('FIN-CREATE-CATEG-LISTINGS — refs de categorização (#147)', () => {
   it('CA1+CA2: create Open com costCenterRef → GET ecoa todos os refs de categorização', async () => {
     const createRes = await postDocument(WRITER, nfseBody());
-    assert.equal(createRes.statusCode, 201, createRes.body);
+    assert.equal(createRes.status, 201, createRes.text);
     const docId = (createRes.json() as { id: string }).id;
 
     const getRes = await getDocument(WRITER, docId);
-    assert.equal(getRes.statusCode, 200, getRes.body);
+    assert.equal(getRes.status, 200, getRes.text);
     const detail = getRes.json() as {
       categoryRef: string | null;
       costCenterRef: string | null;
@@ -126,11 +116,11 @@ describe('FIN-CREATE-CATEG-LISTINGS — refs de categorização (#147)', () => {
       WRITER,
       nfseBody({ asDraft: true, dueDate: undefined, documentNumber: 'NFS-CAT-DRAFT' }),
     );
-    assert.equal(createRes.statusCode, 201, createRes.body);
+    assert.equal(createRes.status, 201, createRes.text);
     const docId = (createRes.json() as { id: string }).id;
 
     const getRes = await getDocument(WRITER, docId);
-    assert.equal(getRes.statusCode, 200, getRes.body);
+    assert.equal(getRes.status, 200, getRes.text);
     const detail = getRes.json() as { status: string; costCenterRef: string | null };
     assert.equal(detail.status, 'Draft');
     assert.equal(detail.costCenterRef, COST_CENTER);
@@ -138,6 +128,6 @@ describe('FIN-CREATE-CATEG-LISTINGS — refs de categorização (#147)', () => {
 
   it('CA1.err: costCenterRef malformado → 400 (rejeitado na borda)', async () => {
     const res = await postDocument(WRITER, nfseBody({ costCenterRef: 'not-a-uuid' }));
-    assert.equal(res.statusCode, 400, res.body);
+    assert.equal(res.status, 400, res.text);
   });
 });

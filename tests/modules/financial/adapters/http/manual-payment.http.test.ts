@@ -10,6 +10,7 @@ import {
   buildFinancialHttpDeps,
 } from '#src/modules/financial/public-api/http.ts';
 
+import { request } from '#tests/support/http-client.ts';
 const TOKEN = 'fiscal-document:write,payable:approve';
 const TEST_USER_ID = '99999999-9999-4999-8999-999999999999';
 const SUP = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
@@ -81,22 +82,18 @@ interface PayableDto {
 }
 
 const approveNewDocument = async (): Promise<{ id: string; parentId: string; version: number }> => {
-  const created = await handle.app.inject({
-    method: 'POST',
-    url: '/api/v2/financial/documents',
-    headers: { authorization: `Bearer ${TOKEN}` },
-    payload: openNfseBody(),
+  const created = await request(handle.app).post('/api/v2/financial/documents', {
+    token: TOKEN,
+    json: openNfseBody(),
   });
-  assert.equal(created.statusCode, 201, created.body);
+  assert.equal(created.status, 201, created.text);
   const id = (created.json() as { id: string }).id;
 
-  const approved = await handle.app.inject({
-    method: 'POST',
-    url: `/api/v2/financial/documents/${id}/approve`,
-    headers: { authorization: `Bearer ${TOKEN}` },
-    payload: { version: 0 },
+  const approved = await request(handle.app).post(`/api/v2/financial/documents/${id}/approve`, {
+    token: TOKEN,
+    json: { version: 0 },
   });
-  assert.equal(approved.statusCode, 200, approved.body);
+  assert.equal(approved.status, 200, approved.text);
   const body = approved.json() as { version: number; payables: readonly PayableDto[] };
   const parent = body.payables.find((p) => p.kind === 'Parent');
   assert.ok(parent !== undefined, 'esperava o título pai');
@@ -107,13 +104,11 @@ describe('financial/http — baixa manual de título (#224)', () => {
   it('baixa o título pai (Aprovado→Pago) → 200 e o título fica Pago', async () => {
     const { id, parentId, version } = await approveNewDocument();
 
-    const paid = await handle.app.inject({
-      method: 'POST',
-      url: `/api/v2/financial/documents/${id}/payables/${parentId}/manual-payment`,
-      headers: { authorization: `Bearer ${TOKEN}` },
-      payload: { version, reason: 'pago no caixa' },
-    });
-    assert.equal(paid.statusCode, 200, paid.body);
+    const paid = await request(handle.app).post(
+      `/api/v2/financial/documents/${id}/payables/${parentId}/manual-payment`,
+      { token: TOKEN, json: { version, reason: 'pago no caixa' } },
+    );
+    assert.equal(paid.status, 200, paid.text);
 
     const detail = paid.json() as { payables: readonly PayableDto[] };
     const parent = detail.payables.find((p) => p.kind === 'Parent');
@@ -125,31 +120,25 @@ describe('financial/http — baixa manual de título (#224)', () => {
 
   it('exige payable:approve → 403 sem a permissão', async () => {
     const { id, parentId, version } = await approveNewDocument();
-    const res = await handle.app.inject({
-      method: 'POST',
-      url: `/api/v2/financial/documents/${id}/payables/${parentId}/manual-payment`,
-      headers: { authorization: 'Bearer fiscal-document:write' },
-      payload: { version },
-    });
-    assert.equal(res.statusCode, 403, res.body);
+    const res = await request(handle.app).post(
+      `/api/v2/financial/documents/${id}/payables/${parentId}/manual-payment`,
+      { headers: { authorization: 'Bearer fiscal-document:write' }, json: { version } },
+    );
+    assert.equal(res.status, 403, res.text);
   });
 
   it('#231: paidAt da baixa aparece no GET /payable-titles; título não-pago → null', async () => {
     const { id, parentId, version } = await approveNewDocument();
-    const paid = await handle.app.inject({
-      method: 'POST',
-      url: `/api/v2/financial/documents/${id}/payables/${parentId}/manual-payment`,
-      headers: { authorization: `Bearer ${TOKEN}` },
-      payload: { version, paidAt: '2026-06-10' },
-    });
-    assert.equal(paid.statusCode, 200, paid.body);
+    const paid = await request(handle.app).post(
+      `/api/v2/financial/documents/${id}/payables/${parentId}/manual-payment`,
+      { token: TOKEN, json: { version, paidAt: '2026-06-10' } },
+    );
+    assert.equal(paid.status, 200, paid.text);
 
-    const list = await handle.app.inject({
-      method: 'GET',
-      url: '/api/v2/financial/payable-titles',
+    const list = await request(handle.app).get('/api/v2/financial/payable-titles', {
       headers: { authorization: 'Bearer fiscal-document:read' },
     });
-    assert.equal(list.statusCode, 200, list.body);
+    assert.equal(list.status, 200, list.text);
     const body = list.json() as { items: readonly Record<string, unknown>[] };
     const parent = body.items.find((i) => i['payableId'] === parentId);
     assert.ok(parent, 'título pai na listagem');

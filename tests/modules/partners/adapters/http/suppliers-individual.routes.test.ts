@@ -16,6 +16,7 @@ import * as Supplier from '#src/modules/partners/domain/supplier/supplier.ts';
 import * as SupplierId from '#src/modules/partners/domain/supplier/supplier-id.ts';
 import type { SupplierReadRecord } from '#src/modules/partners/application/ports/supplier-reader.ts';
 
+import { request } from '#tests/support/http-client.ts';
 const STRONG = 'Str0ng-Passphrase-2026!';
 const WRITER_EMAIL = 'compras.editor@example.com';
 const DIRECTOR_EMAIL = 'compras.diretor@example.com';
@@ -97,10 +98,8 @@ const makeApp = async (suppliers: readonly SupplierReadRecord[] = []) => {
     ],
   });
   const login = async (email: string): Promise<string> => {
-    const res = await app.inject({
-      method: 'POST',
-      url: '/api/v2/auth/login',
-      payload: { email, password: STRONG },
+    const res = await request(app).post('/api/v2/auth/login', {
+      json: { email, password: STRONG },
     });
     return (res.json() as { accessToken: string }).accessToken;
   };
@@ -113,28 +112,14 @@ const makeApp = async (suppliers: readonly SupplierReadRecord[] = []) => {
 };
 
 const post = (app: App, token: string, payload: Record<string, unknown>) =>
-  app.inject({
-    method: 'POST',
-    url: '/api/v1/suppliers',
-    headers: { authorization: `Bearer ${token}` },
-    payload,
-  });
+  request(app).post('/api/v1/suppliers', { token, json: payload });
 
 const put = (app: App, token: string, id: string, payload: Record<string, unknown>) =>
-  app.inject({
-    method: 'PUT',
-    url: `/api/v1/suppliers/${id}`,
-    headers: { authorization: `Bearer ${token}` },
-    payload,
-  });
+  request(app).put(`/api/v1/suppliers/${id}`, { token, json: payload });
 
 const getDetail = async (app: App, token: string, id: string) => {
-  const res = await app.inject({
-    method: 'GET',
-    url: `/api/v1/suppliers/${id}`,
-    headers: { authorization: `Bearer ${token}` },
-  });
-  assert.equal(res.statusCode, 200, res.body);
+  const res = await request(app).get(`/api/v1/suppliers/${id}`, { token });
+  assert.equal(res.status, 200, res.text);
   return res.json() as Record<string, unknown>;
 };
 
@@ -149,7 +134,7 @@ describe('#1022 — fornecedor pessoa física (POST/GET/PUT /api/v1/suppliers)',
     const { app, login, teardown } = await makeApp();
     try {
       const res = await post(app, await login(WRITER_EMAIL), individualBody());
-      assert.equal(res.statusCode, 201, res.body);
+      assert.equal(res.status, 201, res.text);
       assert.notEqual(idFrom(res), '');
     } finally {
       await teardown();
@@ -179,7 +164,7 @@ describe('#1022 — fornecedor pessoa física (POST/GET/PUT /api/v1/suppliers)',
         await login(WRITER_EMAIL),
         individualBody({ document: '12345678900' }),
       );
-      assert.equal(res.statusCode, 422);
+      assert.equal(res.status, 422);
       assert.equal(errorCode(res), 'invalid-supplier-document');
     } finally {
       await teardown();
@@ -194,7 +179,7 @@ describe('#1022 — fornecedor pessoa física (POST/GET/PUT /api/v1/suppliers)',
         await login(WRITER_EMAIL),
         individualBody({ corporateName: 'Maria LTDA' }),
       );
-      assert.equal(res.statusCode, 422);
+      assert.equal(res.status, 422);
       assert.equal(errorCode(res), 'supplier-corporate-name-not-allowed-for-pf');
     } finally {
       await teardown();
@@ -209,7 +194,7 @@ describe('#1022 — fornecedor pessoa física (POST/GET/PUT /api/v1/suppliers)',
         await login(WRITER_EMAIL),
         individualBody({ fantasyName: 'Maria' }),
       );
-      assert.equal(res.statusCode, 422);
+      assert.equal(res.status, 422);
       assert.equal(errorCode(res), 'supplier-fantasy-name-not-allowed-for-pf');
     } finally {
       await teardown();
@@ -224,7 +209,7 @@ describe('#1022 — fornecedor pessoa física (POST/GET/PUT /api/v1/suppliers)',
         await login(WRITER_EMAIL),
         companyBody({ corporateName: undefined }),
       );
-      assert.equal(res.statusCode, 422);
+      assert.equal(res.status, 422);
       assert.equal(errorCode(res), 'supplier-corporate-name-required');
     } finally {
       await teardown();
@@ -237,7 +222,7 @@ describe('#1022 — fornecedor pessoa física (POST/GET/PUT /api/v1/suppliers)',
       const token = await login(WRITER_EMAIL);
       const { document: _document, ...withoutDocument } = companyBody();
       const res = await post(app, token, { ...withoutDocument, cnpj: CNPJ });
-      assert.equal(res.statusCode, 201, res.body);
+      assert.equal(res.status, 201, res.text);
     } finally {
       await teardown();
     }
@@ -262,7 +247,7 @@ describe('#1022 — fornecedor pessoa física (POST/GET/PUT /api/v1/suppliers)',
     try {
       const { document: _document, ...withoutDocument } = individualBody();
       const res = await post(app, await login(WRITER_EMAIL), withoutDocument);
-      assert.equal(res.statusCode, 400);
+      assert.equal(res.status, 400);
     } finally {
       await teardown();
     }
@@ -276,7 +261,7 @@ describe('#1022 — fornecedor pessoa física (POST/GET/PUT /api/v1/suppliers)',
         await login(WRITER_EMAIL),
         companyBody({ cnpj: '11444777000161' }),
       );
-      assert.equal(res.statusCode, 400);
+      assert.equal(res.status, 400);
     } finally {
       await teardown();
     }
@@ -290,7 +275,7 @@ describe('#1022 — fornecedor pessoa física (POST/GET/PUT /api/v1/suppliers)',
         await login(WRITER_EMAIL),
         individualBody({ document: '123456789012' }),
       );
-      assert.equal(res.statusCode, 400);
+      assert.equal(res.status, 400);
     } finally {
       await teardown();
     }
@@ -302,7 +287,7 @@ describe('#1022 — fornecedor pessoa física (POST/GET/PUT /api/v1/suppliers)',
       const token = await login(WRITER_EMAIL);
       for (const document of ['123.456.789-09', '11.222.333/0001-81']) {
         const res = await post(app, token, individualBody({ document }));
-        assert.equal(res.statusCode, 400, `document=${document}`);
+        assert.equal(res.status, 400, `document=${document}`);
       }
     } finally {
       await teardown();
@@ -313,9 +298,9 @@ describe('#1022 — fornecedor pessoa física (POST/GET/PUT /api/v1/suppliers)',
     const { app, login, teardown } = await makeApp();
     try {
       const token = await login(WRITER_EMAIL);
-      assert.equal((await post(app, token, individualBody())).statusCode, 201);
+      assert.equal((await post(app, token, individualBody())).status, 201);
       const dup = await post(app, token, individualBody({ email: 'outra@example.com' }));
-      assert.equal(dup.statusCode, 409);
+      assert.equal(dup.status, 409);
       assert.equal(errorCode(dup), 'register-supplier-document-duplicate');
     } finally {
       await teardown();
@@ -330,12 +315,11 @@ describe('#1022 — fornecedor pessoa física (POST/GET/PUT /api/v1/suppliers)',
     try {
       const token = await login(WRITER_EMAIL);
       for (const search of [CPF, '123.456.789-09']) {
-        const res = await app.inject({
-          method: 'GET',
-          url: `/api/v1/suppliers?search=${encodeURIComponent(search)}`,
-          headers: { authorization: `Bearer ${token}` },
-        });
-        assert.equal(res.statusCode, 200, res.body);
+        const res = await request(app).get(
+          `/api/v1/suppliers?search=${encodeURIComponent(search)}`,
+          { token },
+        );
+        assert.equal(res.status, 200, res.text);
         const items = (res.json() as { items: { document: string }[] }).items;
         assert.deepEqual(
           items.map((i) => i.document),
@@ -354,7 +338,7 @@ describe('#1022 — fornecedor pessoa física (POST/GET/PUT /api/v1/suppliers)',
       const token = await login(WRITER_EMAIL);
       const id = idFrom(await post(app, token, individualBody()));
       const res = await put(app, token, id, companyBody({ email: 'maria@example.com' }));
-      assert.equal(res.statusCode, 403);
+      assert.equal(res.status, 403);
       assert.equal(errorCode(res), 'edit-supplier-sensitive-forbidden');
     } finally {
       await teardown();
@@ -369,11 +353,11 @@ describe('#1022 — fornecedor pessoa física (POST/GET/PUT /api/v1/suppliers)',
       const id = idFrom(await post(app, writer, individualBody()));
 
       const missing = await put(app, director, id, companyBody({ corporateName: null }));
-      assert.equal(missing.statusCode, 422);
+      assert.equal(missing.status, 422);
       assert.equal(errorCode(missing), 'supplier-corporate-name-required');
 
       const res = await put(app, director, id, companyBody());
-      assert.equal(res.statusCode, 200, res.body);
+      assert.equal(res.status, 200, res.text);
     } finally {
       await teardown();
     }
@@ -385,7 +369,7 @@ describe('#1022 — fornecedor pessoa física (POST/GET/PUT /api/v1/suppliers)',
       const token = await login(WRITER_EMAIL);
       const id = idFrom(await post(app, token, individualBody()));
       const res = await put(app, token, id, individualBody({ name: 'Maria S. Souza' }));
-      assert.equal(res.statusCode, 200, res.body);
+      assert.equal(res.status, 200, res.text);
     } finally {
       await teardown();
     }

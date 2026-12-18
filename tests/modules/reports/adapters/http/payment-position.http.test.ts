@@ -1,6 +1,6 @@
 import { describe, it, before, after } from 'node:test';
 import { strict as assert } from 'node:assert';
-import type { preHandlerAsyncHookHandler, LightMyRequestResponse } from 'fastify';
+import type { preHandlerAsyncHookHandler } from 'fastify';
 
 import { ok } from '#src/shared/primitives/result.ts';
 import { buildApp } from '#src/shared/http/app.ts';
@@ -11,6 +11,7 @@ import type {
   PaymentPositionRow,
 } from '#src/modules/reports/application/ports/payment-position-read.ts';
 
+import { request, type HttpTestResponse } from '#tests/support/http-client.ts';
 const READER = 'fiscal-document:read';
 const NO_PERM = 'reconciliation:read';
 const TEST_USER_ID = '99999999-9999-4999-8999-999999999999';
@@ -89,12 +90,8 @@ after(async () => {
   await handle.teardown();
 });
 
-const get = (perm: string, query = ''): Promise<LightMyRequestResponse> =>
-  handle.app.inject({
-    method: 'GET',
-    url: `/api/v2/reports/payment-position${query}`,
-    headers: { authorization: `Bearer ${perm}` },
-  });
+const get = (perm: string, query = ''): Promise<HttpTestResponse> =>
+  request(handle.app).get(`/api/v2/reports/payment-position${query}`, { token: perm });
 
 const U = {
   budgetPlan: 'b0000000-0000-4000-8000-00000000b001',
@@ -108,7 +105,7 @@ const U = {
 describe('reports/http — GET /reports/payment-position (REP-4 · #243)', () => {
   it('CA1: 200 com linhas por (fornecedor, CC, categoria) + 3 baldes', async () => {
     const res = await get(READER);
-    assert.equal(res.statusCode, 200, res.body);
+    assert.equal(res.status, 200, res.text);
     const body = res.json() as { positions: PaymentPositionRow[] };
     assert.equal(body.positions.length, 2);
     const first = body.positions[0]!;
@@ -123,7 +120,7 @@ describe('reports/http — GET /reports/payment-position (REP-4 · #243)', () =>
 
   it('CA2: RBAC — sem fiscal-document:read → 403', async () => {
     const res = await get(NO_PERM);
-    assert.equal(res.statusCode, 403, res.body);
+    assert.equal(res.status, 403, res.text);
   });
 
   it('CA3: contrato de saída fechado (9 colunas por linha)', async () => {
@@ -148,7 +145,7 @@ describe('reports/http — GET /reports/payment-position (REP-4 · #243)', () =>
   it('CA4: sem query → filtro vazio (nenhuma chave)', async () => {
     lastFilter = undefined;
     const res = await get(READER);
-    assert.equal(res.statusCode, 200, res.body);
+    assert.equal(res.status, 200, res.text);
     assert.deepEqual(lastFilter, {});
   });
 
@@ -164,7 +161,7 @@ describe('reports/http — GET /reports/payment-position (REP-4 · #243)', () =>
       `&subcategoryRef=${U.subcategory}` +
       `&supplierRef=${U.supplier}`;
     const res = await get(READER, query);
-    assert.equal(res.statusCode, 200, res.body);
+    assert.equal(res.status, 200, res.text);
     assert.deepEqual(lastFilter, {
       budgetPlanRef: U.budgetPlan,
       dueFrom: '2026-01-01',
@@ -181,7 +178,7 @@ describe('reports/http — GET /reports/payment-position (REP-4 · #243)', () =>
   it('CA6: filtro parcial só inclui as chaves presentes (ausente = sem restrição)', async () => {
     lastFilter = undefined;
     const res = await get(READER, `?supplierRef=${U.supplier}&status=Paid`);
-    assert.equal(res.statusCode, 200, res.body);
+    assert.equal(res.status, 200, res.text);
     assert.deepEqual(lastFilter, { supplierRef: U.supplier, status: 'Paid' });
   });
 
@@ -195,24 +192,24 @@ describe('reports/http — GET /reports/payment-position (REP-4 · #243)', () =>
       'Reconciled',
     ]) {
       const res = await get(READER, `?status=${status}`);
-      assert.equal(res.statusCode, 200, `${status}: ${res.body}`);
+      assert.equal(res.status, 200, `${status}: ${res.text}`);
     }
   });
 
   it('CA8: status fora dos 6 (Draft/Refused/lixo) → 400', async () => {
     for (const status of ['Draft', 'Refused', 'Nope']) {
       const res = await get(READER, `?status=${status}`);
-      assert.equal(res.statusCode, 400, `${status}: ${res.body}`);
+      assert.equal(res.status, 400, `${status}: ${res.text}`);
     }
   });
 
   it('CA9: ref malformada (uuid inválido) → 400', async () => {
     const res = await get(READER, '?supplierRef=not-a-uuid');
-    assert.equal(res.statusCode, 400, res.body);
+    assert.equal(res.status, 400, res.text);
   });
 
   it('CA10: data malformada em dueFrom → 400', async () => {
     const res = await get(READER, '?dueFrom=2026-13-99');
-    assert.equal(res.statusCode, 400, res.body);
+    assert.equal(res.status, 400, res.text);
   });
 });

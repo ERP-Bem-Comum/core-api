@@ -9,6 +9,7 @@ import {
   buildFinancialHttpDeps,
 } from '#src/modules/financial/public-api/http.ts';
 
+import { request } from '#tests/support/http-client.ts';
 const WRITER = 'fiscal-document:write,fiscal-document:read,fiscal-document:cancel';
 const TEST_USER_ID = '99999999-9999-4999-8999-999999999999';
 const SUP = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
@@ -67,12 +68,7 @@ before(async () => {
   };
 
   const post = (body: Record<string, unknown>) =>
-    handle.app.inject({
-      method: 'POST',
-      url: '/api/v2/financial/documents',
-      headers: { authorization: `Bearer ${WRITER}` },
-      payload: body,
-    });
+    request(handle.app).post('/api/v2/financial/documents', { token: WRITER, json: body });
   await post(openBody('OPEN-A', '2026-01-31'));
   await post(openBody('OPEN-B', '2026-12-31'));
   await post(openBody('OPEN-C', '2026-06-30'));
@@ -91,21 +87,17 @@ interface PayablePage {
 
 describe('FIN-PAYABLE-ORDER-RECENT — /payable-titles ordem por mais recente (#263)', () => {
   it('CA1 — pág. 1 traz o lançamento mais recente (OPEN-C) no topo, não o de vencimento mais próximo', async () => {
-    const res = await handle.app.inject({
-      method: 'GET',
-      url: '/api/v2/financial/payable-titles?pageSize=10',
-      headers: { authorization: `Bearer ${WRITER}` },
+    const res = await request(handle.app).get('/api/v2/financial/payable-titles?pageSize=10', {
+      token: WRITER,
     });
-    assert.equal(res.statusCode, 200, res.body);
+    assert.equal(res.status, 200, res.text);
     const page = res.json() as PayablePage;
     assert.equal(page.items[0]?.documentNumber, 'OPEN-C');
   });
 
   it('CA2 — ordem completa é createdAt desc: C, B, A', async () => {
-    const res = await handle.app.inject({
-      method: 'GET',
-      url: '/api/v2/financial/payable-titles?pageSize=10',
-      headers: { authorization: `Bearer ${WRITER}` },
+    const res = await request(handle.app).get('/api/v2/financial/payable-titles?pageSize=10', {
+      token: WRITER,
     });
     const page = res.json() as PayablePage;
     assert.deepEqual(

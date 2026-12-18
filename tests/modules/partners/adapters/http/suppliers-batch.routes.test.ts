@@ -16,6 +16,7 @@ import type { SupplierReadRecord } from '#src/modules/partners/application/ports
 import * as Supplier from '#src/modules/partners/domain/supplier/supplier.ts';
 import * as SupplierId from '#src/modules/partners/domain/supplier/supplier-id.ts';
 
+import { request } from '#tests/support/http-client.ts';
 const STRONG = 'Str0ng-Passphrase-2026!';
 const READER_EMAIL = 'compras.leitor@example.com';
 const NOPERM_EMAIL = 'sem.permissao@example.com';
@@ -88,11 +89,7 @@ const makeApp = async (records: readonly SupplierReadRecord[]) => {
 };
 
 const login = async (app: Awaited<ReturnType<typeof buildApp>>, email: string): Promise<string> => {
-  const res = await app.inject({
-    method: 'POST',
-    url: '/api/v2/auth/login',
-    payload: { email, password: STRONG },
-  });
+  const res = await request(app).post('/api/v2/auth/login', { json: { email, password: STRONG } });
   return (res.json() as { accessToken: string }).accessToken;
 };
 
@@ -101,11 +98,9 @@ const postBatch = (
   token: string | null,
   refs: string[],
 ) =>
-  app.inject({
-    method: 'POST',
-    url: '/api/v2/partners/suppliers:batch',
-    ...(token !== null ? { headers: { authorization: `Bearer ${token}` } } : {}),
-    payload: { refs },
+  request(app).post('/api/v2/partners/suppliers:batch', {
+    json: { refs },
+    ...(token !== null ? { token } : {}),
   });
 
 describe('POST /api/v2/partners/suppliers:batch (#356)', () => {
@@ -115,7 +110,7 @@ describe('POST /api/v2/partners/suppliers:batch (#356)', () => {
     try {
       const token = await login(app, READER_EMAIL);
       const res = await postBatch(app, token, [...ids]);
-      assert.equal(res.statusCode, 200);
+      assert.equal(res.status, 200);
       const body = res.json() as {
         items: { ref: string; name: string; taxId: string; serviceCategory: string }[];
         missing: string[];
@@ -138,7 +133,7 @@ describe('POST /api/v2/partners/suppliers:batch (#356)', () => {
     try {
       const token = await login(app, READER_EMAIL);
       const res = await postBatch(app, token, [ids[0]!, MISSING_REF]);
-      assert.equal(res.statusCode, 200);
+      assert.equal(res.status, 200);
       const body = res.json() as { items: { ref: string }[]; missing: string[] };
       assert.equal(body.items.length, 1);
       assert.deepEqual([...body.missing], [MISSING_REF]);
@@ -153,7 +148,7 @@ describe('POST /api/v2/partners/suppliers:batch (#356)', () => {
     try {
       const token = await login(app, READER_EMAIL);
       const res = await postBatch(app, token, [...ids]);
-      const raw = res.body;
+      const raw = res.text;
       assert.equal(
         /bankAccount|pixKey|accountNumber|checkDigit/.test(raw),
         false,
@@ -169,7 +164,7 @@ describe('POST /api/v2/partners/suppliers:batch (#356)', () => {
     const { app, teardown } = await makeApp(records);
     try {
       const res = await postBatch(app, null, [...ids]);
-      assert.equal(res.statusCode, 401);
+      assert.equal(res.status, 401);
     } finally {
       await teardown();
     }
@@ -181,7 +176,7 @@ describe('POST /api/v2/partners/suppliers:batch (#356)', () => {
     try {
       const token = await login(app, NOPERM_EMAIL);
       const res = await postBatch(app, token, [...ids]);
-      assert.equal(res.statusCode, 403);
+      assert.equal(res.status, 403);
     } finally {
       await teardown();
     }

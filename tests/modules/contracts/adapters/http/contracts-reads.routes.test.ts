@@ -14,6 +14,7 @@ import {
 
 import { buildContract } from '../persistence/fixtures.ts';
 
+import { request } from '#tests/support/http-client.ts';
 const STRONG = 'Str0ng-Passphrase-2026!';
 const READER_EMAIL = 'reader@example.com';
 const PLAIN_EMAIL = 'plain@example.com';
@@ -57,11 +58,7 @@ const loginSeeded = async (
   app: Awaited<ReturnType<typeof buildApp>>,
   email: string,
 ): Promise<string> => {
-  const res = await app.inject({
-    method: 'POST',
-    url: '/api/v2/auth/login',
-    payload: { email, password: STRONG },
-  });
+  const res = await request(app).post('/api/v2/auth/login', { json: { email, password: STRONG } });
   return (res.json() as { accessToken: string }).accessToken;
 };
 
@@ -69,45 +66,31 @@ const registerAndLogin = async (
   app: Awaited<ReturnType<typeof buildApp>>,
   email: string,
 ): Promise<string> => {
-  await app.inject({
-    method: 'POST',
-    url: '/api/v2/auth/register',
-    payload: { email, password: STRONG },
-  });
+  await request(app).post('/api/v2/auth/register', { json: { email, password: STRONG } });
   return loginSeeded(app, email);
 };
-
-const bearer = (token: string): Record<string, string> => ({ authorization: `Bearer ${token}` });
 
 describe('CONTRACTS-HTTP-READS (C1) — GET /contracts/:id', () => {
   it('CA1: sem Authorization -> 401', async () => {
     const { app, teardown } = await makeApp();
-    const res = await app.inject({ method: 'GET', url: `/api/v2/contracts/${CONTRACT_ID}` });
-    assert.equal(res.statusCode, 401);
+    const res = await request(app).get(`/api/v2/contracts/${CONTRACT_ID}`);
+    assert.equal(res.status, 401);
     await teardown();
   });
 
   it('CA1: token sem permissão contract:read -> 403', async () => {
     const { app, teardown } = await makeApp();
     const token = await registerAndLogin(app, PLAIN_EMAIL);
-    const res = await app.inject({
-      method: 'GET',
-      url: `/api/v2/contracts/${CONTRACT_ID}`,
-      headers: bearer(token),
-    });
-    assert.equal(res.statusCode, 403);
+    const res = await request(app).get(`/api/v2/contracts/${CONTRACT_ID}`, { token });
+    assert.equal(res.status, 403);
     await teardown();
   });
 
   it('CA1: token com contract:read + id existente -> 200 com o contrato', async () => {
     const { app, teardown } = await makeApp();
     const token = await loginSeeded(app, READER_EMAIL);
-    const res = await app.inject({
-      method: 'GET',
-      url: `/api/v2/contracts/${CONTRACT_ID}`,
-      headers: bearer(token),
-    });
-    assert.equal(res.statusCode, 200);
+    const res = await request(app).get(`/api/v2/contracts/${CONTRACT_ID}`, { token });
+    assert.equal(res.status, 200);
     const body = res.json() as { id: string; status: string };
     assert.equal(body.id, CONTRACT_ID);
     assert.equal(body.status, 'Active');
@@ -117,24 +100,16 @@ describe('CONTRACTS-HTTP-READS (C1) — GET /contracts/:id', () => {
   it('CA1: token com contract:read + id inexistente -> 404', async () => {
     const { app, teardown } = await makeApp();
     const token = await loginSeeded(app, READER_EMAIL);
-    const res = await app.inject({
-      method: 'GET',
-      url: `/api/v2/contracts/${MISSING_ID}`,
-      headers: bearer(token),
-    });
-    assert.equal(res.statusCode, 404);
+    const res = await request(app).get(`/api/v2/contracts/${MISSING_ID}`, { token });
+    assert.equal(res.status, 404);
     await teardown();
   });
 
   it('CA4: id em formato inválido -> 400 (validação Zod)', async () => {
     const { app, teardown } = await makeApp();
     const token = await loginSeeded(app, READER_EMAIL);
-    const res = await app.inject({
-      method: 'GET',
-      url: '/api/v2/contracts/not-a-uuid',
-      headers: bearer(token),
-    });
-    assert.equal(res.statusCode, 400);
+    const res = await request(app).get('/api/v2/contracts/not-a-uuid', { token });
+    assert.equal(res.status, 400);
     await teardown();
   });
 
@@ -143,12 +118,8 @@ describe('CONTRACTS-HTTP-READS (C1) — GET /contracts/:id', () => {
     const token = await loginSeeded(app, READER_EMAIL);
     for (const id of NON_V4_IDS) {
       for (const suffix of ['', '/history']) {
-        const res = await app.inject({
-          method: 'GET',
-          url: `/api/v2/contracts/${id}${suffix}`,
-          headers: bearer(token),
-        });
-        assert.equal(res.statusCode, 400, `${id}${suffix}`);
+        const res = await request(app).get(`/api/v2/contracts/${id}${suffix}`, { token });
+        assert.equal(res.status, 400, `${id}${suffix}`);
         assert.equal((res.json() as { error: { code: string } }).error.code, 'validation');
       }
     }
@@ -159,35 +130,24 @@ describe('CONTRACTS-HTTP-READS (C1) — GET /contracts/:id', () => {
 describe('CONTRACTS-HTTP-READS (C1) — GET /contracts/:id/history', () => {
   it('CA2: sem Authorization -> 401', async () => {
     const { app, teardown } = await makeApp();
-    const res = await app.inject({
-      method: 'GET',
-      url: `/api/v2/contracts/${CONTRACT_ID}/history`,
-    });
-    assert.equal(res.statusCode, 401);
+    const res = await request(app).get(`/api/v2/contracts/${CONTRACT_ID}/history`);
+    assert.equal(res.status, 401);
     await teardown();
   });
 
   it('CA2: token sem permissão -> 403', async () => {
     const { app, teardown } = await makeApp();
     const token = await registerAndLogin(app, PLAIN_EMAIL);
-    const res = await app.inject({
-      method: 'GET',
-      url: `/api/v2/contracts/${CONTRACT_ID}/history`,
-      headers: bearer(token),
-    });
-    assert.equal(res.statusCode, 403);
+    const res = await request(app).get(`/api/v2/contracts/${CONTRACT_ID}/history`, { token });
+    assert.equal(res.status, 403);
     await teardown();
   });
 
   it('CA2: token com permissão + contrato existente -> 200 com array (timeline vazia OK)', async () => {
     const { app, teardown } = await makeApp();
     const token = await loginSeeded(app, READER_EMAIL);
-    const res = await app.inject({
-      method: 'GET',
-      url: `/api/v2/contracts/${CONTRACT_ID}/history`,
-      headers: bearer(token),
-    });
-    assert.equal(res.statusCode, 200);
+    const res = await request(app).get(`/api/v2/contracts/${CONTRACT_ID}/history`, { token });
+    assert.equal(res.status, 200);
     assert.ok(Array.isArray(res.json()));
     await teardown();
   });
@@ -195,12 +155,8 @@ describe('CONTRACTS-HTTP-READS (C1) — GET /contracts/:id/history', () => {
   it('CA2: token com permissão + contrato inexistente -> 404', async () => {
     const { app, teardown } = await makeApp();
     const token = await loginSeeded(app, READER_EMAIL);
-    const res = await app.inject({
-      method: 'GET',
-      url: `/api/v2/contracts/${MISSING_ID}/history`,
-      headers: bearer(token),
-    });
-    assert.equal(res.statusCode, 404);
+    const res = await request(app).get(`/api/v2/contracts/${MISSING_ID}/history`, { token });
+    assert.equal(res.status, 404);
     await teardown();
   });
 });
@@ -208,7 +164,7 @@ describe('CONTRACTS-HTTP-READS (C1) — GET /contracts/:id/history', () => {
 describe('CONTRACTS-HTTP-READS (C1) — contrato OpenAPI + regressão', () => {
   it('CA4: /docs/json contém /api/v2/contracts/{id} e /{id}/history', async () => {
     const { app, teardown } = await makeApp();
-    const res = await app.inject({ method: 'GET', url: '/docs/json' });
+    const res = await request(app).get('/docs/json');
     const doc = res.json() as { paths: Record<string, unknown> };
     assert.ok(Object.prototype.hasOwnProperty.call(doc.paths, '/api/v2/contracts/{id}'));
     assert.ok(Object.prototype.hasOwnProperty.call(doc.paths, '/api/v2/contracts/{id}/history'));
@@ -218,20 +174,12 @@ describe('CONTRACTS-HTTP-READS (C1) — contrato OpenAPI + regressão', () => {
   it('CA5 (regressão #202): GET /api/v2/contracts (list) exige contract:read — 403 sem, 200 com', async () => {
     const { app, teardown } = await makeApp();
     const plain = await registerAndLogin(app, PLAIN_EMAIL);
-    const denied = await app.inject({
-      method: 'GET',
-      url: '/api/v2/contracts',
-      headers: bearer(plain),
-    });
-    assert.equal(denied.statusCode, 403);
+    const denied = await request(app).get('/api/v2/contracts', { token: plain });
+    assert.equal(denied.status, 403);
 
     const reader = await loginSeeded(app, READER_EMAIL);
-    const allowed = await app.inject({
-      method: 'GET',
-      url: '/api/v2/contracts',
-      headers: bearer(reader),
-    });
-    assert.equal(allowed.statusCode, 200);
+    const allowed = await request(app).get('/api/v2/contracts', { token: reader });
+    assert.equal(allowed.status, 200);
     await teardown();
   });
 

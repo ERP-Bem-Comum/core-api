@@ -13,6 +13,7 @@ import {
 } from '#src/modules/budget-plans/public-api/http.ts';
 import { BUDGET_PLAN_PERMISSION } from '#src/modules/budget-plans/public-api/permissions.ts';
 
+import { request } from '#tests/support/http-client.ts';
 const STRONG = 'Str0ng-Passphrase-2026!';
 const WRITER_EMAIL = 'seed.writer@example.com';
 
@@ -62,28 +63,21 @@ const makeApp = async (seed?: typeof SEED) => {
 };
 
 const login = async (app: Awaited<ReturnType<typeof buildApp>>): Promise<string> => {
-  const res = await app.inject({
-    method: 'POST',
-    url: '/api/v2/auth/login',
-    payload: { email: WRITER_EMAIL, password: STRONG },
+  const res = await request(app).post('/api/v2/auth/login', {
+    json: { email: WRITER_EMAIL, password: STRONG },
   });
   return (res.json() as { accessToken: string }).accessToken;
 };
 
 const create = async (app: Awaited<ReturnType<typeof buildApp>>, token: string) =>
-  app.inject({
-    method: 'POST',
-    url: '/api/v2/budget-plans',
-    headers: { authorization: `Bearer ${token}` },
-    payload: VALID_BODY,
-  });
+  request(app).post('/api/v2/budget-plans', { token, json: VALID_BODY });
 
 describe('BGP-MEMORY-SEED-CATALOG — memory sem seed (sintoma do #330)', () => {
   it('SEM seed: catálogo memory vazio → POST /budget-plans → 404 program-not-found', async () => {
     const { app, teardown } = await makeApp();
     const token = await login(app);
     const res = await create(app, token);
-    assert.equal(res.statusCode, 404);
+    assert.equal(res.status, 404);
     await teardown();
   });
 });
@@ -93,7 +87,7 @@ describe('BGP-MEMORY-SEED-CATALOG — memory com seed (caminho feliz destravado)
     const { app, teardown } = await makeApp(SEED);
     const token = await login(app);
     const res = await create(app, token);
-    assert.equal(res.statusCode, 201);
+    assert.equal(res.status, 201);
     const body = res.json() as Record<string, unknown>;
     assert.equal(typeof body['id'], 'string');
     assert.equal(body['programRef'], PROGRAM_ETI_REF);
@@ -105,12 +99,8 @@ describe('BGP-MEMORY-SEED-CATALOG — memory com seed (caminho feliz destravado)
   it('CA2: COM seed → GET /budget-plans/options mostra o programa em programs e as redes em redes', async () => {
     const { app, teardown } = await makeApp(SEED);
     const token = await login(app);
-    const res = await app.inject({
-      method: 'GET',
-      url: '/api/v2/budget-plans/options',
-      headers: { authorization: `Bearer ${token}` },
-    });
-    assert.equal(res.statusCode, 200);
+    const res = await request(app).get('/api/v2/budget-plans/options', { token });
+    assert.equal(res.status, 200);
     const body = res.json() as {
       programs: { ref: string; name: string; abbreviation: string }[];
       redes: { kind: string; ref: string; name: string; uf: string }[];

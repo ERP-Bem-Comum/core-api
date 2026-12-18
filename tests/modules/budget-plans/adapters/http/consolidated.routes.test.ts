@@ -15,6 +15,7 @@ import {
 import { BUDGET_PLAN_PERMISSION } from '#src/modules/budget-plans/public-api/permissions.ts';
 import { BUDGET_PLAN_CSV_HEADER } from '#src/modules/budget-plans/adapters/http/budget-plan-csv.ts';
 
+import { request } from '#tests/support/http-client.ts';
 const STRONG = 'Str0ng-Passphrase-2026!';
 const WRITER = 'consolidated.writer@example.com';
 const PROGRAM_ETI = '11111111-1111-4111-8111-111111111111';
@@ -60,72 +61,56 @@ const makeApp = async () => {
 type App = Awaited<ReturnType<typeof buildApp>>;
 
 const login = async (app: App): Promise<string> => {
-  const res = await app.inject({
-    method: 'POST',
-    url: '/api/v2/auth/login',
-    payload: { email: WRITER, password: STRONG },
+  const res = await request(app).post('/api/v2/auth/login', {
+    json: { email: WRITER, password: STRONG },
   });
   return (res.json() as { accessToken: string }).accessToken;
 };
-
-const auth = (token: string) => ({ authorization: `Bearer ${token}` });
 
 const seedPlan = async (
   app: App,
   token: string,
   opts: Readonly<{ year: number; approve: boolean; valueInCents: number }>,
 ): Promise<string> => {
-  const created = await app.inject({
-    method: 'POST',
-    url: '/api/v2/budget-plans',
-    headers: auth(token),
-    payload: { year: opts.year, programRef: PROGRAM_ETI },
+  const created = await request(app).post('/api/v2/budget-plans', {
+    token,
+    json: { year: opts.year, programRef: PROGRAM_ETI },
   });
-  assert.equal(created.statusCode, 201, created.body);
+  assert.equal(created.status, 201, created.text);
   const id = (created.json() as { id: string }).id;
 
-  const budget = await app.inject({
-    method: 'POST',
-    url: `/api/v2/budget-plans/${id}/budgets`,
-    headers: auth(token),
-    payload: { partnerKind: 'state', partnerRef: STATE_CE, valueInCents: opts.valueInCents },
+  const budget = await request(app).post(`/api/v2/budget-plans/${id}/budgets`, {
+    token,
+    json: { partnerKind: 'state', partnerRef: STATE_CE, valueInCents: opts.valueInCents },
   });
-  assert.equal(budget.statusCode, 201, budget.body);
+  assert.equal(budget.status, 201, budget.text);
 
-  const cc = await app.inject({
-    method: 'POST',
-    url: `/api/v2/budget-plans/${id}/cost-structure/cost-centers`,
-    headers: auth(token),
-    payload: { name: 'Operacional', direction: 'A PAGAR' },
+  const cc = await request(app).post(`/api/v2/budget-plans/${id}/cost-structure/cost-centers`, {
+    token,
+    json: { name: 'Operacional', direction: 'A PAGAR' },
   });
-  assert.equal(cc.statusCode, 201, cc.body);
+  assert.equal(cc.status, 201, cc.text);
   const costCenterId = (cc.json() as { costCenters: { id: string }[] }).costCenters[0]!.id;
 
-  const cat = await app.inject({
-    method: 'POST',
-    url: `/api/v2/budget-plans/${id}/cost-structure/categories`,
-    headers: auth(token),
-    payload: { costCenterId, name: 'Pessoal' },
+  const cat = await request(app).post(`/api/v2/budget-plans/${id}/cost-structure/categories`, {
+    token,
+    json: { costCenterId, name: 'Pessoal' },
   });
-  assert.equal(cat.statusCode, 201, cat.body);
+  assert.equal(cat.status, 201, cat.text);
   const categoryId = (cat.json() as { costCenters: { categories: { id: string }[] }[] })
     .costCenters[0]!.categories[0]!.id;
 
-  const sub = await app.inject({
-    method: 'POST',
-    url: `/api/v2/budget-plans/${id}/cost-structure/subcategories`,
-    headers: auth(token),
-    payload: { categoryId, name: 'Salários', launchType: 'DESPESAS_PESSOAIS' },
+  const sub = await request(app).post(`/api/v2/budget-plans/${id}/cost-structure/subcategories`, {
+    token,
+    json: { categoryId, name: 'Salários', launchType: 'DESPESAS_PESSOAIS' },
   });
-  assert.equal(sub.statusCode, 201, sub.body);
+  assert.equal(sub.status, 201, sub.text);
 
   if (opts.approve) {
-    const approved = await app.inject({
-      method: 'POST',
-      url: `/api/v2/budget-plans/${id}/approve`,
-      headers: auth(token),
+    const approved = await request(app).post(`/api/v2/budget-plans/${id}/approve`, {
+      token,
     });
-    assert.equal(approved.statusCode, 200, approved.body);
+    assert.equal(approved.status, 200, approved.text);
   }
   return id;
 };
@@ -137,12 +122,10 @@ describe('GET /budget-plans/consolidated-result (CA1)', () => {
       const token = await login(app);
       await seedPlan(app, token, { year: 2026, approve: true, valueInCents: 100_000 });
 
-      const res = await app.inject({
-        method: 'GET',
-        url: '/api/v2/budget-plans/consolidated-result?year=2026',
-        headers: auth(token),
+      const res = await request(app).get('/api/v2/budget-plans/consolidated-result?year=2026', {
+        token,
       });
-      assert.equal(res.statusCode, 200, res.body);
+      assert.equal(res.status, 200, res.text);
       const body = res.json() as {
         year: number;
         totalCents: number;
@@ -163,12 +146,10 @@ describe('GET /budget-plans/consolidated-result (CA1)', () => {
     const { app, teardown } = await makeApp();
     try {
       const token = await login(app);
-      const res = await app.inject({
-        method: 'GET',
-        url: '/api/v2/budget-plans/consolidated-result',
-        headers: auth(token),
+      const res = await request(app).get('/api/v2/budget-plans/consolidated-result', {
+        token,
       });
-      assert.equal(res.statusCode, 400, res.body);
+      assert.equal(res.status, 400, res.text);
     } finally {
       await teardown();
     }
@@ -177,11 +158,8 @@ describe('GET /budget-plans/consolidated-result (CA1)', () => {
   it('sem token → 401', async () => {
     const { app, teardown } = await makeApp();
     try {
-      const res = await app.inject({
-        method: 'GET',
-        url: '/api/v2/budget-plans/consolidated-result?year=2026',
-      });
-      assert.equal(res.statusCode, 401, res.body);
+      const res = await request(app).get('/api/v2/budget-plans/consolidated-result?year=2026');
+      assert.equal(res.status, 401, res.text);
     } finally {
       await teardown();
     }
@@ -199,15 +177,13 @@ describe('GET /budget-plans/consolidated-result/csv (CA2)', () => {
         valueInCents: 100_000,
       });
 
-      const res = await app.inject({
-        method: 'GET',
-        url: '/api/v2/budget-plans/consolidated-result/csv?year=2026',
-        headers: auth(token),
+      const res = await request(app).get('/api/v2/budget-plans/consolidated-result/csv?year=2026', {
+        token,
       });
-      assert.equal(res.statusCode, 200, res.body);
+      assert.equal(res.status, 200, res.text);
       assert.match(res.headers['content-type'] ?? '', /text\/csv/);
-      assert.ok(res.body.startsWith(BOM), 'CSV deve iniciar com BOM');
-      const lines = res.body.slice(BOM.length).split('\r\n').filter(Boolean);
+      assert.ok(res.text.startsWith(BOM), 'CSV deve iniciar com BOM');
+      const lines = res.text.slice(BOM.length).split('\r\n').filter(Boolean);
       assert.equal(lines[0], BUDGET_PLAN_CSV_HEADER.join(';'));
       assert.equal(lines.length, 2);
       assert.ok(lines[1]?.startsWith(`${planId};`));
@@ -228,14 +204,12 @@ describe('GET /budget-plans/:id/generate-csv (CA3)', () => {
         valueInCents: 100_000,
       });
 
-      const res = await app.inject({
-        method: 'GET',
-        url: `/api/v2/budget-plans/${planId}/generate-csv`,
-        headers: auth(token),
+      const res = await request(app).get(`/api/v2/budget-plans/${planId}/generate-csv`, {
+        token,
       });
-      assert.equal(res.statusCode, 200, res.body);
+      assert.equal(res.status, 200, res.text);
       assert.match(res.headers['content-type'] ?? '', /text\/csv/);
-      const lines = res.body.slice(BOM.length).split('\r\n').filter(Boolean);
+      const lines = res.text.slice(BOM.length).split('\r\n').filter(Boolean);
       assert.equal(lines[0], BUDGET_PLAN_CSV_HEADER.join(';'));
       assert.equal(lines.length, 2);
     } finally {
@@ -253,12 +227,10 @@ describe('GET /budget-plans/:id/generate-csv (CA3)', () => {
         valueInCents: 100_000,
       });
 
-      const res = await app.inject({
-        method: 'GET',
-        url: `/api/v2/budget-plans/${planId}/generate-csv`,
-        headers: auth(token),
+      const res = await request(app).get(`/api/v2/budget-plans/${planId}/generate-csv`, {
+        token,
       });
-      assert.equal(res.statusCode, 409, res.body);
+      assert.equal(res.status, 409, res.text);
     } finally {
       await teardown();
     }
@@ -268,12 +240,11 @@ describe('GET /budget-plans/:id/generate-csv (CA3)', () => {
     const { app, teardown } = await makeApp();
     try {
       const token = await login(app);
-      const res = await app.inject({
-        method: 'GET',
-        url: '/api/v2/budget-plans/00000000-0000-4000-8000-000000000000/generate-csv',
-        headers: auth(token),
-      });
-      assert.equal(res.statusCode, 404, res.body);
+      const res = await request(app).get(
+        '/api/v2/budget-plans/00000000-0000-4000-8000-000000000000/generate-csv',
+        { token },
+      );
+      assert.equal(res.status, 404, res.text);
     } finally {
       await teardown();
     }

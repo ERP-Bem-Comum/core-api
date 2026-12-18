@@ -13,6 +13,7 @@ import {
 } from '#src/modules/budget-plans/public-api/http.ts';
 import { BUDGET_PLAN_PERMISSION } from '#src/modules/budget-plans/public-api/permissions.ts';
 
+import { request } from '#tests/support/http-client.ts';
 const STRONG = 'Str0ng-Passphrase-2026!';
 const WRITER_EMAIL = 'budget.writer@example.com';
 const NOPERM_EMAIL = 'sem.permissao@example.com';
@@ -71,11 +72,7 @@ const makeApp = async () => {
 };
 
 const login = async (app: Awaited<ReturnType<typeof buildApp>>, email: string): Promise<string> => {
-  const res = await app.inject({
-    method: 'POST',
-    url: '/api/v2/auth/login',
-    payload: { email, password: STRONG },
-  });
+  const res = await request(app).post('/api/v2/auth/login', { json: { email, password: STRONG } });
   return (res.json() as { accessToken: string }).accessToken;
 };
 
@@ -83,11 +80,7 @@ const registerAndLogin = async (
   app: Awaited<ReturnType<typeof buildApp>>,
   email: string,
 ): Promise<string> => {
-  await app.inject({
-    method: 'POST',
-    url: '/api/v2/auth/register',
-    payload: { email, password: STRONG },
-  });
+  await request(app).post('/api/v2/auth/register', { json: { email, password: STRONG } });
   return login(app, email);
 };
 
@@ -95,30 +88,20 @@ const create = async (
   app: Awaited<ReturnType<typeof buildApp>>,
   token: string,
   body: Record<string, unknown> = VALID_BODY,
-) =>
-  app.inject({
-    method: 'POST',
-    url: '/api/v2/budget-plans',
-    headers: { authorization: `Bearer ${token}` },
-    payload: body,
-  });
+) => request(app).post('/api/v2/budget-plans', { token, json: body });
 
 describe('POST /budget-plans', () => {
   it('sem Authorization -> 401', async () => {
     const { app, teardown } = await makeApp();
-    const res = await app.inject({
-      method: 'POST',
-      url: '/api/v2/budget-plans',
-      payload: VALID_BODY,
-    });
-    assert.equal(res.statusCode, 401);
+    const res = await request(app).post('/api/v2/budget-plans', { json: VALID_BODY });
+    assert.equal(res.status, 401);
     await teardown();
   });
 
   it('sem budget-plan:write -> 403', async () => {
     const { app, teardown } = await makeApp();
     const token = await registerAndLogin(app, NOPERM_EMAIL);
-    assert.equal((await create(app, token)).statusCode, 403);
+    assert.equal((await create(app, token)).status, 403);
     await teardown();
   });
 
@@ -126,7 +109,7 @@ describe('POST /budget-plans', () => {
     const { app, teardown } = await makeApp();
     const token = await login(app, WRITER_EMAIL);
     const res = await create(app, token);
-    assert.equal(res.statusCode, 201);
+    assert.equal(res.status, 201);
     const body = res.json() as Record<string, unknown>;
     assert.equal(typeof body['id'], 'string');
     assert.equal(body['year'], 2026);
@@ -140,8 +123,8 @@ describe('POST /budget-plans', () => {
   it('CA2: duplicado (mesmo ano+programa) -> 409', async () => {
     const { app, teardown } = await makeApp();
     const token = await login(app, WRITER_EMAIL);
-    assert.equal((await create(app, token)).statusCode, 201);
-    assert.equal((await create(app, token)).statusCode, 409);
+    assert.equal((await create(app, token)).status, 201);
+    assert.equal((await create(app, token)).status, 409);
     await teardown();
   });
 
@@ -149,7 +132,7 @@ describe('POST /budget-plans', () => {
     const { app, teardown } = await makeApp();
     const token = await login(app, WRITER_EMAIL);
     const res = await create(app, token, { ...VALID_BODY, programRef: PROGRAM_UNKNOWN_REF });
-    assert.equal(res.statusCode, 404);
+    assert.equal(res.status, 404);
     await teardown();
   });
 
@@ -157,7 +140,7 @@ describe('POST /budget-plans', () => {
     const { app, teardown } = await makeApp();
     const token = await login(app, WRITER_EMAIL);
     const res = await create(app, token, { ...VALID_BODY, programRef: PROGRAM_INACTIVE_REF });
-    assert.equal(res.statusCode, 422);
+    assert.equal(res.status, 422);
     await teardown();
   });
 
@@ -165,10 +148,7 @@ describe('POST /budget-plans', () => {
     const { app, teardown } = await makeApp();
     const token = await login(app, WRITER_EMAIL);
     const res = await create(app, token, { year: 'abc', programRef: PROGRAM_ETI_REF });
-    assert.ok(
-      res.statusCode === 400 || res.statusCode === 422,
-      `esperava 400/422, veio ${res.statusCode}`,
-    );
+    assert.ok(res.status === 400 || res.status === 422, `esperava 400/422, veio ${res.status}`);
     await teardown();
   });
 });
@@ -176,20 +156,16 @@ describe('POST /budget-plans', () => {
 describe('GET /budget-plans', () => {
   it('sem Authorization -> 401', async () => {
     const { app, teardown } = await makeApp();
-    const res = await app.inject({ method: 'GET', url: '/api/v2/budget-plans' });
-    assert.equal(res.statusCode, 401);
+    const res = await request(app).get('/api/v2/budget-plans');
+    assert.equal(res.status, 401);
     await teardown();
   });
 
   it('sem budget-plan:read -> 403', async () => {
     const { app, teardown } = await makeApp();
     const token = await registerAndLogin(app, NOPERM_EMAIL);
-    const res = await app.inject({
-      method: 'GET',
-      url: '/api/v2/budget-plans',
-      headers: { authorization: `Bearer ${token}` },
-    });
-    assert.equal(res.statusCode, 403);
+    const res = await request(app).get('/api/v2/budget-plans', { token });
+    assert.equal(res.status, 403);
     await teardown();
   });
 
@@ -197,12 +173,8 @@ describe('GET /budget-plans', () => {
     const { app, teardown } = await makeApp();
     const token = await login(app, WRITER_EMAIL);
     await create(app, token);
-    const res = await app.inject({
-      method: 'GET',
-      url: '/api/v2/budget-plans',
-      headers: { authorization: `Bearer ${token}` },
-    });
-    assert.equal(res.statusCode, 200);
+    const res = await request(app).get('/api/v2/budget-plans', { token });
+    assert.equal(res.status, 200);
     const body = res.json() as { items: Record<string, unknown>[]; total: number };
     assert.equal(body.total, 1);
     const item = body.items[0];
@@ -219,12 +191,8 @@ describe('GET /budget-plans', () => {
     const { app, teardown } = await makeApp();
     const token = await login(app, WRITER_EMAIL);
     await create(app, token);
-    const res = await app.inject({
-      method: 'GET',
-      url: '/api/v2/budget-plans?year=1999',
-      headers: { authorization: `Bearer ${token}` },
-    });
-    assert.equal(res.statusCode, 200);
+    const res = await request(app).get('/api/v2/budget-plans?year=1999', { token });
+    assert.equal(res.status, 200);
     assert.equal((res.json() as { total: number }).total, 0);
     await teardown();
   });
@@ -234,12 +202,8 @@ describe('GET /budget-plans/options', () => {
   it('CA5: programas ativos + anos + redes', async () => {
     const { app, teardown } = await makeApp();
     const token = await login(app, WRITER_EMAIL);
-    const res = await app.inject({
-      method: 'GET',
-      url: '/api/v2/budget-plans/options',
-      headers: { authorization: `Bearer ${token}` },
-    });
-    assert.equal(res.statusCode, 200);
+    const res = await request(app).get('/api/v2/budget-plans/options', { token });
+    assert.equal(res.status, 200);
     const body = res.json() as {
       programs: { ref: string; name: string; abbreviation: string }[];
       years: number[];
@@ -257,8 +221,8 @@ describe('GET /budget-plans/options', () => {
 
   it('sem Authorization -> 401', async () => {
     const { app, teardown } = await makeApp();
-    const res = await app.inject({ method: 'GET', url: '/api/v2/budget-plans/options' });
-    assert.equal(res.statusCode, 401);
+    const res = await request(app).get('/api/v2/budget-plans/options');
+    assert.equal(res.status, 401);
     await teardown();
   });
 });
@@ -268,12 +232,8 @@ describe('GET /budget-plans/:id', () => {
     const { app, teardown } = await makeApp();
     const token = await login(app, WRITER_EMAIL);
     const id = ((await create(app, token)).json() as { id: string }).id;
-    const res = await app.inject({
-      method: 'GET',
-      url: `/api/v2/budget-plans/${id}`,
-      headers: { authorization: `Bearer ${token}` },
-    });
-    assert.equal(res.statusCode, 200);
+    const res = await request(app).get(`/api/v2/budget-plans/${id}`, { token });
+    assert.equal(res.status, 200);
     const body = res.json() as Record<string, unknown>;
     assert.equal(body['id'], id);
     assert.equal(body['year'], 2026);
@@ -288,12 +248,8 @@ describe('GET /budget-plans/:id', () => {
   it('id inexistente -> 404', async () => {
     const { app, teardown } = await makeApp();
     const token = await login(app, WRITER_EMAIL);
-    const res = await app.inject({
-      method: 'GET',
-      url: `/api/v2/budget-plans/${UUID_INEXISTENTE}`,
-      headers: { authorization: `Bearer ${token}` },
-    });
-    assert.equal(res.statusCode, 404);
+    const res = await request(app).get(`/api/v2/budget-plans/${UUID_INEXISTENTE}`, { token });
+    assert.equal(res.status, 404);
     await teardown();
   });
 });

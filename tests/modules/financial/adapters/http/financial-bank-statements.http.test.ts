@@ -9,6 +9,7 @@ import {
   buildFinancialHttpDeps,
 } from '#src/modules/financial/public-api/http.ts';
 
+import { request } from '#tests/support/http-client.ts';
 const IMPORTER = 'reconciliation:import,reconciliation:read';
 const READER = 'reconciliation:read';
 const PLAIN = 'none';
@@ -67,11 +68,9 @@ before(async () => {
   };
 
   const createAccount = async (accountNumber: string): Promise<string> => {
-    const res = await app.inject({
-      method: 'POST',
-      url: '/api/v2/financial/cedente-accounts',
-      headers: { authorization: `Bearer ${CREATOR}` },
-      payload: {
+    const res = await request(app).post('/api/v2/financial/cedente-accounts', {
+      token: CREATOR,
+      json: {
         bankCode: '237',
         bankName: 'Bradesco',
         type: 'corrente',
@@ -82,7 +81,7 @@ before(async () => {
         nickname: `Conta ${accountNumber}`,
       },
     });
-    if (res.statusCode !== 201) throw new Error(`setup cedente: ${res.body}`);
+    if (res.status !== 201) throw new Error(`setup cedente: ${res.text}`);
     return (res.json() as { id: string }).id;
   };
   ACCOUNT_POST = await createAccount('100001');
@@ -95,17 +94,15 @@ after(async () => {
 });
 
 const importStatement = (token: string, account: string, content = CSV) =>
-  handle.app.inject({
-    method: 'POST',
-    url: '/api/v2/financial/bank-statements',
-    headers: { authorization: `Bearer ${token}` },
-    payload: { debitAccountRef: account, format: 'CSV', content },
+  request(handle.app).post('/api/v2/financial/bank-statements', {
+    token,
+    json: { debitAccountRef: account, format: 'CSV', content },
   });
 
 describe('financial/http — bank-statements (US1)', () => {
   it('CA6: POST importa extrato → 201 { statementId, imported, duplicatesDiscarded }', async () => {
     const res = await importStatement(IMPORTER, ACCOUNT_POST);
-    assert.equal(res.statusCode, 201, res.body);
+    assert.equal(res.status, 201, res.text);
     const body = res.json() as {
       statementId: string;
       imported: number;
@@ -122,12 +119,11 @@ describe('financial/http — bank-statements (US1)', () => {
     const created = await importStatement(IMPORTER, ACCOUNT_GET);
     const { statementId } = created.json() as { statementId: string };
 
-    const res = await handle.app.inject({
-      method: 'GET',
-      url: `/api/v2/financial/bank-statements/${statementId}/transactions`,
-      headers: { authorization: `Bearer ${READER}` },
-    });
-    assert.equal(res.statusCode, 200, res.body);
+    const res = await request(handle.app).get(
+      `/api/v2/financial/bank-statements/${statementId}/transactions`,
+      { token: READER },
+    );
+    assert.equal(res.status, 200, res.text);
     const body = res.json() as {
       items: { movement: string; entryType: string; reconciliationStatus: string }[];
     };
@@ -137,21 +133,20 @@ describe('financial/http — bank-statements (US1)', () => {
   });
 
   it('CA6: GET transações de extrato inexistente → 404', async () => {
-    const res = await handle.app.inject({
-      method: 'GET',
-      url: '/api/v2/financial/bank-statements/dddddddd-dddd-4ddd-8ddd-dddddddddddd/transactions',
-      headers: { authorization: `Bearer ${READER}` },
-    });
-    assert.equal(res.statusCode, 404, res.body);
+    const res = await request(handle.app).get(
+      '/api/v2/financial/bank-statements/dddddddd-dddd-4ddd-8ddd-dddddddddddd/transactions',
+      { token: READER },
+    );
+    assert.equal(res.status, 404, res.text);
   });
 
   it('CA6: POST sem permissão reconciliation:import → 403', async () => {
     const res = await importStatement(PLAIN, ACCOUNT_MISC);
-    assert.equal(res.statusCode, 403, res.body);
+    assert.equal(res.status, 403, res.text);
   });
 
   it('CA6: POST CSV malformado → 400', async () => {
     const res = await importStatement(IMPORTER, ACCOUNT_MISC, 'só-uma-linha-sem-header');
-    assert.equal(res.statusCode, 400, res.body);
+    assert.equal(res.status, 400, res.text);
   });
 });

@@ -9,6 +9,7 @@ import {
   buildFinancialHttpDeps,
 } from '#src/modules/financial/public-api/http.ts';
 
+import { request } from '#tests/support/http-client.ts';
 const WRITER = 'fiscal-document:write,fiscal-document:read,fiscal-document:cancel';
 const TEST_USER_ID = '99999999-9999-4999-8999-999999999999';
 
@@ -74,29 +75,23 @@ after(async () => {
 
 describe('financial/http — DELETE documento em Draft (#166)', () => {
   it('cria rascunho, DELETE → 204 e some do GET', async () => {
-    const created = await handle.app.inject({
-      method: 'POST',
-      url: '/api/v2/financial/documents',
-      headers: { authorization: `Bearer ${WRITER}` },
-      payload: draftBody(),
+    const created = await request(handle.app).post('/api/v2/financial/documents', {
+      token: WRITER,
+      json: draftBody(),
     });
-    assert.equal(created.statusCode, 201, created.body);
+    assert.equal(created.status, 201, created.text);
     const body = created.json() as { id: string; status: string; version: number };
     assert.equal(body.status, 'Draft');
 
-    const del = await handle.app.inject({
-      method: 'DELETE',
-      url: `/api/v2/financial/documents/${body.id}`,
-      headers: { authorization: `Bearer ${WRITER}` },
-      payload: { version: body.version },
+    const del = await request(handle.app).delete(`/api/v2/financial/documents/${body.id}`, {
+      token: WRITER,
+      json: { version: body.version },
     });
-    assert.equal(del.statusCode, 204, del.body);
+    assert.equal(del.status, 204, del.text);
 
-    const got = await handle.app.inject({
-      method: 'GET',
-      url: `/api/v2/financial/documents/${body.id}`,
-      headers: { authorization: `Bearer ${WRITER}` },
+    const got = await request(handle.app).get(`/api/v2/financial/documents/${body.id}`, {
+      token: WRITER,
     });
-    assert.equal(got.statusCode, 404, got.body);
+    assert.equal(got.status, 404, got.text);
   });
 });

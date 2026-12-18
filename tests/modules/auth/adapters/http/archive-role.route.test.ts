@@ -15,6 +15,7 @@ import { updateRole } from '#src/modules/auth/application/use-cases/update-role.
 import { archiveRole } from '#src/modules/auth/application/use-cases/archive-role.ts';
 import * as RoleId from '#src/modules/auth/domain/authorization/role-id.ts';
 
+import { request } from '#tests/support/http-client.ts';
 const STRONG = 'Str0ng-Passphrase-2026!';
 const ADMIN = 'admin.archive-role@example.com';
 const NOPERM = 'noperm.archive-role@example.com';
@@ -70,12 +71,8 @@ const makeApp = async (): Promise<{
 };
 
 const login = async (app: AppHandle, email: string): Promise<string> => {
-  const res = await app.inject({
-    method: 'POST',
-    url: '/api/v2/auth/login',
-    payload: { email, password: STRONG },
-  });
-  assert.equal(res.statusCode, 200);
+  const res = await request(app).post('/api/v2/auth/login', { json: { email, password: STRONG } });
+  assert.equal(res.status, 200);
   return (res.json() as { accessToken: string }).accessToken;
 };
 
@@ -85,13 +82,8 @@ const createRoleHttp = async (
   name: string,
   permissions: readonly string[],
 ): Promise<string> => {
-  const res = await app.inject({
-    method: 'POST',
-    url: '/api/v1/roles',
-    headers: { authorization: `Bearer ${token}` },
-    payload: { name, permissions },
-  });
-  assert.equal(res.statusCode, 201);
+  const res = await request(app).post('/api/v1/roles', { token, json: { name, permissions } });
+  assert.equal(res.status, 201);
   return (res.json() as { id: string }).id;
 };
 
@@ -111,32 +103,23 @@ describe('AUTH-ARCHIVE-ROLE — PATCH /api/v1/roles/:id/deactivate', () => {
   });
 
   it('401 sem token', async () => {
-    const res = await app.inject({
-      method: 'PATCH',
-      url: '/api/v1/roles/00000000-0000-4000-8000-000000000000/deactivate',
-    });
-    assert.equal(res.statusCode, 401);
+    const res = await request(app).patch(
+      '/api/v1/roles/00000000-0000-4000-8000-000000000000/deactivate',
+    );
+    assert.equal(res.status, 401);
   });
 
   it('403 sem role:update', async () => {
     const id = await createRoleHttp(app, adminToken, 'desativavel-403', ['role:read']);
     const token = await login(app, NOPERM);
-    const res = await app.inject({
-      method: 'PATCH',
-      url: `/api/v1/roles/${id}/deactivate`,
-      headers: { authorization: `Bearer ${token}` },
-    });
-    assert.equal(res.statusCode, 403);
+    const res = await request(app).patch(`/api/v1/roles/${id}/deactivate`, { token });
+    assert.equal(res.status, 403);
   });
 
   it('200 desativa o papel (active false)', async () => {
     const id = await createRoleHttp(app, adminToken, 'desativavel-200', ['role:read']);
-    const res = await app.inject({
-      method: 'PATCH',
-      url: `/api/v1/roles/${id}/deactivate`,
-      headers: { authorization: `Bearer ${adminToken}` },
-    });
-    assert.equal(res.statusCode, 200);
+    const res = await request(app).patch(`/api/v1/roles/${id}/deactivate`, { token: adminToken });
+    assert.equal(res.status, 200);
     const body = res.json() as {
       id: string;
       name: string;
@@ -155,20 +138,15 @@ describe('AUTH-ARCHIVE-ROLE — PATCH /api/v1/roles/:id/deactivate', () => {
     if (!roleId.ok) return;
     store.markInUse(roleId.value);
 
-    const res = await app.inject({
-      method: 'PATCH',
-      url: `/api/v1/roles/${id}/deactivate`,
-      headers: { authorization: `Bearer ${adminToken}` },
-    });
-    assert.equal(res.statusCode, 409);
+    const res = await request(app).patch(`/api/v1/roles/${id}/deactivate`, { token: adminToken });
+    assert.equal(res.status, 409);
   });
 
   it('404 id inexistente', async () => {
-    const res = await app.inject({
-      method: 'PATCH',
-      url: '/api/v1/roles/00000000-0000-4000-8000-000000000000/deactivate',
-      headers: { authorization: `Bearer ${adminToken}` },
-    });
-    assert.equal(res.statusCode, 404);
+    const res = await request(app).patch(
+      '/api/v1/roles/00000000-0000-4000-8000-000000000000/deactivate',
+      { token: adminToken },
+    );
+    assert.equal(res.status, 404);
   });
 });

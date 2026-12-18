@@ -10,6 +10,7 @@ import {
   buildFinancialHttpDeps,
 } from '#src/modules/financial/public-api/http.ts';
 
+import { request } from '#tests/support/http-client.ts';
 const WRITER = 'fiscal-document:write,fiscal-document:read,fiscal-document:cancel';
 const APPROVER = `${WRITER},payable:approve`;
 
@@ -76,13 +77,11 @@ const bearerApprover = { authorization: `Bearer ${APPROVER}` };
 
 describe('FIN-LISTAGEM-TIMELINE — version round-trip (optimistic lock na borda HTTP)', () => {
   it('CVR-001: POST cria → resposta inclui version: 0', async () => {
-    const res = await handle.app.inject({
-      method: 'POST',
-      url: '/api/v2/financial/documents',
+    const res = await request(handle.app).post('/api/v2/financial/documents', {
       headers: bearerWriter,
-      payload: nfseBody(),
+      json: nfseBody(),
     });
-    assert.equal(res.statusCode, 201, res.body);
+    assert.equal(res.status, 201, res.text);
     const body = res.json() as { id: string; version: number };
     assert.ok(typeof body.id === 'string', 'id deve ser string');
     assert.equal(
@@ -93,21 +92,17 @@ describe('FIN-LISTAGEM-TIMELINE — version round-trip (optimistic lock na borda
   });
 
   it('CVR-002: GET /:id após criação → version: 0 coerente', async () => {
-    const createRes = await handle.app.inject({
-      method: 'POST',
-      url: '/api/v2/financial/documents',
+    const createRes = await request(handle.app).post('/api/v2/financial/documents', {
       headers: bearerWriter,
-      payload: nfseBody(),
+      json: nfseBody(),
     });
-    assert.equal(createRes.statusCode, 201, createRes.body);
+    assert.equal(createRes.status, 201, createRes.text);
     const docId = (createRes.json() as { id: string }).id;
 
-    const getRes = await handle.app.inject({
-      method: 'GET',
-      url: `/api/v2/financial/documents/${docId}`,
+    const getRes = await request(handle.app).get(`/api/v2/financial/documents/${docId}`, {
       headers: bearerWriter,
     });
-    assert.equal(getRes.statusCode, 200, getRes.body);
+    assert.equal(getRes.status, 200, getRes.text);
     const body = getRes.json() as { id: string; version: number };
     assert.equal(body.id, docId);
     assert.equal(
@@ -118,23 +113,19 @@ describe('FIN-LISTAGEM-TIMELINE — version round-trip (optimistic lock na borda
   });
 
   it('CVR-003: PATCH com version lida da criação (0) → 200, resposta version: 1', async () => {
-    const createRes = await handle.app.inject({
-      method: 'POST',
-      url: '/api/v2/financial/documents',
+    const createRes = await request(handle.app).post('/api/v2/financial/documents', {
       headers: bearerWriter,
-      payload: nfseBody(),
+      json: nfseBody(),
     });
-    assert.equal(createRes.statusCode, 201, createRes.body);
+    assert.equal(createRes.status, 201, createRes.text);
     const created = createRes.json() as { id: string; version: number };
     assert.equal(created.version, 0);
 
-    const patchRes = await handle.app.inject({
-      method: 'PATCH',
-      url: `/api/v2/financial/documents/${created.id}`,
+    const patchRes = await request(handle.app).patch(`/api/v2/financial/documents/${created.id}`, {
       headers: bearerWriter,
-      payload: { version: created.version, grossValueCents: '150000' },
+      json: { version: created.version, grossValueCents: '150000' },
     });
-    assert.equal(patchRes.statusCode, 200, patchRes.body);
+    assert.equal(patchRes.status, 200, patchRes.text);
     const patched = patchRes.json() as { version: number };
     assert.equal(
       patched.version,
@@ -144,63 +135,51 @@ describe('FIN-LISTAGEM-TIMELINE — version round-trip (optimistic lock na borda
   });
 
   it('CVR-004: PATCH com version stale (0 enquanto atual é 1) → 409 document-version-conflict', async () => {
-    const createRes = await handle.app.inject({
-      method: 'POST',
-      url: '/api/v2/financial/documents',
+    const createRes = await request(handle.app).post('/api/v2/financial/documents', {
       headers: bearerWriter,
-      payload: nfseBody(),
+      json: nfseBody(),
     });
-    assert.equal(createRes.statusCode, 201, createRes.body);
+    assert.equal(createRes.status, 201, createRes.text);
     const docId = (createRes.json() as { id: string }).id;
 
-    const first = await handle.app.inject({
-      method: 'PATCH',
-      url: `/api/v2/financial/documents/${docId}`,
+    const first = await request(handle.app).patch(`/api/v2/financial/documents/${docId}`, {
       headers: bearerWriter,
-      payload: { version: 0, grossValueCents: '150000' },
+      json: { version: 0, grossValueCents: '150000' },
     });
-    assert.equal(first.statusCode, 200, first.body);
+    assert.equal(first.status, 200, first.text);
 
-    const stale = await handle.app.inject({
-      method: 'PATCH',
-      url: `/api/v2/financial/documents/${docId}`,
+    const stale = await request(handle.app).patch(`/api/v2/financial/documents/${docId}`, {
       headers: bearerWriter,
-      payload: { version: 0, grossValueCents: '200000' },
+      json: { version: 0, grossValueCents: '200000' },
     });
     assert.equal(
-      stale.statusCode,
+      stale.status,
       409,
-      `PATCH com versão stale deve retornar 409, recebeu: ${stale.statusCode} ${stale.body}`,
+      `PATCH com versão stale deve retornar 409, recebeu: ${stale.status} ${stale.text}`,
     );
   });
 
   it('CVR-005: approve com version atual (1) → 200, resposta version: 2', async () => {
-    const createRes = await handle.app.inject({
-      method: 'POST',
-      url: '/api/v2/financial/documents',
+    const createRes = await request(handle.app).post('/api/v2/financial/documents', {
       headers: bearerApprover,
-      payload: nfseBody(),
+      json: nfseBody(),
     });
-    assert.equal(createRes.statusCode, 201, createRes.body);
+    assert.equal(createRes.status, 201, createRes.text);
     const docId = (createRes.json() as { id: string }).id;
 
-    const patchRes = await handle.app.inject({
-      method: 'PATCH',
-      url: `/api/v2/financial/documents/${docId}`,
+    const patchRes = await request(handle.app).patch(`/api/v2/financial/documents/${docId}`, {
       headers: bearerApprover,
-      payload: { version: 0, grossValueCents: '150000' },
+      json: { version: 0, grossValueCents: '150000' },
     });
-    assert.equal(patchRes.statusCode, 200, patchRes.body);
+    assert.equal(patchRes.status, 200, patchRes.text);
     const afterPatch = patchRes.json() as { version: number };
     assert.equal(afterPatch.version, 1);
 
-    const approveRes = await handle.app.inject({
-      method: 'POST',
-      url: `/api/v2/financial/documents/${docId}/approve`,
-      headers: bearerApprover,
-      payload: { version: afterPatch.version },
-    });
-    assert.equal(approveRes.statusCode, 200, approveRes.body);
+    const approveRes = await request(handle.app).post(
+      `/api/v2/financial/documents/${docId}/approve`,
+      { headers: bearerApprover, json: { version: afterPatch.version } },
+    );
+    assert.equal(approveRes.status, 200, approveRes.text);
     const approved = approveRes.json() as { status: string; version: number };
     assert.equal(approved.status, 'Approved');
     assert.equal(
@@ -211,40 +190,32 @@ describe('FIN-LISTAGEM-TIMELINE — version round-trip (optimistic lock na borda
   });
 
   it('CVR-007: create→PATCH→approve→undo-approval (correto) → 200 com version: 3', async () => {
-    const createRes = await handle.app.inject({
-      method: 'POST',
-      url: '/api/v2/financial/documents',
+    const createRes = await request(handle.app).post('/api/v2/financial/documents', {
       headers: bearerApprover,
-      payload: nfseBody(),
+      json: nfseBody(),
     });
-    assert.equal(createRes.statusCode, 201, createRes.body);
+    assert.equal(createRes.status, 201, createRes.text);
     const docId = (createRes.json() as { id: string }).id;
 
-    const patchRes = await handle.app.inject({
-      method: 'PATCH',
-      url: `/api/v2/financial/documents/${docId}`,
+    const patchRes = await request(handle.app).patch(`/api/v2/financial/documents/${docId}`, {
       headers: bearerApprover,
-      payload: { version: 0, grossValueCents: '150000' },
+      json: { version: 0, grossValueCents: '150000' },
     });
-    assert.equal(patchRes.statusCode, 200, patchRes.body);
+    assert.equal(patchRes.status, 200, patchRes.text);
     assert.equal((patchRes.json() as { version: number }).version, 1);
 
-    const approveRes = await handle.app.inject({
-      method: 'POST',
-      url: `/api/v2/financial/documents/${docId}/approve`,
-      headers: bearerApprover,
-      payload: { version: 1 },
-    });
-    assert.equal(approveRes.statusCode, 200, approveRes.body);
+    const approveRes = await request(handle.app).post(
+      `/api/v2/financial/documents/${docId}/approve`,
+      { headers: bearerApprover, json: { version: 1 } },
+    );
+    assert.equal(approveRes.status, 200, approveRes.text);
     assert.equal((approveRes.json() as { version: number }).version, 2);
 
-    const undoRes = await handle.app.inject({
-      method: 'POST',
-      url: `/api/v2/financial/documents/${docId}/undo-approval`,
-      headers: bearerApprover,
-      payload: { version: 2 },
-    });
-    assert.equal(undoRes.statusCode, 200, undoRes.body);
+    const undoRes = await request(handle.app).post(
+      `/api/v2/financial/documents/${docId}/undo-approval`,
+      { headers: bearerApprover, json: { version: 2 } },
+    );
+    assert.equal(undoRes.status, 200, undoRes.text);
     const undone = undoRes.json() as { version: number };
     assert.equal(
       undone.version,
@@ -254,50 +225,40 @@ describe('FIN-LISTAGEM-TIMELINE — version round-trip (optimistic lock na borda
   });
 
   it('CVR-008: undo-approval com version stale após ciclo completo → 409 document-version-conflict', async () => {
-    const createRes = await handle.app.inject({
-      method: 'POST',
-      url: '/api/v2/financial/documents',
+    const createRes = await request(handle.app).post('/api/v2/financial/documents', {
       headers: bearerApprover,
-      payload: nfseBody(),
+      json: nfseBody(),
     });
-    assert.equal(createRes.statusCode, 201, createRes.body);
+    assert.equal(createRes.status, 201, createRes.text);
     const docId = (createRes.json() as { id: string }).id;
 
-    const patchRes = await handle.app.inject({
-      method: 'PATCH',
-      url: `/api/v2/financial/documents/${docId}`,
+    const patchRes = await request(handle.app).patch(`/api/v2/financial/documents/${docId}`, {
       headers: bearerApprover,
-      payload: { version: 0, grossValueCents: '150000' },
+      json: { version: 0, grossValueCents: '150000' },
     });
-    assert.equal(patchRes.statusCode, 200, patchRes.body);
+    assert.equal(patchRes.status, 200, patchRes.text);
 
-    const approveRes = await handle.app.inject({
-      method: 'POST',
-      url: `/api/v2/financial/documents/${docId}/approve`,
-      headers: bearerApprover,
-      payload: { version: 1 },
-    });
-    assert.equal(approveRes.statusCode, 200, approveRes.body);
+    const approveRes = await request(handle.app).post(
+      `/api/v2/financial/documents/${docId}/approve`,
+      { headers: bearerApprover, json: { version: 1 } },
+    );
+    assert.equal(approveRes.status, 200, approveRes.text);
 
-    const undoRes = await handle.app.inject({
-      method: 'POST',
-      url: `/api/v2/financial/documents/${docId}/undo-approval`,
-      headers: bearerApprover,
-      payload: { version: 2 },
-    });
-    assert.equal(undoRes.statusCode, 200, undoRes.body);
+    const undoRes = await request(handle.app).post(
+      `/api/v2/financial/documents/${docId}/undo-approval`,
+      { headers: bearerApprover, json: { version: 2 } },
+    );
+    assert.equal(undoRes.status, 200, undoRes.text);
     assert.equal((undoRes.json() as { version: number }).version, 3);
 
-    const staleApprove = await handle.app.inject({
-      method: 'POST',
-      url: `/api/v2/financial/documents/${docId}/approve`,
-      headers: bearerApprover,
-      payload: { version: 2 },
-    });
+    const staleApprove = await request(handle.app).post(
+      `/api/v2/financial/documents/${docId}/approve`,
+      { headers: bearerApprover, json: { version: 2 } },
+    );
     assert.equal(
-      staleApprove.statusCode,
+      staleApprove.status,
       409,
-      `approve com versão stale deve retornar 409, recebeu: ${staleApprove.statusCode} ${staleApprove.body}`,
+      `approve com versão stale deve retornar 409, recebeu: ${staleApprove.status} ${staleApprove.text}`,
     );
     const errBody = staleApprove.json() as { error: { code: string } };
     assert.equal(
@@ -308,20 +269,17 @@ describe('FIN-LISTAGEM-TIMELINE — version round-trip (optimistic lock na borda
   });
 
   it('CVR-006: GET /documents (lista) → cada item inclui version como número', async () => {
-    const createRes = await handle.app.inject({
-      method: 'POST',
-      url: '/api/v2/financial/documents',
+    const createRes = await request(handle.app).post('/api/v2/financial/documents', {
       headers: bearerWriter,
-      payload: nfseBody(),
+      json: nfseBody(),
     });
-    assert.equal(createRes.statusCode, 201, createRes.body);
+    assert.equal(createRes.status, 201, createRes.text);
 
-    const listRes = await handle.app.inject({
-      method: 'GET',
-      url: '/api/v2/financial/documents?status=Open&page=1&pageSize=50',
-      headers: bearerWriter,
-    });
-    assert.equal(listRes.statusCode, 200, listRes.body);
+    const listRes = await request(handle.app).get(
+      '/api/v2/financial/documents?status=Open&page=1&pageSize=50',
+      { headers: bearerWriter },
+    );
+    assert.equal(listRes.status, 200, listRes.text);
     const list = listRes.json() as { items: { version: number }[]; total: number };
     assert.ok(list.items.length >= 1, 'deve haver ao menos 1 item na lista');
     for (const item of list.items) {

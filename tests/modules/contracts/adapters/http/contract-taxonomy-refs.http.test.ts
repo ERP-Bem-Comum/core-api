@@ -14,6 +14,7 @@ import {
 } from '#src/modules/contracts/public-api/http.ts';
 import { buildContract } from '../persistence/fixtures.ts';
 
+import { request } from '#tests/support/http-client.ts';
 const COST_CENTER_REF = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc';
 const CATEGORY_REF = 'dddddddd-dddd-4ddd-8ddd-dddddddddddd';
 const SUBCATEGORY_REF = 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee';
@@ -93,15 +94,9 @@ const makeApp = async () => {
 type App = Awaited<ReturnType<typeof buildApp>>;
 
 const login = async (app: App, email: string): Promise<string> => {
-  const res = await app.inject({
-    method: 'POST',
-    url: '/api/v2/auth/login',
-    payload: { email, password: STRONG },
-  });
+  const res = await request(app).post('/api/v2/auth/login', { json: { email, password: STRONG } });
   return (res.json() as { accessToken: string }).accessToken;
 };
-
-const bearer = (t: string): Record<string, string> => ({ authorization: `Bearer ${t}` });
 
 const activeBody = (overrides: Record<string, unknown> = {}) => ({
   mode: 'Active',
@@ -119,18 +114,13 @@ const activeBody = (overrides: Record<string, unknown> = {}) => ({
 });
 
 const createContract = (app: App, token: string, body: Record<string, unknown>) =>
-  app.inject({ method: 'POST', url: '/api/v2/contracts', headers: bearer(token), payload: body });
+  request(app).post('/api/v2/contracts', { token, json: body });
 
 const getContract = (app: App, token: string, id: string) =>
-  app.inject({ method: 'GET', url: `/api/v2/contracts/${id}`, headers: bearer(token) });
+  request(app).get(`/api/v2/contracts/${id}`, { token });
 
 const patchContract = (app: App, token: string, id: string, body: Record<string, unknown>) =>
-  app.inject({
-    method: 'PATCH',
-    url: `/api/v2/contracts/${id}`,
-    headers: bearer(token),
-    payload: body,
-  });
+  request(app).patch(`/api/v2/contracts/${id}`, { token, json: body });
 
 interface DetailRefs {
   status: string;
@@ -149,11 +139,11 @@ describe('CTR-TAXONOMY-REFS — borda HTTP: create aceita e ecoa os 3 refs', () 
     try {
       const token = await login(app, WRITER_EMAIL);
       const createRes = await createContract(app, token, activeBody());
-      assert.equal(createRes.statusCode, 201, createRes.body);
+      assert.equal(createRes.status, 201, createRes.text);
       const id = (createRes.json() as { id: string }).id;
 
       const getRes = await getContract(app, token, id);
-      assert.equal(getRes.statusCode, 200, getRes.body);
+      assert.equal(getRes.status, 200, getRes.text);
       const detail = getRes.json() as DetailRefs;
       assert.equal(detail.costCenterRef, COST_CENTER_REF);
       assert.equal(detail.categoryRef, CATEGORY_REF);
@@ -177,7 +167,7 @@ describe('CTR-TAXONOMY-REFS — borda HTTP: create aceita e ecoa os 3 refs', () 
           centroDeCusto: 'CC-100',
         }),
       );
-      assert.equal(createRes.statusCode, 201, createRes.body);
+      assert.equal(createRes.status, 201, createRes.text);
       const id = (createRes.json() as { id: string }).id;
 
       const detail = (await getContract(app, token, id)).json() as DetailRefs;
@@ -202,7 +192,7 @@ describe('CTR-TAXONOMY-REFS — borda HTTP: create aceita e ecoa os 3 refs', () 
         token,
         activeBody({ costCenterRef: undefined, categoryRef: undefined, subcategoryRef: undefined }),
       );
-      assert.equal(createRes.statusCode, 201, createRes.body);
+      assert.equal(createRes.status, 201, createRes.text);
       const id = (createRes.json() as { id: string }).id;
 
       const detail = (await getContract(app, token, id)).json() as DetailRefs;
@@ -219,7 +209,7 @@ describe('CTR-TAXONOMY-REFS — borda HTTP: create aceita e ecoa os 3 refs', () 
     try {
       const token = await login(app, WRITER_EMAIL);
       const res = await createContract(app, token, activeBody({ subcategoryRef: 'not-a-uuid' }));
-      assert.equal(res.statusCode, 400, res.body);
+      assert.equal(res.status, 400, res.text);
     } finally {
       await teardown();
     }
@@ -230,7 +220,7 @@ describe('CTR-TAXONOMY-REFS — borda HTTP: create aceita e ecoa os 3 refs', () 
     try {
       const token = await login(app, WRITER_EMAIL);
       const res = await createContract(app, token, activeBody({ costCenterRef: 'xyz' }));
-      assert.equal(res.statusCode, 400, res.body);
+      assert.equal(res.status, 400, res.text);
     } finally {
       await teardown();
     }
@@ -247,7 +237,7 @@ describe('CTR-TAXONOMY-REFS — borda HTTP: update (PATCH) aceita e ecoa os 3 re
         categoryRef: CATEGORY_REF,
         subcategoryRef: SUBCATEGORY_REF,
       });
-      assert.equal(res.statusCode, 200, res.body);
+      assert.equal(res.status, 200, res.text);
       const detail = res.json() as DetailRefs;
       assert.equal(detail.costCenterRef, COST_CENTER_REF);
       assert.equal(detail.categoryRef, CATEGORY_REF);

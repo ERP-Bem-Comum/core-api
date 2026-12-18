@@ -9,6 +9,7 @@ import {
   usersHttpPlugin,
 } from '#src/modules/auth/public-api/http.ts';
 
+import { request } from '#tests/support/http-client.ts';
 const STRONG = 'Str0ng-Passphrase-2026!';
 const ADMIN = 'admin.detail@example.com';
 const NOPERM = 'noperm.detail@example.com';
@@ -56,22 +57,16 @@ const makeApp = async (): Promise<{ app: AppHandle; teardown: () => Promise<void
 };
 
 const login = async (app: AppHandle, email: string): Promise<string> => {
-  const res = await app.inject({
-    method: 'POST',
-    url: '/api/v2/auth/login',
-    payload: { email, password: STRONG },
-  });
-  assert.equal(res.statusCode, 200);
+  const res = await request(app).post('/api/v2/auth/login', { json: { email, password: STRONG } });
+  assert.equal(res.status, 200);
   return (res.json() as { accessToken: string }).accessToken;
 };
 
 const register = async (app: AppHandle, email: string): Promise<string> => {
-  const res = await app.inject({
-    method: 'POST',
-    url: '/api/v2/auth/register',
-    payload: { email, password: STRONG },
+  const res = await request(app).post('/api/v2/auth/register', {
+    json: { email, password: STRONG },
   });
-  assert.equal(res.statusCode, 201, `register ${email}: ${res.statusCode}`);
+  assert.equal(res.status, 201, `register ${email}: ${res.status}`);
   return (res.json() as { userId: string }).userId;
 };
 
@@ -92,27 +87,19 @@ describe('AUTH-GET-USER — GET /api/v1/users/:id', () => {
   });
 
   it('CA6a: 401 sem token', async () => {
-    const res = await app.inject({ method: 'GET', url: `/api/v1/users/${targetId}` });
-    assert.equal(res.statusCode, 401);
+    const res = await request(app).get(`/api/v1/users/${targetId}`);
+    assert.equal(res.status, 401);
   });
 
   it('CA6b: 403 sem permissao user:read', async () => {
     const token = await login(app, NOPERM);
-    const res = await app.inject({
-      method: 'GET',
-      url: `/api/v1/users/${targetId}`,
-      headers: { authorization: `Bearer ${token}` },
-    });
-    assert.equal(res.statusCode, 403);
+    const res = await request(app).get(`/api/v1/users/${targetId}`, { token });
+    assert.equal(res.status, 403);
   });
 
   it('CA7: 200 com o shape do detalhe', async () => {
-    const res = await app.inject({
-      method: 'GET',
-      url: `/api/v1/users/${targetId}`,
-      headers: { authorization: `Bearer ${adminToken}` },
-    });
-    assert.equal(res.statusCode, 200);
+    const res = await request(app).get(`/api/v1/users/${targetId}`, { token: adminToken });
+    assert.equal(res.status, 200);
     const body = res.json() as Record<string, unknown>;
     assert.equal(body['id'], targetId);
     assert.equal(body['email'], 'alvo@example.com');
@@ -124,11 +111,9 @@ describe('AUTH-GET-USER — GET /api/v1/users/:id', () => {
   });
 
   it('CA8: 404 id inexistente (valido)', async () => {
-    const res = await app.inject({
-      method: 'GET',
-      url: '/api/v1/users/00000000-0000-4000-8000-000000000000',
-      headers: { authorization: `Bearer ${adminToken}` },
+    const res = await request(app).get('/api/v1/users/00000000-0000-4000-8000-000000000000', {
+      token: adminToken,
     });
-    assert.equal(res.statusCode, 404);
+    assert.equal(res.status, 404);
   });
 });

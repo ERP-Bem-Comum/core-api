@@ -3,6 +3,7 @@ import { strict as assert } from 'node:assert';
 
 import { ok } from '#src/shared/primitives/result.ts';
 import { updateUserProfile } from '#src/modules/auth/application/use-cases/update-user-profile.ts';
+import { rbacPolicy } from '#src/modules/auth/application/authorization-policy.ts';
 import type {
   UserReader,
   UserRepository,
@@ -60,7 +61,13 @@ const makeDeps = (users: readonly User[]) => {
   };
   const roleRepo = makeInMemoryRoleStore().repository;
   return {
-    deps: { userReader, userRepo, roleRepo, clock: ClockFixed(AT), rbacMode: 'enforced' as const },
+    deps: {
+      userReader,
+      userRepo,
+      roleRepo,
+      clock: ClockFixed(AT),
+      authorizationPolicy: rbacPolicy,
+    },
     captured,
   };
 };
@@ -212,7 +219,7 @@ describe('updateUserProfile - massApprovalPermission (AUTH-MASS-APPROVE-SETTABLE
       userRepo: userStore.repository,
       roleRepo: roleStore.repository,
       clock: ClockFixed(AT),
-      rbacMode: 'enforced',
+      authorizationPolicy: rbacPolicy,
     });
     return { userStore, roleStore, update };
   };

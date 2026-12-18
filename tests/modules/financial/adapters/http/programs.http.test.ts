@@ -9,6 +9,7 @@ import {
   buildFinancialHttpDeps,
 } from '#src/modules/financial/public-api/http.ts';
 
+import { request } from '#tests/support/http-client.ts';
 const READER = 'reference:read';
 const TEST_USER_ID = '99999999-9999-4999-8999-999999999999';
 
@@ -58,12 +59,8 @@ after(async () => {
 
 describe('financial/http — GET /programs (020 · US3)', () => {
   it('reference:read → 200 com [{id,name}] (passthrough da fonte canônica)', async () => {
-    const res = await handle.app.inject({
-      method: 'GET',
-      url: '/api/v2/financial/programs',
-      headers: { authorization: `Bearer ${READER}` },
-    });
-    assert.equal(res.statusCode, 200, res.body);
+    const res = await request(handle.app).get('/api/v2/financial/programs', { token: READER });
+    assert.equal(res.status, 200, res.text);
     const body = res.json() as readonly { id: string; name: string }[];
     assert.ok(body.length >= 1, 'stub in-memory deve popular programas');
     for (const item of body) {
@@ -73,11 +70,9 @@ describe('financial/http — GET /programs (020 · US3)', () => {
   });
 
   it('sem reference:read → 403', async () => {
-    const res = await handle.app.inject({
-      method: 'GET',
-      url: '/api/v2/financial/programs',
+    const res = await request(handle.app).get('/api/v2/financial/programs', {
       headers: { authorization: 'Bearer fiscal-document:read' },
     });
-    assert.equal(res.statusCode, 403, res.body);
+    assert.equal(res.status, 403, res.text);
   });
 });

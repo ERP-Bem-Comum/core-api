@@ -10,6 +10,7 @@ import {
 } from '#src/modules/financial/public-api/http.ts';
 import { createInMemoryRemittancePreviewReader } from '#src/modules/financial/adapters/persistence/repos/remittance-preview-reader.in-memory.ts';
 
+import { request } from '#tests/support/http-client.ts';
 const READER = 'remittance:read';
 const PLAIN = 'none';
 const TEST_USER_ID = '99999999-9999-4999-8999-999999999999';
@@ -40,8 +41,6 @@ const authorize =
     }
     return undefined;
   };
-
-const bearer = (perms: string) => ({ authorization: `Bearer ${perms}` });
 
 const reader = createInMemoryRemittancePreviewReader([
   {
@@ -148,38 +147,31 @@ after(async () => {
 });
 
 const preview = async (payableIds: readonly string[], perms = READER) =>
-  handle.app.inject({
-    method: 'POST',
-    url: URL,
-    headers: bearer(perms),
-    payload: { cedenteAccountId, payableIds },
-  });
+  request(handle.app).post(URL, { token: perms, json: { cedenteAccountId, payableIds } });
 
 describe('financial/http — POST /remittances:preview (#720) · RBAC', () => {
   it('sem Authorization → 401', async () => {
-    const res = await handle.app.inject({
-      method: 'POST',
-      url: URL,
-      payload: { cedenteAccountId, payableIds: [PAY_BOLETO] },
+    const res = await request(handle.app).post(URL, {
+      json: { cedenteAccountId, payableIds: [PAY_BOLETO] },
     });
-    assert.equal(res.statusCode, 401, res.body);
+    assert.equal(res.status, 401, res.text);
   });
 
   it('token sem remittance:read → 403', async () => {
     const res = await preview([PAY_BOLETO], PLAIN);
-    assert.equal(res.statusCode, 403, res.body);
+    assert.equal(res.status, 403, res.text);
   });
 
   it('a permissão de geração não vale como leitura', async () => {
     const res = await preview([PAY_BOLETO], 'remittance:generate');
-    assert.equal(res.statusCode, 403, res.body);
+    assert.equal(res.status, 403, res.text);
   });
 });
 
 describe('financial/http — POST /remittances:preview (#720) · o que o operador vê', () => {
   it('CA1: boleto com código de barras sai, sem depender de conta bancária', async () => {
     const res = await preview([PAY_BOLETO]);
-    assert.equal(res.statusCode, 200, res.body);
+    assert.equal(res.status, 200, res.text);
 
     const body = res.json() as PreviewBody;
     const line = body.lines[0];
@@ -193,7 +185,7 @@ describe('financial/http — POST /remittances:preview (#720) · o que o operado
 
   it('CA1: PIX sem chave é impedido, e a resposta diz QUAL campo falta', async () => {
     const res = await preview([PAY_PIX_SEM_CHAVE]);
-    assert.equal(res.statusCode, 200, res.body);
+    assert.equal(res.status, 200, res.text);
 
     const body = res.json() as PreviewBody;
     const line = body.lines[0];
@@ -250,36 +242,30 @@ describe('financial/http — POST /remittances:preview (#720) · o que o operado
 describe('financial/http — POST /remittances:preview (#720) · borda', () => {
   it('recusa seleção vazia com 400, antes do use case', async () => {
     const res = await preview([]);
-    assert.equal(res.statusCode, 400, res.body);
+    assert.equal(res.status, 400, res.text);
   });
 
   it('recusa id que não é uuid com 400', async () => {
-    const res = await handle.app.inject({
-      method: 'POST',
-      url: URL,
-      headers: bearer(READER),
-      payload: { payableIds: ['nao-e-uuid'] },
+    const res = await request(handle.app).post(URL, {
+      token: READER,
+      json: { payableIds: ['nao-e-uuid'] },
     });
-    assert.equal(res.statusCode, 400, res.body);
+    assert.equal(res.status, 400, res.text);
   });
 
   it('recusa campo desconhecido no corpo', async () => {
-    const res = await handle.app.inject({
-      method: 'POST',
-      url: URL,
-      headers: bearer(READER),
-      payload: { payableIds: [PAY_BOLETO], gerar: true },
+    const res = await request(handle.app).post(URL, {
+      token: READER,
+      json: { payableIds: [PAY_BOLETO], gerar: true },
     });
-    assert.equal(res.statusCode, 400, res.body);
+    assert.equal(res.status, 400, res.text);
   });
 
   it('path irmão fora do custom method dá 404', async () => {
-    const res = await handle.app.inject({
-      method: 'POST',
-      url: '/api/v2/financial/remittancesXYZ',
-      headers: bearer(READER),
-      payload: { payableIds: [PAY_BOLETO] },
+    const res = await request(handle.app).post('/api/v2/financial/remittancesXYZ', {
+      token: READER,
+      json: { payableIds: [PAY_BOLETO] },
     });
-    assert.equal(res.statusCode, 404, res.body);
+    assert.equal(res.status, 404, res.text);
   });
 });

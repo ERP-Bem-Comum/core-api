@@ -16,6 +16,7 @@ import type { SupplierReadRecord } from '#src/modules/partners/application/ports
 import * as Supplier from '#src/modules/partners/domain/supplier/supplier.ts';
 import * as SupplierId from '#src/modules/partners/domain/supplier/supplier-id.ts';
 
+import { request } from '#tests/support/http-client.ts';
 const STRONG = 'Str0ng-Passphrase-2026!';
 const READER_EMAIL = 'compras.export@example.com';
 const NOPERM_EMAIL = 'sem.permissao.export@example.com';
@@ -84,22 +85,14 @@ const makeApp = async (records: readonly SupplierReadRecord[]) => {
 };
 
 const login = async (app: Awaited<ReturnType<typeof buildApp>>, email: string): Promise<string> => {
-  const res = await app.inject({
-    method: 'POST',
-    url: '/api/v2/auth/login',
-    payload: { email, password: STRONG },
-  });
+  const res = await request(app).post('/api/v2/auth/login', { json: { email, password: STRONG } });
   return (res.json() as { accessToken: string }).accessToken;
 };
 const registerAndLogin = async (
   app: Awaited<ReturnType<typeof buildApp>>,
   email: string,
 ): Promise<string> => {
-  await app.inject({
-    method: 'POST',
-    url: '/api/v2/auth/register',
-    payload: { email, password: STRONG },
-  });
+  await request(app).post('/api/v2/auth/register', { json: { email, password: STRONG } });
   return login(app, email);
 };
 
@@ -108,8 +101,8 @@ describe('PARTNERS-SUPPLIER-EXPORT-HTTP — GET /api/v1/suppliers/export', () =>
     const { app, teardown } = await makeApp(
       seedOf({ name: 'Alpha', cnpj: '11.222.333/0001-81', serviceCategory: 'INFORMATICA' }),
     );
-    const res = await app.inject({ method: 'GET', url: '/api/v1/suppliers/export' });
-    assert.equal(res.statusCode, 401);
+    const res = await request(app).get('/api/v1/suppliers/export');
+    assert.equal(res.status, 401);
     await teardown();
   });
 
@@ -118,12 +111,8 @@ describe('PARTNERS-SUPPLIER-EXPORT-HTTP — GET /api/v1/suppliers/export', () =>
       seedOf({ name: 'Alpha', cnpj: '11.222.333/0001-81', serviceCategory: 'INFORMATICA' }),
     );
     const token = await registerAndLogin(app, NOPERM_EMAIL);
-    const res = await app.inject({
-      method: 'GET',
-      url: '/api/v1/suppliers/export',
-      headers: { authorization: `Bearer ${token}` },
-    });
-    assert.equal(res.statusCode, 403);
+    const res = await request(app).get('/api/v1/suppliers/export', { token });
+    assert.equal(res.status, 403);
     await teardown();
   });
 
@@ -135,16 +124,14 @@ describe('PARTNERS-SUPPLIER-EXPORT-HTTP — GET /api/v1/suppliers/export', () =>
       ),
     );
     const token = await login(app, READER_EMAIL);
-    const res = await app.inject({
-      method: 'GET',
-      url: '/api/v1/suppliers/export?categories=INFORMATICA',
-      headers: { authorization: `Bearer ${token}` },
+    const res = await request(app).get('/api/v1/suppliers/export?categories=INFORMATICA', {
+      token,
     });
-    assert.equal(res.statusCode, 200);
+    assert.equal(res.status, 200);
     assert.match(String(res.headers['content-type']), /text\/csv/);
     assert.match(String(res.headers['content-disposition']), /attachment/);
-    assert.match(res.body, /Alpha/);
-    assert.doesNotMatch(res.body, /Beta/);
+    assert.match(res.text, /Alpha/);
+    assert.doesNotMatch(res.text, /Beta/);
     await teardown();
   });
 
@@ -153,13 +140,9 @@ describe('PARTNERS-SUPPLIER-EXPORT-HTTP — GET /api/v1/suppliers/export', () =>
       seedOf({ name: '=SUM(A1)', cnpj: '04.252.011/0001-10', serviceCategory: 'INFORMATICA' }),
     );
     const token = await login(app, READER_EMAIL);
-    const res = await app.inject({
-      method: 'GET',
-      url: '/api/v1/suppliers/export',
-      headers: { authorization: `Bearer ${token}` },
-    });
-    assert.equal(res.statusCode, 200);
-    assert.match(res.body, /'=SUM/);
+    const res = await request(app).get('/api/v1/suppliers/export', { token });
+    assert.equal(res.status, 200);
+    assert.match(res.text, /'=SUM/);
     await teardown();
   });
 });

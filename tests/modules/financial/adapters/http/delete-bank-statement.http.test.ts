@@ -8,6 +8,7 @@ import {
   financialHttpPlugin,
   buildFinancialHttpDeps,
 } from '#src/modules/financial/public-api/http.ts';
+import { request } from '#tests/support/http-client.ts';
 
 const IMPORTER = 'reconciliation:import,reconciliation:read';
 const PLAIN = 'none';
@@ -58,23 +59,21 @@ after(async () => {
 });
 
 const del = (perms: string | null) =>
-  handle.app.inject({
-    method: 'DELETE',
-    url: `/api/v2/financial/bank-statements/${SOME_ID}`,
-    ...(perms !== null ? { headers: { authorization: `Bearer ${perms}` } } : {}),
+  request(handle.app).delete(`/api/v2/financial/bank-statements/${SOME_ID}`, {
+    ...(perms !== null ? { token: perms } : {}),
   });
 
 describe('DELETE /financial/bank-statements/:id (#FIN-DELETE-BANK-STATEMENT)', () => {
   it('sem token → 401', async () => {
-    assert.equal((await del(null)).statusCode, 401);
+    assert.equal((await del(null)).status, 401);
   });
 
   it('sem reconciliation:import → 403', async () => {
-    assert.equal((await del(PLAIN)).statusCode, 403);
+    assert.equal((await del(PLAIN)).status, 403);
   });
 
   it('extrato inexistente → 404 (rota + use-case + error-map)', async () => {
     const res = await del(IMPORTER);
-    assert.equal(res.statusCode, 404, res.body);
+    assert.equal(res.status, 404, res.text);
   });
 });

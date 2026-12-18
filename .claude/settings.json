@@ -128,12 +128,6 @@
             "command": "\"${CLAUDE_PROJECT_DIR}\"/.claude/hooks/block-bash-file-io.pl",
             "timeout": 10,
             "statusMessage": "Verificando leitura/escrita de código por Bash (rules)..."
-          },
-          {
-            "type": "command",
-            "command": "\"${CLAUDE_PROJECT_DIR}\"/.claude/hooks/pre-push-review-reminder.pl",
-            "timeout": 15,
-            "statusMessage": "Medindo o diff para dimensionar a revisão..."
           }
         ]
       }

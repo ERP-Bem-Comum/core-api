@@ -1,6 +1,6 @@
 import { describe, it, before, after } from 'node:test';
 import { strict as assert } from 'node:assert';
-import type { preHandlerAsyncHookHandler, LightMyRequestResponse } from 'fastify';
+import type { preHandlerAsyncHookHandler } from 'fastify';
 
 import { ok } from '#src/shared/primitives/result.ts';
 import { buildApp } from '#src/shared/http/app.ts';
@@ -8,6 +8,7 @@ import { readHttpConfig } from '#src/shared/http/config.ts';
 import { buildReportsHttpDeps, reportsHttpPlugin } from '#src/modules/reports/public-api/http.ts';
 import type { TeamMember } from '#src/modules/reports/application/ports/team-report-read.ts';
 
+import { request, type HttpTestResponse } from '#tests/support/http-client.ts';
 const READER = 'collaborator:read';
 const NO_PERM = 'reconciliation:read';
 const TEST_USER_ID = '99999999-9999-4999-8999-999999999999';
@@ -77,17 +78,13 @@ after(async () => {
   await handle.teardown();
 });
 
-const get = (perm: string): Promise<LightMyRequestResponse> =>
-  handle.app.inject({
-    method: 'GET',
-    url: '/api/v2/reports/team',
-    headers: { authorization: `Bearer ${perm}` },
-  });
+const get = (perm: string): Promise<HttpTestResponse> =>
+  request(handle.app).get('/api/v2/reports/team', { token: perm });
 
 describe('reports/http — GET /reports/team (REP-1 · #238)', () => {
   it('CA1: 200 com as 9 colunas LGPD-safe (program: null)', async () => {
     const res = await get(READER);
-    assert.equal(res.statusCode, 200, res.body);
+    assert.equal(res.status, 200, res.text);
     const body = res.json() as { team: TeamMember[] };
     assert.equal(body.team.length, 2);
     const m = body.team[0]!;
@@ -101,12 +98,12 @@ describe('reports/http — GET /reports/team (REP-1 · #238)', () => {
 
   it('CA2: RBAC — sem collaborator:read → 403', async () => {
     const res = await get(NO_PERM);
-    assert.equal(res.statusCode, 403, res.body);
+    assert.equal(res.status, 403, res.text);
   });
 
   it('CA3: payload não vaza dado sensível (só as 9 colunas)', async () => {
     const res = await get(READER);
-    const raw = res.body;
+    const raw = res.text;
     for (const leak of ['cpf', 'rg', 'salary', 'salario', 'address', 'endereco', 'saude']) {
       assert.equal(raw.toLowerCase().includes(leak), false, `vazou campo sensível: ${leak}`);
     }

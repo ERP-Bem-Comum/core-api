@@ -15,6 +15,7 @@ import {
 import { buildContract } from '../persistence/fixtures.ts';
 import type { Contract } from '#src/modules/contracts/domain/contract/types.ts';
 
+import { request } from '#tests/support/http-client.ts';
 const STRONG = 'Str0ng-Passphrase-2026!';
 const READER_EMAIL = 'reader.list@example.com';
 const PLAIN_EMAIL = 'plain.list@example.com';
@@ -50,25 +51,15 @@ const makeApp = async (seedContracts: readonly Contract[]) => {
 type App = Awaited<ReturnType<typeof buildApp>>;
 
 const loginSeeded = async (app: App, email: string): Promise<string> => {
-  const res = await app.inject({
-    method: 'POST',
-    url: '/api/v2/auth/login',
-    payload: { email, password: STRONG },
-  });
-  assert.equal(res.statusCode, 200, `login ${email}: ${res.statusCode} ${res.body}`);
+  const res = await request(app).post('/api/v2/auth/login', { json: { email, password: STRONG } });
+  assert.equal(res.status, 200, `login ${email}: ${res.status} ${res.text}`);
   return (res.json() as { accessToken: string }).accessToken;
 };
 
 const registerAndLogin = async (app: App, email: string): Promise<string> => {
-  await app.inject({
-    method: 'POST',
-    url: '/api/v2/auth/register',
-    payload: { email, password: STRONG },
-  });
+  await request(app).post('/api/v2/auth/register', { json: { email, password: STRONG } });
   return loginSeeded(app, email);
 };
-
-const bearer = (token: string): Record<string, string> => ({ authorization: `Bearer ${token}` });
 
 const ONE_CONTRACT = [buildContract({ id: '11111111-1111-4111-8111-111111111111' })] as const;
 
@@ -76,16 +67,16 @@ describe('#202 — RBAC da listagem GET /contracts com authorize REAL', () => {
   describe('US1 — usuário sem contract:read é barrado', () => {
     it('CA1: sem Authorization -> 401', async () => {
       const { app, teardown } = await makeApp(ONE_CONTRACT);
-      const res = await app.inject({ method: 'GET', url: LIST_URL });
-      assert.equal(res.statusCode, 401, res.body);
+      const res = await request(app).get(LIST_URL);
+      assert.equal(res.status, 401, res.text);
       await teardown();
     });
 
     it('CA2: autenticado SEM contract:read -> 403 (hoje 200 = vazamento)', async () => {
       const { app, teardown } = await makeApp(ONE_CONTRACT);
       const token = await registerAndLogin(app, PLAIN_EMAIL);
-      const res = await app.inject({ method: 'GET', url: LIST_URL, headers: bearer(token) });
-      assert.equal(res.statusCode, 403, `esperado 403 sem contract:read, veio ${res.statusCode}`);
+      const res = await request(app).get(LIST_URL, { token });
+      assert.equal(res.status, 403, `esperado 403 sem contract:read, veio ${res.status}`);
       await teardown();
     });
   });
@@ -94,14 +85,10 @@ describe('#202 — RBAC da listagem GET /contracts com authorize REAL', () => {
     it('CA3: com contract:read -> 200 (com e sem filtro)', async () => {
       const { app, teardown } = await makeApp(ONE_CONTRACT);
       const token = await loginSeeded(app, READER_EMAIL);
-      const semFiltro = await app.inject({ method: 'GET', url: LIST_URL, headers: bearer(token) });
-      assert.equal(semFiltro.statusCode, 200, semFiltro.body);
-      const comFiltro = await app.inject({
-        method: 'GET',
-        url: `${LIST_URL}?status=Pending`,
-        headers: bearer(token),
-      });
-      assert.equal(comFiltro.statusCode, 200, comFiltro.body);
+      const semFiltro = await request(app).get(LIST_URL, { token });
+      assert.equal(semFiltro.status, 200, semFiltro.text);
+      const comFiltro = await request(app).get(`${LIST_URL}?status=Pending`, { token });
+      assert.equal(comFiltro.status, 200, comFiltro.text);
       await teardown();
     });
   });

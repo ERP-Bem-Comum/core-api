@@ -1,0 +1,1776 @@
+# ARQUIVO GERADO — não editar à mão.
+# Contrato de ambiente de cada unidade de deploy, para a infraestrutura.
+# Fonte: src/deploy/env-catalog.ts + src/deploy/workloads.ts + src/deploy/capability-adapters.ts
+# Regenerar: pnpm run env:generate · Conferido por: tests/cleanup/env-artifacts-generated.test.ts
+# Os exemplos são de DESENVOLVIMENTO: nunca credencial nem dado real.
+
+version: 1
+requirements:
+  required: ausente ou vazia, o processo não sobe e diz qual variável falta (ADR-0068)
+  required-in-production: exigida sob NODE_ENV=production; fora dela, ausência não derruba
+  optional: tem default no código; declarar é opcional
+units:
+  - name: backend
+    kind: service
+    provisioning: provisioned
+    command: node src/server.ts
+    dependsOn:
+      - migrate
+      - sync-permissions
+    variables:
+      - name: AUTH_DRIVER
+        requirement: required
+        example: mysql
+        readBy: src/shared/persistence/module-driver-config.ts
+        description: "`mysql` ou `memory`. ⚠️ `memory` só vale em desenvolvimento — o ADR-0068 revoga o
+          FR-007, e driver em memória declarado não sobe em homologação nem produção."
+      - name: CONTRACTS_DRIVER
+        requirement: required
+        example: mysql
+        readBy: src/shared/persistence/module-driver-config.ts
+        description: Driver de persistência do `contracts`. Ver `AUTH_DRIVER`.
+      - name: PARTNERS_DRIVER
+        requirement: required
+        example: mysql
+        readBy: src/shared/persistence/module-driver-config.ts
+        description: Driver de persistência do `partners`. Ver `AUTH_DRIVER`.
+      - name: PROGRAMS_DRIVER
+        requirement: required
+        example: mysql
+        readBy: src/shared/persistence/module-driver-config.ts
+        description: Driver de persistência do `programs`. Ver `AUTH_DRIVER`.
+      - name: FINANCIAL_DRIVER
+        requirement: required
+        example: mysql
+        readBy: src/shared/persistence/module-driver-config.ts
+        description: Driver de persistência do `financial`. Ver `AUTH_DRIVER`.
+      - name: BUDGET_PLANS_DRIVER
+        requirement: required
+        example: mysql
+        readBy: src/shared/persistence/module-driver-config.ts
+        description: Driver de persistência do `budget-plans`. Ver `AUTH_DRIVER`.
+      - name: REPORTS_DRIVER
+        requirement: required
+        example: mysql
+        readBy: src/shared/persistence/module-driver-config.ts
+        description: "Driver do `reports`. ⚠️ Ausente, a degradação silenciosa para `memory` devolvia HTTP
+          200 com lista vazia — foi o que os incidentes #374 e #444 sofreram, e a razão do fail-fast
+          do #456."
+      - name: AUTH_DATABASE_URL
+        requirement: required
+        example: mysql://dev:dev@localhost:3306/core
+        readBy: src/shared/persistence/module-driver-config.ts
+        description: Conexão de escrita do `auth`.
+      - name: CONTRACTS_DATABASE_URL
+        requirement: required
+        example: mysql://dev:dev@localhost:3306/core
+        readBy: src/shared/persistence/module-driver-config.ts
+        description: Conexão de escrita do `contracts`.
+      - name: PARTNERS_DATABASE_URL
+        requirement: required
+        example: mysql://dev:dev@localhost:3306/core
+        readBy: src/shared/persistence/module-driver-config.ts
+        description: Conexão de escrita do `partners`.
+      - name: PROGRAMS_DATABASE_URL
+        requirement: required
+        example: mysql://dev:dev@localhost:3306/core
+        readBy: src/shared/persistence/module-driver-config.ts
+        description: Conexão de escrita do `programs`.
+      - name: FINANCIAL_DATABASE_URL
+        requirement: required
+        example: mysql://dev:dev@localhost:3306/core
+        readBy: src/shared/persistence/module-driver-config.ts
+        description: Conexão de escrita do `financial`.
+      - name: BUDGET_PLANS_DATABASE_URL
+        requirement: required
+        example: mysql://dev:dev@localhost:3306/core
+        readBy: src/shared/persistence/module-driver-config.ts
+        description: Conexão de escrita do `budget-plans`.
+      - name: S3_REGION
+        requirement: required
+        example: us-east-1
+        readBy: src/modules/contracts/adapters/storage/s3-config-aws.ts
+        description: Região do bucket de documentos (fiscal do `financial`, foto do colaborador).
+      - name: S3_BUCKET
+        requirement: required
+        example: contracts-documents
+        readBy: src/modules/contracts/adapters/storage/s3-config-aws.ts
+        description: Bucket de documentos.
+      - name: VAN_S3_REGION
+        requirement: required
+        example: us-east-1
+        readBy: src/modules/financial/adapters/van/van-s3-config.ts
+        description: "Região do bucket da VAN. ⚠️ Obrigatória para o processo `http`, não só para o grupo
+          `van`: `buildVanStorage` lança no boot e é chamado de forma eager na composição do
+          `financial` sob `FINANCIAL_DRIVER=mysql`. Foi a ausência desta e de `VAN_S3_BUCKET` no
+          `.env.example` que impedia um clone novo de subir (#1059)."
+      - name: VAN_S3_BUCKET
+        requirement: required
+        example: core-api-van
+        readBy: src/modules/financial/adapters/van/van-s3-config.ts
+        description: Bucket da VAN. ⚠️ Gravar objeto no prefixo de saída deste bucket É enfileirar pagamento
+          (ADR-0060) — em produção, errar o nome do bucket é a diferença entre ensaio e dinheiro.
+      - name: PROGRAMS_LOGO_S3_ENDPOINT
+        requirement: required
+        example: http://localhost:9000
+        readBy: src/modules/programs/adapters/http/logo-storage-config.ts
+        description: Endpoint S3 do logo de programa.
+      - name: PROGRAMS_LOGO_S3_BUCKET
+        requirement: required
+        example: core-api-programs-logo
+        readBy: src/modules/programs/adapters/http/logo-storage-config.ts
+        description: "Bucket do logo de programa. ⚠️ A ausência deste bloco derrubou o ambiente de
+          homologação por 4h20 em 24/08/2026 (#842): o fail-fast é deliberado, e o que faltava era a
+          declaração."
+      - name: AUTH_RBAC_MODE
+        requirement: required
+        allowedValues:
+          - enforced
+          - bypass
+        example: enforced
+        readBy: src/shared/runtime/authorization-mode-config.ts
+        description: "Modo de autorização do processo, sem default: ausente ou fora da lista, a borda não
+          sobe. `enforced` aplica o RBAC por permissão; `bypass` o desliga e todo usuário
+          autenticado vira super-usuário, inclusive para dado sensível e para aprovar pagamento
+          (quem tem papel aprovador com teto continua limitado por ele; quem não tem papel aprovador
+          não tem teto). A autenticação segue ativa nos dois. O boot imprime um banner enquanto o
+          bypass estiver ligado."
+      - name: AUTH_JWT_PRIVATE_KEY
+        requirement: required-in-production
+        example: ""
+        readBy: src/modules/auth/adapters/http/jwt-key-config.ts
+        description: Chave privada ES256 que assina o token. ⚠️ Classificada como só-produção pelo
+          manifesto, mas sem ela o login local não emite token — gerar um par local e mantê-lo FORA
+          do versionamento.
+      - name: AUTH_JWT_PUBLIC_KEY
+        requirement: required-in-production
+        example: ""
+        readBy: src/modules/auth/adapters/http/jwt-key-config.ts
+        description: Chave pública ES256 que verifica o token. Ver `AUTH_JWT_PRIVATE_KEY`.
+      - name: AUTH_RESET_BASE_URL
+        requirement: required-in-production
+        example: ""
+        readBy: src/shared/http/email-link-base-urls.ts
+        description: Base do link de redefinição de senha. Exige URL absoluta `http(s)`; relativa o SPA
+          descarta, e o boot falha em produção em vez de enviar e-mail com link quebrado.
+      - name: AUTH_ACTIVATION_BASE_URL
+        requirement: required-in-production
+        example: ""
+        readBy: src/shared/http/email-link-base-urls.ts
+        description: Base do link de ativação de conta. Ver `AUTH_RESET_BASE_URL`.
+      - name: PARTNERS_SELF_REGISTRATION_BASE_URL
+        requirement: required-in-production
+        example: ""
+        readBy: src/shared/http/email-link-base-urls.ts
+        description: Base do link de autocadastro de parceiro. Ver `AUTH_RESET_BASE_URL`.
+      - name: PORT
+        requirement: optional
+        default: "3000"
+        example: "3000"
+        readBy: src/shared/http/config.ts
+        description: "Porta da borda HTTP. **Declarada aqui, é ela que vale** — medido em 14/10/2026: com
+          `PORT=3000` no `.env`, `overmind start` subiu a borda em `127.0.0.1:3000`. O overmind
+          atribui uma porta por processo quando a variável NÃO está declarada (base 5000, passo 100,
+          no fonte dele), e esse caminho não foi exercitado aqui."
+      - name: HOST
+        requirement: optional
+        default: 0.0.0.0
+        example: 127.0.0.1
+        readBy: src/shared/http/config.ts
+        description: Interface em que a borda HTTP escuta.
+      - name: CORS_ORIGINS
+        requirement: optional
+        example: http://localhost:5173
+        readBy: src/shared/http/config.ts
+        description: Origens aceitas pelo CORS, separadas por vírgula.
+      - name: RATE_LIMIT_MAX
+        requirement: optional
+        example: "100"
+        readBy: src/shared/http/config.ts
+        description: Requisições permitidas por janela, por cliente, nas rotas gerais.
+      - name: RATE_LIMIT_WINDOW
+        requirement: optional
+        example: 1 minute
+        readBy: src/shared/http/config.ts
+        description: Duração da janela do rate limit geral.
+      - name: TRUST_PROXY
+        requirement: optional
+        example: "false"
+        readBy: src/shared/http/config.ts
+        description: Se o Fastify confia nos headers `X-Forwarded-*`. Ligar atrás de load balancer;
+          desligado, o IP do cliente é o do proxy e o rate limit passa a contar o balanceador
+          inteiro como um só.
+      - name: REQUEST_TIMEOUT_MS
+        requirement: optional
+        example: "30000"
+        readBy: src/shared/http/config.ts
+        description: Teto de duração de uma requisição na borda.
+      - name: KEEP_ALIVE_TIMEOUT_MS
+        requirement: optional
+        example: "72000"
+        readBy: src/shared/http/config.ts
+        description: Tempo que uma conexão ociosa sobrevive. Deve ser maior que o do load balancer à frente,
+          senão o balanceador reusa conexão que o servidor já fechou.
+      - name: LOG_LEVEL
+        requirement: optional
+        default: info
+        example: info
+        readBy: src/shared/http/app.ts
+        description: Nível do logger Pino da borda e dos workers.
+      - name: NODE_ENV
+        requirement: optional
+        default: development
+        example: development
+        readBy: src/shared/runtime/node-env.ts
+        description: Ambiente de execução. `production` ativa as exigências de `envProductionOnly` e desliga
+          toda degradação graciosa (ADR-0068).
+      - name: VAN_S3_PREFIX_OUTBOUND
+        requirement: optional
+        example: saida/
+        readBy: src/modules/financial/adapters/van/van-s3-config.ts
+        description: Prefixo da fila de saída — remessa depositada e ainda não transmitida. ⚠️ Escrever aqui
+          É enfileirar pagamento.
+      - name: VAN_S3_PREFIX_PROCESSED
+        requirement: optional
+        example: processados/
+        readBy: src/modules/financial/adapters/van/van-s3-config.ts
+        description: Prefixo do que foi transmitido COM confirmação. Somente leitura para a aplicação.
+      - name: VAN_S3_PREFIX_FAILED
+        requirement: optional
+        example: falhas/
+        readBy: src/modules/financial/adapters/van/van-s3-config.ts
+        description: Prefixo do que ficou sem confirmação e aguarda revisão humana — nunca retransmitido
+          automaticamente. ⚠️ Objeto aqui NÃO prova que o banco não recebeu.
+      - name: VAN_S3_PREFIX_RETURNS
+        requirement: optional
+        example: retorno/
+        readBy: src/modules/financial/adapters/van/van-s3-config.ts
+        description: "Prefixo dos arquivos recebidos do banco. ⚠️ A caixa é do CONVÊNIO: chegam retornos sem
+          correspondência com remessa nossa, e o processamento não deve falhar o lote por referência
+          desconhecida."
+      - name: VAN_S3_PREFIX_STATUS
+        requirement: optional
+        example: status/
+        readBy: src/modules/financial/adapters/van/van-s3-config.ts
+        description: Prefixo do envelope de status por execução — a única janela sobre o que o agente fez. A
+          ausência de um envelope de recepção significa "rodou e não havia nada", não "não rodou".
+      - name: VAN_S3_PREFIX_SANDBOX
+        requirement: optional
+        example: sandbox/
+        readBy: src/modules/financial/adapters/van/van-s3-config.ts
+        description: "Prefixo de ensaio. ⚠️ Existe APENAS no bucket de homologação: no de produção não há
+          sandbox, e errar o destino exige trocar o nome do bucket, não o prefixo."
+      - name: VAN_SANDBOX_TOKEN
+        requirement: optional
+        example: ""
+        readBy: src/modules/financial/adapters/http/van-sandbox-auth.ts
+        description: Token que autoriza as rotas de sandbox da VAN.
+      - name: VAN_SANDBOX_S3_REGION
+        requirement: optional
+        example: us-east-1
+        readBy: src/modules/financial/adapters/http/van-sandbox-composition.ts
+        description: Região do bucket de sandbox da VAN, usado para exercitar o nosso lado do contrato.
+      - name: VAN_SANDBOX_S3_BUCKET
+        requirement: optional
+        example: ""
+        readBy: src/modules/financial/adapters/http/van-sandbox-composition.ts
+        description: Bucket de sandbox da VAN. Separado do de produção por desenho.
+      - name: VAN_SANDBOX_S3_ENDPOINT
+        requirement: optional
+        example: ""
+        readBy: src/modules/financial/adapters/http/van-sandbox-composition.ts
+        description: Endpoint S3 do sandbox da VAN.
+      - name: VAN_SANDBOX_S3_ACCESS_KEY_ID
+        requirement: optional
+        example: ""
+        readBy: src/modules/financial/adapters/http/van-sandbox-composition.ts
+        description: Chave de acesso ao sandbox da VAN.
+      - name: VAN_SANDBOX_S3_SECRET_ACCESS_KEY
+        requirement: optional
+        example: ""
+        readBy: src/modules/financial/adapters/http/van-sandbox-composition.ts
+        description: Segredo da chave do sandbox da VAN.
+      - name: VAN_SANDBOX_S3_FORCE_PATH_STYLE
+        requirement: optional
+        example: ""
+        readBy: src/modules/financial/adapters/http/van-sandbox-composition.ts
+        description: Endereçamento por path no sandbox da VAN.
+      - name: VAN_SANDBOX_S3_PREFIX
+        requirement: optional
+        example: ""
+        readBy: src/modules/financial/adapters/http/van-sandbox-composition.ts
+        description: Prefixo usado dentro do bucket de sandbox.
+      - name: REPORTS_DATABASE_URL
+        requirement: optional
+        example: ""
+        readBy: src/shared/persistence/module-driver-config.ts
+        description: "Conexão do `reports`. Primeiro elo da cascata `REPORTS_* ?? <módulo-fonte>_*`: o
+          `reports` é read-only e não tem base própria."
+      - name: REPORTS_FINANCIAL_DATABASE_URL
+        requirement: optional
+        example: ""
+        readBy: src/shared/persistence/module-driver-config.ts
+        description: Sobrescreve a origem financeira nas leituras do `reports`.
+      - name: REPORTS_CONTRACTS_DATABASE_URL
+        requirement: optional
+        example: ""
+        readBy: src/shared/persistence/module-driver-config.ts
+        description: Sobrescreve a origem de contratos nas leituras do `reports`.
+      - name: REPORTS_BUDGET_PLANS_DATABASE_URL
+        requirement: optional
+        example: ""
+        readBy: src/shared/persistence/module-driver-config.ts
+        description: Sobrescreve a origem de planos nas leituras do `reports`.
+      - name: S3_ENDPOINT
+        requirement: optional
+        example: http://localhost:9000
+        readBy: src/modules/contracts/adapters/storage/s3-config-aws.ts
+        description: Endpoint S3. Preenchido aponta para o S3 local; vazio usa o endpoint padrão da AWS.
+      - name: S3_ACCESS_KEY_ID
+        requirement: optional
+        example: dev
+        readBy: src/modules/contracts/adapters/storage/s3-config-aws.ts
+        description: Chave de acesso ao bucket de documentos. ⚠️ Vai JUNTO com `S3_SECRET_ACCESS_KEY`;
+          ausentes as duas, o SDK cai na provider chain do IAM — que é o caminho de produção.
+      - name: S3_SECRET_ACCESS_KEY
+        requirement: optional
+        example: devpassword
+        readBy: src/modules/contracts/adapters/storage/s3-config-aws.ts
+        description: Segredo da chave de acesso. Ver `S3_ACCESS_KEY_ID`.
+      - name: S3_FORCE_PATH_STYLE
+        requirement: optional
+        example: "true"
+        readBy: src/modules/contracts/adapters/storage/s3-config-aws.ts
+        description: Endereçamento por path em vez de subdomínio. Obrigatório contra S3 local; desnecessário
+          na AWS.
+      - name: VAN_S3_ENDPOINT
+        requirement: optional
+        example: http://localhost:9000
+        readBy: src/modules/financial/adapters/van/van-s3-config.ts
+        description: Endpoint S3 do bucket da VAN.
+      - name: VAN_S3_ACCESS_KEY_ID
+        requirement: optional
+        example: dev
+        readBy: src/modules/financial/adapters/van/van-s3-config.ts
+        description: Chave de acesso ao bucket da VAN. ⚠️ Vai JUNTO com `VAN_S3_SECRET_ACCESS_KEY`. Em
+          produção o agente usa role da própria instância, sem chave estática (ADR-0061).
+      - name: VAN_S3_SECRET_ACCESS_KEY
+        requirement: optional
+        example: devpassword
+        readBy: src/modules/financial/adapters/van/van-s3-config.ts
+        description: Segredo da chave do bucket da VAN. Ver `VAN_S3_ACCESS_KEY_ID`.
+      - name: VAN_S3_FORCE_PATH_STYLE
+        requirement: optional
+        example: "true"
+        readBy: src/modules/financial/adapters/van/van-s3-config.ts
+        description: Endereçamento por path no bucket da VAN. Ver `S3_FORCE_PATH_STYLE`.
+      - name: PROGRAMS_LOGO_S3_REGION
+        requirement: optional
+        example: us-east-1
+        readBy: src/modules/programs/adapters/http/logo-storage-config.ts
+        description: Região do bucket de logo.
+      - name: PROGRAMS_LOGO_S3_ACCESS_KEY_ID
+        requirement: optional
+        example: dev
+        readBy: src/modules/programs/adapters/http/logo-storage-config.ts
+        description: Chave de acesso ao bucket de logo.
+      - name: PROGRAMS_LOGO_S3_SECRET_ACCESS_KEY
+        requirement: optional
+        example: devpassword
+        readBy: src/modules/programs/adapters/http/logo-storage-config.ts
+        description: Segredo da chave do bucket de logo.
+      - name: PROGRAMS_LOGO_S3_FORCE_PATH_STYLE
+        requirement: optional
+        example: "true"
+        readBy: src/modules/programs/adapters/http/logo-storage-config.ts
+        description: Endereçamento por path no bucket de logo. Ver `S3_FORCE_PATH_STYLE`.
+      - name: AUTH_SEED_JSON
+        requirement: optional
+        example: ""
+        readBy: src/modules/auth/adapters/http/e2e-seed.ts
+        description: Semente de usuários para a suíte E2E, em JSON. Só tem efeito com `CORE_API_E2E` ligada.
+      - name: CORE_API_E2E
+        requirement: optional
+        example: "false"
+        readBy: src/modules/auth/adapters/http/e2e-seed.ts
+        description: "Liga as rotas de semente usadas pela suíte E2E. ⚠️ Nunca ligar em ambiente com dado
+          real: elas escrevem direto no banco, sem passar pelas regras de domínio."
+      - name: AUTH_LOGIN_RATE_LIMIT_MAX
+        requirement: optional
+        example: "5"
+        readBy: src/server.ts
+        description: Tentativas de login por janela. Separado do limite geral porque é defesa contra força
+          bruta, não contra abuso de uso.
+      - name: AUTH_LOGIN_RATE_LIMIT_WINDOW
+        requirement: optional
+        example: 15 minutes
+        readBy: src/server.ts
+        description: Janela do rate limit de login.
+      - name: CONTRACTS_READER_URL
+        requirement: optional
+        example: ""
+        readBy: src/server.ts
+        description: Réplica de leitura do `contracts` (ADR-0026). Ausente, o reader reusa o writer —
+          single-node. Só `contracts` e `partners` têm split.
+      - name: PARTNERS_READER_URL
+        requirement: optional
+        example: ""
+        readBy: src/server.ts
+        description: Réplica de leitura do `partners`. Ver `CONTRACTS_READER_URL`.
+    constraints:
+      - rule: all-or-none
+        envs:
+          - S3_ACCESS_KEY_ID
+          - S3_SECRET_ACCESS_KEY
+        because: uma sem a outra é config pela metade; ausentes caem na provider chain do IAM
+      - rule: all-or-none
+        envs:
+          - VAN_S3_ACCESS_KEY_ID
+          - VAN_S3_SECRET_ACCESS_KEY
+        because: mesmo XOR do bloco S3, aplicado ao bucket da VAN
+    capabilities:
+      - kind: mysql
+        version: "8.4"
+        adapters: []
+      - kind: s3-compat
+        adapters:
+          - name: magalu-object-storage
+            selectedBy: null
+            notComposed: O adapter existe e é exportado pelo `public-api` do `contracts`, mas nenhum composition
+              root o instancia — o comentário em `public-api/index.ts:36` ainda o anuncia como
+              trabalho futuro, com o export já feito na linha 58. ⚠️ O ambiente da Magalu não recebe
+              dado real nem pessoal (ADR-0021).
+            variables:
+              - name: MAGALU_REGION
+                requirement: required
+                example: ""
+                readBy: src/modules/contracts/adapters/storage/magalu-cloud-config.ts
+                description: "Região do object storage da Magalu Cloud. Exigida pelo adapter `magalu-object-storage`
+                  da capacidade `s3-compat` — ver `capability-adapters.ts`. ⚠️ O ambiente da Magalu
+                  não recebe dado real nem pessoal (ADR-0021): produção e dado pessoal vivem na AWS,
+                  com residência no Brasil."
+              - name: MAGALU_BUCKET
+                requirement: required
+                example: ""
+                readBy: src/modules/contracts/adapters/storage/magalu-cloud-config.ts
+                description: Bucket na Magalu Cloud. Ver `MAGALU_REGION`.
+              - name: MAGALU_ACCESS_KEY_ID
+                requirement: required
+                example: ""
+                readBy: src/modules/contracts/adapters/storage/magalu-cloud-config.ts
+                description: Chave de acesso à Magalu Cloud. Ver `MAGALU_REGION`.
+              - name: MAGALU_SECRET_ACCESS_KEY
+                requirement: required
+                example: ""
+                readBy: src/modules/contracts/adapters/storage/magalu-cloud-config.ts
+                description: Segredo da chave da Magalu Cloud. Ver `MAGALU_REGION`.
+  - name: worker-outbox
+    kind: service
+    provisioning: provisioned
+    command: node src/workers/runner/run.ts
+    dependsOn:
+      - migrate
+    variables:
+      - name: WORKER_GROUP
+        requirement: required
+        example: outbox
+        readBy: src/workers/runner/run.ts
+        description: "Qual grupo de workers o processo executa: `outbox`, `projections`, `email` ou `van`.
+          Um processo por grupo, não um por worker (consolidação #407). Valor inválido faz o runner
+          recusar o boot."
+        inlinePerProcess: o valor é o grupo DAQUELE processo. No `.env` ele valeria para os quatro, e os
+          quatro rodariam o mesmo grupo — o `Procfile` e o `compose.yaml` o passam inline, um por
+          serviço.
+      - name: CONTRACTS_DATABASE_URL
+        requirement: required
+        example: mysql://dev:dev@localhost:3306/core
+        readBy: src/shared/persistence/module-driver-config.ts
+        description: Conexão de escrita do `contracts`.
+      - name: PARTNERS_DATABASE_URL
+        requirement: required
+        example: mysql://dev:dev@localhost:3306/core
+        readBy: src/shared/persistence/module-driver-config.ts
+        description: Conexão de escrita do `partners`.
+      - name: OUTBOX_BATCH_SIZE
+        requirement: optional
+        example: "50"
+        readBy: src/modules/contracts/worker/config.ts
+        description: Quantos eventos cada claim reivindica por rodada.
+      - name: OUTBOX_MAX_ATTEMPTS
+        requirement: optional
+        example: "5"
+        readBy: src/modules/contracts/worker/config.ts
+        description: Tentativas antes de o evento ir para dead-letter. ⚠️ O dead-letter é por CONSUMIDOR e
+          terminal, e nunca apaga a linha de origem (ADR-0064).
+      - name: OUTBOX_POLL_MS
+        requirement: optional
+        example: "500"
+        readBy: src/modules/contracts/worker/config.ts
+        description: Intervalo de polling do outbox. MySQL não tem `LISTEN/NOTIFY`, então a leitura é sempre
+          polling (ADR-0015).
+      - name: OUTBOX_IDLE_SLEEP_MS
+        requirement: optional
+        example: "1000"
+        readBy: src/modules/contracts/worker/config.ts
+        description: Pausa quando o claim não encontra evento pendente.
+      - name: OUTBOX_CONSUMER_ID
+        requirement: optional
+        example: worker-outbox-local
+        readBy: src/shared/outbox/registered-consumers.ts
+        description: "Identidade do consumidor no par `(consumidor, evento)`. ⚠️ A pendência é por
+          consumidor, não da linha: o mesmo evento é entregue a N consumidores (fanout), e usar um
+          id compartilhado faz dois consumidores dividirem os eventos em vez de cada um receber
+          todos."
+      - name: OUTBOX_LOG_FILE
+        requirement: optional
+        example: ""
+        readBy: src/modules/contracts/worker/config.ts
+        description: Arquivo de log do relay, quando se quer a saída fora do stdout.
+      - name: PORT
+        requirement: optional
+        default: "3000"
+        example: "3000"
+        readBy: src/shared/http/config.ts
+        description: "Porta da borda HTTP. **Declarada aqui, é ela que vale** — medido em 14/10/2026: com
+          `PORT=3000` no `.env`, `overmind start` subiu a borda em `127.0.0.1:3000`. O overmind
+          atribui uma porta por processo quando a variável NÃO está declarada (base 5000, passo 100,
+          no fonte dele), e esse caminho não foi exercitado aqui."
+      - name: HOST
+        requirement: optional
+        default: 0.0.0.0
+        example: 127.0.0.1
+        readBy: src/shared/http/config.ts
+        description: Interface em que a borda HTTP escuta.
+      - name: CORS_ORIGINS
+        requirement: optional
+        example: http://localhost:5173
+        readBy: src/shared/http/config.ts
+        description: Origens aceitas pelo CORS, separadas por vírgula.
+      - name: RATE_LIMIT_MAX
+        requirement: optional
+        example: "100"
+        readBy: src/shared/http/config.ts
+        description: Requisições permitidas por janela, por cliente, nas rotas gerais.
+      - name: RATE_LIMIT_WINDOW
+        requirement: optional
+        example: 1 minute
+        readBy: src/shared/http/config.ts
+        description: Duração da janela do rate limit geral.
+      - name: TRUST_PROXY
+        requirement: optional
+        example: "false"
+        readBy: src/shared/http/config.ts
+        description: Se o Fastify confia nos headers `X-Forwarded-*`. Ligar atrás de load balancer;
+          desligado, o IP do cliente é o do proxy e o rate limit passa a contar o balanceador
+          inteiro como um só.
+      - name: REQUEST_TIMEOUT_MS
+        requirement: optional
+        example: "30000"
+        readBy: src/shared/http/config.ts
+        description: Teto de duração de uma requisição na borda.
+      - name: KEEP_ALIVE_TIMEOUT_MS
+        requirement: optional
+        example: "72000"
+        readBy: src/shared/http/config.ts
+        description: Tempo que uma conexão ociosa sobrevive. Deve ser maior que o do load balancer à frente,
+          senão o balanceador reusa conexão que o servidor já fechou.
+      - name: LOG_LEVEL
+        requirement: optional
+        default: info
+        example: info
+        readBy: src/shared/http/app.ts
+        description: Nível do logger Pino da borda e dos workers.
+      - name: NODE_ENV
+        requirement: optional
+        default: development
+        example: development
+        readBy: src/shared/runtime/node-env.ts
+        description: Ambiente de execução. `production` ativa as exigências de `envProductionOnly` e desliga
+          toda degradação graciosa (ADR-0068).
+    constraints: []
+    capabilities:
+      - kind: mysql
+        version: "8.4"
+        adapters: []
+  - name: worker-projections
+    kind: service
+    provisioning: provisioned
+    command: node src/workers/runner/run.ts
+    dependsOn:
+      - migrate
+    variables:
+      - name: WORKER_GROUP
+        requirement: required
+        example: outbox
+        readBy: src/workers/runner/run.ts
+        description: "Qual grupo de workers o processo executa: `outbox`, `projections`, `email` ou `van`.
+          Um processo por grupo, não um por worker (consolidação #407). Valor inválido faz o runner
+          recusar o boot."
+        inlinePerProcess: o valor é o grupo DAQUELE processo. No `.env` ele valeria para os quatro, e os
+          quatro rodariam o mesmo grupo — o `Procfile` e o `compose.yaml` o passam inline, um por
+          serviço.
+      - name: CONTRACTS_DATABASE_URL
+        requirement: required
+        example: mysql://dev:dev@localhost:3306/core
+        readBy: src/shared/persistence/module-driver-config.ts
+        description: Conexão de escrita do `contracts`.
+      - name: PARTNERS_DATABASE_URL
+        requirement: required
+        example: mysql://dev:dev@localhost:3306/core
+        readBy: src/shared/persistence/module-driver-config.ts
+        description: Conexão de escrita do `partners`.
+      - name: FINANCIAL_DATABASE_URL
+        requirement: required
+        example: mysql://dev:dev@localhost:3306/core
+        readBy: src/shared/persistence/module-driver-config.ts
+        description: Conexão de escrita do `financial`.
+      - name: OUTBOX_BATCH_SIZE
+        requirement: optional
+        example: "50"
+        readBy: src/modules/contracts/worker/config.ts
+        description: Quantos eventos cada claim reivindica por rodada.
+      - name: OUTBOX_MAX_ATTEMPTS
+        requirement: optional
+        example: "5"
+        readBy: src/modules/contracts/worker/config.ts
+        description: Tentativas antes de o evento ir para dead-letter. ⚠️ O dead-letter é por CONSUMIDOR e
+          terminal, e nunca apaga a linha de origem (ADR-0064).
+      - name: OUTBOX_POLL_MS
+        requirement: optional
+        example: "500"
+        readBy: src/modules/contracts/worker/config.ts
+        description: Intervalo de polling do outbox. MySQL não tem `LISTEN/NOTIFY`, então a leitura é sempre
+          polling (ADR-0015).
+      - name: OUTBOX_IDLE_SLEEP_MS
+        requirement: optional
+        example: "1000"
+        readBy: src/modules/contracts/worker/config.ts
+        description: Pausa quando o claim não encontra evento pendente.
+      - name: OUTBOX_CONSUMER_ID
+        requirement: optional
+        example: worker-outbox-local
+        readBy: src/shared/outbox/registered-consumers.ts
+        description: "Identidade do consumidor no par `(consumidor, evento)`. ⚠️ A pendência é por
+          consumidor, não da linha: o mesmo evento é entregue a N consumidores (fanout), e usar um
+          id compartilhado faz dois consumidores dividirem os eventos em vez de cada um receber
+          todos."
+      - name: OUTBOX_LOG_FILE
+        requirement: optional
+        example: ""
+        readBy: src/modules/contracts/worker/config.ts
+        description: Arquivo de log do relay, quando se quer a saída fora do stdout.
+      - name: PORT
+        requirement: optional
+        default: "3000"
+        example: "3000"
+        readBy: src/shared/http/config.ts
+        description: "Porta da borda HTTP. **Declarada aqui, é ela que vale** — medido em 14/10/2026: com
+          `PORT=3000` no `.env`, `overmind start` subiu a borda em `127.0.0.1:3000`. O overmind
+          atribui uma porta por processo quando a variável NÃO está declarada (base 5000, passo 100,
+          no fonte dele), e esse caminho não foi exercitado aqui."
+      - name: HOST
+        requirement: optional
+        default: 0.0.0.0
+        example: 127.0.0.1
+        readBy: src/shared/http/config.ts
+        description: Interface em que a borda HTTP escuta.
+      - name: CORS_ORIGINS
+        requirement: optional
+        example: http://localhost:5173
+        readBy: src/shared/http/config.ts
+        description: Origens aceitas pelo CORS, separadas por vírgula.
+      - name: RATE_LIMIT_MAX
+        requirement: optional
+        example: "100"
+        readBy: src/shared/http/config.ts
+        description: Requisições permitidas por janela, por cliente, nas rotas gerais.
+      - name: RATE_LIMIT_WINDOW
+        requirement: optional
+        example: 1 minute
+        readBy: src/shared/http/config.ts
+        description: Duração da janela do rate limit geral.
+      - name: TRUST_PROXY
+        requirement: optional
+        example: "false"
+        readBy: src/shared/http/config.ts
+        description: Se o Fastify confia nos headers `X-Forwarded-*`. Ligar atrás de load balancer;
+          desligado, o IP do cliente é o do proxy e o rate limit passa a contar o balanceador
+          inteiro como um só.
+      - name: REQUEST_TIMEOUT_MS
+        requirement: optional
+        example: "30000"
+        readBy: src/shared/http/config.ts
+        description: Teto de duração de uma requisição na borda.
+      - name: KEEP_ALIVE_TIMEOUT_MS
+        requirement: optional
+        example: "72000"
+        readBy: src/shared/http/config.ts
+        description: Tempo que uma conexão ociosa sobrevive. Deve ser maior que o do load balancer à frente,
+          senão o balanceador reusa conexão que o servidor já fechou.
+      - name: LOG_LEVEL
+        requirement: optional
+        default: info
+        example: info
+        readBy: src/shared/http/app.ts
+        description: Nível do logger Pino da borda e dos workers.
+      - name: NODE_ENV
+        requirement: optional
+        default: development
+        example: development
+        readBy: src/shared/runtime/node-env.ts
+        description: Ambiente de execução. `production` ativa as exigências de `envProductionOnly` e desliga
+          toda degradação graciosa (ADR-0068).
+    constraints: []
+    capabilities:
+      - kind: mysql
+        version: "8.4"
+        adapters: []
+  - name: worker-email
+    kind: service
+    provisioning: provisioned
+    command: node src/workers/runner/run.ts
+    dependsOn:
+      - migrate
+    variables:
+      - name: WORKER_GROUP
+        requirement: required
+        example: outbox
+        readBy: src/workers/runner/run.ts
+        description: "Qual grupo de workers o processo executa: `outbox`, `projections`, `email` ou `van`.
+          Um processo por grupo, não um por worker (consolidação #407). Valor inválido faz o runner
+          recusar o boot."
+        inlinePerProcess: o valor é o grupo DAQUELE processo. No `.env` ele valeria para os quatro, e os
+          quatro rodariam o mesmo grupo — o `Procfile` e o `compose.yaml` o passam inline, um por
+          serviço.
+      - name: AUTH_DATABASE_URL
+        requirement: required
+        example: mysql://dev:dev@localhost:3306/core
+        readBy: src/shared/persistence/module-driver-config.ts
+        description: Conexão de escrita do `auth`.
+      - name: PORT
+        requirement: optional
+        default: "3000"
+        example: "3000"
+        readBy: src/shared/http/config.ts
+        description: "Porta da borda HTTP. **Declarada aqui, é ela que vale** — medido em 14/10/2026: com
+          `PORT=3000` no `.env`, `overmind start` subiu a borda em `127.0.0.1:3000`. O overmind
+          atribui uma porta por processo quando a variável NÃO está declarada (base 5000, passo 100,
+          no fonte dele), e esse caminho não foi exercitado aqui."
+      - name: HOST
+        requirement: optional
+        default: 0.0.0.0
+        example: 127.0.0.1
+        readBy: src/shared/http/config.ts
+        description: Interface em que a borda HTTP escuta.
+      - name: CORS_ORIGINS
+        requirement: optional
+        example: http://localhost:5173
+        readBy: src/shared/http/config.ts
+        description: Origens aceitas pelo CORS, separadas por vírgula.
+      - name: RATE_LIMIT_MAX
+        requirement: optional
+        example: "100"
+        readBy: src/shared/http/config.ts
+        description: Requisições permitidas por janela, por cliente, nas rotas gerais.
+      - name: RATE_LIMIT_WINDOW
+        requirement: optional
+        example: 1 minute
+        readBy: src/shared/http/config.ts
+        description: Duração da janela do rate limit geral.
+      - name: TRUST_PROXY
+        requirement: optional
+        example: "false"
+        readBy: src/shared/http/config.ts
+        description: Se o Fastify confia nos headers `X-Forwarded-*`. Ligar atrás de load balancer;
+          desligado, o IP do cliente é o do proxy e o rate limit passa a contar o balanceador
+          inteiro como um só.
+      - name: REQUEST_TIMEOUT_MS
+        requirement: optional
+        example: "30000"
+        readBy: src/shared/http/config.ts
+        description: Teto de duração de uma requisição na borda.
+      - name: KEEP_ALIVE_TIMEOUT_MS
+        requirement: optional
+        example: "72000"
+        readBy: src/shared/http/config.ts
+        description: Tempo que uma conexão ociosa sobrevive. Deve ser maior que o do load balancer à frente,
+          senão o balanceador reusa conexão que o servidor já fechou.
+      - name: LOG_LEVEL
+        requirement: optional
+        default: info
+        example: info
+        readBy: src/shared/http/app.ts
+        description: Nível do logger Pino da borda e dos workers.
+      - name: NODE_ENV
+        requirement: optional
+        default: development
+        example: development
+        readBy: src/shared/runtime/node-env.ts
+        description: Ambiente de execução. `production` ativa as exigências de `envProductionOnly` e desliga
+          toda degradação graciosa (ADR-0068).
+      - name: EMAIL_PROVIDER
+        requirement: optional
+        example: smtp
+        readBy: src/modules/notifications/adapters/email/email-config.ts
+        description: "Provedor de envio: `smtp`, `resend` ou `memory`. ⚠️ Ausente, o worker cai em `memory`
+          e DESCARTA todo e-mail de reset e convite, com boot verde (#1047). ⚠️ E o valor escolhido
+          torna outras variáveis OBRIGATÓRIAS: `smtp` exige `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`,
+          `SMTP_USER` e `SMTP_PASS` não-vazios; `resend` exige `RESEND_API_KEY`. Nenhuma dessas
+          aparece em `env` no manifesto, porque a obrigação depende DESTE valor — e o `worker-email`
+          sai com 78 quando falta alguma."
+      - name: PARTNERS_DATABASE_URL
+        requirement: optional
+        example: mysql://dev:dev@localhost:3306/core
+        readBy: src/shared/persistence/module-driver-config.ts
+        description: Conexão de escrita do `partners`.
+      - name: EMAIL_RATE_LIMIT_MAX
+        requirement: optional
+        example: ""
+        readBy: src/modules/notifications/adapters/email/rate-limit.ts
+        description: E-mails por janela, para não estourar a cota do provedor.
+      - name: EMAIL_RATE_LIMIT_WINDOW_MS
+        requirement: optional
+        example: ""
+        readBy: src/modules/notifications/adapters/email/rate-limit.ts
+        description: Janela do rate limit de e-mail.
+      - name: EMAIL_FROM_ALLOWED_DOMAINS
+        requirement: optional
+        example: example.test
+        readBy: src/modules/notifications/adapters/email/email-config.ts
+        description: Domínios aceitos como remetente, separados por vírgula. Recusa envio de domínio não
+          autorizado antes de tentar o provedor.
+      - name: EMAIL_FROM_NOTIFICATION
+        requirement: optional
+        example: ""
+        readBy: src/modules/notifications/adapters/email/email-config.ts
+        description: Remetente das notificações gerais.
+      - name: EMAIL_SANDBOX_TO
+        requirement: optional
+        example: ""
+        readBy: src/modules/notifications/adapters/email/email-config.ts
+        description: Redireciona TODO e-mail para este destinatário, qualquer que seja o original.
+          Comportamento de decorator, aplicado num ponto só (ADR-0010).
+    constraints:
+      - rule: at-least-one
+        envs:
+          - EMAIL_FROM
+          - EMAIL_FROM_RESET
+          - AUTH_RESET_FROM
+          - EMAIL_FROM_INVITE
+          - AUTH_INVITE_FROM
+        because: sem nenhum remetente configurado a spec de e-mail não monta
+    capabilities:
+      - kind: mysql
+        version: "8.4"
+        adapters: []
+      - kind: smtp
+        adapters:
+          - name: nodemailer-smtp
+            selectedBy: EMAIL_PROVIDER=smtp
+            variables:
+              - name: SMTP_HOST
+                requirement: required
+                example: localhost
+                readBy: src/modules/notifications/adapters/email/nodemailer-config.ts
+                description: Host SMTP. A `~/.infra` sobe o Mailpit, com UI em `http://localhost:8025`.
+              - name: SMTP_PORT
+                requirement: required
+                example: "1025"
+                readBy: src/modules/notifications/adapters/email/nodemailer-config.ts
+                description: Porta SMTP.
+              - name: SMTP_SECURE
+                requirement: required
+                example: "false"
+                readBy: src/modules/notifications/adapters/email/nodemailer-config.ts
+                description: TLS desde a conexão (porta 465). Falso usa STARTTLS quando disponível.
+              - name: SMTP_USER
+                requirement: required
+                example: dev
+                readBy: src/modules/notifications/adapters/email/nodemailer-config.ts
+                description: Usuário SMTP. ⚠️ **Obrigatório e não-vazio sob `EMAIL_PROVIDER=smtp`** — está em
+                  `REQUIRED_FIELDS` (`nodemailer-config.ts:40-46`), e a validação recusa `undefined`
+                  E string vazia. Declarar vazio derruba o `worker-email` com exit 78, que sob o
+                  overmind leva os outros quatro processos. O Mailpit local não autentica, então
+                  qualquer valor serve.
+              - name: SMTP_PASS
+                requirement: required
+                example: dev
+                readBy: src/modules/notifications/adapters/email/nodemailer-config.ts
+                description: Senha SMTP. ⚠️ **Obrigatória e não-vazia sob `EMAIL_PROVIDER=smtp`** — ver `SMTP_USER`.
+                  O Mailpit local não autentica, então qualquer valor serve.
+              - name: SMTP_POOL
+                requirement: optional
+                example: ""
+                readBy: src/modules/notifications/adapters/email/nodemailer-config.ts
+                description: Reaproveita conexões SMTP em vez de abrir uma por envio.
+              - name: SMTP_MAX_CONNS
+                requirement: optional
+                example: ""
+                readBy: src/modules/notifications/adapters/email/nodemailer-config.ts
+                description: Teto de conexões simultâneas no pool SMTP.
+              - name: SMTP_REQUIRE_TLS
+                requirement: optional
+                example: "false"
+                readBy: src/modules/notifications/adapters/email/nodemailer-config.ts
+                description: Exige STARTTLS e recusa a conexão sem ele.
+          - name: resend-http
+            selectedBy: EMAIL_PROVIDER=resend
+            variables:
+              - name: RESEND_API_KEY
+                requirement: required
+                example: ""
+                readBy: src/modules/notifications/adapters/email/resend-config.ts
+                description: Credencial do provedor Resend. Só usada com `EMAIL_PROVIDER=resend`.
+          - name: email-in-memory
+            selectedBy: EMAIL_PROVIDER=memory
+            variables: []
+  - name: worker-van
+    kind: service
+    provisioning: declared-only
+    command: node src/workers/runner/run.ts
+    dependsOn:
+      - migrate
+    variables:
+      - name: WORKER_GROUP
+        requirement: required
+        example: outbox
+        readBy: src/workers/runner/run.ts
+        description: "Qual grupo de workers o processo executa: `outbox`, `projections`, `email` ou `van`.
+          Um processo por grupo, não um por worker (consolidação #407). Valor inválido faz o runner
+          recusar o boot."
+        inlinePerProcess: o valor é o grupo DAQUELE processo. No `.env` ele valeria para os quatro, e os
+          quatro rodariam o mesmo grupo — o `Procfile` e o `compose.yaml` o passam inline, um por
+          serviço.
+      - name: FINANCIAL_DATABASE_URL
+        requirement: required
+        example: mysql://dev:dev@localhost:3306/core
+        readBy: src/shared/persistence/module-driver-config.ts
+        description: Conexão de escrita do `financial`.
+      - name: VAN_S3_REGION
+        requirement: required
+        example: us-east-1
+        readBy: src/modules/financial/adapters/van/van-s3-config.ts
+        description: "Região do bucket da VAN. ⚠️ Obrigatória para o processo `http`, não só para o grupo
+          `van`: `buildVanStorage` lança no boot e é chamado de forma eager na composição do
+          `financial` sob `FINANCIAL_DRIVER=mysql`. Foi a ausência desta e de `VAN_S3_BUCKET` no
+          `.env.example` que impedia um clone novo de subir (#1059)."
+      - name: VAN_S3_BUCKET
+        requirement: required
+        example: core-api-van
+        readBy: src/modules/financial/adapters/van/van-s3-config.ts
+        description: Bucket da VAN. ⚠️ Gravar objeto no prefixo de saída deste bucket É enfileirar pagamento
+          (ADR-0060) — em produção, errar o nome do bucket é a diferença entre ensaio e dinheiro.
+      - name: PORT
+        requirement: optional
+        default: "3000"
+        example: "3000"
+        readBy: src/shared/http/config.ts
+        description: "Porta da borda HTTP. **Declarada aqui, é ela que vale** — medido em 14/10/2026: com
+          `PORT=3000` no `.env`, `overmind start` subiu a borda em `127.0.0.1:3000`. O overmind
+          atribui uma porta por processo quando a variável NÃO está declarada (base 5000, passo 100,
+          no fonte dele), e esse caminho não foi exercitado aqui."
+      - name: HOST
+        requirement: optional
+        default: 0.0.0.0
+        example: 127.0.0.1
+        readBy: src/shared/http/config.ts
+        description: Interface em que a borda HTTP escuta.
+      - name: CORS_ORIGINS
+        requirement: optional
+        example: http://localhost:5173
+        readBy: src/shared/http/config.ts
+        description: Origens aceitas pelo CORS, separadas por vírgula.
+      - name: RATE_LIMIT_MAX
+        requirement: optional
+        example: "100"
+        readBy: src/shared/http/config.ts
+        description: Requisições permitidas por janela, por cliente, nas rotas gerais.
+      - name: RATE_LIMIT_WINDOW
+        requirement: optional
+        example: 1 minute
+        readBy: src/shared/http/config.ts
+        description: Duração da janela do rate limit geral.
+      - name: TRUST_PROXY
+        requirement: optional
+        example: "false"
+        readBy: src/shared/http/config.ts
+        description: Se o Fastify confia nos headers `X-Forwarded-*`. Ligar atrás de load balancer;
+          desligado, o IP do cliente é o do proxy e o rate limit passa a contar o balanceador
+          inteiro como um só.
+      - name: REQUEST_TIMEOUT_MS
+        requirement: optional
+        example: "30000"
+        readBy: src/shared/http/config.ts
+        description: Teto de duração de uma requisição na borda.
+      - name: KEEP_ALIVE_TIMEOUT_MS
+        requirement: optional
+        example: "72000"
+        readBy: src/shared/http/config.ts
+        description: Tempo que uma conexão ociosa sobrevive. Deve ser maior que o do load balancer à frente,
+          senão o balanceador reusa conexão que o servidor já fechou.
+      - name: LOG_LEVEL
+        requirement: optional
+        default: info
+        example: info
+        readBy: src/shared/http/app.ts
+        description: Nível do logger Pino da borda e dos workers.
+      - name: NODE_ENV
+        requirement: optional
+        default: development
+        example: development
+        readBy: src/shared/runtime/node-env.ts
+        description: Ambiente de execução. `production` ativa as exigências de `envProductionOnly` e desliga
+          toda degradação graciosa (ADR-0068).
+      - name: VAN_S3_PREFIX_OUTBOUND
+        requirement: optional
+        example: saida/
+        readBy: src/modules/financial/adapters/van/van-s3-config.ts
+        description: Prefixo da fila de saída — remessa depositada e ainda não transmitida. ⚠️ Escrever aqui
+          É enfileirar pagamento.
+      - name: VAN_S3_PREFIX_PROCESSED
+        requirement: optional
+        example: processados/
+        readBy: src/modules/financial/adapters/van/van-s3-config.ts
+        description: Prefixo do que foi transmitido COM confirmação. Somente leitura para a aplicação.
+      - name: VAN_S3_PREFIX_FAILED
+        requirement: optional
+        example: falhas/
+        readBy: src/modules/financial/adapters/van/van-s3-config.ts
+        description: Prefixo do que ficou sem confirmação e aguarda revisão humana — nunca retransmitido
+          automaticamente. ⚠️ Objeto aqui NÃO prova que o banco não recebeu.
+      - name: VAN_S3_PREFIX_RETURNS
+        requirement: optional
+        example: retorno/
+        readBy: src/modules/financial/adapters/van/van-s3-config.ts
+        description: "Prefixo dos arquivos recebidos do banco. ⚠️ A caixa é do CONVÊNIO: chegam retornos sem
+          correspondência com remessa nossa, e o processamento não deve falhar o lote por referência
+          desconhecida."
+      - name: VAN_S3_PREFIX_STATUS
+        requirement: optional
+        example: status/
+        readBy: src/modules/financial/adapters/van/van-s3-config.ts
+        description: Prefixo do envelope de status por execução — a única janela sobre o que o agente fez. A
+          ausência de um envelope de recepção significa "rodou e não havia nada", não "não rodou".
+      - name: VAN_S3_PREFIX_SANDBOX
+        requirement: optional
+        example: sandbox/
+        readBy: src/modules/financial/adapters/van/van-s3-config.ts
+        description: "Prefixo de ensaio. ⚠️ Existe APENAS no bucket de homologação: no de produção não há
+          sandbox, e errar o destino exige trocar o nome do bucket, não o prefixo."
+      - name: VAN_S3_ENDPOINT
+        requirement: optional
+        example: http://localhost:9000
+        readBy: src/modules/financial/adapters/van/van-s3-config.ts
+        description: Endpoint S3 do bucket da VAN.
+      - name: VAN_S3_FORCE_PATH_STYLE
+        requirement: optional
+        example: "true"
+        readBy: src/modules/financial/adapters/van/van-s3-config.ts
+        description: Endereçamento por path no bucket da VAN. Ver `S3_FORCE_PATH_STYLE`.
+    constraints:
+      - rule: all-or-none
+        envs:
+          - VAN_S3_ACCESS_KEY_ID
+          - VAN_S3_SECRET_ACCESS_KEY
+        because: XOR de credenciais; ausentes caem na provider chain do IAM
+    capabilities:
+      - kind: mysql
+        version: "8.4"
+        adapters: []
+      - kind: s3-compat
+        adapters:
+          - name: magalu-object-storage
+            selectedBy: null
+            notComposed: O adapter existe e é exportado pelo `public-api` do `contracts`, mas nenhum composition
+              root o instancia — o comentário em `public-api/index.ts:36` ainda o anuncia como
+              trabalho futuro, com o export já feito na linha 58. ⚠️ O ambiente da Magalu não recebe
+              dado real nem pessoal (ADR-0021).
+            variables:
+              - name: MAGALU_REGION
+                requirement: required
+                example: ""
+                readBy: src/modules/contracts/adapters/storage/magalu-cloud-config.ts
+                description: "Região do object storage da Magalu Cloud. Exigida pelo adapter `magalu-object-storage`
+                  da capacidade `s3-compat` — ver `capability-adapters.ts`. ⚠️ O ambiente da Magalu
+                  não recebe dado real nem pessoal (ADR-0021): produção e dado pessoal vivem na AWS,
+                  com residência no Brasil."
+              - name: MAGALU_BUCKET
+                requirement: required
+                example: ""
+                readBy: src/modules/contracts/adapters/storage/magalu-cloud-config.ts
+                description: Bucket na Magalu Cloud. Ver `MAGALU_REGION`.
+              - name: MAGALU_ACCESS_KEY_ID
+                requirement: required
+                example: ""
+                readBy: src/modules/contracts/adapters/storage/magalu-cloud-config.ts
+                description: Chave de acesso à Magalu Cloud. Ver `MAGALU_REGION`.
+              - name: MAGALU_SECRET_ACCESS_KEY
+                requirement: required
+                example: ""
+                readBy: src/modules/contracts/adapters/storage/magalu-cloud-config.ts
+                description: Segredo da chave da Magalu Cloud. Ver `MAGALU_REGION`.
+  - name: migrate
+    kind: task
+    provisioning: provisioned
+    command: node src/jobs/migrate/run.ts
+    dependsOn: []
+    variables:
+      - name: MIGRATE_DATABASE_URL
+        requirement: required
+        example: mysql://dev:dev@localhost:3306/core
+        readBy: src/jobs/migrate/config.ts
+        description: "Conexão usada pelo job `migrate`. Separada porque o boot NÃO migra: o schema é
+          provisionado antes do deploy, para evitar corrida entre instâncias."
+      - name: PORT
+        requirement: optional
+        default: "3000"
+        example: "3000"
+        readBy: src/shared/http/config.ts
+        description: "Porta da borda HTTP. **Declarada aqui, é ela que vale** — medido em 14/10/2026: com
+          `PORT=3000` no `.env`, `overmind start` subiu a borda em `127.0.0.1:3000`. O overmind
+          atribui uma porta por processo quando a variável NÃO está declarada (base 5000, passo 100,
+          no fonte dele), e esse caminho não foi exercitado aqui."
+      - name: HOST
+        requirement: optional
+        default: 0.0.0.0
+        example: 127.0.0.1
+        readBy: src/shared/http/config.ts
+        description: Interface em que a borda HTTP escuta.
+      - name: CORS_ORIGINS
+        requirement: optional
+        example: http://localhost:5173
+        readBy: src/shared/http/config.ts
+        description: Origens aceitas pelo CORS, separadas por vírgula.
+      - name: RATE_LIMIT_MAX
+        requirement: optional
+        example: "100"
+        readBy: src/shared/http/config.ts
+        description: Requisições permitidas por janela, por cliente, nas rotas gerais.
+      - name: RATE_LIMIT_WINDOW
+        requirement: optional
+        example: 1 minute
+        readBy: src/shared/http/config.ts
+        description: Duração da janela do rate limit geral.
+      - name: TRUST_PROXY
+        requirement: optional
+        example: "false"
+        readBy: src/shared/http/config.ts
+        description: Se o Fastify confia nos headers `X-Forwarded-*`. Ligar atrás de load balancer;
+          desligado, o IP do cliente é o do proxy e o rate limit passa a contar o balanceador
+          inteiro como um só.
+      - name: REQUEST_TIMEOUT_MS
+        requirement: optional
+        example: "30000"
+        readBy: src/shared/http/config.ts
+        description: Teto de duração de uma requisição na borda.
+      - name: KEEP_ALIVE_TIMEOUT_MS
+        requirement: optional
+        example: "72000"
+        readBy: src/shared/http/config.ts
+        description: Tempo que uma conexão ociosa sobrevive. Deve ser maior que o do load balancer à frente,
+          senão o balanceador reusa conexão que o servidor já fechou.
+      - name: LOG_LEVEL
+        requirement: optional
+        default: info
+        example: info
+        readBy: src/shared/http/app.ts
+        description: Nível do logger Pino da borda e dos workers.
+      - name: NODE_ENV
+        requirement: optional
+        default: development
+        example: development
+        readBy: src/shared/runtime/node-env.ts
+        description: Ambiente de execução. `production` ativa as exigências de `envProductionOnly` e desliga
+          toda degradação graciosa (ADR-0068).
+    constraints: []
+    capabilities:
+      - kind: mysql
+        version: "8.4"
+        adapters: []
+  - name: sync-permissions
+    kind: task
+    provisioning: provisioned
+    command: node src/jobs/auth/sync-permissions/run.ts
+    dependsOn:
+      - migrate
+    variables:
+      - name: AUTH_DATABASE_URL
+        requirement: required
+        example: mysql://dev:dev@localhost:3306/core
+        readBy: src/shared/persistence/module-driver-config.ts
+        description: Conexão de escrita do `auth`.
+      - name: PORT
+        requirement: optional
+        default: "3000"
+        example: "3000"
+        readBy: src/shared/http/config.ts
+        description: "Porta da borda HTTP. **Declarada aqui, é ela que vale** — medido em 14/10/2026: com
+          `PORT=3000` no `.env`, `overmind start` subiu a borda em `127.0.0.1:3000`. O overmind
+          atribui uma porta por processo quando a variável NÃO está declarada (base 5000, passo 100,
+          no fonte dele), e esse caminho não foi exercitado aqui."
+      - name: HOST
+        requirement: optional
+        default: 0.0.0.0
+        example: 127.0.0.1
+        readBy: src/shared/http/config.ts
+        description: Interface em que a borda HTTP escuta.
+      - name: CORS_ORIGINS
+        requirement: optional
+        example: http://localhost:5173
+        readBy: src/shared/http/config.ts
+        description: Origens aceitas pelo CORS, separadas por vírgula.
+      - name: RATE_LIMIT_MAX
+        requirement: optional
+        example: "100"
+        readBy: src/shared/http/config.ts
+        description: Requisições permitidas por janela, por cliente, nas rotas gerais.
+      - name: RATE_LIMIT_WINDOW
+        requirement: optional
+        example: 1 minute
+        readBy: src/shared/http/config.ts
+        description: Duração da janela do rate limit geral.
+      - name: TRUST_PROXY
+        requirement: optional
+        example: "false"
+        readBy: src/shared/http/config.ts
+        description: Se o Fastify confia nos headers `X-Forwarded-*`. Ligar atrás de load balancer;
+          desligado, o IP do cliente é o do proxy e o rate limit passa a contar o balanceador
+          inteiro como um só.
+      - name: REQUEST_TIMEOUT_MS
+        requirement: optional
+        example: "30000"
+        readBy: src/shared/http/config.ts
+        description: Teto de duração de uma requisição na borda.
+      - name: KEEP_ALIVE_TIMEOUT_MS
+        requirement: optional
+        example: "72000"
+        readBy: src/shared/http/config.ts
+        description: Tempo que uma conexão ociosa sobrevive. Deve ser maior que o do load balancer à frente,
+          senão o balanceador reusa conexão que o servidor já fechou.
+      - name: LOG_LEVEL
+        requirement: optional
+        default: info
+        example: info
+        readBy: src/shared/http/app.ts
+        description: Nível do logger Pino da borda e dos workers.
+      - name: NODE_ENV
+        requirement: optional
+        default: development
+        example: development
+        readBy: src/shared/runtime/node-env.ts
+        description: Ambiente de execução. `production` ativa as exigências de `envProductionOnly` e desliga
+          toda degradação graciosa (ADR-0068).
+    constraints: []
+    capabilities:
+      - kind: mysql
+        version: "8.4"
+        adapters: []
+  - name: payable-view-backfill
+    kind: task
+    provisioning: provisioned
+    command: node src/jobs/financial/payable-view-backfill/run.ts
+    dependsOn:
+      - migrate
+    variables:
+      - name: FINANCIAL_DATABASE_URL
+        requirement: required
+        example: mysql://dev:dev@localhost:3306/core
+        readBy: src/shared/persistence/module-driver-config.ts
+        description: Conexão de escrita do `financial`.
+      - name: PORT
+        requirement: optional
+        default: "3000"
+        example: "3000"
+        readBy: src/shared/http/config.ts
+        description: "Porta da borda HTTP. **Declarada aqui, é ela que vale** — medido em 14/10/2026: com
+          `PORT=3000` no `.env`, `overmind start` subiu a borda em `127.0.0.1:3000`. O overmind
+          atribui uma porta por processo quando a variável NÃO está declarada (base 5000, passo 100,
+          no fonte dele), e esse caminho não foi exercitado aqui."
+      - name: HOST
+        requirement: optional
+        default: 0.0.0.0
+        example: 127.0.0.1
+        readBy: src/shared/http/config.ts
+        description: Interface em que a borda HTTP escuta.
+      - name: CORS_ORIGINS
+        requirement: optional
+        example: http://localhost:5173
+        readBy: src/shared/http/config.ts
+        description: Origens aceitas pelo CORS, separadas por vírgula.
+      - name: RATE_LIMIT_MAX
+        requirement: optional
+        example: "100"
+        readBy: src/shared/http/config.ts
+        description: Requisições permitidas por janela, por cliente, nas rotas gerais.
+      - name: RATE_LIMIT_WINDOW
+        requirement: optional
+        example: 1 minute
+        readBy: src/shared/http/config.ts
+        description: Duração da janela do rate limit geral.
+      - name: TRUST_PROXY
+        requirement: optional
+        example: "false"
+        readBy: src/shared/http/config.ts
+        description: Se o Fastify confia nos headers `X-Forwarded-*`. Ligar atrás de load balancer;
+          desligado, o IP do cliente é o do proxy e o rate limit passa a contar o balanceador
+          inteiro como um só.
+      - name: REQUEST_TIMEOUT_MS
+        requirement: optional
+        example: "30000"
+        readBy: src/shared/http/config.ts
+        description: Teto de duração de uma requisição na borda.
+      - name: KEEP_ALIVE_TIMEOUT_MS
+        requirement: optional
+        example: "72000"
+        readBy: src/shared/http/config.ts
+        description: Tempo que uma conexão ociosa sobrevive. Deve ser maior que o do load balancer à frente,
+          senão o balanceador reusa conexão que o servidor já fechou.
+      - name: LOG_LEVEL
+        requirement: optional
+        default: info
+        example: info
+        readBy: src/shared/http/app.ts
+        description: Nível do logger Pino da borda e dos workers.
+      - name: NODE_ENV
+        requirement: optional
+        default: development
+        example: development
+        readBy: src/shared/runtime/node-env.ts
+        description: Ambiente de execução. `production` ativa as exigências de `envProductionOnly` e desliga
+          toda degradação graciosa (ADR-0068).
+    constraints: []
+    capabilities:
+      - kind: mysql
+        version: "8.4"
+        adapters: []
+  - name: supplier-view-backfill
+    kind: task
+    provisioning: declared-only
+    command: node src/jobs/financial/supplier-view-backfill/run.ts
+    dependsOn:
+      - migrate
+    variables:
+      - name: PARTNERS_DATABASE_URL
+        requirement: required
+        example: mysql://dev:dev@localhost:3306/core
+        readBy: src/shared/persistence/module-driver-config.ts
+        description: Conexão de escrita do `partners`.
+      - name: FINANCIAL_DATABASE_URL
+        requirement: required
+        example: mysql://dev:dev@localhost:3306/core
+        readBy: src/shared/persistence/module-driver-config.ts
+        description: Conexão de escrita do `financial`.
+      - name: PORT
+        requirement: optional
+        default: "3000"
+        example: "3000"
+        readBy: src/shared/http/config.ts
+        description: "Porta da borda HTTP. **Declarada aqui, é ela que vale** — medido em 14/10/2026: com
+          `PORT=3000` no `.env`, `overmind start` subiu a borda em `127.0.0.1:3000`. O overmind
+          atribui uma porta por processo quando a variável NÃO está declarada (base 5000, passo 100,
+          no fonte dele), e esse caminho não foi exercitado aqui."
+      - name: HOST
+        requirement: optional
+        default: 0.0.0.0
+        example: 127.0.0.1
+        readBy: src/shared/http/config.ts
+        description: Interface em que a borda HTTP escuta.
+      - name: CORS_ORIGINS
+        requirement: optional
+        example: http://localhost:5173
+        readBy: src/shared/http/config.ts
+        description: Origens aceitas pelo CORS, separadas por vírgula.
+      - name: RATE_LIMIT_MAX
+        requirement: optional
+        example: "100"
+        readBy: src/shared/http/config.ts
+        description: Requisições permitidas por janela, por cliente, nas rotas gerais.
+      - name: RATE_LIMIT_WINDOW
+        requirement: optional
+        example: 1 minute
+        readBy: src/shared/http/config.ts
+        description: Duração da janela do rate limit geral.
+      - name: TRUST_PROXY
+        requirement: optional
+        example: "false"
+        readBy: src/shared/http/config.ts
+        description: Se o Fastify confia nos headers `X-Forwarded-*`. Ligar atrás de load balancer;
+          desligado, o IP do cliente é o do proxy e o rate limit passa a contar o balanceador
+          inteiro como um só.
+      - name: REQUEST_TIMEOUT_MS
+        requirement: optional
+        example: "30000"
+        readBy: src/shared/http/config.ts
+        description: Teto de duração de uma requisição na borda.
+      - name: KEEP_ALIVE_TIMEOUT_MS
+        requirement: optional
+        example: "72000"
+        readBy: src/shared/http/config.ts
+        description: Tempo que uma conexão ociosa sobrevive. Deve ser maior que o do load balancer à frente,
+          senão o balanceador reusa conexão que o servidor já fechou.
+      - name: LOG_LEVEL
+        requirement: optional
+        default: info
+        example: info
+        readBy: src/shared/http/app.ts
+        description: Nível do logger Pino da borda e dos workers.
+      - name: NODE_ENV
+        requirement: optional
+        default: development
+        example: development
+        readBy: src/shared/runtime/node-env.ts
+        description: Ambiente de execução. `production` ativa as exigências de `envProductionOnly` e desliga
+          toda degradação graciosa (ADR-0068).
+    constraints: []
+    capabilities:
+      - kind: mysql
+        version: "8.4"
+        adapters: []
+  - name: contract-count-backfill
+    kind: task
+    provisioning: declared-only
+    command: node src/jobs/partners/contract-count-backfill/run.ts
+    dependsOn:
+      - migrate
+    variables:
+      - name: CONTRACTS_DATABASE_URL
+        requirement: required
+        example: mysql://dev:dev@localhost:3306/core
+        readBy: src/shared/persistence/module-driver-config.ts
+        description: Conexão de escrita do `contracts`.
+      - name: PARTNERS_DATABASE_URL
+        requirement: required
+        example: mysql://dev:dev@localhost:3306/core
+        readBy: src/shared/persistence/module-driver-config.ts
+        description: Conexão de escrita do `partners`.
+      - name: PORT
+        requirement: optional
+        default: "3000"
+        example: "3000"
+        readBy: src/shared/http/config.ts
+        description: "Porta da borda HTTP. **Declarada aqui, é ela que vale** — medido em 14/10/2026: com
+          `PORT=3000` no `.env`, `overmind start` subiu a borda em `127.0.0.1:3000`. O overmind
+          atribui uma porta por processo quando a variável NÃO está declarada (base 5000, passo 100,
+          no fonte dele), e esse caminho não foi exercitado aqui."
+      - name: HOST
+        requirement: optional
+        default: 0.0.0.0
+        example: 127.0.0.1
+        readBy: src/shared/http/config.ts
+        description: Interface em que a borda HTTP escuta.
+      - name: CORS_ORIGINS
+        requirement: optional
+        example: http://localhost:5173
+        readBy: src/shared/http/config.ts
+        description: Origens aceitas pelo CORS, separadas por vírgula.
+      - name: RATE_LIMIT_MAX
+        requirement: optional
+        example: "100"
+        readBy: src/shared/http/config.ts
+        description: Requisições permitidas por janela, por cliente, nas rotas gerais.
+      - name: RATE_LIMIT_WINDOW
+        requirement: optional
+        example: 1 minute
+        readBy: src/shared/http/config.ts
+        description: Duração da janela do rate limit geral.
+      - name: TRUST_PROXY
+        requirement: optional
+        example: "false"
+        readBy: src/shared/http/config.ts
+        description: Se o Fastify confia nos headers `X-Forwarded-*`. Ligar atrás de load balancer;
+          desligado, o IP do cliente é o do proxy e o rate limit passa a contar o balanceador
+          inteiro como um só.
+      - name: REQUEST_TIMEOUT_MS
+        requirement: optional
+        example: "30000"
+        readBy: src/shared/http/config.ts
+        description: Teto de duração de uma requisição na borda.
+      - name: KEEP_ALIVE_TIMEOUT_MS
+        requirement: optional
+        example: "72000"
+        readBy: src/shared/http/config.ts
+        description: Tempo que uma conexão ociosa sobrevive. Deve ser maior que o do load balancer à frente,
+          senão o balanceador reusa conexão que o servidor já fechou.
+      - name: LOG_LEVEL
+        requirement: optional
+        default: info
+        example: info
+        readBy: src/shared/http/app.ts
+        description: Nível do logger Pino da borda e dos workers.
+      - name: NODE_ENV
+        requirement: optional
+        default: development
+        example: development
+        readBy: src/shared/runtime/node-env.ts
+        description: Ambiente de execução. `production` ativa as exigências de `envProductionOnly` e desliga
+          toda degradação graciosa (ADR-0068).
+    constraints: []
+    capabilities:
+      - kind: mysql
+        version: "8.4"
+        adapters: []
+  - name: renumber-by-vigencia
+    kind: task
+    provisioning: declared-only
+    retired: "backfill pontual da #425, executado em produção em 31/07/2026; não reexecutar"
+    command: node src/jobs/contracts/renumber-by-vigencia/run.ts
+    dependsOn:
+      - migrate
+    variables:
+      - name: CONTRACTS_DATABASE_URL
+        requirement: required
+        example: mysql://dev:dev@localhost:3306/core
+        readBy: src/shared/persistence/module-driver-config.ts
+        description: Conexão de escrita do `contracts`.
+      - name: PORT
+        requirement: optional
+        default: "3000"
+        example: "3000"
+        readBy: src/shared/http/config.ts
+        description: "Porta da borda HTTP. **Declarada aqui, é ela que vale** — medido em 14/10/2026: com
+          `PORT=3000` no `.env`, `overmind start` subiu a borda em `127.0.0.1:3000`. O overmind
+          atribui uma porta por processo quando a variável NÃO está declarada (base 5000, passo 100,
+          no fonte dele), e esse caminho não foi exercitado aqui."
+      - name: HOST
+        requirement: optional
+        default: 0.0.0.0
+        example: 127.0.0.1
+        readBy: src/shared/http/config.ts
+        description: Interface em que a borda HTTP escuta.
+      - name: CORS_ORIGINS
+        requirement: optional
+        example: http://localhost:5173
+        readBy: src/shared/http/config.ts
+        description: Origens aceitas pelo CORS, separadas por vírgula.
+      - name: RATE_LIMIT_MAX
+        requirement: optional
+        example: "100"
+        readBy: src/shared/http/config.ts
+        description: Requisições permitidas por janela, por cliente, nas rotas gerais.
+      - name: RATE_LIMIT_WINDOW
+        requirement: optional
+        example: 1 minute
+        readBy: src/shared/http/config.ts
+        description: Duração da janela do rate limit geral.
+      - name: TRUST_PROXY
+        requirement: optional
+        example: "false"
+        readBy: src/shared/http/config.ts
+        description: Se o Fastify confia nos headers `X-Forwarded-*`. Ligar atrás de load balancer;
+          desligado, o IP do cliente é o do proxy e o rate limit passa a contar o balanceador
+          inteiro como um só.
+      - name: REQUEST_TIMEOUT_MS
+        requirement: optional
+        example: "30000"
+        readBy: src/shared/http/config.ts
+        description: Teto de duração de uma requisição na borda.
+      - name: KEEP_ALIVE_TIMEOUT_MS
+        requirement: optional
+        example: "72000"
+        readBy: src/shared/http/config.ts
+        description: Tempo que uma conexão ociosa sobrevive. Deve ser maior que o do load balancer à frente,
+          senão o balanceador reusa conexão que o servidor já fechou.
+      - name: LOG_LEVEL
+        requirement: optional
+        default: info
+        example: info
+        readBy: src/shared/http/app.ts
+        description: Nível do logger Pino da borda e dos workers.
+      - name: NODE_ENV
+        requirement: optional
+        default: development
+        example: development
+        readBy: src/shared/runtime/node-env.ts
+        description: Ambiente de execução. `production` ativa as exigências de `envProductionOnly` e desliga
+          toda degradação graciosa (ADR-0068).
+    constraints: []
+    capabilities:
+      - kind: mysql
+        version: "8.4"
+        adapters: []
+  - name: contracts-sweeper
+    kind: scheduled
+    provisioning: declared-only
+    command: node src/jobs/contracts/sweeper/run.ts
+    dependsOn:
+      - migrate
+    variables:
+      - name: PORT
+        requirement: optional
+        default: "3000"
+        example: "3000"
+        readBy: src/shared/http/config.ts
+        description: "Porta da borda HTTP. **Declarada aqui, é ela que vale** — medido em 14/10/2026: com
+          `PORT=3000` no `.env`, `overmind start` subiu a borda em `127.0.0.1:3000`. O overmind
+          atribui uma porta por processo quando a variável NÃO está declarada (base 5000, passo 100,
+          no fonte dele), e esse caminho não foi exercitado aqui."
+      - name: HOST
+        requirement: optional
+        default: 0.0.0.0
+        example: 127.0.0.1
+        readBy: src/shared/http/config.ts
+        description: Interface em que a borda HTTP escuta.
+      - name: CORS_ORIGINS
+        requirement: optional
+        example: http://localhost:5173
+        readBy: src/shared/http/config.ts
+        description: Origens aceitas pelo CORS, separadas por vírgula.
+      - name: RATE_LIMIT_MAX
+        requirement: optional
+        example: "100"
+        readBy: src/shared/http/config.ts
+        description: Requisições permitidas por janela, por cliente, nas rotas gerais.
+      - name: RATE_LIMIT_WINDOW
+        requirement: optional
+        example: 1 minute
+        readBy: src/shared/http/config.ts
+        description: Duração da janela do rate limit geral.
+      - name: TRUST_PROXY
+        requirement: optional
+        example: "false"
+        readBy: src/shared/http/config.ts
+        description: Se o Fastify confia nos headers `X-Forwarded-*`. Ligar atrás de load balancer;
+          desligado, o IP do cliente é o do proxy e o rate limit passa a contar o balanceador
+          inteiro como um só.
+      - name: REQUEST_TIMEOUT_MS
+        requirement: optional
+        example: "30000"
+        readBy: src/shared/http/config.ts
+        description: Teto de duração de uma requisição na borda.
+      - name: KEEP_ALIVE_TIMEOUT_MS
+        requirement: optional
+        example: "72000"
+        readBy: src/shared/http/config.ts
+        description: Tempo que uma conexão ociosa sobrevive. Deve ser maior que o do load balancer à frente,
+          senão o balanceador reusa conexão que o servidor já fechou.
+      - name: LOG_LEVEL
+        requirement: optional
+        default: info
+        example: info
+        readBy: src/shared/http/app.ts
+        description: Nível do logger Pino da borda e dos workers.
+      - name: NODE_ENV
+        requirement: optional
+        default: development
+        example: development
+        readBy: src/shared/runtime/node-env.ts
+        description: Ambiente de execução. `production` ativa as exigências de `envProductionOnly` e desliga
+          toda degradação graciosa (ADR-0068).
+      - name: SWEEP_BATCH_SIZE
+        requirement: optional
+        example: ""
+        readBy: src/jobs/contracts/sweeper/config.ts
+        description: Contratos processados por rodada na varredura de ciclo de vida.
+    constraints:
+      - rule: xor
+        envs:
+          - CONTRACTS_DATABASE_URL
+          - CONTRACTS_DATABASE_URL_FILE
+        because: as duas juntas devolvem sweeper-ambiguous-connection-config
+    capabilities:
+      - kind: mysql
+        version: "8.4"
+        adapters: []
+      - kind: filesystem
+        adapters: []
+  - name: outbox-sweeper
+    kind: scheduled
+    provisioning: declared-only
+    command: node src/jobs/shared/outbox-sweeper/run.ts
+    dependsOn:
+      - migrate
+    variables:
+      - name: CONTRACTS_DATABASE_URL
+        requirement: required
+        example: mysql://dev:dev@localhost:3306/core
+        readBy: src/shared/persistence/module-driver-config.ts
+        description: Conexão de escrita do `contracts`.
+      - name: PORT
+        requirement: optional
+        default: "3000"
+        example: "3000"
+        readBy: src/shared/http/config.ts
+        description: "Porta da borda HTTP. **Declarada aqui, é ela que vale** — medido em 14/10/2026: com
+          `PORT=3000` no `.env`, `overmind start` subiu a borda em `127.0.0.1:3000`. O overmind
+          atribui uma porta por processo quando a variável NÃO está declarada (base 5000, passo 100,
+          no fonte dele), e esse caminho não foi exercitado aqui."
+      - name: HOST
+        requirement: optional
+        default: 0.0.0.0
+        example: 127.0.0.1
+        readBy: src/shared/http/config.ts
+        description: Interface em que a borda HTTP escuta.
+      - name: CORS_ORIGINS
+        requirement: optional
+        example: http://localhost:5173
+        readBy: src/shared/http/config.ts
+        description: Origens aceitas pelo CORS, separadas por vírgula.
+      - name: RATE_LIMIT_MAX
+        requirement: optional
+        example: "100"
+        readBy: src/shared/http/config.ts
+        description: Requisições permitidas por janela, por cliente, nas rotas gerais.
+      - name: RATE_LIMIT_WINDOW
+        requirement: optional
+        example: 1 minute
+        readBy: src/shared/http/config.ts
+        description: Duração da janela do rate limit geral.
+      - name: TRUST_PROXY
+        requirement: optional
+        example: "false"
+        readBy: src/shared/http/config.ts
+        description: Se o Fastify confia nos headers `X-Forwarded-*`. Ligar atrás de load balancer;
+          desligado, o IP do cliente é o do proxy e o rate limit passa a contar o balanceador
+          inteiro como um só.
+      - name: REQUEST_TIMEOUT_MS
+        requirement: optional
+        example: "30000"
+        readBy: src/shared/http/config.ts
+        description: Teto de duração de uma requisição na borda.
+      - name: KEEP_ALIVE_TIMEOUT_MS
+        requirement: optional
+        example: "72000"
+        readBy: src/shared/http/config.ts
+        description: Tempo que uma conexão ociosa sobrevive. Deve ser maior que o do load balancer à frente,
+          senão o balanceador reusa conexão que o servidor já fechou.
+      - name: LOG_LEVEL
+        requirement: optional
+        default: info
+        example: info
+        readBy: src/shared/http/app.ts
+        description: Nível do logger Pino da borda e dos workers.
+      - name: NODE_ENV
+        requirement: optional
+        default: development
+        example: development
+        readBy: src/shared/runtime/node-env.ts
+        description: Ambiente de execução. `production` ativa as exigências de `envProductionOnly` e desliga
+          toda degradação graciosa (ADR-0068).
+      - name: OUTBOX_CONSUMER_ID
+        requirement: optional
+        example: worker-outbox-local
+        readBy: src/shared/outbox/registered-consumers.ts
+        description: "Identidade do consumidor no par `(consumidor, evento)`. ⚠️ A pendência é por
+          consumidor, não da linha: o mesmo evento é entregue a N consumidores (fanout), e usar um
+          id compartilhado faz dois consumidores dividirem os eventos em vez de cada um receber
+          todos."
+      - name: PARTNERS_DATABASE_URL
+        requirement: optional
+        example: mysql://dev:dev@localhost:3306/core
+        readBy: src/shared/persistence/module-driver-config.ts
+        description: Conexão de escrita do `partners`.
+      - name: FINANCIAL_DATABASE_URL
+        requirement: optional
+        example: mysql://dev:dev@localhost:3306/core
+        readBy: src/shared/persistence/module-driver-config.ts
+        description: Conexão de escrita do `financial`.
+      - name: AUTH_DATABASE_URL
+        requirement: optional
+        example: mysql://dev:dev@localhost:3306/core
+        readBy: src/shared/persistence/module-driver-config.ts
+        description: Conexão de escrita do `auth`.
+    constraints: []
+    capabilities:
+      - kind: mysql
+        version: "8.4"
+        adapters: []

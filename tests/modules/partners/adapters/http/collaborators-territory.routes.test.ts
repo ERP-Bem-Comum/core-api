@@ -16,6 +16,7 @@ import type { CollaboratorReadRecord } from '#src/modules/partners/application/p
 import * as Collaborator from '#src/modules/partners/domain/collaborator/collaborator.ts';
 import * as CollaboratorId from '#src/modules/partners/domain/collaborator/collaborator-id.ts';
 
+import { request } from '#tests/support/http-client.ts';
 const STRONG = 'Str0ng-Passphrase-2026!';
 const WRITER = 'rh.terr@example.com';
 const NOW = new Date('2026-01-10T08:00:00.000Z');
@@ -88,10 +89,8 @@ const makeApp = async (collaborators: readonly CollaboratorReadRecord[] = []) =>
 };
 
 const login = async (app: Awaited<ReturnType<typeof buildApp>>): Promise<string> => {
-  const res = await app.inject({
-    method: 'POST',
-    url: '/api/v2/auth/login',
-    payload: { email: WRITER, password: STRONG },
+  const res = await request(app).post('/api/v2/auth/login', {
+    json: { email: WRITER, password: STRONG },
   });
   return (res.json() as { accessToken: string }).accessToken;
 };
@@ -100,23 +99,17 @@ describe('COLLABORATORS — território (US3)', () => {
   it('CA1: POST com territory → 201; GET detalhe (seed) retorna o objeto', async () => {
     const { app, teardown } = await makeApp();
     const token = await login(app);
-    const created = await app.inject({
-      method: 'POST',
-      url: '/api/v1/collaborators',
-      headers: { authorization: `Bearer ${token}` },
-      payload: { ...PRE, territory: { uf: 'SP', municipality: 'São Paulo' } },
+    const created = await request(app).post('/api/v1/collaborators', {
+      token,
+      json: { ...PRE, territory: { uf: 'SP', municipality: 'São Paulo' } },
     });
-    assert.equal(created.statusCode, 201);
+    assert.equal(created.status, 201);
 
     const { id, record } = seedWithTerritory();
     const { app: app2, teardown: td2 } = await makeApp([record]);
     const t2 = await login(app2);
-    const detail = await app2.inject({
-      method: 'GET',
-      url: `/api/v1/collaborators/${id}`,
-      headers: { authorization: `Bearer ${t2}` },
-    });
-    assert.equal(detail.statusCode, 200);
+    const detail = await request(app2).get(`/api/v1/collaborators/${id}`, { token: t2 });
+    assert.equal(detail.status, 200);
     assert.deepEqual((detail.json() as { territory: unknown }).territory, {
       uf: 'SP',
       municipality: 'São Paulo',
@@ -128,26 +121,19 @@ describe('COLLABORATORS — território (US3)', () => {
   it('CA2: POST sem territory → 201 e detalhe traz territory null', async () => {
     const { app, teardown } = await makeApp();
     const token = await login(app);
-    const created = await app.inject({
-      method: 'POST',
-      url: '/api/v1/collaborators',
-      headers: { authorization: `Bearer ${token}` },
-      payload: PRE,
-    });
-    assert.equal(created.statusCode, 201);
+    const created = await request(app).post('/api/v1/collaborators', { token, json: PRE });
+    assert.equal(created.status, 201);
     await teardown();
   });
 
   it('CA3: uf que não é sigla BR → 422', async () => {
     const { app, teardown } = await makeApp();
     const token = await login(app);
-    const res = await app.inject({
-      method: 'POST',
-      url: '/api/v1/collaborators',
-      headers: { authorization: `Bearer ${token}` },
-      payload: { ...PRE, territory: { uf: 'XX', municipality: null } },
+    const res = await request(app).post('/api/v1/collaborators', {
+      token,
+      json: { ...PRE, territory: { uf: 'XX', municipality: null } },
     });
-    assert.equal(res.statusCode, 422);
+    assert.equal(res.status, 422);
     await teardown();
   });
 });

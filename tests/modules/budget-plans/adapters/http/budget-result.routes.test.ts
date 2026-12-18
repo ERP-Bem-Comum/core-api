@@ -13,6 +13,7 @@ import {
 } from '#src/modules/budget-plans/public-api/http.ts';
 import { BUDGET_PLAN_PERMISSION } from '#src/modules/budget-plans/public-api/permissions.ts';
 
+import { request } from '#tests/support/http-client.ts';
 const STRONG = 'Str0ng-Passphrase-2026!';
 const WRITER_EMAIL = 'result.writer@example.com';
 const NOPERM_EMAIL = 'result.semperm@example.com';
@@ -65,20 +66,12 @@ const makeApp = async () => {
 type App = Awaited<ReturnType<typeof buildApp>>;
 
 const login = async (app: App, email: string): Promise<string> => {
-  const res = await app.inject({
-    method: 'POST',
-    url: '/api/v2/auth/login',
-    payload: { email, password: STRONG },
-  });
+  const res = await request(app).post('/api/v2/auth/login', { json: { email, password: STRONG } });
   return (res.json() as { accessToken: string }).accessToken;
 };
 
 const registerAndLogin = async (app: App, email: string): Promise<string> => {
-  await app.inject({
-    method: 'POST',
-    url: '/api/v2/auth/register',
-    payload: { email, password: STRONG },
-  });
+  await request(app).post('/api/v2/auth/register', { json: { email, password: STRONG } });
   return login(app, email);
 };
 
@@ -94,34 +87,24 @@ const ipcaPayload = (over: Record<string, unknown> = {}): Record<string, unknown
 describe('POST /budget-plans/budget-results/ipca', () => {
   it('sem Authorization -> 401', async () => {
     const { app, teardown } = await makeApp();
-    const res = await app.inject({ method: 'POST', url: IPCA_URL, payload: ipcaPayload() });
-    assert.equal(res.statusCode, 401);
+    const res = await request(app).post(IPCA_URL, { json: ipcaPayload() });
+    assert.equal(res.status, 401);
     await teardown();
   });
 
   it('sem budget-plan:write -> 403', async () => {
     const { app, teardown } = await makeApp();
     const token = await registerAndLogin(app, NOPERM_EMAIL);
-    const res = await app.inject({
-      method: 'POST',
-      url: IPCA_URL,
-      headers: { authorization: `Bearer ${token}` },
-      payload: ipcaPayload(),
-    });
-    assert.equal(res.statusCode, 403);
+    const res = await request(app).post(IPCA_URL, { token, json: ipcaPayload() });
+    assert.equal(res.status, 403);
     await teardown();
   });
 
   it('CA1: IPCA calcula e persiste -> 201 + valueInCents (paridade legado)', async () => {
     const { app, teardown } = await makeApp();
     const token = await login(app, WRITER_EMAIL);
-    const res = await app.inject({
-      method: 'POST',
-      url: IPCA_URL,
-      headers: { authorization: `Bearer ${token}` },
-      payload: ipcaPayload(),
-    });
-    assert.equal(res.statusCode, 201, res.body);
+    const res = await request(app).post(IPCA_URL, { token, json: ipcaPayload() });
+    assert.equal(res.status, 201, res.text);
     const body = res.json() as { model: string; valueInCents: number; budgetId: string };
     assert.equal(body.model, 'IPCA');
     assert.equal(body.valueInCents, 104500);
@@ -132,57 +115,49 @@ describe('POST /budget-plans/budget-results/ipca', () => {
   it('CA2: modelo ≠ launchType da subcategoria -> 400 (calc-model-mismatch)', async () => {
     const { app, teardown } = await makeApp();
     const token = await login(app, WRITER_EMAIL);
-    const res = await app.inject({
-      method: 'POST',
-      url: CAED_URL,
-      headers: { authorization: `Bearer ${token}` },
-      payload: {
+    const res = await request(app).post(CAED_URL, {
+      token,
+      json: {
         budgetId: BUDGET_ID,
         subcategoryId: SUB_IPCA,
         numberOfEnrollments: 30,
         baseValueInCents: 5000,
       },
     });
-    assert.equal(res.statusCode, 400, res.body);
+    assert.equal(res.status, 400, res.text);
     await teardown();
   });
 
   it('orçamento inexistente -> 404 (budget-not-found)', async () => {
     const { app, teardown } = await makeApp();
     const token = await login(app, WRITER_EMAIL);
-    const res = await app.inject({
-      method: 'POST',
-      url: IPCA_URL,
-      headers: { authorization: `Bearer ${token}` },
-      payload: ipcaPayload({ budgetId: MISSING_BUDGET }),
+    const res = await request(app).post(IPCA_URL, {
+      token,
+      json: ipcaPayload({ budgetId: MISSING_BUDGET }),
     });
-    assert.equal(res.statusCode, 404, res.body);
+    assert.equal(res.status, 404, res.text);
     await teardown();
   });
 
   it('subcategoria inexistente -> 404 (subcategory-not-found)', async () => {
     const { app, teardown } = await makeApp();
     const token = await login(app, WRITER_EMAIL);
-    const res = await app.inject({
-      method: 'POST',
-      url: IPCA_URL,
-      headers: { authorization: `Bearer ${token}` },
-      payload: ipcaPayload({ subcategoryId: MISSING_SUB }),
+    const res = await request(app).post(IPCA_URL, {
+      token,
+      json: ipcaPayload({ subcategoryId: MISSING_SUB }),
     });
-    assert.equal(res.statusCode, 404, res.body);
+    assert.equal(res.status, 404, res.text);
     await teardown();
   });
 
   it('body malformado (baseValueInCents negativo) -> 400 (Zod)', async () => {
     const { app, teardown } = await makeApp();
     const token = await login(app, WRITER_EMAIL);
-    const res = await app.inject({
-      method: 'POST',
-      url: IPCA_URL,
-      headers: { authorization: `Bearer ${token}` },
-      payload: ipcaPayload({ baseValueInCents: -1 }),
+    const res = await request(app).post(IPCA_URL, {
+      token,
+      json: ipcaPayload({ baseValueInCents: -1 }),
     });
-    assert.equal(res.statusCode, 400, res.body);
+    assert.equal(res.status, 400, res.text);
     await teardown();
   });
 });
@@ -191,11 +166,9 @@ describe('POST /budget-plans/budget-results/logistics-expenses', () => {
   it('CA1: logística calcula (passagem sem diária; demais × diária) -> 201 + valueInCents', async () => {
     const { app, teardown } = await makeApp();
     const token = await login(app, WRITER_EMAIL);
-    const res = await app.inject({
-      method: 'POST',
-      url: LOG_URL,
-      headers: { authorization: `Bearer ${token}` },
-      payload: {
+    const res = await request(app).post(LOG_URL, {
+      token,
+      json: {
         budgetId: BUDGET_ID,
         subcategoryId: SUB_LOG,
         month: 1,
@@ -212,7 +185,7 @@ describe('POST /budget-plans/budget-results/logistics-expenses', () => {
         carAndFuelInCents: 10000,
       },
     });
-    assert.equal(res.statusCode, 201, res.body);
+    assert.equal(res.status, 201, res.text);
     const body = res.json() as { model: string; valueInCents: number };
     assert.equal(body.model, 'DESPESAS_LOGISTICAS');
     assert.equal(body.valueInCents, 972000);
@@ -226,26 +199,17 @@ const byBudgetUrl = (budgetId: string): string =>
 describe('GET /budget-plans/budget-results/by-budget/:budgetId', () => {
   it('sem Authorization -> 401', async () => {
     const { app, teardown } = await makeApp();
-    const res = await app.inject({ method: 'GET', url: byBudgetUrl(BUDGET_ID) });
-    assert.equal(res.statusCode, 401);
+    const res = await request(app).get(byBudgetUrl(BUDGET_ID));
+    assert.equal(res.status, 401);
     await teardown();
   });
 
   it('CA3: lista os lançamentos do orçamento + soma (totalInCents)', async () => {
     const { app, teardown } = await makeApp();
     const token = await login(app, WRITER_EMAIL);
-    await app.inject({
-      method: 'POST',
-      url: IPCA_URL,
-      headers: { authorization: `Bearer ${token}` },
-      payload: ipcaPayload(),
-    });
-    const res = await app.inject({
-      method: 'GET',
-      url: byBudgetUrl(BUDGET_ID),
-      headers: { authorization: `Bearer ${token}` },
-    });
-    assert.equal(res.statusCode, 200, res.body);
+    await request(app).post(IPCA_URL, { token, json: ipcaPayload() });
+    const res = await request(app).get(byBudgetUrl(BUDGET_ID), { token });
+    assert.equal(res.status, 200, res.text);
     const body = res.json() as { items: { valueInCents: number }[]; totalInCents: number };
     assert.equal(body.items.length, 1);
     assert.equal(body.items[0]?.valueInCents, 104500);
@@ -256,19 +220,10 @@ describe('GET /budget-plans/budget-results/by-budget/:budgetId', () => {
   it('CA1: o item da lista traz o mês do lançamento', async () => {
     const { app, teardown } = await makeApp();
     const token = await login(app, WRITER_EMAIL);
-    await app.inject({
-      method: 'POST',
-      url: IPCA_URL,
-      headers: { authorization: `Bearer ${token}` },
-      payload: ipcaPayload({ month: 3 }),
-    });
+    await request(app).post(IPCA_URL, { token, json: ipcaPayload({ month: 3 }) });
 
-    const res = await app.inject({
-      method: 'GET',
-      url: byBudgetUrl(BUDGET_ID),
-      headers: { authorization: `Bearer ${token}` },
-    });
-    assert.equal(res.statusCode, 200, res.body);
+    const res = await request(app).get(byBudgetUrl(BUDGET_ID), { token });
+    assert.equal(res.status, 200, res.text);
     const body = res.json() as { items: { month: number }[] };
     assert.equal(body.items[0]?.month, 3);
     await teardown();
@@ -277,13 +232,8 @@ describe('GET /budget-plans/budget-results/by-budget/:budgetId', () => {
   it('CA2: a 201 do POST devolve o mês', async () => {
     const { app, teardown } = await makeApp();
     const token = await login(app, WRITER_EMAIL);
-    const res = await app.inject({
-      method: 'POST',
-      url: IPCA_URL,
-      headers: { authorization: `Bearer ${token}` },
-      payload: ipcaPayload({ month: 7 }),
-    });
-    assert.equal(res.statusCode, 201, res.body);
+    const res = await request(app).post(IPCA_URL, { token, json: ipcaPayload({ month: 7 }) });
+    assert.equal(res.status, 201, res.text);
     const body = res.json() as { month: number };
     assert.equal(body.month, 7);
     await teardown();
@@ -293,20 +243,11 @@ describe('GET /budget-plans/budget-results/by-budget/:budgetId', () => {
     const { app, teardown } = await makeApp();
     const token = await login(app, WRITER_EMAIL);
     for (const m of [2, 3, 4]) {
-      await app.inject({
-        method: 'POST',
-        url: IPCA_URL,
-        headers: { authorization: `Bearer ${token}` },
-        payload: ipcaPayload({ month: m }),
-      });
+      await request(app).post(IPCA_URL, { token, json: ipcaPayload({ month: m }) });
     }
 
-    const res = await app.inject({
-      method: 'GET',
-      url: `${byBudgetUrl(BUDGET_ID)}?month=3`,
-      headers: { authorization: `Bearer ${token}` },
-    });
-    assert.equal(res.statusCode, 200, res.body);
+    const res = await request(app).get(`${byBudgetUrl(BUDGET_ID)}?month=3`, { token });
+    assert.equal(res.status, 200, res.text);
     const body = res.json() as { items: { month: number }[]; totalInCents: number };
     assert.equal(body.items.length, 1);
     assert.equal(body.items[0]?.month, 3);
@@ -318,12 +259,8 @@ describe('GET /budget-plans/budget-results/by-budget/:budgetId', () => {
     const { app, teardown } = await makeApp();
     const token = await login(app, WRITER_EMAIL);
     for (const raw of ['banana', '0', '13', '3.5', '-1']) {
-      const res = await app.inject({
-        method: 'GET',
-        url: `${byBudgetUrl(BUDGET_ID)}?month=${raw}`,
-        headers: { authorization: `Bearer ${token}` },
-      });
-      assert.equal(res.statusCode, 400, `month=${raw} deveria ser 400 — body: ${res.body}`);
+      const res = await request(app).get(`${byBudgetUrl(BUDGET_ID)}?month=${raw}`, { token });
+      assert.equal(res.status, 400, `month=${raw} deveria ser 400 — body: ${res.text}`);
     }
     await teardown();
   });
@@ -332,20 +269,14 @@ describe('GET /budget-plans/budget-results/by-budget/:budgetId', () => {
     const { app, teardown } = await makeApp();
     const token = await login(app, WRITER_EMAIL);
     for (const m of [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]) {
-      await app.inject({
-        method: 'POST',
-        url: IPCA_URL,
-        headers: { authorization: `Bearer ${token}` },
-        payload: ipcaPayload({ month: m, baseValueInCents: 367092, ipca: 0 }),
+      await request(app).post(IPCA_URL, {
+        token,
+        json: ipcaPayload({ month: m, baseValueInCents: 367092, ipca: 0 }),
       });
     }
 
-    const res = await app.inject({
-      method: 'GET',
-      url: byBudgetUrl(BUDGET_ID),
-      headers: { authorization: `Bearer ${token}` },
-    });
-    assert.equal(res.statusCode, 200, res.body);
+    const res = await request(app).get(byBudgetUrl(BUDGET_ID), { token });
+    assert.equal(res.status, 200, res.text);
     const body = res.json() as { items: { month: number }[]; totalInCents: number };
     assert.equal(body.items.length, 12, 'o grid carrega o ano inteiro numa ida');
     assert.equal(body.totalInCents, 4405104, 'anual = soma dos 12 meses (prova da P.O., #454)');
@@ -376,21 +307,15 @@ describe('GET /budget-plans/budget-results/by-budget/:budgetId', () => {
     const token = await login(app, WRITER_EMAIL);
     const ids: string[] = [];
     for (const month of [1, 2]) {
-      const post = await app.inject({
-        method: 'POST',
-        url: LOG_URL,
-        headers: { authorization: `Bearer ${token}` },
-        payload: logisticsAirfare(month, 2, 3, 50000),
+      const post = await request(app).post(LOG_URL, {
+        token,
+        json: logisticsAirfare(month, 2, 3, 50000),
       });
-      assert.equal(post.statusCode, 201, post.body);
+      assert.equal(post.status, 201, post.text);
       ids.push((post.json() as { id: string }).id);
     }
-    const res = await app.inject({
-      method: 'GET',
-      url: byBudgetUrl(BUDGET_ID),
-      headers: { authorization: `Bearer ${token}` },
-    });
-    assert.equal(res.statusCode, 200, res.body);
+    const res = await request(app).get(byBudgetUrl(BUDGET_ID), { token });
+    assert.equal(res.status, 200, res.text);
     assert.deepEqual(res.json(), {
       items: [1, 2].map((month, i) => ({
         id: ids[i],
@@ -409,21 +334,15 @@ describe('GET /budget-plans/budget-results/by-budget/:budgetId', () => {
     const { app, teardown } = await makeApp();
     const token = await login(app, WRITER_EMAIL);
     for (const month of [1, 2]) {
-      const post = await app.inject({
-        method: 'POST',
-        url: LOG_URL,
-        headers: { authorization: `Bearer ${token}` },
-        payload: logisticsAirfare(month, 100_000, 5, 10_000_000_000),
+      const post = await request(app).post(LOG_URL, {
+        token,
+        json: logisticsAirfare(month, 100_000, 5, 10_000_000_000),
       });
-      assert.equal(post.statusCode, 201, post.body);
+      assert.equal(post.status, 201, post.text);
       assert.equal((post.json() as { valueInCents: number }).valueInCents, 5_000_000_000_000_000);
     }
-    const res = await app.inject({
-      method: 'GET',
-      url: byBudgetUrl(BUDGET_ID),
-      headers: { authorization: `Bearer ${token}` },
-    });
-    assert.equal(res.statusCode, 422, res.body);
+    const res = await request(app).get(byBudgetUrl(BUDGET_ID), { token });
+    assert.equal(res.status, 422, res.text);
     const body = res.json() as { error: { code: string; message: string; requestId: string } };
     assert.equal(body.error.code, 'budget-results-total-exceeds-safe-integer');
     assert.equal(
@@ -432,12 +351,8 @@ describe('GET /budget-plans/budget-results/by-budget/:budgetId', () => {
     );
     assert.equal(typeof body.error.requestId, 'string');
 
-    const oneMonth = await app.inject({
-      method: 'GET',
-      url: `${byBudgetUrl(BUDGET_ID)}?month=1`,
-      headers: { authorization: `Bearer ${token}` },
-    });
-    assert.equal(oneMonth.statusCode, 200, 'o recorte de um mês continua dentro do limite');
+    const oneMonth = await request(app).get(`${byBudgetUrl(BUDGET_ID)}?month=1`, { token });
+    assert.equal(oneMonth.status, 200, 'o recorte de um mês continua dentro do limite');
     assert.equal((oneMonth.json() as { totalInCents: number }).totalInCents, 5_000_000_000_000_000);
     await teardown();
   });
@@ -445,13 +360,11 @@ describe('GET /budget-plans/budget-results/by-budget/:budgetId', () => {
   it('o 422 de lançamento individual acima do limite mantém o código e mostra mensagem PT-BR', async () => {
     const { app, teardown } = await makeApp();
     const token = await login(app, WRITER_EMAIL);
-    const res = await app.inject({
-      method: 'POST',
-      url: LOG_URL,
-      headers: { authorization: `Bearer ${token}` },
-      payload: logisticsAirfare(1, 100_000, 100_000, 10_000_000_000),
+    const res = await request(app).post(LOG_URL, {
+      token,
+      json: logisticsAirfare(1, 100_000, 100_000, 10_000_000_000),
     });
-    assert.equal(res.statusCode, 422, res.body);
+    assert.equal(res.status, 422, res.text);
     const body = res.json() as { error: { code: string; message: string } };
     assert.equal(body.error.code, 'money-exceeds-safe-integer');
     assert.equal(body.error.message, 'Valor monetário excede o limite permitido.');
@@ -461,12 +374,8 @@ describe('GET /budget-plans/budget-results/by-budget/:budgetId', () => {
   it('orçamento sem lançamentos -> 200 + lista vazia', async () => {
     const { app, teardown } = await makeApp();
     const token = await login(app, WRITER_EMAIL);
-    const res = await app.inject({
-      method: 'GET',
-      url: byBudgetUrl(BUDGET_ID),
-      headers: { authorization: `Bearer ${token}` },
-    });
-    assert.equal(res.statusCode, 200, res.body);
+    const res = await request(app).get(byBudgetUrl(BUDGET_ID), { token });
+    assert.equal(res.status, 200, res.text);
     const body = res.json() as { items: unknown[]; totalInCents: number };
     assert.equal(body.items.length, 0);
     assert.equal(body.totalInCents, 0);

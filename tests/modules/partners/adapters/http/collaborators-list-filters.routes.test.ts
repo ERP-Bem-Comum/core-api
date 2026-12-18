@@ -16,6 +16,7 @@ import type { CollaboratorReadRecord } from '#src/modules/partners/application/p
 import * as Collaborator from '#src/modules/partners/domain/collaborator/collaborator.ts';
 import * as CollaboratorId from '#src/modules/partners/domain/collaborator/collaborator-id.ts';
 
+import { request } from '#tests/support/http-client.ts';
 const STRONG = 'Str0ng-Passphrase-2026!';
 const READER_EMAIL = 'rh.leitor@example.com';
 const NOW = new Date('2026-06-01T12:00:00.000Z');
@@ -76,12 +77,8 @@ const totalItems = async (
   token: string,
   query: string,
 ): Promise<number> => {
-  const res = await app.inject({
-    method: 'GET',
-    url: `/api/v1/collaborators${query}`,
-    headers: { authorization: `Bearer ${token}` },
-  });
-  assert.equal(res.statusCode, 200);
+  const res = await request(app).get(`/api/v1/collaborators${query}`, { token });
+  assert.equal(res.status, 200);
   return (res.json() as { meta: { totalItems: number } }).meta.totalItems;
 };
 
@@ -93,10 +90,8 @@ const seed = (): readonly CollaboratorReadRecord[] => [
 describe('COLLABORATORS-HTTP-LIST-FILTERS-PARITY (P1c) — rota', () => {
   it('CA: ?roles=Analista -> 1', async () => {
     const { app, teardown } = await makeApp(seed());
-    const res = await app.inject({
-      method: 'POST',
-      url: '/api/v2/auth/login',
-      payload: { email: READER_EMAIL, password: STRONG },
+    const res = await request(app).post('/api/v2/auth/login', {
+      json: { email: READER_EMAIL, password: STRONG },
     });
     const token = (res.json() as { accessToken: string }).accessToken;
     assert.equal(await totalItems(app, token, '?roles=Analista'), 1);
@@ -105,10 +100,8 @@ describe('COLLABORATORS-HTTP-LIST-FILTERS-PARITY (P1c) — rota', () => {
 
   it('CA: ?yearOfContract=2025 -> 1', async () => {
     const { app, teardown } = await makeApp(seed());
-    const res = await app.inject({
-      method: 'POST',
-      url: '/api/v2/auth/login',
-      payload: { email: READER_EMAIL, password: STRONG },
+    const res = await request(app).post('/api/v2/auth/login', {
+      json: { email: READER_EMAIL, password: STRONG },
     });
     const token = (res.json() as { accessToken: string }).accessToken;
     assert.equal(await totalItems(app, token, '?yearOfContract=2025'), 1);

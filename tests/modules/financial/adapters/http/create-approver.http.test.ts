@@ -9,6 +9,7 @@ import {
   buildFinancialHttpDeps,
 } from '#src/modules/financial/public-api/http.ts';
 
+import { request } from '#tests/support/http-client.ts';
 const WRITER = 'fiscal-document:write,fiscal-document:read,fiscal-document:cancel';
 const TEST_USER_ID = '99999999-9999-4999-8999-999999999999';
 const APPROVER = 'a9a9a9a9-a9a9-4a9a-8a9a-a9a9a9a9a9a9';
@@ -76,37 +77,26 @@ after(async () => {
   await handle.teardown();
 });
 
-const bearer = (perms: string) => ({ authorization: `Bearer ${perms}` });
-
 const postDocument = (body: Record<string, unknown>) =>
-  handle.app.inject({
-    method: 'POST',
-    url: '/api/v2/financial/documents',
-    headers: bearer(WRITER),
-    payload: body,
-  });
+  request(handle.app).post('/api/v2/financial/documents', { token: WRITER, json: body });
 
 const getDocument = (id: string) =>
-  handle.app.inject({
-    method: 'GET',
-    url: `/api/v2/financial/documents/${id}`,
-    headers: bearer(WRITER),
-  });
+  request(handle.app).get(`/api/v2/financial/documents/${id}`, { token: WRITER });
 
 describe('FIN-CREATE-APPROVER — approverRef no create (#148)', () => {
   it('CA1: create com approverRef → GET ecoa approverRef', async () => {
     const createRes = await postDocument(baseBody({ approverRef: APPROVER }));
-    assert.equal(createRes.statusCode, 201, createRes.body);
+    assert.equal(createRes.status, 201, createRes.text);
     const docId = (createRes.json() as { id: string }).id;
 
     const getRes = await getDocument(docId);
-    assert.equal(getRes.statusCode, 200, getRes.body);
+    assert.equal(getRes.status, 200, getRes.text);
     assert.equal((getRes.json() as { approverRef: string | null }).approverRef, APPROVER);
   });
 
   it('CA2: create sem approverRef → null', async () => {
     const createRes = await postDocument(baseBody({ documentNumber: 'NFS-APPROVER-NULL' }));
-    assert.equal(createRes.statusCode, 201, createRes.body);
+    assert.equal(createRes.status, 201, createRes.text);
     const docId = (createRes.json() as { id: string }).id;
 
     const getRes = await getDocument(docId);
@@ -115,6 +105,6 @@ describe('FIN-CREATE-APPROVER — approverRef no create (#148)', () => {
 
   it('CA3: approverRef malformado → 400 na borda', async () => {
     const res = await postDocument(baseBody({ approverRef: 'not-a-uuid' }));
-    assert.equal(res.statusCode, 400, res.body);
+    assert.equal(res.status, 400, res.text);
   });
 });

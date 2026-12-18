@@ -9,6 +9,7 @@ import {
   usersHttpPlugin,
 } from '#src/modules/auth/public-api/http.ts';
 
+import { request } from '#tests/support/http-client.ts';
 type AppHandle = Awaited<ReturnType<typeof buildApp>>;
 
 const WRITE_LIMIT = 30;
@@ -56,8 +57,8 @@ describe('HTTP-SEC-HARDENING — F5 rate-limit nas rotas de escrita de users', (
     const body = { name: 'X', cpf: '52998224725', email: 'x@x.com', telephone: '15997133502' };
     let last = 0;
     for (let i = 0; i < WRITE_LIMIT + 1; i++) {
-      const res = await app.inject({ method: 'POST', url: '/api/v1/users', payload: body });
-      last = res.statusCode;
+      const res = await request(app).post('/api/v1/users', { json: body });
+      last = res.status;
     }
     assert.equal(last, 429);
   });

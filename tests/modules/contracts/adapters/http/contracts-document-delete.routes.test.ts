@@ -23,6 +23,7 @@ import {
 
 import { buildContract } from '../persistence/fixtures.ts';
 
+import { request } from '#tests/support/http-client.ts';
 const STRONG = 'Str0ng-Passphrase-2026!';
 const WRITER_EMAIL = 'writer@example.com';
 const PLAIN_EMAIL = 'plain@example.com';
@@ -98,24 +99,15 @@ const makeApp = async () => {
 type App = Awaited<ReturnType<typeof buildApp>>;
 
 const loginSeeded = async (app: App, email: string): Promise<string> => {
-  const res = await app.inject({
-    method: 'POST',
-    url: '/api/v2/auth/login',
-    payload: { email, password: STRONG },
-  });
+  const res = await request(app).post('/api/v2/auth/login', { json: { email, password: STRONG } });
   return (res.json() as { accessToken: string }).accessToken;
 };
 
 const registerAndLogin = async (app: App, email: string): Promise<string> => {
-  await app.inject({
-    method: 'POST',
-    url: '/api/v2/auth/register',
-    payload: { email, password: STRONG },
-  });
+  await request(app).post('/api/v2/auth/register', { json: { email, password: STRONG } });
   return loginSeeded(app, email);
 };
 
-const bearer = (t: string): Record<string, string> => ({ authorization: `Bearer ${t}` });
 const url = (c: string, d: string): string => `/api/v2/contracts/${c}/documents/${d}`;
 
 /** Lê o status do documento no detalhe enriquecido do contrato (prova da trilha preservada). */
@@ -125,11 +117,7 @@ const docStatusInDetail = async (
   contractId: string,
   documentId: string,
 ): Promise<string | undefined> => {
-  const res = await app.inject({
-    method: 'GET',
-    url: `/api/v2/contracts/${contractId}`,
-    headers: bearer(token),
-  });
+  const res = await request(app).get(`/api/v2/contracts/${contractId}`, { token });
   const body = res.json() as { documents: readonly { id: string; status: string }[] };
   return body.documents.find((d) => d.id === documentId)?.status;
 };
@@ -137,25 +125,21 @@ const docStatusInDetail = async (
 describe('CTR-HTTP-DOCUMENT-DELETE — DELETE /contracts/:id/documents/:documentId — auth', () => {
   it('sem token -> 401', async () => {
     const { app, teardown } = await makeApp();
-    const res = await app.inject({
-      method: 'DELETE',
-      url: url(ACTIVE_ID, DOC_TARGET_ID),
-      payload: { reason: 'documento enviado por engano' },
+    const res = await request(app).delete(url(ACTIVE_ID, DOC_TARGET_ID), {
+      json: { reason: 'documento enviado por engano' },
     });
-    assert.equal(res.statusCode, 401);
+    assert.equal(res.status, 401);
     await teardown();
   });
 
   it('token sem contract:write -> 403', async () => {
     const { app, teardown } = await makeApp();
     const token = await registerAndLogin(app, PLAIN_EMAIL);
-    const res = await app.inject({
-      method: 'DELETE',
-      url: url(ACTIVE_ID, DOC_TARGET_ID),
-      headers: bearer(token),
-      payload: { reason: 'documento enviado por engano' },
+    const res = await request(app).delete(url(ACTIVE_ID, DOC_TARGET_ID), {
+      token,
+      json: { reason: 'documento enviado por engano' },
     });
-    assert.equal(res.statusCode, 403);
+    assert.equal(res.status, 403);
     await teardown();
   });
 });
@@ -164,14 +148,12 @@ describe('CTR-HTTP-DOCUMENT-DELETE — sucesso (204 + LogicallyDeleted)', () => 
   it('CA1: reason válido -> 204 sem corpo', async () => {
     const { app, teardown } = await makeApp();
     const token = await loginSeeded(app, WRITER_EMAIL);
-    const res = await app.inject({
-      method: 'DELETE',
-      url: url(ACTIVE_ID, DOC_TARGET_ID),
-      headers: bearer(token),
-      payload: { reason: 'documento enviado por engano' },
+    const res = await request(app).delete(url(ACTIVE_ID, DOC_TARGET_ID), {
+      token,
+      json: { reason: 'documento enviado por engano' },
     });
-    assert.equal(res.statusCode, 204);
-    assert.equal(res.body, '');
+    assert.equal(res.status, 204);
+    assert.equal(res.text, '');
     await teardown();
   });
 
@@ -179,13 +161,11 @@ describe('CTR-HTTP-DOCUMENT-DELETE — sucesso (204 + LogicallyDeleted)', () => 
     const { app, teardown } = await makeApp();
     const token = await loginSeeded(app, WRITER_EMAIL);
     assert.equal(await docStatusInDetail(app, token, ACTIVE_ID, DOC_TARGET_ID), 'Active');
-    const res = await app.inject({
-      method: 'DELETE',
-      url: url(ACTIVE_ID, DOC_TARGET_ID),
-      headers: bearer(token),
-      payload: { reason: 'substituído por versão correta' },
+    const res = await request(app).delete(url(ACTIVE_ID, DOC_TARGET_ID), {
+      token,
+      json: { reason: 'substituído por versão correta' },
     });
-    assert.equal(res.statusCode, 204);
+    assert.equal(res.status, 204);
     assert.equal(await docStatusInDetail(app, token, ACTIVE_ID, DOC_TARGET_ID), 'LogicallyDeleted');
     await teardown();
   });
@@ -195,39 +175,30 @@ describe('CTR-HTTP-DOCUMENT-DELETE — reason inválido (400)', () => {
   it('CA2: reason vazio -> 400', async () => {
     const { app, teardown } = await makeApp();
     const token = await loginSeeded(app, WRITER_EMAIL);
-    const res = await app.inject({
-      method: 'DELETE',
-      url: url(ACTIVE_ID, DOC_TARGET_ID),
-      headers: bearer(token),
-      payload: { reason: '' },
+    const res = await request(app).delete(url(ACTIVE_ID, DOC_TARGET_ID), {
+      token,
+      json: { reason: '' },
     });
-    assert.equal(res.statusCode, 400);
+    assert.equal(res.status, 400);
     await teardown();
   });
 
   it('CA2: reason > 500 chars -> 400', async () => {
     const { app, teardown } = await makeApp();
     const token = await loginSeeded(app, WRITER_EMAIL);
-    const res = await app.inject({
-      method: 'DELETE',
-      url: url(ACTIVE_ID, DOC_TARGET_ID),
-      headers: bearer(token),
-      payload: { reason: 'x'.repeat(501) },
+    const res = await request(app).delete(url(ACTIVE_ID, DOC_TARGET_ID), {
+      token,
+      json: { reason: 'x'.repeat(501) },
     });
-    assert.equal(res.statusCode, 400);
+    assert.equal(res.status, 400);
     await teardown();
   });
 
   it('CA2: reason ausente -> 400', async () => {
     const { app, teardown } = await makeApp();
     const token = await loginSeeded(app, WRITER_EMAIL);
-    const res = await app.inject({
-      method: 'DELETE',
-      url: url(ACTIVE_ID, DOC_TARGET_ID),
-      headers: bearer(token),
-      payload: {},
-    });
-    assert.equal(res.statusCode, 400);
+    const res = await request(app).delete(url(ACTIVE_ID, DOC_TARGET_ID), { token, json: {} });
+    assert.equal(res.status, 400);
     await teardown();
   });
 });
@@ -236,46 +207,38 @@ describe('CTR-HTTP-DOCUMENT-DELETE — inexistente / já-excluído (404)', () =>
   it('CA3: documento inexistente -> 404', async () => {
     const { app, teardown } = await makeApp();
     const token = await loginSeeded(app, WRITER_EMAIL);
-    const res = await app.inject({
-      method: 'DELETE',
-      url: url(ACTIVE_ID, MISSING_DOC_ID),
-      headers: bearer(token),
-      payload: { reason: 'motivo qualquer' },
+    const res = await request(app).delete(url(ACTIVE_ID, MISSING_DOC_ID), {
+      token,
+      json: { reason: 'motivo qualquer' },
     });
-    assert.equal(res.statusCode, 404);
+    assert.equal(res.status, 404);
     await teardown();
   });
 
   it('CA3: documento em contrato inexistente -> 404', async () => {
     const { app, teardown } = await makeApp();
     const token = await loginSeeded(app, WRITER_EMAIL);
-    const res = await app.inject({
-      method: 'DELETE',
-      url: url(MISSING_CONTRACT_ID, MISSING_DOC_ID),
-      headers: bearer(token),
-      payload: { reason: 'motivo qualquer' },
+    const res = await request(app).delete(url(MISSING_CONTRACT_ID, MISSING_DOC_ID), {
+      token,
+      json: { reason: 'motivo qualquer' },
     });
-    assert.equal(res.statusCode, 404);
+    assert.equal(res.status, 404);
     await teardown();
   });
 
   it('CA3: segundo DELETE no mesmo documento (já-excluído) -> 404 (sem efeito)', async () => {
     const { app, teardown } = await makeApp();
     const token = await loginSeeded(app, WRITER_EMAIL);
-    const first = await app.inject({
-      method: 'DELETE',
-      url: url(ACTIVE_ID, DOC_TARGET_ID),
-      headers: bearer(token),
-      payload: { reason: 'primeira exclusão' },
+    const first = await request(app).delete(url(ACTIVE_ID, DOC_TARGET_ID), {
+      token,
+      json: { reason: 'primeira exclusão' },
     });
-    assert.equal(first.statusCode, 204);
-    const second = await app.inject({
-      method: 'DELETE',
-      url: url(ACTIVE_ID, DOC_TARGET_ID),
-      headers: bearer(token),
-      payload: { reason: 'segunda exclusão' },
+    assert.equal(first.status, 204);
+    const second = await request(app).delete(url(ACTIVE_ID, DOC_TARGET_ID), {
+      token,
+      json: { reason: 'segunda exclusão' },
     });
-    assert.equal(second.statusCode, 404);
+    assert.equal(second.status, 404);
     await teardown();
   });
 });
@@ -283,7 +246,7 @@ describe('CTR-HTTP-DOCUMENT-DELETE — inexistente / já-excluído (404)', () =>
 describe('CTR-HTTP-DOCUMENT-DELETE — OpenAPI', () => {
   it('CA6: /docs/json contém DELETE /contracts/{id}/documents/{documentId}', async () => {
     const { app, teardown } = await makeApp();
-    const res = await app.inject({ method: 'GET', url: '/docs/json' });
+    const res = await request(app).get('/docs/json');
     const doc = res.json() as { paths: Record<string, { delete?: unknown }> };
     const path = '/api/v2/contracts/{id}/documents/{documentId}';
     assert.ok(

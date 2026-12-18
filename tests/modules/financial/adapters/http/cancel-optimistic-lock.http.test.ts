@@ -10,6 +10,7 @@ import {
   buildFinancialHttpDeps,
 } from '#src/modules/financial/public-api/http.ts';
 
+import { request } from '#tests/support/http-client.ts';
 const WRITER = 'fiscal-document:write,fiscal-document:read,fiscal-document:cancel';
 
 const requireAuth: preHandlerAsyncHookHandler = async (req, reply) => {
@@ -68,35 +69,25 @@ after(async () => {
 });
 
 const create = async (): Promise<string> => {
-  const res = await handle.app.inject({
-    method: 'POST',
-    url: '/api/v2/financial/documents',
-    headers: { authorization: `Bearer ${WRITER}` },
-    payload: nfseBody(),
+  const res = await request(handle.app).post('/api/v2/financial/documents', {
+    token: WRITER,
+    json: nfseBody(),
   });
-  assert.equal(res.statusCode, 201, res.body);
+  assert.equal(res.status, 201, res.text);
   return (res.json() as { id: string }).id;
 };
 const patch = (id: string, version: number) =>
-  handle.app.inject({
-    method: 'PATCH',
-    url: `/api/v2/financial/documents/${id}`,
-    headers: { authorization: `Bearer ${WRITER}` },
-    payload: { version, grossValueCents: '200000' },
+  request(handle.app).patch(`/api/v2/financial/documents/${id}`, {
+    token: WRITER,
+    json: { version, grossValueCents: '200000' },
   });
 const del = (id: string, version: number | undefined) =>
-  handle.app.inject({
-    method: 'DELETE',
-    url: `/api/v2/financial/documents/${id}`,
-    headers: { authorization: `Bearer ${WRITER}` },
-    ...(version !== undefined ? { payload: { version } } : {}),
+  request(handle.app).delete(`/api/v2/financial/documents/${id}`, {
+    token: WRITER,
+    ...(version !== undefined ? { json: { version } } : {}),
   });
 const getDoc = (id: string) =>
-  handle.app.inject({
-    method: 'GET',
-    url: `/api/v2/financial/documents/${id}`,
-    headers: { authorization: `Bearer ${WRITER}` },
-  });
+  request(handle.app).get(`/api/v2/financial/documents/${id}`, { token: WRITER });
 
 interface ErrorBody {
   error: { code: string; message: string; requestId: string };
@@ -106,22 +97,22 @@ describe('FIN-CANCEL-OPTIMISTIC-LOCK — DELETE exige expectedVersion (#55)', ()
   it('CA3: DELETE sem version no body → 400', async () => {
     const id = await create();
     const res = await del(id, undefined);
-    assert.equal(res.statusCode, 400, res.body);
+    assert.equal(res.status, 400, res.text);
   });
 
   it('CA1: DELETE com version corrente (v0) → 204, documento removido', async () => {
     const id = await create();
     const res = await del(id, 0);
-    assert.equal(res.statusCode, 204, res.body);
-    assert.equal((await getDoc(id)).statusCode, 404);
+    assert.equal(res.status, 204, res.text);
+    assert.equal((await getDoc(id)).status, 404);
   });
 
   it('CA2: DELETE com version defasada → 409 conflict, documento permanece', async () => {
     const id = await create();
-    assert.equal((await patch(id, 0)).statusCode, 200);
+    assert.equal((await patch(id, 0)).status, 200);
     const stale = await del(id, 0);
-    assert.equal(stale.statusCode, 409, stale.body);
+    assert.equal(stale.status, 409, stale.text);
     assert.equal((stale.json() as ErrorBody).error.code, 'conflict');
-    assert.equal((await getDoc(id)).statusCode, 200);
+    assert.equal((await getDoc(id)).status, 200);
   });
 });

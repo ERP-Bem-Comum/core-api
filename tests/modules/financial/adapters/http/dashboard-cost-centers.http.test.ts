@@ -16,6 +16,7 @@ import type {
   DashboardCostCentersWindows,
 } from '#src/modules/financial/public-api/dashboard-cost-centers-projection.ts';
 
+import { request } from '#tests/support/http-client.ts';
 const READER = 'reference:read';
 const TEST_USER_ID = '99999999-9999-4999-8999-999999999999';
 
@@ -96,12 +97,10 @@ after(async () => {
 
 describe('financial/http — GET /dashboard/cost-centers (#241)', () => {
   it('reference:read → 200 com KPI + top + distribuição montados pelo assembler', async () => {
-    const res = await handle.app.inject({
-      method: 'GET',
-      url: '/api/v2/financial/dashboard/cost-centers',
-      headers: { authorization: `Bearer ${READER}` },
+    const res = await request(handle.app).get('/api/v2/financial/dashboard/cost-centers', {
+      token: READER,
     });
-    assert.equal(res.statusCode, 200, res.body);
+    assert.equal(res.status, 200, res.text);
     const body = res.json() as {
       totalExpenses: number;
       variation: { absoluteCents: number; percentage: { kind: string; percent?: number } };
@@ -129,11 +128,7 @@ describe('financial/http — GET /dashboard/cost-centers (#241)', () => {
   });
 
   it('handler passa as janelas M-1/M-2 corretas (comparisonWindows do clock fixo) ao reader', async () => {
-    await handle.app.inject({
-      method: 'GET',
-      url: '/api/v2/financial/dashboard/cost-centers',
-      headers: { authorization: `Bearer ${READER}` },
-    });
+    await request(handle.app).get('/api/v2/financial/dashboard/cost-centers', { token: READER });
     const w = handle.captured();
     assert.ok(w !== null, 'o reader deve ter recebido janelas');
     const iso = (d: Date): string => d.toISOString().slice(0, 10);
@@ -144,12 +139,10 @@ describe('financial/http — GET /dashboard/cost-centers (#241)', () => {
   });
 
   it('sem reference:read → 403', async () => {
-    const res = await handle.app.inject({
-      method: 'GET',
-      url: '/api/v2/financial/dashboard/cost-centers',
+    const res = await request(handle.app).get('/api/v2/financial/dashboard/cost-centers', {
       headers: { authorization: 'Bearer fiscal-document:read' },
     });
-    assert.equal(res.statusCode, 403, res.body);
+    assert.equal(res.status, 403, res.text);
   });
 
   it('sem despesas pagas → 200 com totais zerados, distribution vazia, topCostCenter null', async () => {
@@ -165,12 +158,10 @@ describe('financial/http — GET /dashboard/cost-centers (#241)', () => {
       routes: [financialHttpPlugin(base, { requireAuth, authorize })],
     });
     try {
-      const res = await app.inject({
-        method: 'GET',
-        url: '/api/v2/financial/dashboard/cost-centers',
-        headers: { authorization: `Bearer ${READER}` },
+      const res = await request(app).get('/api/v2/financial/dashboard/cost-centers', {
+        token: READER,
       });
-      assert.equal(res.statusCode, 200, res.body);
+      assert.equal(res.status, 200, res.text);
       assert.deepEqual(res.json(), {
         totalExpenses: 0,
         variation: { absoluteCents: 0, percentage: { kind: 'no-change' } },

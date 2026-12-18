@@ -13,6 +13,7 @@ import {
 } from '#src/modules/programs/public-api/http.ts';
 import { PROGRAM_PERMISSION } from '#src/modules/programs/public-api/permissions.ts';
 
+import { request } from '#tests/support/http-client.ts';
 const STRONG = 'Str0ng-Passphrase-2026!';
 const ADMIN_EMAIL = 'programs.admin@example.com';
 const WRITER_ONLY_EMAIL = 'programs.writeronly@example.com';
@@ -60,11 +61,7 @@ const makeApp = async () => {
 };
 
 const login = async (app: Awaited<ReturnType<typeof buildApp>>, email: string): Promise<string> => {
-  const res = await app.inject({
-    method: 'POST',
-    url: '/api/v2/auth/login',
-    payload: { email, password: STRONG },
-  });
+  const res = await request(app).post('/api/v2/auth/login', { json: { email, password: STRONG } });
   return (res.json() as { accessToken: string }).accessToken;
 };
 
@@ -72,11 +69,9 @@ const createOne = async (
   app: Awaited<ReturnType<typeof buildApp>>,
   token: string,
 ): Promise<string> => {
-  const res = await app.inject({
-    method: 'POST',
-    url: '/api/v1/programs',
-    headers: { authorization: `Bearer ${token}` },
-    payload: {
+  const res = await request(app).post('/api/v1/programs', {
+    token,
+    json: {
       name: 'Escola Para a Vida',
       sigla: 'EPV',
       director: null,
@@ -88,30 +83,18 @@ const createOne = async (
 };
 
 const deactivate = (app: Awaited<ReturnType<typeof buildApp>>, token: string, id: string) =>
-  app.inject({
-    method: 'POST',
-    url: `/api/v1/programs/${id}/deactivate`,
-    headers: { authorization: `Bearer ${token}` },
-    payload: {},
-  });
+  request(app).post(`/api/v1/programs/${id}/deactivate`, { token, json: {} });
 
 const reactivate = (app: Awaited<ReturnType<typeof buildApp>>, token: string, id: string) =>
-  app.inject({
-    method: 'POST',
-    url: `/api/v1/programs/${id}/reactivate`,
-    headers: { authorization: `Bearer ${token}` },
-    payload: {},
-  });
+  request(app).post(`/api/v1/programs/${id}/reactivate`, { token, json: {} });
 
 describe('PROGRAMS-HTTP-LIFECYCLE — deactivate', () => {
   it('CA: sem Authorization -> 401', async () => {
     const { app, teardown } = await makeApp();
-    const res = await app.inject({
-      method: 'POST',
-      url: `/api/v1/programs/${UUID_INEXISTENTE}/deactivate`,
-      payload: {},
+    const res = await request(app).post(`/api/v1/programs/${UUID_INEXISTENTE}/deactivate`, {
+      json: {},
     });
-    assert.equal(res.statusCode, 401);
+    assert.equal(res.status, 401);
     await teardown();
   });
 
@@ -119,14 +102,14 @@ describe('PROGRAMS-HTTP-LIFECYCLE — deactivate', () => {
     const { app, teardown } = await makeApp();
     const token = await login(app, WRITER_ONLY_EMAIL);
     const id = await createOne(app, token);
-    assert.equal((await deactivate(app, token, id)).statusCode, 403);
+    assert.equal((await deactivate(app, token, id)).status, 403);
     await teardown();
   });
 
   it('CA: id inexistente -> 404', async () => {
     const { app, teardown } = await makeApp();
     const token = await login(app, ADMIN_EMAIL);
-    assert.equal((await deactivate(app, token, UUID_INEXISTENTE)).statusCode, 404);
+    assert.equal((await deactivate(app, token, UUID_INEXISTENTE)).status, 404);
     await teardown();
   });
 
@@ -135,9 +118,9 @@ describe('PROGRAMS-HTTP-LIFECYCLE — deactivate', () => {
     const token = await login(app, ADMIN_EMAIL);
     const id = await createOne(app, token);
     const res = await deactivate(app, token, id);
-    assert.equal(res.statusCode, 200);
+    assert.equal(res.status, 200);
     assert.equal((res.json() as { status: string }).status, 'INATIVO');
-    assert.equal((await deactivate(app, token, id)).statusCode, 409);
+    assert.equal((await deactivate(app, token, id)).status, 409);
     await teardown();
   });
 });
@@ -149,16 +132,16 @@ describe('PROGRAMS-HTTP-LIFECYCLE — reactivate', () => {
     const id = await createOne(app, token);
     await deactivate(app, token, id);
     const res = await reactivate(app, token, id);
-    assert.equal(res.statusCode, 200);
+    assert.equal(res.status, 200);
     assert.equal((res.json() as { status: string }).status, 'ATIVO');
-    assert.equal((await reactivate(app, token, id)).statusCode, 409);
+    assert.equal((await reactivate(app, token, id)).status, 409);
     await teardown();
   });
 
   it('CA: id inexistente -> 404', async () => {
     const { app, teardown } = await makeApp();
     const token = await login(app, ADMIN_EMAIL);
-    assert.equal((await reactivate(app, token, UUID_INEXISTENTE)).statusCode, 404);
+    assert.equal((await reactivate(app, token, UUID_INEXISTENTE)).status, 404);
     await teardown();
   });
 });

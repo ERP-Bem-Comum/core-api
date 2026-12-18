@@ -1,6 +1,6 @@
 import { describe, it, before, after } from 'node:test';
 import { strict as assert } from 'node:assert';
-import type { preHandlerAsyncHookHandler, LightMyRequestResponse } from 'fastify';
+import type { preHandlerAsyncHookHandler } from 'fastify';
 
 import { ok } from '#src/shared/primitives/result.ts';
 import { buildApp } from '#src/shared/http/app.ts';
@@ -14,6 +14,7 @@ import type {
 import { COLLABORATOR_PERMISSION } from '#src/modules/partners/public-api/permissions.ts';
 import * as PermissionCatalog from '#src/modules/auth/domain/authorization/permission-catalog.ts';
 
+import { request, type HttpTestResponse } from '#tests/support/http-client.ts';
 const SENSITIVE = 'collaborator:read-sensitive';
 const READER = 'collaborator:read';
 const NO_PERM = 'reconciliation:read';
@@ -116,16 +117,16 @@ after(async () => {
   await handle.teardown();
 });
 
-const get = (url: string, perms: string): Promise<LightMyRequestResponse> =>
-  handle.app.inject({ method: 'GET', url, headers: { authorization: `Bearer ${perms}` } });
+const get = (url: string, perms: string): Promise<HttpTestResponse> =>
+  request(handle.app).get(url, { token: perms });
 
-const getDemographics = (perms: string): Promise<LightMyRequestResponse> =>
+const getDemographics = (perms: string): Promise<HttpTestResponse> =>
   get('/api/v2/reports/team/demographics', perms);
 
 describe('reports/http - GET /reports/team/demographics (REP-1 . demograficos)', () => {
   it('CA1: 200 com as 3 distribuicoes como CategoryCount[]', async () => {
     const res = await getDemographics(READER);
-    assert.equal(res.statusCode, 200, res.body);
+    assert.equal(res.status, 200, res.text);
 
     const body = res.json() as TeamDemographics;
     assert.equal(body.totalActive, 21);
@@ -170,7 +171,7 @@ describe('reports/http - GET /reports/team/demographics (REP-1 . demograficos)',
       }
     }
 
-    const raw = res.body;
+    const raw = res.text;
     for (const leak of ['dateOfBirth', 'birth', 'genderIdentity', 'idade', 'cpf', 'nome']) {
       assert.equal(raw.includes(leak), false, `vazou dado sensivel por pessoa: ${leak}`);
     }
@@ -179,17 +180,17 @@ describe('reports/http - GET /reports/team/demographics (REP-1 . demograficos)',
 
   it('CA7: sem permissao nenhuma -> 403', async () => {
     const res = await getDemographics(NO_PERM);
-    assert.equal(res.statusCode, 403, res.body);
+    assert.equal(res.status, 403, res.text);
   });
 
   it('CA7: collaborator:read abre o relatorio demografico -> 200 (mesmo gate da tabela)', async () => {
     const res = await getDemographics(READER);
-    assert.equal(res.statusCode, 200, res.body);
+    assert.equal(res.status, 200, res.text);
   });
 
   it('CA7: read-sensitive SOZINHO nao abre — o gate e read, e permissao nao e hierarquica', async () => {
     const res = await getDemographics(SENSITIVE);
-    assert.equal(res.statusCode, 403, res.body);
+    assert.equal(res.status, 403, res.text);
   });
 
   it('CA7: a permissao existe no catalogo do partners e no catalogo RBAC do auth', () => {
@@ -204,7 +205,7 @@ describe('reports/http - GET /reports/team/demographics (REP-1 . demograficos)',
 describe('reports/http - CA9 regressao zero em GET /reports/team (#238)', () => {
   it('CA9: a projecao do #238 segue inalterada sob collaborator:read (agora com as 4 colunas novas)', async () => {
     const res = await get('/api/v2/reports/team', READER);
-    assert.equal(res.statusCode, 200, res.body);
+    assert.equal(res.status, 200, res.text);
 
     const body = res.json() as { team: TeamMember[] };
     assert.equal(body.team.length, 1);
@@ -230,6 +231,6 @@ describe('reports/http - CA9 regressao zero em GET /reports/team (#238)', () => 
 
   it('CA9: /reports/team NAO passa a exigir a permissao nova', async () => {
     const res = await get('/api/v2/reports/team', READER);
-    assert.equal(res.statusCode, 200, res.body);
+    assert.equal(res.status, 200, res.text);
   });
 });

@@ -1,3 +1,5 @@
+import { AUTHORIZATION_MODES } from '#src/shared/runtime/authorization-mode-config.ts';
+
 /** O que uma variável de ambiente é, onde entra e com que valor se parece. */
 export type EnvDoc = Readonly<{
   /** O que a variável controla, em uma frase — e a consequência de errá-la, quando é cara. */
@@ -8,6 +10,8 @@ export type EnvDoc = Readonly<{
   example: string;
   /** O default concreto do código, quando existe. */
   defaultValue?: string;
+  /** Os únicos valores que o código aceita, quando a variável é uma escolha fechada. */
+  allowedValues?: readonly string[];
   /**
    * Por que nenhuma unidade do manifesto declara esta variável.
    *
@@ -225,10 +229,10 @@ export const ENV_CATALOG: Readonly<Record<string, EnvDoc>> = {
 
   AUTH_RBAC_MODE: {
     description:
-      '`enforced` ou `bypass`. ⚠️ Hoje NÃO é lida: o modo está fixado em `bypass` por código (`server.ts`, duas linhas marcadas `← religar`), e sob bypass todo autenticado aprova qualquer valor. Religar é a #634; o boot emite banner quando esta variável e o modo fixo divergem.',
-    readBy: 'modules/auth/adapters/http/rbac-mode.ts',
+      'Modo de autorização do processo, sem default: ausente ou fora da lista, a borda não sobe. `enforced` aplica o RBAC por permissão; `bypass` o desliga e todo usuário autenticado vira super-usuário, inclusive para dado sensível e para aprovar pagamento (quem tem papel aprovador com teto continua limitado por ele; quem não tem papel aprovador não tem teto). A autenticação segue ativa nos dois. O boot imprime um banner enquanto o bypass estiver ligado.',
+    readBy: 'shared/runtime/authorization-mode-config.ts',
     example: 'enforced',
-    defaultValue: 'enforced',
+    allowedValues: AUTHORIZATION_MODES,
   },
   AUTH_JWT_PRIVATE_KEY: {
     description:

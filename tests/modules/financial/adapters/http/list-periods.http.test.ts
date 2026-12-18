@@ -9,6 +9,7 @@ import {
   buildFinancialHttpDeps,
 } from '#src/modules/financial/public-api/http.ts';
 
+import { request } from '#tests/support/http-client.ts';
 const READER = 'reconciliation:read';
 const TEST_USER_ID = '99999999-9999-4999-8999-999999999999';
 const ACC = '11111111-1111-4111-8111-111111111111';
@@ -59,21 +60,19 @@ after(async () => {
 
 describe('financial/http — listar períodos de conciliação (#173)', () => {
   it('conta sem períodos → 200 com lista vazia', async () => {
-    const res = await handle.app.inject({
-      method: 'GET',
-      url: `/api/v2/financial/reconciliation-periods?debitAccountRef=${ACC}`,
-      headers: { authorization: `Bearer ${READER}` },
-    });
-    assert.equal(res.statusCode, 200, res.body);
+    const res = await request(handle.app).get(
+      `/api/v2/financial/reconciliation-periods?debitAccountRef=${ACC}`,
+      { token: READER },
+    );
+    assert.equal(res.status, 200, res.text);
     assert.deepEqual(res.json(), []);
   });
 
   it('sem permissão reconciliation:read → 403', async () => {
-    const res = await handle.app.inject({
-      method: 'GET',
-      url: `/api/v2/financial/reconciliation-periods?debitAccountRef=${ACC}`,
-      headers: { authorization: 'Bearer fiscal-document:read' },
-    });
-    assert.equal(res.statusCode, 403, res.body);
+    const res = await request(handle.app).get(
+      `/api/v2/financial/reconciliation-periods?debitAccountRef=${ACC}`,
+      { headers: { authorization: 'Bearer fiscal-document:read' } },
+    );
+    assert.equal(res.status, 403, res.text);
   });
 });

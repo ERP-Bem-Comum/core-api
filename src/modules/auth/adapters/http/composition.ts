@@ -71,6 +71,8 @@ import type { UserQuery } from '../../application/ports/user-query.ts';
 import type { Clock } from '#src/shared/ports/clock.ts';
 
 import type { FastifyRequest, preHandlerAsyncHookHandler } from 'fastify';
+import type { HttpGuards } from '#src/shared/http/auth-guards.ts';
+import { toFastifyGuards } from '#src/shared/http/fastify-guards.ts';
 import * as Email from '../../domain/identity/email.ts';
 import * as Password from '../../domain/credential/password-policy.ts';
 import * as UserId from '../../domain/identity/user-id.ts';
@@ -78,8 +80,8 @@ import * as RoleId from '../../domain/authorization/role-id.ts';
 import * as Permission from '../../domain/authorization/permission.ts';
 import * as Role from '../../domain/authorization/role.ts';
 import * as User from '../../domain/identity/user/user.ts';
-import { makeAuthorize, makeHasPermission } from './auth-hook.ts';
-import type { RbacMode } from './rbac-mode.ts';
+import { makeHttpGuards } from './auth-hook.ts';
+import { type AuthAuthorization, rbacAuthorization } from './authorization.ts';
 
 export type AuthDriver = 'memory' | 'mysql';
 
@@ -114,8 +116,8 @@ export type AuthCompositionConfig = Readonly<{
   activationBaseUrl?: string;
   /** TTL do token de ativação em segundos (spec 005 US3). */
   inviteTtlSeconds?: number;
-  /** Modo do RBAC. */
-  rbacMode?: RbacMode;
+  /** Autorização escolhida pelo composition root; sem ela, RBAC. */
+  authorization?: AuthAuthorization;
   /** Par ES256 já resolvido do ambiente pelo composition root. */
   jwtKeys?: AuthJwtKeys;
 }>;
@@ -147,6 +149,8 @@ export type AuthHttpDeps = Readonly<{
   revokeAllSessionsForUser: ReturnType<typeof revokeAllSessionsForUser>;
   /** Verificador de access JWT — consumido pelo preHandler `requireAuth`. */
   verifyAccessToken: TokenIssuer['verifyAccessToken'];
+  /** Autenticação e autorização que os plugins dos módulos recebem. */
+  guards: HttpGuards;
   /** Fábrica de preHandler RBAC. */
   authorize: (permissionName: string) => preHandlerAsyncHookHandler;
   /**
@@ -356,7 +360,8 @@ export const buildAuthHttpDeps = async (config: AuthCompositionConfig): Promise<
   const issuer = config.issuer ?? DEFAULT_ISSUER;
   const accessTtlSeconds = config.accessTtlSeconds ?? DEFAULT_ACCESS_TTL;
   const refreshTtlSeconds = config.refreshTtlSeconds ?? DEFAULT_REFRESH_TTL;
-  const rbacMode: RbacMode = config.rbacMode ?? 'enforced';
+  const authorization = config.authorization ?? rbacAuthorization;
+  const authorizationPolicy = authorization.policy;
 
   const stores = await buildStores(config);
   const keys = await resolveKeys(config.jwtKeys);
@@ -391,6 +396,14 @@ export const buildAuthHttpDeps = async (config: AuthCompositionConfig): Promise<
     });
   }
 
+  const guards = authorization.guards(
+    makeHttpGuards({
+      verifyAccessToken: tokenIssuer.verifyAccessToken,
+      userReader: stores.userReader,
+    }),
+  );
+  const guardHooks = toFastifyGuards(guards);
+
   return {
     registerUser: registerUser({
       userReader: stores.userReader,
@@ -423,7 +436,10 @@ export const buildAuthHttpDeps = async (config: AuthCompositionConfig): Promise<
       refreshTokenRepo: stores.refreshTokenRepo,
       clock,
     }),
-    listUserPermissions: listUserPermissions({ userReader: stores.userReader, rbacMode }),
+    listUserPermissions: listUserPermissions({
+      userReader: stores.userReader,
+      authorizationPolicy,
+    }),
     getUserPermissions: getUserPermissions({ userReader: stores.userReader }),
     listPermissionCatalog: listPermissionCatalog(),
     listRoles: listRoles({ roleRepository: stores.roleRepo }),
@@ -435,14 +451,14 @@ export const buildAuthHttpDeps = async (config: AuthCompositionConfig): Promise<
       userRepo: stores.userRepo,
       roleRepo: stores.roleRepo,
       clock,
-      rbacMode,
+      authorizationPolicy,
     }),
     revokeRole: revokeRole({
       userReader: stores.userReader,
       userRepo: stores.userRepo,
       roleRepo: stores.roleRepo,
       clock,
-      rbacMode,
+      authorizationPolicy,
     }),
     changePassword: changePassword({
       userReader: stores.userReader,
@@ -485,14 +501,14 @@ export const buildAuthHttpDeps = async (config: AuthCompositionConfig): Promise<
       unusablePasswordHash: dummyPasswordHash,
       inviteTtlSeconds,
       activationBaseUrl,
-      rbacMode,
+      authorizationPolicy,
     }),
     updateUserProfile: updateUserProfile({
       userReader: stores.userReader,
       userRepo: stores.userRepo,
       roleRepo: stores.roleRepo,
       clock,
-      rbacMode,
+      authorizationPolicy,
     }),
     activateUser: activateUser({
       userReader: stores.userReader,
@@ -522,18 +538,9 @@ export const buildAuthHttpDeps = async (config: AuthCompositionConfig): Promise<
     }),
     verifyAccessToken: tokenIssuer.verifyAccessToken,
     sensitiveRateLimit: config.sensitiveRateLimit ?? DEFAULT_SENSITIVE_RATE_LIMIT,
-    authorize: (permissionName: string): preHandlerAsyncHookHandler => {
-      const parsed = Permission.parse(permissionName);
-      if (!parsed.ok) {
-        throw new Error(`auth-composition: permission invalida no wiring (${permissionName})`);
-      }
-      if (rbacMode === 'bypass') return async () => undefined;
-      return makeAuthorize(stores.userReader)(parsed.value);
-    },
-    hasPermission:
-      rbacMode === 'bypass'
-        ? async (): Promise<boolean> => true
-        : makeHasPermission(stores.userReader),
+    guards,
+    authorize: guardHooks.authorize,
+    hasPermission: guardHooks.hasPermission,
     shutdown: async () => {
       await stores.shutdown();
     },

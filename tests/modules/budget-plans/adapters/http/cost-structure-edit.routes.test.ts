@@ -13,6 +13,7 @@ import {
 } from '#src/modules/budget-plans/public-api/http.ts';
 import { BUDGET_PLAN_PERMISSION } from '#src/modules/budget-plans/public-api/permissions.ts';
 
+import { request } from '#tests/support/http-client.ts';
 const STRONG = 'Str0ng-Passphrase-2026!';
 const WRITER_EMAIL = 'cost.edit.writer@example.com';
 const PROGRAM_ETI_REF = '11111111-1111-4111-8111-111111111111';
@@ -80,52 +81,42 @@ const makeApp = async () => {
 type App = Awaited<ReturnType<typeof buildApp>>;
 
 const login = async (app: App): Promise<string> => {
-  const res = await app.inject({
-    method: 'POST',
-    url: '/api/v2/auth/login',
-    payload: { email: WRITER_EMAIL, password: STRONG },
+  const res = await request(app).post('/api/v2/auth/login', {
+    json: { email: WRITER_EMAIL, password: STRONG },
   });
   return (res.json() as { accessToken: string }).accessToken;
 };
 
 const createPlan = async (app: App, token: string): Promise<string> => {
-  const res = await app.inject({
-    method: 'POST',
-    url: '/api/v2/budget-plans',
-    headers: { authorization: `Bearer ${token}` },
-    payload: { year: 2026, programRef: PROGRAM_ETI_REF },
+  const res = await request(app).post('/api/v2/budget-plans', {
+    token,
+    json: { year: 2026, programRef: PROGRAM_ETI_REF },
   });
-  assert.equal(res.statusCode, 201, res.body);
+  assert.equal(res.status, 201, res.text);
   return (res.json() as { id: string }).id;
 };
 
 const seedTree = async (app: App, token: string, planId: string) => {
   const h = { authorization: `Bearer ${token}` };
-  const cc = await app.inject({
-    method: 'POST',
-    url: `/api/v2/budget-plans/${planId}/cost-structure/cost-centers`,
+  const cc = await request(app).post(`/api/v2/budget-plans/${planId}/cost-structure/cost-centers`, {
     headers: h,
-    payload: { name: 'Operacional', direction: 'A PAGAR' },
+    json: { name: 'Operacional', direction: 'A PAGAR' },
   });
-  assert.equal(cc.statusCode, 201, cc.body);
+  assert.equal(cc.status, 201, cc.text);
   const ccId = (cc.json() as Tree).costCenters[0]!.id;
 
-  const cat = await app.inject({
-    method: 'POST',
-    url: `/api/v2/budget-plans/${planId}/cost-structure/categories`,
+  const cat = await request(app).post(`/api/v2/budget-plans/${planId}/cost-structure/categories`, {
     headers: h,
-    payload: { costCenterId: ccId, name: 'Pessoal' },
+    json: { costCenterId: ccId, name: 'Pessoal' },
   });
-  assert.equal(cat.statusCode, 201, cat.body);
+  assert.equal(cat.status, 201, cat.text);
   const catId = (cat.json() as Tree).costCenters[0]!.categories[0]!.id;
 
-  const sub = await app.inject({
-    method: 'POST',
-    url: `/api/v2/budget-plans/${planId}/cost-structure/subcategories`,
-    headers: h,
-    payload: { categoryId: catId, name: 'Salários', launchType: 'DESPESAS_PESSOAIS' },
-  });
-  assert.equal(sub.statusCode, 201, sub.body);
+  const sub = await request(app).post(
+    `/api/v2/budget-plans/${planId}/cost-structure/subcategories`,
+    { headers: h, json: { categoryId: catId, name: 'Salários', launchType: 'DESPESAS_PESSOAIS' } },
+  );
+  assert.equal(sub.status, 201, sub.text);
   const subId = (sub.json() as Tree).costCenters[0]!.categories[0]!.subcategories[0]!.id;
 
   return { ccId, catId, subId };
@@ -139,20 +130,14 @@ const patch = (
   nodeId: string,
   payload: Readonly<{ name?: string; active?: boolean }>,
 ) =>
-  app.inject({
-    method: 'PATCH',
-    url: `/api/v2/budget-plans/${planId}/cost-structure/${level}/${nodeId}`,
-    headers: { authorization: `Bearer ${token}` },
-    payload,
+  request(app).patch(`/api/v2/budget-plans/${planId}/cost-structure/${level}/${nodeId}`, {
+    token,
+    json: payload,
   });
 
 const getTree = async (app: App, token: string, planId: string): Promise<Tree> => {
-  const res = await app.inject({
-    method: 'GET',
-    url: `/api/v2/budget-plans/${planId}/cost-structure`,
-    headers: { authorization: `Bearer ${token}` },
-  });
-  assert.equal(res.statusCode, 200, res.body);
+  const res = await request(app).get(`/api/v2/budget-plans/${planId}/cost-structure`, { token });
+  assert.equal(res.status, 200, res.text);
   return res.json() as Tree;
 };
 
@@ -165,15 +150,15 @@ describe('PATCH cost-structure — renomear (#454 gap 3, CA1)', () => {
       const { ccId, catId, subId } = await seedTree(app, token, planId);
 
       assert.equal(
-        (await patch(app, token, planId, 'cost-centers', ccId, { name: 'Admin' })).statusCode,
+        (await patch(app, token, planId, 'cost-centers', ccId, { name: 'Admin' })).status,
         200,
       );
       assert.equal(
-        (await patch(app, token, planId, 'categories', catId, { name: 'Folha' })).statusCode,
+        (await patch(app, token, planId, 'categories', catId, { name: 'Folha' })).status,
         200,
       );
       assert.equal(
-        (await patch(app, token, planId, 'subcategories', subId, { name: 'Base' })).statusCode,
+        (await patch(app, token, planId, 'subcategories', subId, { name: 'Base' })).status,
         200,
       );
 
@@ -194,7 +179,7 @@ describe('PATCH cost-structure — renomear (#454 gap 3, CA1)', () => {
       const planId = await createPlan(app, token);
       const { ccId } = await seedTree(app, token, planId);
       const res = await patch(app, token, planId, 'cost-centers', ccId, { name: '   ' });
-      assert.equal(res.statusCode, 400, res.body);
+      assert.equal(res.status, 400, res.text);
     } finally {
       await teardown();
     }
@@ -210,7 +195,7 @@ describe('PATCH cost-structure — desativar (#454 gap 3, CA2/CA3/CA4)', () => {
       const { subId } = await seedTree(app, token, planId);
 
       assert.equal(
-        (await patch(app, token, planId, 'subcategories', subId, { active: false })).statusCode,
+        (await patch(app, token, planId, 'subcategories', subId, { active: false })).status,
         200,
       );
 
@@ -231,7 +216,7 @@ describe('PATCH cost-structure — desativar (#454 gap 3, CA2/CA3/CA4)', () => {
       const { ccId } = await seedTree(app, token, planId);
 
       assert.equal(
-        (await patch(app, token, planId, 'cost-centers', ccId, { active: false })).statusCode,
+        (await patch(app, token, planId, 'cost-centers', ccId, { active: false })).status,
         200,
       );
 
@@ -279,7 +264,7 @@ describe('PATCH cost-structure — desativar (#454 gap 3, CA2/CA3/CA4)', () => {
         name: 'Folha',
         active: false,
       });
-      assert.equal(res.statusCode, 200, res.body);
+      assert.equal(res.status, 200, res.text);
 
       const cat = (await getTree(app, token, planId)).costCenters[0]!.categories[0]!;
       assert.equal(cat.name, 'Folha');
@@ -298,7 +283,7 @@ describe('PATCH cost-structure — erros (#454 gap 3, CA5/CA6/CA7)', () => {
       const res = await patch(app, token, APROVADO_PLAN_ID, 'cost-centers', UUID_ORFAO, {
         name: 'X',
       });
-      assert.equal(res.statusCode, 409, res.body);
+      assert.equal(res.status, 409, res.text);
     } finally {
       await teardown();
     }
@@ -311,9 +296,9 @@ describe('PATCH cost-structure — erros (#454 gap 3, CA5/CA6/CA7)', () => {
       const planId = await createPlan(app, token);
       await seedTree(app, token, planId);
       const res = await patch(app, token, planId, 'cost-centers', UUID_ORFAO, { name: 'X' });
-      assert.equal(res.statusCode, 404, res.body);
+      assert.equal(res.status, 404, res.text);
       const body = res.json() as { error?: { code?: string } };
-      assert.equal(body.error?.code, 'cost-node-not-found', res.body);
+      assert.equal(body.error?.code, 'cost-node-not-found', res.text);
     } finally {
       await teardown();
     }
@@ -326,18 +311,16 @@ describe('PATCH cost-structure — erros (#454 gap 3, CA5/CA6/CA7)', () => {
       const planA = await createPlan(app, token);
       const { ccId } = await seedTree(app, token, planA);
 
-      const resB = await app.inject({
-        method: 'POST',
-        url: '/api/v2/budget-plans',
-        headers: { authorization: `Bearer ${token}` },
-        payload: { year: 2027, programRef: PROGRAM_ETI_REF },
+      const resB = await request(app).post('/api/v2/budget-plans', {
+        token,
+        json: { year: 2027, programRef: PROGRAM_ETI_REF },
       });
       const planB = (resB.json() as { id: string }).id;
 
       const res = await patch(app, token, planB, 'cost-centers', ccId, { name: 'Invadido' });
-      assert.equal(res.statusCode, 404, res.body);
+      assert.equal(res.status, 404, res.text);
       const body = res.json() as { error?: { code?: string } };
-      assert.equal(body.error?.code, 'cost-node-not-found', res.body);
+      assert.equal(body.error?.code, 'cost-node-not-found', res.text);
 
       const treeA = await getTree(app, token, planA);
       assert.equal(treeA.costCenters[0]!.name, 'Operacional', 'a árvore do A não foi tocada');
@@ -353,7 +336,7 @@ describe('PATCH cost-structure — erros (#454 gap 3, CA5/CA6/CA7)', () => {
       const planId = await createPlan(app, token);
       const { ccId } = await seedTree(app, token, planId);
       const res = await patch(app, token, planId, 'cost-centers', ccId, {});
-      assert.equal(res.statusCode, 400, res.body);
+      assert.equal(res.status, 400, res.text);
     } finally {
       await teardown();
     }
@@ -362,12 +345,11 @@ describe('PATCH cost-structure — erros (#454 gap 3, CA5/CA6/CA7)', () => {
   it('sem token → 401', async () => {
     const { app, teardown } = await makeApp();
     try {
-      const res = await app.inject({
-        method: 'PATCH',
-        url: `/api/v2/budget-plans/${UUID_ORFAO}/cost-structure/cost-centers/${UUID_ORFAO}`,
-        payload: { name: 'X' },
-      });
-      assert.equal(res.statusCode, 401, res.body);
+      const res = await request(app).patch(
+        `/api/v2/budget-plans/${UUID_ORFAO}/cost-structure/cost-centers/${UUID_ORFAO}`,
+        { json: { name: 'X' } },
+      );
+      assert.equal(res.status, 401, res.text);
     } finally {
       await teardown();
     }

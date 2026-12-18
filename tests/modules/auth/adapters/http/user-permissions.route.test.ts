@@ -9,6 +9,7 @@ import {
   rolesHttpPlugin,
 } from '#src/modules/auth/public-api/http.ts';
 
+import { request } from '#tests/support/http-client.ts';
 const STRONG = 'Str0ng-Passphrase-2026!';
 const ADMIN = 'admin.perms@example.com';
 const NOPERM = 'noperm.perms@example.com';
@@ -55,12 +56,8 @@ const makeApp = async (): Promise<{ app: AppHandle; teardown: () => Promise<void
 };
 
 const login = async (app: AppHandle, email: string): Promise<string> => {
-  const res = await app.inject({
-    method: 'POST',
-    url: '/api/v2/auth/login',
-    payload: { email, password: STRONG },
-  });
-  assert.equal(res.statusCode, 200);
+  const res = await request(app).post('/api/v2/auth/login', { json: { email, password: STRONG } });
+  assert.equal(res.status, 200);
   return (res.json() as { accessToken: string }).accessToken;
 };
 
@@ -73,12 +70,8 @@ describe('AUTH-GET-USER-PERMISSIONS — GET /api/v1/users/:id/permissions', () =
   before(async () => {
     ({ app, teardown } = await makeApp());
     adminToken = await login(app, ADMIN);
-    const me = await app.inject({
-      method: 'GET',
-      url: '/api/v2/auth/me',
-      headers: { authorization: `Bearer ${adminToken}` },
-    });
-    assert.equal(me.statusCode, 200);
+    const me = await request(app).get('/api/v2/auth/me', { token: adminToken });
+    assert.equal(me.status, 200);
     targetId = (me.json() as { userId: string }).userId;
   });
 
@@ -87,41 +80,31 @@ describe('AUTH-GET-USER-PERMISSIONS — GET /api/v1/users/:id/permissions', () =
   });
 
   it('401 sem token', async () => {
-    const res = await app.inject({
-      method: 'GET',
-      url: `/api/v1/users/${targetId}/permissions`,
-    });
-    assert.equal(res.statusCode, 401);
+    const res = await request(app).get(`/api/v1/users/${targetId}/permissions`);
+    assert.equal(res.status, 401);
   });
 
   it('403 sem permissao role:read', async () => {
     const token = await login(app, NOPERM);
-    const res = await app.inject({
-      method: 'GET',
-      url: `/api/v1/users/${targetId}/permissions`,
-      headers: { authorization: `Bearer ${token}` },
-    });
-    assert.equal(res.statusCode, 403);
+    const res = await request(app).get(`/api/v1/users/${targetId}/permissions`, { token });
+    assert.equal(res.status, 403);
   });
 
   it('200 com { permissions: [...] }', async () => {
-    const res = await app.inject({
-      method: 'GET',
-      url: `/api/v1/users/${targetId}/permissions`,
-      headers: { authorization: `Bearer ${adminToken}` },
+    const res = await request(app).get(`/api/v1/users/${targetId}/permissions`, {
+      token: adminToken,
     });
-    assert.equal(res.statusCode, 200);
+    assert.equal(res.status, 200);
     const body = res.json() as { permissions: string[] };
     assert.ok(Array.isArray(body.permissions));
     assert.ok(body.permissions.includes('role:read'));
   });
 
   it('404 usuario inexistente (valido)', async () => {
-    const res = await app.inject({
-      method: 'GET',
-      url: '/api/v1/users/00000000-0000-4000-8000-000000000000/permissions',
-      headers: { authorization: `Bearer ${adminToken}` },
-    });
-    assert.equal(res.statusCode, 404);
+    const res = await request(app).get(
+      '/api/v1/users/00000000-0000-4000-8000-000000000000/permissions',
+      { token: adminToken },
+    );
+    assert.equal(res.status, 404);
   });
 });

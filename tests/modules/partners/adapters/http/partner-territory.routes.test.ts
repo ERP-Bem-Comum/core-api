@@ -13,6 +13,7 @@ import {
 } from '#src/modules/partners/public-api/http.ts';
 import { GEOGRAPHY_PERMISSION } from '#src/modules/partners/public-api/permissions.ts';
 
+import { request } from '#tests/support/http-client.ts';
 const STRONG = 'Str0ng-Passphrase-2026!';
 const READER_EMAIL = 'geo.leitor@example.com';
 const WRITER_EMAIL = 'geo.escritor@example.com';
@@ -62,11 +63,7 @@ const makeApp = async () => {
 };
 
 const login = async (app: Awaited<ReturnType<typeof buildApp>>, email: string): Promise<string> => {
-  const res = await app.inject({
-    method: 'POST',
-    url: '/api/v2/auth/login',
-    payload: { email, password: STRONG },
-  });
+  const res = await request(app).post('/api/v2/auth/login', { json: { email, password: STRONG } });
   return (res.json() as { accessToken: string }).accessToken;
 };
 
@@ -74,19 +71,15 @@ const registerAndLogin = async (
   app: Awaited<ReturnType<typeof buildApp>>,
   email: string,
 ): Promise<string> => {
-  await app.inject({
-    method: 'POST',
-    url: '/api/v2/auth/register',
-    payload: { email, password: STRONG },
-  });
+  await request(app).post('/api/v2/auth/register', { json: { email, password: STRONG } });
   return login(app, email);
 };
 
 describe('CT-101: GET /api/v1/partner-states sem auth → 401', () => {
   it('retorna 401 sem Authorization', async () => {
     const { app, teardown } = await makeApp();
-    const res = await app.inject({ method: 'GET', url: '/api/v1/partner-states' });
-    assert.equal(res.statusCode, 401);
+    const res = await request(app).get('/api/v1/partner-states');
+    assert.equal(res.status, 401);
     await teardown();
   });
 });
@@ -95,12 +88,8 @@ describe('CT-102: GET /api/v1/partner-states sem geography:read → 403', () => 
   it('autenticado sem permissão retorna 403', async () => {
     const { app, teardown } = await makeApp();
     const token = await registerAndLogin(app, NOPERM_EMAIL);
-    const res = await app.inject({
-      method: 'GET',
-      url: '/api/v1/partner-states',
-      headers: { authorization: `Bearer ${token}` },
-    });
-    assert.equal(res.statusCode, 403);
+    const res = await request(app).get('/api/v1/partner-states', { token });
+    assert.equal(res.status, 403);
     await teardown();
   });
 });
@@ -109,12 +98,8 @@ describe('CT-103: GET /api/v1/partner-states → 200 com 27 UFs', () => {
   it('retorna array com 27 UFs, todas isPartner: false no store vazio', async () => {
     const { app, teardown } = await makeApp();
     const token = await login(app, READER_EMAIL);
-    const res = await app.inject({
-      method: 'GET',
-      url: '/api/v1/partner-states',
-      headers: { authorization: `Bearer ${token}` },
-    });
-    assert.equal(res.statusCode, 200);
+    const res = await request(app).get('/api/v1/partner-states', { token });
+    assert.equal(res.status, 200);
     const body = res.json() as { uf: string; isPartner: boolean }[];
     assert.equal(body.length, 27);
     assert.ok(body.every((s) => !s.isPartner));
@@ -130,22 +115,14 @@ describe('CT-104: POST /partner-states/:uf ativa parceria → 200; GET reflete i
     const writerToken = await login(app, WRITER_EMAIL);
     const readerToken = await login(app, READER_EMAIL);
 
-    const postRes = await app.inject({
-      method: 'POST',
-      url: '/api/v1/partner-states/SP',
-      headers: { authorization: `Bearer ${writerToken}` },
-    });
-    assert.equal(postRes.statusCode, 200);
+    const postRes = await request(app).post('/api/v1/partner-states/SP', { token: writerToken });
+    assert.equal(postRes.status, 200);
     const toggleBody = postRes.json() as { uf: string; isPartner: boolean };
     assert.equal(toggleBody.uf, 'SP');
     assert.equal(toggleBody.isPartner, true);
 
-    const getRes = await app.inject({
-      method: 'GET',
-      url: '/api/v1/partner-states',
-      headers: { authorization: `Bearer ${readerToken}` },
-    });
-    assert.equal(getRes.statusCode, 200);
+    const getRes = await request(app).get('/api/v1/partner-states', { token: readerToken });
+    assert.equal(getRes.status, 200);
     const body = getRes.json() as { uf: string; isPartner: boolean }[];
     const sp = body.find((s) => s.uf === 'SP');
     assert.ok(sp !== undefined);
@@ -157,12 +134,8 @@ describe('CT-104: POST /partner-states/:uf ativa parceria → 200; GET reflete i
   it('POST :uf sem geography:write → 403', async () => {
     const { app, teardown } = await makeApp();
     const readerToken = await login(app, READER_EMAIL);
-    const res = await app.inject({
-      method: 'POST',
-      url: '/api/v1/partner-states/SP',
-      headers: { authorization: `Bearer ${readerToken}` },
-    });
-    assert.equal(res.statusCode, 403);
+    const res = await request(app).post('/api/v1/partner-states/SP', { token: readerToken });
+    assert.equal(res.status, 403);
     await teardown();
   });
 });
@@ -174,20 +147,12 @@ describe('CT-105: DELETE /partner-states/:uf desativa → 200; GET reflete isPar
     const readerToken = await login(app, READER_EMAIL);
     const hdr = { authorization: `Bearer ${writerToken}` };
 
-    await app.inject({ method: 'POST', url: '/api/v1/partner-states/SP', headers: hdr });
+    await request(app).post('/api/v1/partner-states/SP', { headers: hdr });
 
-    const delRes = await app.inject({
-      method: 'DELETE',
-      url: '/api/v1/partner-states/SP',
-      headers: hdr,
-    });
-    assert.equal(delRes.statusCode, 200);
+    const delRes = await request(app).delete('/api/v1/partner-states/SP', { headers: hdr });
+    assert.equal(delRes.status, 200);
 
-    const getRes = await app.inject({
-      method: 'GET',
-      url: '/api/v1/partner-states',
-      headers: { authorization: `Bearer ${readerToken}` },
-    });
+    const getRes = await request(app).get('/api/v1/partner-states', { token: readerToken });
     const body = getRes.json() as { uf: string; isPartner: boolean }[];
     const sp = body.find((s) => s.uf === 'SP');
     assert.ok(sp !== undefined);
@@ -200,12 +165,8 @@ describe('CT-106: POST /partner-states/:uf com UF inválida → 400', () => {
   it('UF "ZZ" → 400', async () => {
     const { app, teardown } = await makeApp();
     const token = await login(app, WRITER_EMAIL);
-    const res = await app.inject({
-      method: 'POST',
-      url: '/api/v1/partner-states/ZZ',
-      headers: { authorization: `Bearer ${token}` },
-    });
-    assert.equal(res.statusCode, 400);
+    const res = await request(app).post('/api/v1/partner-states/ZZ', { token });
+    assert.equal(res.status, 400);
     const body = res.json() as { error?: { code?: string; requestId?: string } };
     assert.ok(body.error?.requestId, 'erro deve carregar requestId no envelope');
     assert.equal(body.error?.code, 'invalid-state');
@@ -215,12 +176,8 @@ describe('CT-106: POST /partner-states/:uf com UF inválida → 400', () => {
   it('DELETE UF "XX" → 400', async () => {
     const { app, teardown } = await makeApp();
     const token = await login(app, WRITER_EMAIL);
-    const res = await app.inject({
-      method: 'DELETE',
-      url: '/api/v1/partner-states/XX',
-      headers: { authorization: `Bearer ${token}` },
-    });
-    assert.equal(res.statusCode, 400);
+    const res = await request(app).delete('/api/v1/partner-states/XX', { token });
+    assert.equal(res.status, 400);
     await teardown();
   });
 });
@@ -229,12 +186,8 @@ describe('CT-107: GET /api/v1/partner-municipalities?uf=SP → 200 com lista de 
   it('retorna municípios de SP com isPartner: false no store vazio', async () => {
     const { app, teardown } = await makeApp();
     const token = await login(app, READER_EMAIL);
-    const res = await app.inject({
-      method: 'GET',
-      url: '/api/v1/partner-municipalities?uf=SP',
-      headers: { authorization: `Bearer ${token}` },
-    });
-    assert.equal(res.statusCode, 200);
+    const res = await request(app).get('/api/v1/partner-municipalities?uf=SP', { token });
+    assert.equal(res.status, 200);
     const body = res.json() as { ibgeCode: string; uf: string; name: string; isPartner: boolean }[];
     assert.ok(body.length > 0, 'SP deve ter municípios no catálogo');
     assert.ok(body.every((m) => m.uf === 'SP'));
@@ -246,24 +199,16 @@ describe('CT-107: GET /api/v1/partner-municipalities?uf=SP → 200 com lista de 
   it('GET sem uf → 400 (query obrigatória)', async () => {
     const { app, teardown } = await makeApp();
     const token = await login(app, READER_EMAIL);
-    const res = await app.inject({
-      method: 'GET',
-      url: '/api/v1/partner-municipalities',
-      headers: { authorization: `Bearer ${token}` },
-    });
-    assert.equal(res.statusCode, 400);
+    const res = await request(app).get('/api/v1/partner-municipalities', { token });
+    assert.equal(res.status, 400);
     await teardown();
   });
 
   it('GET uf=ZZ (inválida) → 400', async () => {
     const { app, teardown } = await makeApp();
     const token = await login(app, READER_EMAIL);
-    const res = await app.inject({
-      method: 'GET',
-      url: '/api/v1/partner-municipalities?uf=ZZ',
-      headers: { authorization: `Bearer ${token}` },
-    });
-    assert.equal(res.statusCode, 400);
+    const res = await request(app).get('/api/v1/partner-municipalities?uf=ZZ', { token });
+    assert.equal(res.status, 400);
     await teardown();
   });
 });
@@ -274,12 +219,10 @@ describe('CT-108: POST /partner-municipalities/:ibgeCode → 200; GET reflete is
     const writerToken = await login(app, WRITER_EMAIL);
     const readerToken = await login(app, READER_EMAIL);
 
-    const postRes = await app.inject({
-      method: 'POST',
-      url: `/api/v1/partner-municipalities/${SP_IBGE}`,
-      headers: { authorization: `Bearer ${writerToken}` },
+    const postRes = await request(app).post(`/api/v1/partner-municipalities/${SP_IBGE}`, {
+      token: writerToken,
     });
-    assert.equal(postRes.statusCode, 200);
+    assert.equal(postRes.status, 200);
     const toggleBody = postRes.json() as {
       ibgeCode: string;
       uf: string;
@@ -290,12 +233,10 @@ describe('CT-108: POST /partner-municipalities/:ibgeCode → 200; GET reflete is
     assert.equal(toggleBody.isPartner, true);
     assert.ok(toggleBody.name.length > 0);
 
-    const getRes = await app.inject({
-      method: 'GET',
-      url: '/api/v1/partner-municipalities?uf=SP',
-      headers: { authorization: `Bearer ${readerToken}` },
+    const getRes = await request(app).get('/api/v1/partner-municipalities?uf=SP', {
+      token: readerToken,
     });
-    assert.equal(getRes.statusCode, 200);
+    assert.equal(getRes.status, 200);
     const body = getRes.json() as { ibgeCode: string; isPartner: boolean }[];
     const sp = body.find((m) => m.ibgeCode === SP_IBGE);
     assert.ok(sp !== undefined);
@@ -307,12 +248,10 @@ describe('CT-108: POST /partner-municipalities/:ibgeCode → 200; GET reflete is
   it('POST código inválido → 400', async () => {
     const { app, teardown } = await makeApp();
     const token = await login(app, WRITER_EMAIL);
-    const res = await app.inject({
-      method: 'POST',
-      url: `/api/v1/partner-municipalities/${IBGE_INVALIDO}`,
-      headers: { authorization: `Bearer ${token}` },
+    const res = await request(app).post(`/api/v1/partner-municipalities/${IBGE_INVALIDO}`, {
+      token,
     });
-    assert.equal(res.statusCode, 400);
+    assert.equal(res.status, 400);
     await teardown();
   });
 });
@@ -324,25 +263,17 @@ describe('CT-109: DELETE /partner-municipalities/:ibgeCode → 200; GET reflete 
     const readerToken = await login(app, READER_EMAIL);
     const hdr = { authorization: `Bearer ${writerToken}` };
 
-    await app.inject({
-      method: 'POST',
-      url: `/api/v1/partner-municipalities/${RJ_IBGE}`,
+    await request(app).post(`/api/v1/partner-municipalities/${RJ_IBGE}`, { headers: hdr });
+
+    const delRes = await request(app).delete(`/api/v1/partner-municipalities/${RJ_IBGE}`, {
       headers: hdr,
     });
+    assert.equal(delRes.status, 200);
 
-    const delRes = await app.inject({
-      method: 'DELETE',
-      url: `/api/v1/partner-municipalities/${RJ_IBGE}`,
-      headers: hdr,
+    const getRes = await request(app).get('/api/v1/partner-municipalities?uf=RJ', {
+      token: readerToken,
     });
-    assert.equal(delRes.statusCode, 200);
-
-    const getRes = await app.inject({
-      method: 'GET',
-      url: '/api/v1/partner-municipalities?uf=RJ',
-      headers: { authorization: `Bearer ${readerToken}` },
-    });
-    assert.equal(getRes.statusCode, 200);
+    assert.equal(getRes.status, 200);
     const body = getRes.json() as { ibgeCode: string; isPartner: boolean }[];
     const rj = body.find((m) => m.ibgeCode === RJ_IBGE);
     assert.ok(rj !== undefined);
@@ -353,12 +284,10 @@ describe('CT-109: DELETE /partner-municipalities/:ibgeCode → 200; GET reflete 
   it('DELETE sem geography:write → 403', async () => {
     const { app, teardown } = await makeApp();
     const readerToken = await login(app, READER_EMAIL);
-    const res = await app.inject({
-      method: 'DELETE',
-      url: `/api/v1/partner-municipalities/${SP_IBGE}`,
-      headers: { authorization: `Bearer ${readerToken}` },
+    const res = await request(app).delete(`/api/v1/partner-municipalities/${SP_IBGE}`, {
+      token: readerToken,
     });
-    assert.equal(res.statusCode, 403);
+    assert.equal(res.status, 403);
     await teardown();
   });
 });

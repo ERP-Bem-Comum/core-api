@@ -13,6 +13,7 @@ import {
 } from '#src/modules/budget-plans/public-api/http.ts';
 import { BUDGET_PLAN_PERMISSION } from '#src/modules/budget-plans/public-api/permissions.ts';
 
+import { request } from '#tests/support/http-client.ts';
 const STRONG = 'Str0ng-Passphrase-2026!';
 const WRITER = 'lifecycle.writer@example.com';
 const PROGRAM_ETI = '11111111-1111-4111-8111-111111111111';
@@ -56,42 +57,31 @@ const makeApp = async () => {
 type App = Awaited<ReturnType<typeof buildApp>>;
 
 const login = async (app: App): Promise<string> => {
-  const res = await app.inject({
-    method: 'POST',
-    url: '/api/v2/auth/login',
-    payload: { email: WRITER, password: STRONG },
+  const res = await request(app).post('/api/v2/auth/login', {
+    json: { email: WRITER, password: STRONG },
   });
   return (res.json() as { accessToken: string }).accessToken;
 };
 
 const createPlanYear = async (app: App, token: string, year: number): Promise<string> => {
-  const res = await app.inject({
-    method: 'POST',
-    url: '/api/v2/budget-plans',
-    headers: { authorization: `Bearer ${token}` },
-    payload: { year, programRef: PROGRAM_ETI },
+  const res = await request(app).post('/api/v2/budget-plans', {
+    token,
+    json: { year, programRef: PROGRAM_ETI },
   });
-  assert.equal(res.statusCode, 201, res.body);
+  assert.equal(res.status, 201, res.text);
   return (res.json() as { id: string }).id;
 };
 
 const createPlan = (app: App, token: string): Promise<string> => createPlanYear(app, token, 2026);
 
 const approve = (app: App, token: string, id: string) =>
-  app.inject({
-    method: 'POST',
-    url: `/api/v2/budget-plans/${id}/approve`,
-    headers: { authorization: `Bearer ${token}` },
-  });
+  request(app).post(`/api/v2/budget-plans/${id}/approve`, { token });
 
 describe('POST /budget-plans/:id/approve (CA2)', () => {
   it('sem Authorization -> 401', async () => {
     const { app, teardown } = await makeApp();
-    const res = await app.inject({
-      method: 'POST',
-      url: `/api/v2/budget-plans/${PROGRAM_ETI}/approve`,
-    });
-    assert.equal(res.statusCode, 401);
+    const res = await request(app).post(`/api/v2/budget-plans/${PROGRAM_ETI}/approve`);
+    assert.equal(res.status, 401);
     await teardown();
   });
 
@@ -100,7 +90,7 @@ describe('POST /budget-plans/:id/approve (CA2)', () => {
     const token = await login(app);
     const planId = await createPlan(app, token);
     const res = await approve(app, token, planId);
-    assert.equal(res.statusCode, 200, res.body);
+    assert.equal(res.status, 200, res.text);
     assert.equal((res.json() as { status: string }).status, 'APROVADO');
     await teardown();
   });
@@ -111,7 +101,7 @@ describe('POST /budget-plans/:id/approve (CA2)', () => {
     const planId = await createPlan(app, token);
     await approve(app, token, planId);
     const res = await approve(app, token, planId);
-    assert.equal(res.statusCode, 409, res.body);
+    assert.equal(res.status, 409, res.text);
     await teardown();
   });
 });
@@ -122,12 +112,10 @@ describe('POST /budget-plans/:id/start-calibration (CA1)', () => {
     const token = await login(app);
     const planId = await createPlan(app, token);
     await approve(app, token, planId);
-    const res = await app.inject({
-      method: 'POST',
-      url: `/api/v2/budget-plans/${planId}/start-calibration`,
-      headers: { authorization: `Bearer ${token}` },
+    const res = await request(app).post(`/api/v2/budget-plans/${planId}/start-calibration`, {
+      token,
     });
-    assert.equal(res.statusCode, 201, res.body);
+    assert.equal(res.status, 201, res.text);
     const body = res.json() as { status: string; version: string; parentId: string | null };
     assert.equal(body.status, 'EM_CALIBRACAO');
     assert.equal(body.version, '2.0');
@@ -139,12 +127,10 @@ describe('POST /budget-plans/:id/start-calibration (CA1)', () => {
     const { app, teardown } = await makeApp();
     const token = await login(app);
     const planId = await createPlan(app, token);
-    const res = await app.inject({
-      method: 'POST',
-      url: `/api/v2/budget-plans/${planId}/start-calibration`,
-      headers: { authorization: `Bearer ${token}` },
+    const res = await request(app).post(`/api/v2/budget-plans/${planId}/start-calibration`, {
+      token,
     });
-    assert.equal(res.statusCode, 409, res.body);
+    assert.equal(res.status, 409, res.text);
     await teardown();
   });
 });
@@ -154,13 +140,11 @@ describe('POST /budget-plans/:id/scenery (CA4)', () => {
     const { app, teardown } = await makeApp();
     const token = await login(app);
     const planId = await createPlan(app, token);
-    const res = await app.inject({
-      method: 'POST',
-      url: `/api/v2/budget-plans/${planId}/scenery`,
-      headers: { authorization: `Bearer ${token}` },
-      payload: { name: 'Otimista' },
+    const res = await request(app).post(`/api/v2/budget-plans/${planId}/scenery`, {
+      token,
+      json: { name: 'Otimista' },
     });
-    assert.equal(res.statusCode, 201, res.body);
+    assert.equal(res.status, 201, res.text);
     const body = res.json() as { status: string; scenarioName: string; version: string };
     assert.equal(body.status, 'RASCUNHO');
     assert.equal(body.scenarioName, 'Otimista');
@@ -172,13 +156,11 @@ describe('POST /budget-plans/:id/scenery (CA4)', () => {
     const { app, teardown } = await makeApp();
     const token = await login(app);
     const planId = await createPlan(app, token);
-    const res = await app.inject({
-      method: 'POST',
-      url: `/api/v2/budget-plans/${planId}/scenery`,
-      headers: { authorization: `Bearer ${token}` },
-      payload: { name: '   ' },
+    const res = await request(app).post(`/api/v2/budget-plans/${planId}/scenery`, {
+      token,
+      json: { name: '   ' },
     });
-    assert.equal(res.statusCode, 400, res.body);
+    assert.equal(res.status, 400, res.text);
     await teardown();
   });
 
@@ -187,23 +169,18 @@ describe('POST /budget-plans/:id/scenery (CA4)', () => {
     const token = await login(app);
     const planId = await createPlan(app, token);
     const scenery = (name: string) =>
-      app.inject({
-        method: 'POST',
-        url: `/api/v2/budget-plans/${planId}/scenery`,
-        headers: { authorization: `Bearer ${token}` },
-        payload: { name },
-      });
+      request(app).post(`/api/v2/budget-plans/${planId}/scenery`, { token, json: { name } });
 
     const a = await scenery('A');
-    assert.equal(a.statusCode, 201, a.body);
+    assert.equal(a.status, 201, a.text);
     assert.equal((a.json() as { version: string }).version, '1.1');
 
     const b = await scenery('B');
-    assert.equal(b.statusCode, 201, b.body);
+    assert.equal(b.status, 201, b.text);
     assert.equal((b.json() as { version: string }).version, '1.2');
 
     const c = await scenery('C');
-    assert.equal(c.statusCode, 409, c.body);
+    assert.equal(c.status, 409, c.text);
     await teardown();
   });
 });
@@ -215,12 +192,8 @@ describe('GET /budget-plans/:id/insights (CA3)', () => {
     await createPlanYear(app, token, 2025);
     const plan2026 = await createPlanYear(app, token, 2026);
 
-    const res = await app.inject({
-      method: 'GET',
-      url: `/api/v2/budget-plans/${plan2026}/insights`,
-      headers: { authorization: `Bearer ${token}` },
-    });
-    assert.equal(res.statusCode, 200, res.body);
+    const res = await request(app).get(`/api/v2/budget-plans/${plan2026}/insights`, { token });
+    assert.equal(res.status, 200, res.text);
     const body = res.json() as {
       current: { year: number };
       previousYears: { year: number }[];

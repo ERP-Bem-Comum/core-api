@@ -18,9 +18,8 @@ import {
   fastifyZodOpenApiTransformers,
   type FastifyZodOpenApiTypeProvider,
 } from 'fastify-zod-openapi';
-import { randomUUID } from 'node:crypto';
-
 import { runWithCorrelation } from '#src/shared/observability/correlation.ts';
+import { resolveRequestId } from '#src/shared/http/request-id.ts';
 import { installErrorHandlers } from '#src/shared/http/errors.ts';
 import { readHttpConfig, type HttpConfig } from '#src/shared/http/config.ts';
 import { isProductionEnv } from '#src/shared/runtime/node-env.ts';
@@ -74,13 +73,7 @@ export const buildApp = async (opts: BuildAppOptions = {}): Promise<FastifyAppWi
   const loggerOptions = buildLoggerOptions(process.env);
   const app = Fastify({
     logger: { level: loggerOptions.level, redact: [...loggerOptions.redact] },
-    genReqId: (req): string => {
-      const incomingId = req.headers['x-request-id'];
-      if (typeof incomingId === 'string' && /^[A-Za-z0-9_-]{1,128}$/.test(incomingId)) {
-        return incomingId;
-      }
-      return randomUUID();
-    },
+    genReqId: (req): string => resolveRequestId(req.headers['x-request-id']),
     bodyLimit: 1_048_576,
     trustProxy: config.trustProxy,
     requestTimeout: config.requestTimeout,

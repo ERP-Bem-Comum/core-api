@@ -13,6 +13,7 @@ import {
 } from '#src/modules/contracts/public-api/http.ts';
 import { buildContract } from '../persistence/fixtures.ts';
 
+import { request } from '#tests/support/http-client.ts';
 const STRONG = 'Str0ng-Passphrase-2026!';
 const WRITER_EMAIL = 'writer@example.com';
 const READER_EMAIL = 'reader@example.com';
@@ -51,28 +52,16 @@ const makeApp = async () => {
 };
 
 const login = async (app: Awaited<ReturnType<typeof buildApp>>, email: string): Promise<string> => {
-  const res = await app.inject({
-    method: 'POST',
-    url: '/api/v2/auth/login',
-    payload: { email, password: STRONG },
-  });
+  const res = await request(app).post('/api/v2/auth/login', { json: { email, password: STRONG } });
   return (res.json() as { accessToken: string }).accessToken;
 };
-
-const bearer = (t: string): Record<string, string> => ({ authorization: `Bearer ${t}` });
 
 const patch = async (
   app: Awaited<ReturnType<typeof buildApp>>,
   token: string,
   body: Record<string, unknown>,
   id = CONTRACT_ID,
-) =>
-  app.inject({
-    method: 'PATCH',
-    url: `/api/v2/contracts/${id}`,
-    headers: bearer(token),
-    payload: body,
-  });
+) => request(app).patch(`/api/v2/contracts/${id}`, { token, json: body });
 
 describe('CONTRACTS-PATCH-METADATA-HTTP — PATCH /contracts/:id', () => {
   it('CA1: metadados válidos -> 200 e reflete a mudança', async () => {
@@ -80,7 +69,7 @@ describe('CONTRACTS-PATCH-METADATA-HTTP — PATCH /contracts/:id', () => {
     try {
       const token = await login(app, WRITER_EMAIL);
       const res = await patch(app, token, { title: 'Título novo', observations: 'obs' });
-      assert.equal(res.statusCode, 200, res.body);
+      assert.equal(res.status, 200, res.text);
       const body = res.json() as { title: string; observations: string | null };
       assert.equal(body.title, 'Título novo');
       assert.equal(body.observations, 'obs');
@@ -94,7 +83,7 @@ describe('CONTRACTS-PATCH-METADATA-HTTP — PATCH /contracts/:id', () => {
     try {
       const token = await login(app, WRITER_EMAIL);
       const res = await patch(app, token, { originalValue: { cents: 500000 } });
-      assert.equal(res.statusCode, 400);
+      assert.equal(res.status, 400);
     } finally {
       await teardown();
     }
@@ -105,7 +94,7 @@ describe('CONTRACTS-PATCH-METADATA-HTTP — PATCH /contracts/:id', () => {
     try {
       const token = await login(app, WRITER_EMAIL);
       const res = await patch(app, token, {});
-      assert.equal(res.statusCode, 400);
+      assert.equal(res.status, 400);
     } finally {
       await teardown();
     }
@@ -116,7 +105,7 @@ describe('CONTRACTS-PATCH-METADATA-HTTP — PATCH /contracts/:id', () => {
     try {
       const token = await login(app, WRITER_EMAIL);
       const res = await patch(app, token, { title: '' });
-      assert.equal(res.statusCode, 400);
+      assert.equal(res.status, 400);
     } finally {
       await teardown();
     }
@@ -127,7 +116,7 @@ describe('CONTRACTS-PATCH-METADATA-HTTP — PATCH /contracts/:id', () => {
     try {
       const token = await login(app, WRITER_EMAIL);
       const res = await patch(app, token, { title: 'x' }, MISSING_ID);
-      assert.equal(res.statusCode, 404);
+      assert.equal(res.status, 404);
     } finally {
       await teardown();
     }
@@ -136,12 +125,10 @@ describe('CONTRACTS-PATCH-METADATA-HTTP — PATCH /contracts/:id', () => {
   it('CA6: sem Authorization -> 401', async () => {
     const { app, teardown } = await makeApp();
     try {
-      const res = await app.inject({
-        method: 'PATCH',
-        url: `/api/v2/contracts/${CONTRACT_ID}`,
-        payload: { title: 'x' },
+      const res = await request(app).patch(`/api/v2/contracts/${CONTRACT_ID}`, {
+        json: { title: 'x' },
       });
-      assert.equal(res.statusCode, 401);
+      assert.equal(res.status, 401);
     } finally {
       await teardown();
     }
@@ -152,7 +139,7 @@ describe('CONTRACTS-PATCH-METADATA-HTTP — PATCH /contracts/:id', () => {
     try {
       const token = await login(app, READER_EMAIL);
       const res = await patch(app, token, { title: 'x' });
-      assert.equal(res.statusCode, 403);
+      assert.equal(res.status, 403);
     } finally {
       await teardown();
     }
@@ -164,12 +151,8 @@ describe('CONTRACTS-PATCH-METADATA-HTTP — DELETE /contracts/:id (efetivado nã
     const { app, teardown } = await makeApp();
     try {
       const token = await login(app, WRITER_EMAIL);
-      const res = await app.inject({
-        method: 'DELETE',
-        url: `/api/v2/contracts/${CONTRACT_ID}`,
-        headers: bearer(token),
-      });
-      assert.equal(res.statusCode, 409);
+      const res = await request(app).delete(`/api/v2/contracts/${CONTRACT_ID}`, { token });
+      assert.equal(res.status, 409);
     } finally {
       await teardown();
     }
@@ -178,8 +161,8 @@ describe('CONTRACTS-PATCH-METADATA-HTTP — DELETE /contracts/:id (efetivado nã
   it('CA9: DELETE sem sessão -> 401 (não vaza existência da rota)', async () => {
     const { app, teardown } = await makeApp();
     try {
-      const res = await app.inject({ method: 'DELETE', url: `/api/v2/contracts/${CONTRACT_ID}` });
-      assert.equal(res.statusCode, 401);
+      const res = await request(app).delete(`/api/v2/contracts/${CONTRACT_ID}`);
+      assert.equal(res.status, 401);
     } finally {
       await teardown();
     }

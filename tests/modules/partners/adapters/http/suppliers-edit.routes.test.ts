@@ -13,6 +13,7 @@ import {
 } from '#src/modules/partners/public-api/http.ts';
 import { SUPPLIER_PERMISSION } from '#src/modules/partners/public-api/permissions.ts';
 
+import { request } from '#tests/support/http-client.ts';
 const STRONG = 'Str0ng-Passphrase-2026!';
 const WRITER_EMAIL = 'compras.editor@example.com';
 const DIRECTOR_EMAIL = 'compras.diretor@example.com';
@@ -71,11 +72,7 @@ const makeApp = async () => {
 };
 
 const login = async (app: Awaited<ReturnType<typeof buildApp>>, email: string): Promise<string> => {
-  const res = await app.inject({
-    method: 'POST',
-    url: '/api/v2/auth/login',
-    payload: { email, password: STRONG },
-  });
+  const res = await request(app).post('/api/v2/auth/login', { json: { email, password: STRONG } });
   return (res.json() as { accessToken: string }).accessToken;
 };
 
@@ -83,11 +80,7 @@ const registerAndLogin = async (
   app: Awaited<ReturnType<typeof buildApp>>,
   email: string,
 ): Promise<string> => {
-  await app.inject({
-    method: 'POST',
-    url: '/api/v2/auth/register',
-    payload: { email, password: STRONG },
-  });
+  await request(app).post('/api/v2/auth/register', { json: { email, password: STRONG } });
   return login(app, email);
 };
 
@@ -96,11 +89,9 @@ const create = async (
   token: string,
   cnpj: string,
 ): Promise<string> => {
-  const res = await app.inject({
-    method: 'POST',
-    url: '/api/v1/suppliers',
-    headers: { authorization: `Bearer ${token}` },
-    payload: body({ document: cnpj, email: `c${cnpj}@fornecedor.com.br` }),
+  const res = await request(app).post('/api/v1/suppliers', {
+    token,
+    json: body({ document: cnpj, email: `c${cnpj}@fornecedor.com.br` }),
   });
   return (res.headers['location'] ?? '').slice('/api/v1/suppliers/'.length);
 };
@@ -110,25 +101,13 @@ const put = (
   token: string,
   id: string,
   payload: Record<string, unknown>,
-) =>
-  app.inject({
-    method: 'PUT',
-    url: `/api/v1/suppliers/${id}`,
-    headers: { authorization: `Bearer ${token}` },
-    payload,
-  });
+) => request(app).put(`/api/v1/suppliers/${id}`, { token, json: payload });
 
 describe('SUPPLIERS-HTTP-EDIT — PUT /api/v1/suppliers/:id', () => {
   it('CA: sem Authorization -> 401', async () => {
     const { app, teardown } = await makeApp();
     assert.equal(
-      (
-        await app.inject({
-          method: 'PUT',
-          url: `/api/v1/suppliers/${UUID_INEXISTENTE}`,
-          payload: body(),
-        })
-      ).statusCode,
+      (await request(app).put(`/api/v1/suppliers/${UUID_INEXISTENTE}`, { json: body() })).status,
       401,
     );
     await teardown();
@@ -137,15 +116,15 @@ describe('SUPPLIERS-HTTP-EDIT — PUT /api/v1/suppliers/:id', () => {
   it('CA: sem supplier:write -> 403', async () => {
     const { app, teardown } = await makeApp();
     const token = await registerAndLogin(app, NOPERM_EMAIL);
-    assert.equal((await put(app, token, UUID_INEXISTENTE, body())).statusCode, 403);
+    assert.equal((await put(app, token, UUID_INEXISTENTE, body())).status, 403);
     await teardown();
   });
 
   it('CA: :id não-UUID -> 400; inexistente -> 404', async () => {
     const { app, teardown } = await makeApp();
     const token = await login(app, WRITER_EMAIL);
-    assert.equal((await put(app, token, 'nao-uuid', body())).statusCode, 400);
-    assert.equal((await put(app, token, UUID_INEXISTENTE, body())).statusCode, 404);
+    assert.equal((await put(app, token, 'nao-uuid', body())).status, 400);
+    assert.equal((await put(app, token, UUID_INEXISTENTE, body())).status, 404);
     await teardown();
   });
 
@@ -163,7 +142,7 @@ describe('SUPPLIERS-HTTP-EDIT — PUT /api/v1/suppliers/:id', () => {
         pixKey: { keyType: 'email', key: 'pix@fornecedor.com.br' },
       }),
     );
-    assert.equal(res.statusCode, 200);
+    assert.equal(res.status, 200);
     await teardown();
   });
 
@@ -171,10 +150,7 @@ describe('SUPPLIERS-HTTP-EDIT — PUT /api/v1/suppliers/:id', () => {
     const { app, teardown } = await makeApp();
     const token = await login(app, WRITER_EMAIL);
     const id = await create(app, token, CNPJ_A);
-    assert.equal(
-      await put(app, token, id, body({ document: CNPJ_B })).then((r) => r.statusCode),
-      403,
-    );
+    assert.equal(await put(app, token, id, body({ document: CNPJ_B })).then((r) => r.status), 403);
     await teardown();
   });
 
@@ -182,13 +158,10 @@ describe('SUPPLIERS-HTTP-EDIT — PUT /api/v1/suppliers/:id', () => {
     const { app, teardown } = await makeApp();
     const token = await login(app, DIRECTOR_EMAIL);
     const id = await create(app, token, CNPJ_A);
-    assert.equal(
-      await put(app, token, id, body({ document: CNPJ_B })).then((r) => r.statusCode),
-      200,
-    );
+    assert.equal(await put(app, token, id, body({ document: CNPJ_B })).then((r) => r.status), 200);
     const other = await create(app, token, CNPJ_A);
     assert.equal(
-      await put(app, token, other, body({ document: CNPJ_B })).then((r) => r.statusCode),
+      await put(app, token, other, body({ document: CNPJ_B })).then((r) => r.status),
       409,
     );
     await teardown();
@@ -199,16 +172,11 @@ describe('SUPPLIERS-HTTP-EDIT — PUT /api/v1/suppliers/:id', () => {
     const token = await login(app, WRITER_EMAIL);
     const id = await create(app, token, CNPJ_A);
     assert.equal(
-      await put(app, token, id, body({ bankAccount: null, pixKey: null })).then(
-        (r) => r.statusCode,
-      ),
+      await put(app, token, id, body({ bankAccount: null, pixKey: null })).then((r) => r.status),
       422,
     );
-    assert.equal(await put(app, token, id, body({ email: 'nope' })).then((r) => r.statusCode), 422);
-    assert.equal(
-      await put(app, token, id, body({ document: '123' })).then((r) => r.statusCode),
-      400,
-    );
+    assert.equal(await put(app, token, id, body({ email: 'nope' })).then((r) => r.status), 422);
+    assert.equal(await put(app, token, id, body({ document: '123' })).then((r) => r.status), 400);
     await teardown();
   });
 });

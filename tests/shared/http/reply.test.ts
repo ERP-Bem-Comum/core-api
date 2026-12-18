@@ -6,6 +6,7 @@ import Fastify, { type FastifyReply } from 'fastify';
 import { err, ok } from '#src/shared/primitives/result.ts';
 import { sendCodedError, sendResult } from '#src/shared/http/reply.ts';
 
+import { request } from '#tests/support/http-client.ts';
 const appSending = async (
   code: 'x-not-found' | 'x-unavailable',
   publicMessage?: (code: string, status: number) => string,
@@ -22,19 +23,19 @@ const appSending = async (
 };
 
 const bodyOf = async (app: Awaited<ReturnType<typeof appSending>>) => {
-  const res = await app.inject({ method: 'GET', url: '/' });
+  const res = await request(app).get('/');
   const body = res.json() as { error: { code: string; message: string } };
   await app.close();
-  return { status: res.statusCode, code: body.error.code, message: body.error.message };
+  return { status: res.status, code: body.error.code, message: body.error.message };
 };
 
 const statusWhen = async (send: (reply: FastifyReply) => Promise<void>) => {
   const app = Fastify({ logger: false });
   app.get('/', (_req, reply) => send(reply));
   await app.ready();
-  const res = await app.inject({ method: 'GET', url: '/' });
+  const res = await request(app).get('/');
   await app.close();
-  return res.statusCode;
+  return res.status;
 };
 
 describe('sendResult — mapa de erros', () => {
@@ -90,14 +91,14 @@ describe('sendCodedError — erro com o código no envelope', () => {
     });
     app.get('/', (_req, reply) => sendCodedError(reply, 'x-code', status, 'frase pública'));
     await app.ready();
-    const res = await app.inject({ method: 'GET', url: '/' });
+    const res = await request(app).get('/');
     await app.close();
     const body = res.json() as { error: { code: string; message: string } };
     const logged = lines
       .map((line) => JSON.parse(line) as { msg?: string; errorCode?: string; status?: number })
       .filter((entry) => entry.msg === 'sendResult-server-error')
       .map(({ errorCode, status: loggedStatus }) => ({ errorCode, status: loggedStatus }));
-    return { status: res.statusCode, code: body.error.code, message: body.error.message, logged };
+    return { status: res.status, code: body.error.code, message: body.error.message, logged };
   };
 
   it('responde o status pedido com o código e a frase no envelope, também no 5xx', async () => {

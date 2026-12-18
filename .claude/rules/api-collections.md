@@ -12,7 +12,7 @@ Suíte da borda HTTP em **Hurl** — normativo: **[ADR-0074](../../handbook/arch
 
 - **Não há gate E2E da borda.** Não cite um `.hurl` como prova de que uma rota funciona sem ter rodado. O seed e o banco limpo se reproduzem com `swift scripts/debug/macos/local-e2e.swift --reset`.
 
-- **Com `AUTH_RBAC_MODE` em bypass, os asserts de `403` ficam vermelhos, e isso não é defeito da suíte.** Eles verificam "autenticado sem permissão → 403", e sob bypass todo autenticado é super-usuário; o modo está fixado pela constante `rbacMode` em `src/server.ts`. Não conserte esses casos na suíte: eles voltam ao verde quando o RBAC for religado.
+- **Com `AUTH_RBAC_MODE` em bypass, os asserts de `403` ficam vermelhos, e isso não é defeito da suíte.** Eles verificam "autenticado sem permissão → 403", e sob bypass todo autenticado é super-usuário; o modo vem de `AUTH_RBAC_MODE`, no ambiente do servidor que a suíte alcança. Não conserte esses casos na suíte: eles voltam ao verde quando o RBAC for religado.
 
 - **Invocação:**
   - `--file-root .` é obrigatório: sem ele, os uploads de foto morrem com `unauthorized access to file`;

@@ -17,6 +17,7 @@ import type { Collaborator as CollaboratorEntity } from '#src/modules/partners/d
 import * as Collaborator from '#src/modules/partners/domain/collaborator/collaborator.ts';
 import * as CollaboratorId from '#src/modules/partners/domain/collaborator/collaborator-id.ts';
 
+import { request } from '#tests/support/http-client.ts';
 const STRONG = 'Str0ng-Passphrase-2026!';
 const READER_EMAIL = 'rh.leitor@example.com';
 const NOW = new Date('2026-01-10T08:00:00.000Z');
@@ -88,10 +89,8 @@ const makeApp = async (records: readonly CollaboratorReadRecord[]) => {
 };
 
 const login = async (app: Awaited<ReturnType<typeof buildApp>>): Promise<string> => {
-  const res = await app.inject({
-    method: 'POST',
-    url: '/api/v2/auth/login',
-    payload: { email: READER_EMAIL, password: STRONG },
+  const res = await request(app).post('/api/v2/auth/login', {
+    json: { email: READER_EMAIL, password: STRONG },
   });
   return (res.json() as { accessToken: string }).accessToken;
 };
@@ -113,12 +112,8 @@ const get = async (
   token: string,
   query: string,
 ): Promise<Body> => {
-  const res = await app.inject({
-    method: 'GET',
-    url: `/api/v1/collaborators${query}`,
-    headers: { authorization: `Bearer ${token}` },
-  });
-  assert.equal(res.statusCode, 200);
+  const res = await request(app).get(`/api/v1/collaborators${query}`, { token });
+  assert.equal(res.status, 200);
   return res.json() as Body;
 };
 

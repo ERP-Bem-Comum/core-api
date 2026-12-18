@@ -365,14 +365,14 @@ services:
       AUTH_RESET_BASE_URL: '${AUTH_RESET_BASE_URL:-}'
       AUTH_ACTIVATION_BASE_URL: '${AUTH_ACTIVATION_BASE_URL:-}'
       PARTNERS_SELF_REGISTRATION_BASE_URL: '${PARTNERS_SELF_REGISTRATION_BASE_URL:-}'
-      # ⚠️⚠️⚠️ TEMPORÁRIO — LIBERAÇÃO TOTAL DE ACESSO (ADR-0052) ⚠️⚠️⚠️
-      # AUTH_RBAC_MODE=bypass → autorização por permissão DESLIGADA: todo usuário AUTENTICADO é
+      # ⚠️⚠️⚠️ LIBERAÇÃO TOTAL DE ACESSO (ADR-0052, ADR-0083) ⚠️⚠️⚠️
+      # AUTH_RBAC_MODE é OBRIGATÓRIA e sem default (ADR-0083): ausente ou fora de `enforced`/`bypass`,
+      # a borda não sobe. `bypass` → autorização por permissão DESLIGADA: todo usuário AUTENTICADO é
       # super-usuário e vê 100% das ferramentas/relatórios/campos, INCLUSIVE dados sensíveis
       # (bancário/PIX, raça/gênero/CPF). `requireAuth` (login) permanece ativo.
       # Decisão da P.O. (2026-08-05): entrega inicial precisa de acesso total para o cliente validar
       # as funcionalidades; as permissões serão estruturadas e restringidas em breve (espelha o legado).
-      # REVERTER assim que as regras de permissão do cliente forem definidas: remover esta linha
-      # (default volta a `enforced`, fail-secure). Rastreado em GitHub.
+      # Para religar o RBAC: troque o valor por `enforced`. Remover a linha derruba o boot.
       AUTH_RBAC_MODE: bypass
     # Injeção de DATABASE_URL via $(cat) — padrão ADR-0011. tini permanece PID 1.
     # `exec tini -- node src/server.ts` substitui o sh pelo processo node após

@@ -23,6 +23,7 @@ import type { ActiveContractDocument } from '#src/modules/contracts/domain/docum
 
 import { buildContract, buildAmendment } from '../persistence/fixtures.ts';
 
+import { request } from '#tests/support/http-client.ts';
 const STRONG = 'Str0ng-Passphrase-2026!';
 const READER_EMAIL = 'reader@example.com';
 const CONTRACT_ID = '11111111-1111-4111-8111-111111111111';
@@ -115,26 +116,18 @@ const makeApp = async () => {
 };
 
 const login = async (app: Awaited<ReturnType<typeof buildApp>>): Promise<string> => {
-  const res = await app.inject({
-    method: 'POST',
-    url: '/api/v2/auth/login',
-    payload: { email: READER_EMAIL, password: STRONG },
+  const res = await request(app).post('/api/v2/auth/login', {
+    json: { email: READER_EMAIL, password: STRONG },
   });
   return (res.json() as { accessToken: string }).accessToken;
 };
-
-const bearer = (token: string): Record<string, string> => ({ authorization: `Bearer ${token}` });
 
 describe('GET /contracts/:id — detalhe enriquecido (amendments + documents)', () => {
   it('CA1+CA2: 200 com amendments[] (2) e documents[] (2) populados', async () => {
     const { app, teardown } = await makeApp();
     const token = await login(app);
-    const res = await app.inject({
-      method: 'GET',
-      url: `/api/v2/contracts/${CONTRACT_ID}`,
-      headers: bearer(token),
-    });
-    assert.equal(res.statusCode, 200);
+    const res = await request(app).get(`/api/v2/contracts/${CONTRACT_ID}`, { token });
+    assert.equal(res.status, 200);
     const body = res.json() as {
       id: string;
       status: string;
@@ -151,11 +144,7 @@ describe('GET /contracts/:id — detalhe enriquecido (amendments + documents)', 
   it('CA1: amendments[] ordenados por amendmentNumber asc', async () => {
     const { app, teardown } = await makeApp();
     const token = await login(app);
-    const res = await app.inject({
-      method: 'GET',
-      url: `/api/v2/contracts/${CONTRACT_ID}`,
-      headers: bearer(token),
-    });
+    const res = await request(app).get(`/api/v2/contracts/${CONTRACT_ID}`, { token });
     const body = res.json() as { amendments: { amendmentNumber: string }[] };
     assert.deepEqual(
       body.amendments.map((a) => a.amendmentNumber),
@@ -167,11 +156,7 @@ describe('GET /contracts/:id — detalhe enriquecido (amendments + documents)', 
   it('CA2: documents[] expõem fileName/mimeType/sizeBytes/version/status/uploadedAt', async () => {
     const { app, teardown } = await makeApp();
     const token = await login(app);
-    const res = await app.inject({
-      method: 'GET',
-      url: `/api/v2/contracts/${CONTRACT_ID}`,
-      headers: bearer(token),
-    });
+    const res = await request(app).get(`/api/v2/contracts/${CONTRACT_ID}`, { token });
     const body = res.json() as {
       documents: {
         fileName: string;
@@ -196,12 +181,8 @@ describe('GET /contracts/:id — detalhe enriquecido (amendments + documents)', 
   it('CA1: contrato inexistente -> 404', async () => {
     const { app, teardown } = await makeApp();
     const token = await login(app);
-    const res = await app.inject({
-      method: 'GET',
-      url: `/api/v2/contracts/${MISSING_ID}`,
-      headers: bearer(token),
-    });
-    assert.equal(res.statusCode, 404);
+    const res = await request(app).get(`/api/v2/contracts/${MISSING_ID}`, { token });
+    assert.equal(res.status, 404);
     await teardown();
   });
 });
@@ -210,12 +191,8 @@ describe('GET /contracts — list-item permanece enxuto (não-regressão, CA5)',
   it('CA5: itens da lista NÃO carregam amendments/documents', async () => {
     const { app, teardown } = await makeApp();
     const token = await login(app);
-    const res = await app.inject({
-      method: 'GET',
-      url: '/api/v2/contracts',
-      headers: bearer(token),
-    });
-    assert.equal(res.statusCode, 200);
+    const res = await request(app).get('/api/v2/contracts', { token });
+    assert.equal(res.status, 200);
     const body = res.json() as { items: Record<string, unknown>[] };
     assert.ok(body.items.length >= 1);
     for (const item of body.items) {

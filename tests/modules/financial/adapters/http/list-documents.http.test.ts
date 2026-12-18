@@ -10,6 +10,7 @@ import {
   buildFinancialHttpDeps,
 } from '#src/modules/financial/public-api/http.ts';
 
+import { request } from '#tests/support/http-client.ts';
 const WRITER = 'fiscal-document:write,fiscal-document:read,fiscal-document:cancel';
 const PLAIN = 'none';
 
@@ -75,26 +76,17 @@ after(async () => {
 });
 
 const post = (body: Record<string, unknown>) =>
-  handle.app.inject({
-    method: 'POST',
-    url: '/api/v2/financial/documents',
-    headers: { authorization: `Bearer ${WRITER}` },
-    payload: body,
-  });
+  request(handle.app).post('/api/v2/financial/documents', { token: WRITER, json: body });
 const list = (query: string, perms = WRITER) =>
-  handle.app.inject({
-    method: 'GET',
-    url: `/api/v2/financial/documents${query}`,
-    headers: { authorization: `Bearer ${perms}` },
-  });
+  request(handle.app).get(`/api/v2/financial/documents${query}`, { token: perms });
 
 describe('FIN-LISTAGEM-TIMELINE — GET /api/v2/financial/documents (listagem real)', () => {
   it('CT-001: lista documentos Open criados (não vazio)', async () => {
     const created = await post(nfseBody());
-    assert.equal(created.statusCode, 201, created.body);
+    assert.equal(created.status, 201, created.text);
 
     const res = await list('?status=Open&page=1&pageSize=20');
-    assert.equal(res.statusCode, 200, res.body);
+    assert.equal(res.status, 200, res.text);
     const body = res.json() as { items: unknown[]; total: number };
     assert.ok(body.total >= 1, 'total deve refletir o documento criado');
     assert.ok(body.items.length >= 1, 'items não pode ser vazio');
@@ -103,7 +95,7 @@ describe('FIN-LISTAGEM-TIMELINE — GET /api/v2/financial/documents (listagem re
   it('CT-003: filtra por supplierRef', async () => {
     await post(nfseBody({ supplierRef: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb' }));
     const res = await list('?supplierRef=bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb');
-    assert.equal(res.statusCode, 200, res.body);
+    assert.equal(res.status, 200, res.text);
     const body = res.json() as { items: { supplierRef: string }[]; total: number };
     assert.ok(body.total >= 1);
     assert.ok(body.items.every((i) => i.supplierRef === 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb'));
@@ -111,17 +103,17 @@ describe('FIN-LISTAGEM-TIMELINE — GET /api/v2/financial/documents (listagem re
 
   it('CT-007: supplierRef malformado → 400', async () => {
     const res = await list('?supplierRef=not-a-uuid');
-    assert.equal(res.statusCode, 400, res.body);
+    assert.equal(res.status, 400, res.text);
   });
 
   it('CT-008: sem fiscal-document:read → 403', async () => {
     const res = await list('?status=Open', PLAIN);
-    assert.equal(res.statusCode, 403);
+    assert.equal(res.status, 403);
   });
 
   it('CT-009: type inválido (fora do enum) → 400', async () => {
     const res = await list('?type=FOO');
-    assert.equal(res.statusCode, 400, res.body);
+    assert.equal(res.status, 400, res.text);
   });
 
   it('CT-DTO-01: item traz series, grossValueCents, paymentMethod, contractRef', async () => {
@@ -136,10 +128,10 @@ describe('FIN-LISTAGEM-TIMELINE — GET /api/v2/financial/documents (listagem re
         paymentMethod: 'TED',
       }),
     );
-    assert.equal(created.statusCode, 201, created.body);
+    assert.equal(created.status, 201, created.text);
 
     const res = await list(`?supplierRef=${SUP}`);
-    assert.equal(res.statusCode, 200, res.body);
+    assert.equal(res.status, 200, res.text);
     const body = res.json() as {
       items: {
         series: string | null;
@@ -160,7 +152,7 @@ describe('FIN-LISTAGEM-TIMELINE — GET /api/v2/financial/documents (listagem re
     const SUP = 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee';
     await post(nfseBody({ supplierRef: SUP }));
     const res = await list(`?supplierRef=${SUP}`);
-    assert.equal(res.statusCode, 200, res.body);
+    assert.equal(res.status, 200, res.text);
     const body = res.json() as {
       items: { series: string | null; contractRef: string | null }[];
     };
@@ -175,7 +167,7 @@ describe('FIN-LISTAGEM-TIMELINE — GET /api/v2/financial/documents (listagem re
     await post(nfseBody({ documentNumber: 'QSEARCH-BETA-002', supplierRef: newUuidLike('b2') }));
 
     const res = await list('?q=alpha&pageSize=100');
-    assert.equal(res.statusCode, 200, res.body);
+    assert.equal(res.status, 200, res.text);
     const body = res.json() as { items: { documentNumber: string | null }[]; total: number };
     assert.ok(body.total >= 1, 'deve achar o ALPHA');
     assert.ok(
@@ -193,11 +185,11 @@ describe('FIN-LISTAGEM-TIMELINE — GET /api/v2/financial/documents (listagem re
     await post(nfseBody({ documentNumber: num, supplierRef: newUuidLike('c7') }));
 
     const open = await list(`?q=QCOMBO&status=Open&pageSize=100`);
-    assert.equal(open.statusCode, 200, open.body);
+    assert.equal(open.status, 200, open.text);
     assert.ok((open.json() as { total: number }).total >= 1, 'q+status=Open deve achar');
 
     const paid = await list(`?q=QCOMBO&status=Paid&pageSize=100`);
-    assert.equal(paid.statusCode, 200, paid.body);
+    assert.equal(paid.status, 200, paid.text);
     assert.equal(
       (paid.json() as { total: number }).total,
       0,
@@ -209,17 +201,17 @@ describe('FIN-LISTAGEM-TIMELINE — GET /api/v2/financial/documents (listagem re
     await post(nfseBody({ documentNumber: 'QTRIM-500', supplierRef: newUuidLike('d5') }));
 
     const trimmed = await list(`?q=${encodeURIComponent('  QTRIM  ')}&pageSize=100`);
-    assert.equal(trimmed.statusCode, 200, trimmed.body);
+    assert.equal(trimmed.status, 200, trimmed.text);
     assert.ok(
       (trimmed.json() as { total: number }).total >= 1,
       'termo com espaços deve ser trimado',
     );
 
-    assert.equal((await list('?q=')).statusCode, 400);
-    assert.equal((await list(`?q=${encodeURIComponent('   ')}`)).statusCode, 400);
+    assert.equal((await list('?q=')).status, 400);
+    assert.equal((await list(`?q=${encodeURIComponent('   ')}`)).status, 400);
 
     const pct = await list(`?q=${encodeURIComponent('%')}&pageSize=100`);
-    assert.equal(pct.statusCode, 200, pct.body);
+    assert.equal(pct.status, 200, pct.text);
     assert.equal((pct.json() as { total: number }).total, 0, '% deve ser literal, não coringa');
   });
 
@@ -236,7 +228,7 @@ describe('FIN-LISTAGEM-TIMELINE — GET /api/v2/financial/documents (listagem re
     );
 
     const res = await list(`?supplierRef=${SUP}&valorMin=200000&valorMax=600000&pageSize=100`);
-    assert.equal(res.statusCode, 200, res.body);
+    assert.equal(res.status, 200, res.text);
     const body = res.json() as { items: { documentNumber: string | null }[]; total: number };
     assert.equal(body.total, 1, 'só o de 500.000 entra na faixa 200k–600k');
     assert.equal(body.items[0]?.documentNumber, 'VAL-500');
@@ -250,14 +242,14 @@ describe('FIN-LISTAGEM-TIMELINE — GET /api/v2/financial/documents (listagem re
     await post(nfseBody({ documentNumber: 'PRG-1', supplierRef: SUP, programRef: PROGRAM }));
 
     const byContract = await list(`?contractRef=${CONTRACT}&pageSize=100`);
-    assert.equal(byContract.statusCode, 200, byContract.body);
+    assert.equal(byContract.status, 200, byContract.text);
     assert.ok((byContract.json() as { total: number }).total >= 1, 'filtra por contrato');
 
     const byProgram = await list(`?programRef=${PROGRAM}&pageSize=100`);
-    assert.equal(byProgram.statusCode, 200, byProgram.body);
+    assert.equal(byProgram.status, 200, byProgram.text);
     assert.ok((byProgram.json() as { total: number }).total >= 1, 'filtra por programa');
 
-    assert.equal((await list('?contractRef=not-a-uuid')).statusCode, 400);
+    assert.equal((await list('?contractRef=not-a-uuid')).status, 400);
   });
 
   it('CA3 (#164): type multi-valor retorna união; valor único segue funcionando', async () => {
@@ -266,7 +258,7 @@ describe('FIN-LISTAGEM-TIMELINE — GET /api/v2/financial/documents (listagem re
     await post(nfseBody({ documentNumber: 'MULTI-BOLETO', supplierRef: SUP, type: 'Boleto' }));
 
     const multi = await list(`?supplierRef=${SUP}&type=NFS-e&type=Boleto&pageSize=100`);
-    assert.equal(multi.statusCode, 200, multi.body);
+    assert.equal(multi.status, 200, multi.text);
     const body = multi.json() as { items: { type: string | null }[]; total: number };
     assert.equal(body.total, 2, 'união dos dois tipos');
     const types = new Set(body.items.map((i) => i.type));
@@ -286,13 +278,13 @@ describe('FIN-LISTAGEM-TIMELINE — GET /api/v2/financial/documents (listagem re
     );
 
     const res = await list(`?supplierRef=${SUP}&sort=netValue&order=desc&pageSize=100`);
-    assert.equal(res.statusCode, 200, res.body);
+    assert.equal(res.status, 200, res.text);
     const body = res.json() as { items: { netValueCents: string | null }[] };
     const vals = body.items.map((i) => Number(i.netValueCents));
     const sortedDesc = [...vals].sort((a, b) => b - a);
     assert.deepEqual(vals, sortedDesc, 'itens em ordem decrescente de líquido');
 
-    assert.equal((await list('?sort=foo')).statusCode, 400, 'sort fora do enum → 400');
+    assert.equal((await list('?sort=foo')).status, 400, 'sort fora do enum → 400');
   });
 
   it('CA3b (#164): supplierRef multi-valor retorna união (paridade com type)', async () => {
@@ -302,7 +294,7 @@ describe('FIN-LISTAGEM-TIMELINE — GET /api/v2/financial/documents (listagem re
     await post(nfseBody({ documentNumber: 'SUPMULTI-B', supplierRef: B }));
 
     const res = await list(`?supplierRef=${A}&supplierRef=${B}&pageSize=100`);
-    assert.equal(res.statusCode, 200, res.body);
+    assert.equal(res.status, 200, res.text);
     const body = res.json() as { items: { supplierRef: string | null }[]; total: number };
     assert.ok(body.total >= 2, 'união dos dois fornecedores');
     assert.ok(
@@ -323,13 +315,13 @@ describe('FIN-LISTAGEM-TIMELINE — janela de datas em GET /documents (venciment
     ];
     for (const seed of seeds) {
       const res = await post(nfseBody({ supplierRef: SUP, ...seed }));
-      assert.equal(res.statusCode, 201, res.body);
+      assert.equal(res.status, 201, res.text);
     }
   });
 
   const numbersFor = async (query: string): Promise<string[]> => {
     const res = await list(`?supplierRef=${SUP}&pageSize=100${query}`);
-    assert.equal(res.statusCode, 200, res.body);
+    assert.equal(res.status, 200, res.text);
     const body = res.json() as { items: { documentNumber: string | null }[] };
     return body.items.map((i) => i.documentNumber ?? '').sort();
   };
@@ -354,7 +346,7 @@ describe('FIN-LISTAGEM-TIMELINE — janela de datas em GET /documents (venciment
   });
 
   it('data de vencimento ou emissão em formato inválido → 400', async () => {
-    assert.equal((await list('?dueFrom=2026-02-30x')).statusCode, 400);
-    assert.equal((await list('?issuedTo=ontem')).statusCode, 400);
+    assert.equal((await list('?dueFrom=2026-02-30x')).status, 400);
+    assert.equal((await list('?issuedTo=ontem')).status, 400);
   });
 });

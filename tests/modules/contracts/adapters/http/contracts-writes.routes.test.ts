@@ -36,6 +36,7 @@ import {
   buildPendingAmendmentWithDoc,
 } from '../persistence/fixtures.ts';
 
+import { request } from '#tests/support/http-client.ts';
 const STRONG = 'Str0ng-Passphrase-2026!';
 const WRITER_EMAIL = 'writer@example.com';
 const READER_EMAIL = 'reader@example.com';
@@ -150,24 +151,14 @@ const makeApp = async (withDeps: (deps: ContractsHttpDeps) => ContractsHttpDeps 
 type App = Awaited<ReturnType<typeof buildApp>>;
 
 const loginSeeded = async (app: App, email: string): Promise<string> => {
-  const res = await app.inject({
-    method: 'POST',
-    url: '/api/v2/auth/login',
-    payload: { email, password: STRONG },
-  });
+  const res = await request(app).post('/api/v2/auth/login', { json: { email, password: STRONG } });
   return (res.json() as { accessToken: string }).accessToken;
 };
 
 const registerAndLogin = async (app: App, email: string): Promise<string> => {
-  await app.inject({
-    method: 'POST',
-    url: '/api/v2/auth/register',
-    payload: { email, password: STRONG },
-  });
+  await request(app).post('/api/v2/auth/register', { json: { email, password: STRONG } });
   return loginSeeded(app, email);
 };
-
-const bearer = (token: string): Record<string, string> => ({ authorization: `Bearer ${token}` });
 
 const CONTRACTOR_BODY = {
   type: 'supplier',
@@ -200,38 +191,24 @@ const pendingBody = (overrides: Record<string, unknown> = {}) => ({
 describe('CONTRACTS-HTTP-WRITES-CORE (C2) — POST /contracts', () => {
   it('CA1: sem Authorization -> 401', async () => {
     const { app, teardown } = await makeApp();
-    const res = await app.inject({
-      method: 'POST',
-      url: '/api/v2/contracts',
-      payload: activeBody(),
-    });
-    assert.equal(res.statusCode, 401);
+    const res = await request(app).post('/api/v2/contracts', { json: activeBody() });
+    assert.equal(res.status, 401);
     await teardown();
   });
 
   it('CA1: token sem contract:write -> 403', async () => {
     const { app, teardown } = await makeApp();
     const token = await registerAndLogin(app, PLAIN_EMAIL);
-    const res = await app.inject({
-      method: 'POST',
-      url: '/api/v2/contracts',
-      headers: bearer(token),
-      payload: activeBody(),
-    });
-    assert.equal(res.statusCode, 403);
+    const res = await request(app).post('/api/v2/contracts', { token, json: activeBody() });
+    assert.equal(res.status, 403);
     await teardown();
   });
 
   it('CA2: body Active válido -> 201 + status Active', async () => {
     const { app, teardown } = await makeApp();
     const token = await loginSeeded(app, WRITER_EMAIL);
-    const res = await app.inject({
-      method: 'POST',
-      url: '/api/v2/contracts',
-      headers: bearer(token),
-      payload: activeBody(),
-    });
-    assert.equal(res.statusCode, 201);
+    const res = await request(app).post('/api/v2/contracts', { token, json: activeBody() });
+    assert.equal(res.status, 201);
     assert.equal((res.json() as { status: string }).status, 'Active');
     const id = (res.json() as { id: string }).id;
     assert.equal(res.headers.location, `/api/v2/contracts/${id}`);
@@ -241,13 +218,8 @@ describe('CONTRACTS-HTTP-WRITES-CORE (C2) — POST /contracts', () => {
   it('CA2: body Pending válido -> 201 + status Pending', async () => {
     const { app, teardown } = await makeApp();
     const token = await loginSeeded(app, WRITER_EMAIL);
-    const res = await app.inject({
-      method: 'POST',
-      url: '/api/v2/contracts',
-      headers: bearer(token),
-      payload: pendingBody(),
-    });
-    assert.equal(res.statusCode, 201);
+    const res = await request(app).post('/api/v2/contracts', { token, json: pendingBody() });
+    assert.equal(res.status, 201);
     assert.equal((res.json() as { status: string }).status, 'Pending');
     const id = (res.json() as { id: string }).id;
     assert.equal(res.headers.location, `/api/v2/contracts/${id}`);
@@ -257,58 +229,50 @@ describe('CONTRACTS-HTTP-WRITES-CORE (C2) — POST /contracts', () => {
   it('CA2: body inválido (sem title) -> 400 (Zod)', async () => {
     const { app, teardown } = await makeApp();
     const token = await loginSeeded(app, WRITER_EMAIL);
-    const res = await app.inject({
-      method: 'POST',
-      url: '/api/v2/contracts',
-      headers: bearer(token),
-      payload: activeBody({ title: undefined }),
+    const res = await request(app).post('/api/v2/contracts', {
+      token,
+      json: activeBody({ title: undefined }),
     });
-    assert.equal(res.statusCode, 400);
+    assert.equal(res.status, 400);
     await teardown();
   });
 
   it('CA2: body sem contractor -> 400 (Zod) — contratado obrigatório (FR-001)', async () => {
     const { app, teardown } = await makeApp();
     const token = await loginSeeded(app, WRITER_EMAIL);
-    const res = await app.inject({
-      method: 'POST',
-      url: '/api/v2/contracts',
-      headers: bearer(token),
-      payload: activeBody({ contractor: undefined }),
+    const res = await request(app).post('/api/v2/contracts', {
+      token,
+      json: activeBody({ contractor: undefined }),
     });
-    assert.equal(res.statusCode, 400);
+    assert.equal(res.status, 400);
     await teardown();
   });
 
   it('CA2: contractor.id não-UUID -> 400 (Zod)', async () => {
     const { app, teardown } = await makeApp();
     const token = await loginSeeded(app, WRITER_EMAIL);
-    const res = await app.inject({
-      method: 'POST',
-      url: '/api/v2/contracts',
-      headers: bearer(token),
-      payload: activeBody({ contractor: { type: 'supplier', id: 'not-a-uuid' } }),
+    const res = await request(app).post('/api/v2/contracts', {
+      token,
+      json: activeBody({ contractor: { type: 'supplier', id: 'not-a-uuid' } }),
     });
-    assert.equal(res.statusCode, 400);
+    assert.equal(res.status, 400);
     await teardown();
   });
 
   it('CA2: período inválido (end < start) -> 422 (invariante de domínio, passa no Zod)', async () => {
     const { app, teardown } = await makeApp();
     const token = await loginSeeded(app, WRITER_EMAIL);
-    const res = await app.inject({
-      method: 'POST',
-      url: '/api/v2/contracts',
-      headers: bearer(token),
-      payload: activeBody({ periodStart: '2026-12-31', periodEnd: '2026-01-01' }),
+    const res = await request(app).post('/api/v2/contracts', {
+      token,
+      json: activeBody({ periodStart: '2026-12-31', periodEnd: '2026-01-01' }),
     });
-    assert.equal(res.statusCode, 422);
+    assert.equal(res.status, 422);
     await teardown();
   });
 });
 
 const postContract = async (app: App, token: string, payload: Record<string, unknown>) =>
-  app.inject({ method: 'POST', url: '/api/v2/contracts', headers: bearer(token), payload });
+  request(app).post('/api/v2/contracts', { token, json: payload });
 
 const numberOf = (res: { json: () => unknown }): string =>
   (res.json() as { sequentialNumber: string }).sequentialNumber;
@@ -318,7 +282,7 @@ describe('#1024 — POST /contracts com sequentialNumber informado', () => {
     const { app, teardown } = await makeApp();
     const token = await loginSeeded(app, WRITER_EMAIL);
     const res = await postContract(app, token, activeBody({ sequentialNumber: '0123/2024' }));
-    assert.equal(res.statusCode, 201);
+    assert.equal(res.status, 201);
     assert.equal(numberOf(res), '0123/2024');
     await teardown();
   });
@@ -327,7 +291,7 @@ describe('#1024 — POST /contracts com sequentialNumber informado', () => {
     const { app, teardown } = await makeApp();
     const token = await loginSeeded(app, WRITER_EMAIL);
     const res = await postContract(app, token, pendingBody({ sequentialNumber: '123/2024' }));
-    assert.equal(res.statusCode, 201);
+    assert.equal(res.status, 201);
     assert.equal(numberOf(res), '0123/2024');
     await teardown();
   });
@@ -338,8 +302,8 @@ describe('#1024 — POST /contracts com sequentialNumber informado', () => {
     const year = String(new Date().getFullYear());
     const r1 = await postContract(app, token, activeBody());
     const r2 = await postContract(app, token, pendingBody({ sequentialNumber: '' }));
-    assert.equal(r1.statusCode, 201);
-    assert.equal(r2.statusCode, 201);
+    assert.equal(r1.status, 201);
+    assert.equal(r2.status, 201);
     assert.match(numberOf(r1), new RegExp(`^\\d{4}/${year}$`));
     assert.match(numberOf(r2), new RegExp(`^\\d{4}/${year}$`));
     assert.notEqual(numberOf(r1), numberOf(r2));
@@ -350,16 +314,16 @@ describe('#1024 — POST /contracts com sequentialNumber informado', () => {
     const { app, teardown } = await makeApp();
     const token = await loginSeeded(app, WRITER_EMAIL);
     const first = await postContract(app, token, activeBody({ sequentialNumber: '0123/2024' }));
-    assert.equal(first.statusCode, 201);
+    assert.equal(first.status, 201);
     const same = await postContract(app, token, activeBody({ sequentialNumber: '0123/2024' }));
-    assert.equal(same.statusCode, 409);
-    assert.match(same.body, /contract-sequential-number-duplicated/);
+    assert.equal(same.status, 409);
+    assert.match(same.text, /contract-sequential-number-duplicated/);
     const shortSpelling = await postContract(
       app,
       token,
       pendingBody({ sequentialNumber: '123/2024' }),
     );
-    assert.equal(shortSpelling.statusCode, 409);
+    assert.equal(shortSpelling.status, 409);
     await teardown();
   });
 
@@ -367,7 +331,7 @@ describe('#1024 — POST /contracts com sequentialNumber informado', () => {
     const { app, teardown } = await makeApp();
     const token = await loginSeeded(app, WRITER_EMAIL);
     const res = await postContract(app, token, activeBody({ sequentialNumber: '0001/2026' }));
-    assert.equal(res.statusCode, 409);
+    assert.equal(res.status, 409);
     await teardown();
   });
 
@@ -376,8 +340,8 @@ describe('#1024 — POST /contracts com sequentialNumber informado', () => {
       const { app, teardown } = await makeApp();
       const token = await loginSeeded(app, WRITER_EMAIL);
       const res = await postContract(app, token, activeBody({ sequentialNumber: invalid }));
-      assert.equal(res.statusCode, 422);
-      assert.match(res.body, /ContractSequentialNumberInvalidFormat/);
+      assert.equal(res.status, 422);
+      assert.match(res.text, /ContractSequentialNumberInvalidFormat/);
       await teardown();
     });
   }
@@ -390,27 +354,27 @@ describe('#1024 — POST /contracts com sequentialNumber informado', () => {
       token,
       activeBody({ sequentialNumber: '1'.repeat(17) }),
     );
-    assert.equal(tooLong.statusCode, 400);
-    assert.doesNotMatch(tooLong.body, /ContractSequentialNumberInvalidFormat/);
+    assert.equal(tooLong.status, 400);
+    assert.doesNotMatch(tooLong.text, /ContractSequentialNumberInvalidFormat/);
     const pendingTooLong = await postContract(
       app,
       token,
       pendingBody({ sequentialNumber: `0001/2026${'x'.repeat(8)}` }),
     );
-    assert.equal(pendingTooLong.statusCode, 400);
+    assert.equal(pendingTooLong.status, 400);
     const atLimit = await postContract(
       app,
       token,
       activeBody({ sequentialNumber: '1'.repeat(16) }),
     );
-    assert.equal(atLimit.statusCode, 422);
-    assert.match(atLimit.body, /ContractSequentialNumberInvalidFormat/);
+    assert.equal(atLimit.status, 422);
+    assert.match(atLimit.text, /ContractSequentialNumberInvalidFormat/);
     const padded = await postContract(
       app,
       token,
       activeBody({ sequentialNumber: `   0042/2020${' '.repeat(10)}` }),
     );
-    assert.equal(padded.statusCode, 201);
+    assert.equal(padded.status, 201);
     await teardown();
   });
 
@@ -429,9 +393,9 @@ describe('#1024 — POST /contracts com sequentialNumber informado', () => {
     const token = await loginSeeded(app, WRITER_EMAIL);
     for (const body of [activeBody(), pendingBody({ sequentialNumber: '' })]) {
       const res = await postContract(app, token, body);
-      assert.equal(res.statusCode, 503);
-      assert.match(res.body, /contract-sequential-number-generation-exhausted/);
-      assert.doesNotMatch(res.body, /contract-sequential-number-duplicated/);
+      assert.equal(res.status, 503);
+      assert.match(res.text, /contract-sequential-number-generation-exhausted/);
+      assert.doesNotMatch(res.text, /contract-sequential-number-duplicated/);
     }
     await teardown();
   });
@@ -439,13 +403,11 @@ describe('#1024 — POST /contracts com sequentialNumber informado', () => {
   it('PATCH com sequentialNumber continua recusado (imutável) → 400', async () => {
     const { app, teardown } = await makeApp();
     const token = await loginSeeded(app, WRITER_EMAIL);
-    const res = await app.inject({
-      method: 'PATCH',
-      url: `/api/v2/contracts/${ACTIVE_ID}`,
-      headers: bearer(token),
-      payload: { sequentialNumber: '0999/2026' },
+    const res = await request(app).patch(`/api/v2/contracts/${ACTIVE_ID}`, {
+      token,
+      json: { sequentialNumber: '0999/2026' },
     });
-    assert.equal(res.statusCode, 400);
+    assert.equal(res.status, 400);
     await teardown();
   });
 });
@@ -453,38 +415,32 @@ describe('#1024 — POST /contracts com sequentialNumber informado', () => {
 describe('CONTRACTS-HTTP-WRITES-CORE (C2) — POST /contracts/:id/activate', () => {
   it('CA1: sem token -> 401', async () => {
     const { app, teardown } = await makeApp();
-    const res = await app.inject({
-      method: 'POST',
-      url: `/api/v2/contracts/${PENDING_WITHDOC_ID}/activate`,
-      payload: { signedAt: '2026-02-01' },
+    const res = await request(app).post(`/api/v2/contracts/${PENDING_WITHDOC_ID}/activate`, {
+      json: { signedAt: '2026-02-01' },
     });
-    assert.equal(res.statusCode, 401);
+    assert.equal(res.status, 401);
     await teardown();
   });
 
   it('CA1: token sem contract:write -> 403', async () => {
     const { app, teardown } = await makeApp();
     const token = await registerAndLogin(app, PLAIN_EMAIL);
-    const res = await app.inject({
-      method: 'POST',
-      url: `/api/v2/contracts/${PENDING_WITHDOC_ID}/activate`,
-      headers: bearer(token),
-      payload: { signedAt: '2026-02-01' },
+    const res = await request(app).post(`/api/v2/contracts/${PENDING_WITHDOC_ID}/activate`, {
+      token,
+      json: { signedAt: '2026-02-01' },
     });
-    assert.equal(res.statusCode, 403);
+    assert.equal(res.status, 403);
     await teardown();
   });
 
   it('CA3: Pending + doc signed_contract seedado -> 200 Active', async () => {
     const { app, teardown } = await makeApp();
     const token = await loginSeeded(app, WRITER_EMAIL);
-    const res = await app.inject({
-      method: 'POST',
-      url: `/api/v2/contracts/${PENDING_WITHDOC_ID}/activate`,
-      headers: bearer(token),
-      payload: { signedAt: '2026-02-01' },
+    const res = await request(app).post(`/api/v2/contracts/${PENDING_WITHDOC_ID}/activate`, {
+      token,
+      json: { signedAt: '2026-02-01' },
     });
-    assert.equal(res.statusCode, 200);
+    assert.equal(res.status, 200);
     assert.equal((res.json() as { status: string }).status, 'Active');
     await teardown();
   });
@@ -492,52 +448,44 @@ describe('CONTRACTS-HTTP-WRITES-CORE (C2) — POST /contracts/:id/activate', () 
   it('CA3: contrato inexistente -> 404', async () => {
     const { app, teardown } = await makeApp();
     const token = await loginSeeded(app, WRITER_EMAIL);
-    const res = await app.inject({
-      method: 'POST',
-      url: `/api/v2/contracts/${MISSING_CONTRACT_ID}/activate`,
-      headers: bearer(token),
-      payload: { signedAt: '2026-02-01' },
+    const res = await request(app).post(`/api/v2/contracts/${MISSING_CONTRACT_ID}/activate`, {
+      token,
+      json: { signedAt: '2026-02-01' },
     });
-    assert.equal(res.statusCode, 404);
+    assert.equal(res.status, 404);
     await teardown();
   });
 
   it('CA3: contrato não-Pending (já Active) -> 409', async () => {
     const { app, teardown } = await makeApp();
     const token = await loginSeeded(app, WRITER_EMAIL);
-    const res = await app.inject({
-      method: 'POST',
-      url: `/api/v2/contracts/${ACTIVE_ID}/activate`,
-      headers: bearer(token),
-      payload: { signedAt: '2026-02-01' },
+    const res = await request(app).post(`/api/v2/contracts/${ACTIVE_ID}/activate`, {
+      token,
+      json: { signedAt: '2026-02-01' },
     });
-    assert.equal(res.statusCode, 409);
+    assert.equal(res.status, 409);
     await teardown();
   });
 
   it('CA3: Pending sem doc assinado -> 409', async () => {
     const { app, teardown } = await makeApp();
     const token = await loginSeeded(app, WRITER_EMAIL);
-    const res = await app.inject({
-      method: 'POST',
-      url: `/api/v2/contracts/${PENDING_NODOC_ID}/activate`,
-      headers: bearer(token),
-      payload: { signedAt: '2026-02-01' },
+    const res = await request(app).post(`/api/v2/contracts/${PENDING_NODOC_ID}/activate`, {
+      token,
+      json: { signedAt: '2026-02-01' },
     });
-    assert.equal(res.statusCode, 409);
+    assert.equal(res.status, 409);
     await teardown();
   });
 
   it('CA3: signedAt inválido -> 422 (domínio valida data; Zod aceita string)', async () => {
     const { app, teardown } = await makeApp();
     const token = await loginSeeded(app, WRITER_EMAIL);
-    const res = await app.inject({
-      method: 'POST',
-      url: `/api/v2/contracts/${PENDING_WITHDOC_ID}/activate`,
-      headers: bearer(token),
-      payload: { signedAt: 'not-a-date' },
+    const res = await request(app).post(`/api/v2/contracts/${PENDING_WITHDOC_ID}/activate`, {
+      token,
+      json: { signedAt: 'not-a-date' },
     });
-    assert.equal(res.statusCode, 422);
+    assert.equal(res.status, 422);
     await teardown();
   });
 });
@@ -553,26 +501,22 @@ describe('CONTRACTS-HTTP-DISTRATO-DOCUMENTO — POST /contracts/:id/end (Termina
   it('DIST-6: token sem contract:write -> 403', async () => {
     const { app, teardown } = await makeApp();
     const token = await registerAndLogin(app, PLAIN_EMAIL);
-    const res = await app.inject({
-      method: 'POST',
-      url: `/api/v2/contracts/${TERM_WITHDOC_ID}/end`,
-      headers: bearer(token),
-      payload: terminateBody(),
+    const res = await request(app).post(`/api/v2/contracts/${TERM_WITHDOC_ID}/end`, {
+      token,
+      json: terminateBody(),
     });
-    assert.equal(res.statusCode, 403);
+    assert.equal(res.status, 403);
     await teardown();
   });
 
   it('DIST-1: Terminate com doc + data + motivo -> 200 + status Terminated', async () => {
     const { app, teardown } = await makeApp();
     const token = await loginSeeded(app, WRITER_EMAIL);
-    const res = await app.inject({
-      method: 'POST',
-      url: `/api/v2/contracts/${TERM_WITHDOC_ID}/end`,
-      headers: bearer(token),
-      payload: terminateBody(),
+    const res = await request(app).post(`/api/v2/contracts/${TERM_WITHDOC_ID}/end`, {
+      token,
+      json: terminateBody(),
     });
-    assert.equal(res.statusCode, 200);
+    assert.equal(res.status, 200);
     assert.equal((res.json() as { status: string }).status, 'Terminated');
     await teardown();
   });
@@ -580,13 +524,11 @@ describe('CONTRACTS-HTTP-DISTRATO-DOCUMENTO — POST /contracts/:id/end (Termina
   it('DIST-2: endedAt === terminatedAt informado (não o clock now)', async () => {
     const { app, teardown } = await makeApp();
     const token = await loginSeeded(app, WRITER_EMAIL);
-    const res = await app.inject({
-      method: 'POST',
-      url: `/api/v2/contracts/${TERM_WITHDOC_ID}/end`,
-      headers: bearer(token),
-      payload: terminateBody(),
+    const res = await request(app).post(`/api/v2/contracts/${TERM_WITHDOC_ID}/end`, {
+      token,
+      json: terminateBody(),
     });
-    assert.equal(res.statusCode, 200);
+    assert.equal(res.status, 200);
     const endedAt = (res.json() as { endedAt?: string }).endedAt;
     assert.ok(endedAt?.includes('2026-06-01'), `endedAt=${String(endedAt)}`);
     await teardown();
@@ -595,13 +537,11 @@ describe('CONTRACTS-HTTP-DISTRATO-DOCUMENTO — POST /contracts/:id/end (Termina
   it('DIST-4: Terminate sem documento signed_termination -> 422 terminate-no-signed-document', async () => {
     const { app, teardown } = await makeApp();
     const token = await loginSeeded(app, WRITER_EMAIL);
-    const res = await app.inject({
-      method: 'POST',
-      url: `/api/v2/contracts/${TERM_NODOC_ID}/end`,
-      headers: bearer(token),
-      payload: terminateBody(),
+    const res = await request(app).post(`/api/v2/contracts/${TERM_NODOC_ID}/end`, {
+      token,
+      json: terminateBody(),
     });
-    assert.equal(res.statusCode, 422);
+    assert.equal(res.status, 422);
     assert.equal(
       (res.json() as { error: { code: string } }).error.code,
       'terminate-no-signed-document',
@@ -612,13 +552,11 @@ describe('CONTRACTS-HTTP-DISTRATO-DOCUMENTO — POST /contracts/:id/end (Termina
   it('DIST-5: terminatedAt futuro -> 422 terminate-invalid-date', async () => {
     const { app, teardown } = await makeApp();
     const token = await loginSeeded(app, WRITER_EMAIL);
-    const res = await app.inject({
-      method: 'POST',
-      url: `/api/v2/contracts/${TERM_WITHDOC_ID}/end`,
-      headers: bearer(token),
-      payload: terminateBody({ terminatedAt: '2099-01-01' }),
+    const res = await request(app).post(`/api/v2/contracts/${TERM_WITHDOC_ID}/end`, {
+      token,
+      json: terminateBody({ terminatedAt: '2099-01-01' }),
     });
-    assert.equal(res.statusCode, 422);
+    assert.equal(res.status, 422);
     assert.equal((res.json() as { error: { code: string } }).error.code, 'terminate-invalid-date');
     await teardown();
   });
@@ -626,25 +564,19 @@ describe('CONTRACTS-HTTP-DISTRATO-DOCUMENTO — POST /contracts/:id/end (Termina
   it('DIST: Terminate sem terminatedAt -> 400 (Zod)', async () => {
     const { app, teardown } = await makeApp();
     const token = await loginSeeded(app, WRITER_EMAIL);
-    const res = await app.inject({
-      method: 'POST',
-      url: `/api/v2/contracts/${TERM_WITHDOC_ID}/end`,
-      headers: bearer(token),
-      payload: { kind: 'Terminate', reason: 'sem data' },
+    const res = await request(app).post(`/api/v2/contracts/${TERM_WITHDOC_ID}/end`, {
+      token,
+      json: { kind: 'Terminate', reason: 'sem data' },
     });
-    assert.equal(res.statusCode, 400);
+    assert.equal(res.status, 400);
     await teardown();
   });
 
   it('DIST-3: doc signed_termination aparece no detalhe GET /contracts/:id', async () => {
     const { app, teardown } = await makeApp();
     const token = await loginSeeded(app, READER_EMAIL);
-    const res = await app.inject({
-      method: 'GET',
-      url: `/api/v2/contracts/${TERM_WITHDOC_ID}`,
-      headers: bearer(token),
-    });
-    assert.equal(res.statusCode, 200);
+    const res = await request(app).get(`/api/v2/contracts/${TERM_WITHDOC_ID}`, { token });
+    assert.equal(res.status, 200);
     const docs = (res.json() as { documents: { categoria: string }[] }).documents;
     assert.ok(
       docs.some((d) => d.categoria === 'signed_termination'),
@@ -665,38 +597,32 @@ describe('CONTRACTS-HTTP-WRITES-CORE (C2) — POST /contracts/:id/amendments', (
 
   it('CA1: sem token -> 401', async () => {
     const { app, teardown } = await makeApp();
-    const res = await app.inject({
-      method: 'POST',
-      url: `/api/v2/contracts/${ACTIVE_ID}/amendments`,
-      payload: additionBody(),
+    const res = await request(app).post(`/api/v2/contracts/${ACTIVE_ID}/amendments`, {
+      json: additionBody(),
     });
-    assert.equal(res.statusCode, 401);
+    assert.equal(res.status, 401);
     await teardown();
   });
 
   it('CA1: token sem contract:write -> 403', async () => {
     const { app, teardown } = await makeApp();
     const token = await registerAndLogin(app, PLAIN_EMAIL);
-    const res = await app.inject({
-      method: 'POST',
-      url: `/api/v2/contracts/${ACTIVE_ID}/amendments`,
-      headers: bearer(token),
-      payload: additionBody(),
+    const res = await request(app).post(`/api/v2/contracts/${ACTIVE_ID}/amendments`, {
+      token,
+      json: additionBody(),
     });
-    assert.equal(res.statusCode, 403);
+    assert.equal(res.status, 403);
     await teardown();
   });
 
   it('CA4: contrato Active + body válido -> 201 aditivo Pending', async () => {
     const { app, teardown } = await makeApp();
     const token = await loginSeeded(app, WRITER_EMAIL);
-    const res = await app.inject({
-      method: 'POST',
-      url: `/api/v2/contracts/${ACTIVE_ID}/amendments`,
-      headers: bearer(token),
-      payload: additionBody(),
+    const res = await request(app).post(`/api/v2/contracts/${ACTIVE_ID}/amendments`, {
+      token,
+      json: additionBody(),
     });
-    assert.equal(res.statusCode, 201);
+    assert.equal(res.status, 201);
     await teardown();
   });
 
@@ -726,13 +652,11 @@ describe('CONTRACTS-HTTP-WRITES-CORE (C2) — POST /contracts/:id/amendments', (
       const fixed = await createAmendmentWithFixedClock();
       const { app, teardown } = await makeApp((d) => ({ ...d, createAmendment: fixed }));
       const token = await loginSeeded(app, WRITER_EMAIL);
-      const res = await app.inject({
-        method: 'POST',
-        url: `/api/v2/contracts/${ACTIVE_ID}/amendments`,
-        headers: bearer(token),
-        payload: additionBody(c),
+      const res = await request(app).post(`/api/v2/contracts/${ACTIVE_ID}/amendments`, {
+        token,
+        json: additionBody(c),
       });
-      assert.equal(res.statusCode, 201, res.body);
+      assert.equal(res.status, 201, res.text);
       const body = res.json() as Record<string, unknown>;
       assert.match(
         String(body['id']),
@@ -787,15 +711,13 @@ describe('CONTRACTS-HTTP-WRITES-CORE (C2) — POST /contracts/:id/amendments', (
     it(`regressão NonZeroMoney.from: impacto ${String(c.impactValueCents)} mantém o ${String(c.status)} e o envelope de antes`, async () => {
       const { app, teardown } = await makeApp();
       const token = await loginSeeded(app, WRITER_EMAIL);
-      const res = await app.inject({
-        method: 'POST',
-        url: `/api/v2/contracts/${ACTIVE_ID}/amendments`,
-        headers: bearer(token),
-        payload: additionBody({ impactValueCents: c.impactValueCents }),
+      const res = await request(app).post(`/api/v2/contracts/${ACTIVE_ID}/amendments`, {
+        token,
+        json: additionBody({ impactValueCents: c.impactValueCents }),
       });
       const body = res.json() as { error: { code: string; message: string } };
       assert.deepEqual(
-        { status: res.statusCode, code: body.error.code, message: body.error.message },
+        { status: res.status, code: body.error.code, message: body.error.message },
         { status: c.status, code: c.code, message: c.message },
       );
       await teardown();
@@ -805,52 +727,44 @@ describe('CONTRACTS-HTTP-WRITES-CORE (C2) — POST /contracts/:id/amendments', (
   it('CA4: contrato inexistente -> 404', async () => {
     const { app, teardown } = await makeApp();
     const token = await loginSeeded(app, WRITER_EMAIL);
-    const res = await app.inject({
-      method: 'POST',
-      url: `/api/v2/contracts/${MISSING_CONTRACT_ID}/amendments`,
-      headers: bearer(token),
-      payload: additionBody(),
+    const res = await request(app).post(`/api/v2/contracts/${MISSING_CONTRACT_ID}/amendments`, {
+      token,
+      json: additionBody(),
     });
-    assert.equal(res.statusCode, 404);
+    assert.equal(res.status, 404);
     await teardown();
   });
 
   it('CA4: contrato não-Active (Pending) -> 409', async () => {
     const { app, teardown } = await makeApp();
     const token = await loginSeeded(app, WRITER_EMAIL);
-    const res = await app.inject({
-      method: 'POST',
-      url: `/api/v2/contracts/${PENDING_NODOC_ID}/amendments`,
-      headers: bearer(token),
-      payload: additionBody(),
+    const res = await request(app).post(`/api/v2/contracts/${PENDING_NODOC_ID}/amendments`, {
+      token,
+      json: additionBody(),
     });
-    assert.equal(res.statusCode, 409);
+    assert.equal(res.status, 409);
     await teardown();
   });
 
   it('CA4: Suppression excede valor vigente -> 422', async () => {
     const { app, teardown } = await makeApp();
     const token = await loginSeeded(app, WRITER_EMAIL);
-    const res = await app.inject({
-      method: 'POST',
-      url: `/api/v2/contracts/${ACTIVE_ID}/amendments`,
-      headers: bearer(token),
-      payload: additionBody({ kind: 'Suppression', impactValueCents: 99_999_999 }),
+    const res = await request(app).post(`/api/v2/contracts/${ACTIVE_ID}/amendments`, {
+      token,
+      json: additionBody({ kind: 'Suppression', impactValueCents: 99_999_999 }),
     });
-    assert.equal(res.statusCode, 422);
+    assert.equal(res.status, 422);
     await teardown();
   });
 
   it('CA4: body inválido (kind desconhecido) -> 400', async () => {
     const { app, teardown } = await makeApp();
     const token = await loginSeeded(app, WRITER_EMAIL);
-    const res = await app.inject({
-      method: 'POST',
-      url: `/api/v2/contracts/${ACTIVE_ID}/amendments`,
-      headers: bearer(token),
-      payload: { kind: 'Bogus', amendmentNumber: 'x', description: 'y' },
+    const res = await request(app).post(`/api/v2/contracts/${ACTIVE_ID}/amendments`, {
+      token,
+      json: { kind: 'Bogus', amendmentNumber: 'x', description: 'y' },
     });
-    assert.equal(res.statusCode, 400);
+    assert.equal(res.status, 400);
     await teardown();
   });
 });
@@ -861,38 +775,32 @@ describe('CONTRACTS-HTTP-WRITES-CORE (C2) — POST /:id/amendments/:amendmentId/
 
   it('CA1: sem token -> 401', async () => {
     const { app, teardown } = await makeApp();
-    const res = await app.inject({
-      method: 'POST',
-      url: homologateUrl(ACTIVE_ID, AMEND_HOMOLOG_ID),
-      payload: { homologatedBy: HOMOLOGATED_BY },
+    const res = await request(app).post(homologateUrl(ACTIVE_ID, AMEND_HOMOLOG_ID), {
+      json: { homologatedBy: HOMOLOGATED_BY },
     });
-    assert.equal(res.statusCode, 401);
+    assert.equal(res.status, 401);
     await teardown();
   });
 
   it('CA1: token sem contract:write -> 403', async () => {
     const { app, teardown } = await makeApp();
     const token = await registerAndLogin(app, PLAIN_EMAIL);
-    const res = await app.inject({
-      method: 'POST',
-      url: homologateUrl(ACTIVE_ID, AMEND_HOMOLOG_ID),
-      headers: bearer(token),
-      payload: { homologatedBy: HOMOLOGATED_BY },
+    const res = await request(app).post(homologateUrl(ACTIVE_ID, AMEND_HOMOLOG_ID), {
+      token,
+      json: { homologatedBy: HOMOLOGATED_BY },
     });
-    assert.equal(res.statusCode, 403);
+    assert.equal(res.status, 403);
     await teardown();
   });
 
   it('CA5: aditivo PendingWithDocument + contrato Active -> 200 contrato recalculado', async () => {
     const { app, teardown } = await makeApp();
     const token = await loginSeeded(app, WRITER_EMAIL);
-    const res = await app.inject({
-      method: 'POST',
-      url: homologateUrl(ACTIVE_ID, AMEND_HOMOLOG_ID),
-      headers: bearer(token),
-      payload: { homologatedBy: HOMOLOGATED_BY },
+    const res = await request(app).post(homologateUrl(ACTIVE_ID, AMEND_HOMOLOG_ID), {
+      token,
+      json: { homologatedBy: HOMOLOGATED_BY },
     });
-    assert.equal(res.statusCode, 200);
+    assert.equal(res.status, 200);
     assert.equal((res.json() as { status: string }).status, 'Active');
     await teardown();
   });
@@ -900,13 +808,11 @@ describe('CONTRACTS-HTTP-WRITES-CORE (C2) — POST /:id/amendments/:amendmentId/
   it('regressão: homologação realista devolve exatamente o mesmo 200 e corpo de antes da mudança', async () => {
     const { app, teardown } = await makeApp();
     const token = await loginSeeded(app, WRITER_EMAIL);
-    const res = await app.inject({
-      method: 'POST',
-      url: homologateUrl(ACTIVE_ID, AMEND_HOMOLOG_ID),
-      headers: bearer(token),
-      payload: { homologatedBy: HOMOLOGATED_BY },
+    const res = await request(app).post(homologateUrl(ACTIVE_ID, AMEND_HOMOLOG_ID), {
+      token,
+      json: { homologatedBy: HOMOLOGATED_BY },
     });
-    assert.equal(res.statusCode, 200, res.body);
+    assert.equal(res.status, 200, res.text);
     assert.deepEqual(res.json(), {
       id: ACTIVE_ID,
       sequentialNumber: '001/2026',
@@ -936,13 +842,11 @@ describe('CONTRACTS-HTTP-WRITES-CORE (C2) — POST /:id/amendments/:amendmentId/
   it('aditivo de outro contrato -> 409 com o código no envelope e mensagem PT-BR', async () => {
     const { app, teardown } = await makeApp();
     const token = await loginSeeded(app, WRITER_EMAIL);
-    const res = await app.inject({
-      method: 'POST',
-      url: homologateUrl(ACTIVE_ID, AMEND_MISMATCH_ID),
-      headers: bearer(token),
-      payload: { homologatedBy: HOMOLOGATED_BY },
+    const res = await request(app).post(homologateUrl(ACTIVE_ID, AMEND_MISMATCH_ID), {
+      token,
+      json: { homologatedBy: HOMOLOGATED_BY },
     });
-    assert.equal(res.statusCode, 409);
+    assert.equal(res.status, 409);
     const body = res.json() as { error: { code: string; message: string } };
     assert.equal(body.error.code, 'amendment-contract-mismatch');
     assert.equal(body.error.message, 'O aditivo informado não pertence a este contrato.');
@@ -1000,13 +904,11 @@ describe('CONTRACTS-HTTP-WRITES-CORE (C2) — POST /:id/amendments/:amendmentId/
   it('aditivo que leva o valor vigente acima de MAX_SAFE -> 422 com mensagem PT-BR e contrato inalterado', async () => {
     const { app, teardown } = await makeOverflowApp(Number.MAX_SAFE_INTEGER);
     const token = await loginSeeded(app, WRITER_EMAIL);
-    const res = await app.inject({
-      method: 'POST',
-      url: homologateUrl(OVERFLOW_ID, OVERFLOW_AMEND_ID),
-      headers: bearer(token),
-      payload: { homologatedBy: HOMOLOGATED_BY },
+    const res = await request(app).post(homologateUrl(OVERFLOW_ID, OVERFLOW_AMEND_ID), {
+      token,
+      json: { homologatedBy: HOMOLOGATED_BY },
     });
-    assert.equal(res.statusCode, 422, res.body);
+    assert.equal(res.status, 422, res.text);
     const body = res.json() as { error: { code: string; message: string; requestId: string } };
     assert.equal(body.error.code, 'ContractValueWouldExceedSafeInteger');
     assert.equal(
@@ -1014,12 +916,8 @@ describe('CONTRACTS-HTTP-WRITES-CORE (C2) — POST /:id/amendments/:amendmentId/
       'O aditivo elevaria o valor vigente do contrato acima do limite monetário permitido.',
     );
     assert.equal(typeof body.error.requestId, 'string');
-    const detail = await app.inject({
-      method: 'GET',
-      url: `/api/v2/contracts/${OVERFLOW_ID}`,
-      headers: bearer(token),
-    });
-    assert.equal(detail.statusCode, 200, detail.body);
+    const detail = await request(app).get(`/api/v2/contracts/${OVERFLOW_ID}`, { token });
+    assert.equal(detail.status, 200, detail.text);
     const contract = detail.json() as { currentValue: { cents: number } };
     assert.equal(contract.currentValue.cents, Number.MAX_SAFE_INTEGER);
     await teardown();
@@ -1028,13 +926,11 @@ describe('CONTRACTS-HTTP-WRITES-CORE (C2) — POST /:id/amendments/:amendmentId/
   it('vizinha válida: MAX_SAFE − 1 + 1 -> 200 com valor vigente MAX_SAFE', async () => {
     const { app, teardown } = await makeOverflowApp(Number.MAX_SAFE_INTEGER - 1);
     const token = await loginSeeded(app, WRITER_EMAIL);
-    const res = await app.inject({
-      method: 'POST',
-      url: homologateUrl(OVERFLOW_ID, OVERFLOW_AMEND_ID),
-      headers: bearer(token),
-      payload: { homologatedBy: HOMOLOGATED_BY },
+    const res = await request(app).post(homologateUrl(OVERFLOW_ID, OVERFLOW_AMEND_ID), {
+      token,
+      json: { homologatedBy: HOMOLOGATED_BY },
     });
-    assert.equal(res.statusCode, 200, res.body);
+    assert.equal(res.status, 200, res.text);
     assert.equal(
       (res.json() as { currentValue: { cents: number } }).currentValue.cents,
       Number.MAX_SAFE_INTEGER,
@@ -1045,39 +941,33 @@ describe('CONTRACTS-HTTP-WRITES-CORE (C2) — POST /:id/amendments/:amendmentId/
   it('CA5: aditivo inexistente -> 404', async () => {
     const { app, teardown } = await makeApp();
     const token = await loginSeeded(app, WRITER_EMAIL);
-    const res = await app.inject({
-      method: 'POST',
-      url: homologateUrl(ACTIVE_ID, MISSING_AMEND_ID),
-      headers: bearer(token),
-      payload: { homologatedBy: HOMOLOGATED_BY },
+    const res = await request(app).post(homologateUrl(ACTIVE_ID, MISSING_AMEND_ID), {
+      token,
+      json: { homologatedBy: HOMOLOGATED_BY },
     });
-    assert.equal(res.statusCode, 404);
+    assert.equal(res.status, 404);
     await teardown();
   });
 
   it('CA5: contrato inexistente -> 404', async () => {
     const { app, teardown } = await makeApp();
     const token = await loginSeeded(app, WRITER_EMAIL);
-    const res = await app.inject({
-      method: 'POST',
-      url: homologateUrl(MISSING_CONTRACT_ID, AMEND_HOMOLOG_ID),
-      headers: bearer(token),
-      payload: { homologatedBy: HOMOLOGATED_BY },
+    const res = await request(app).post(homologateUrl(MISSING_CONTRACT_ID, AMEND_HOMOLOG_ID), {
+      token,
+      json: { homologatedBy: HOMOLOGATED_BY },
     });
-    assert.equal(res.statusCode, 404);
+    assert.equal(res.status, 404);
     await teardown();
   });
 
   it('CA5: aditivo de outro contrato (mismatch) -> 409', async () => {
     const { app, teardown } = await makeApp();
     const token = await loginSeeded(app, WRITER_EMAIL);
-    const res = await app.inject({
-      method: 'POST',
-      url: homologateUrl(ACTIVE_ID, AMEND_MISMATCH_ID),
-      headers: bearer(token),
-      payload: { homologatedBy: HOMOLOGATED_BY },
+    const res = await request(app).post(homologateUrl(ACTIVE_ID, AMEND_MISMATCH_ID), {
+      token,
+      json: { homologatedBy: HOMOLOGATED_BY },
     });
-    assert.equal(res.statusCode, 409);
+    assert.equal(res.status, 409);
     await teardown();
   });
 });
@@ -1085,7 +975,7 @@ describe('CONTRACTS-HTTP-WRITES-CORE (C2) — POST /:id/amendments/:amendmentId/
 describe('CONTRACTS-HTTP-WRITES-CORE (C2) — OpenAPI + regressão', () => {
   it('CA7: /docs/json contém as 4 rotas de escrita', async () => {
     const { app, teardown } = await makeApp();
-    const res = await app.inject({ method: 'GET', url: '/docs/json' });
+    const res = await request(app).get('/docs/json');
     const doc = res.json() as { paths: Record<string, { post?: unknown }> };
     const has = (p: string): boolean =>
       Object.prototype.hasOwnProperty.call(doc.paths, p) && doc.paths[p]?.post !== undefined;
@@ -1099,12 +989,8 @@ describe('CONTRACTS-HTTP-WRITES-CORE (C2) — OpenAPI + regressão', () => {
   it('CA8 (regressão): GET /contracts/:id (read C1) segue funcional com contract:write', async () => {
     const { app, teardown } = await makeApp();
     const token = await loginSeeded(app, WRITER_EMAIL);
-    const res = await app.inject({
-      method: 'GET',
-      url: `/api/v2/contracts/${ACTIVE_ID}`,
-      headers: bearer(token),
-    });
-    assert.equal(res.statusCode, 403);
+    const res = await request(app).get(`/api/v2/contracts/${ACTIVE_ID}`, { token });
+    assert.equal(res.status, 403);
     await teardown();
   });
 });

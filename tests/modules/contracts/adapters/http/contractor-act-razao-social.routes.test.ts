@@ -17,6 +17,7 @@ import { Contract } from '#src/modules/contracts/domain/contract/contract.ts';
 import * as ContractId from '#src/modules/contracts/domain/shared/contract-id.ts';
 import { someContractor, someMoney, someFixedPeriod } from '../persistence/fixtures.ts';
 
+import { request } from '#tests/support/http-client.ts';
 const STRONG = 'Str0ng-Passphrase-2026!';
 const WRITER_EMAIL = 'writer@example.com';
 const CONTRACT_ID = '11111111-1111-4111-8111-111111111111';
@@ -118,15 +119,11 @@ const makeApp = async (port: ContractorReadPort, seedContract = true) => {
 type App = Awaited<ReturnType<typeof buildApp>>;
 
 const login = async (app: App): Promise<string> => {
-  const res = await app.inject({
-    method: 'POST',
-    url: '/api/v2/auth/login',
-    payload: { email: WRITER_EMAIL, password: STRONG },
+  const res = await request(app).post('/api/v2/auth/login', {
+    json: { email: WRITER_EMAIL, password: STRONG },
   });
   return (res.json() as { accessToken: string }).accessToken;
 };
-
-const bearer = (token: string): Record<string, string> => ({ authorization: `Bearer ${token}` });
 
 interface DetailBody {
   contractor: { type: string; id: string; snapshot: { name: string; document: string } | null };
@@ -137,12 +134,8 @@ describe('CON-ACT-CONTRACTOR-RAZAO-SOCIAL — GET /contracts/:id (detalhe, contr
     const { app, teardown } = await makeApp(actPort());
     try {
       const token = await login(app);
-      const res = await app.inject({
-        method: 'GET',
-        url: `/api/v2/contracts/${CONTRACT_ID}`,
-        headers: bearer(token),
-      });
-      assert.equal(res.statusCode, 200, res.body);
+      const res = await request(app).get(`/api/v2/contracts/${CONTRACT_ID}`, { token });
+      assert.equal(res.status, 200, res.text);
       const body = res.json() as DetailBody;
       assert.equal(body.contractor.type, 'act');
       assert.equal(body.contractor.id, ACT_CONTRACTOR_ID);
@@ -158,12 +151,8 @@ describe('CON-ACT-CONTRACTOR-RAZAO-SOCIAL — GET /contracts/:id (detalhe, contr
     const { app, teardown } = await makeApp(emptyPort());
     try {
       const token = await login(app);
-      const res = await app.inject({
-        method: 'GET',
-        url: `/api/v2/contracts/${CONTRACT_ID}`,
-        headers: bearer(token),
-      });
-      assert.equal(res.statusCode, 200, res.body);
+      const res = await request(app).get(`/api/v2/contracts/${CONTRACT_ID}`, { token });
+      assert.equal(res.status, 200, res.text);
       const body = res.json() as DetailBody;
       assert.equal(body.contractor.type, 'act');
       assert.equal(body.contractor.id, ACT_CONTRACTOR_ID);
@@ -179,11 +168,9 @@ describe('CON-ACT-CONTRACTOR-RAZAO-SOCIAL — POST /contracts (criação, contra
     const { app, teardown } = await makeApp(actPort(), false);
     try {
       const token = await login(app);
-      const created = await app.inject({
-        method: 'POST',
-        url: '/api/v2/contracts',
-        headers: bearer(token),
-        payload: {
+      const created = await request(app).post('/api/v2/contracts', {
+        token,
+        json: {
           mode: 'Active',
           title: 'Novo contrato com ACT',
           objective: 'Objetivo',
@@ -194,15 +181,11 @@ describe('CON-ACT-CONTRACTOR-RAZAO-SOCIAL — POST /contracts (criação, contra
           contractor: { type: 'act', id: ACT_CONTRACTOR_ID },
         },
       });
-      assert.equal(created.statusCode, 201, created.body);
+      assert.equal(created.status, 201, created.text);
       const id = (created.json() as { id: string }).id;
 
-      const detail = await app.inject({
-        method: 'GET',
-        url: `/api/v2/contracts/${id}`,
-        headers: bearer(token),
-      });
-      assert.equal(detail.statusCode, 200, detail.body);
+      const detail = await request(app).get(`/api/v2/contracts/${id}`, { token });
+      assert.equal(detail.status, 200, detail.text);
       const body = detail.json() as DetailBody;
       assert.equal(body.contractor.type, 'act');
       assert.equal(body.contractor.snapshot?.name, ACT_CORPORATE_NAME);

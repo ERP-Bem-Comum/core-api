@@ -14,6 +14,7 @@ import {
 } from '#src/modules/financial/public-api/http.ts';
 import { adminDevPermissions } from '#src/modules/auth/adapters/http/dev-seed.ts';
 
+import { request } from '#tests/support/http-client.ts';
 const STRONG = 'Str0ng-Passphrase-2026!';
 const ADMIN_EMAIL = 'admin.refread@example.com';
 const PLAIN_EMAIL = 'sem.perm.refread@example.com';
@@ -58,12 +59,8 @@ const makeApp = async (): Promise<{ app: AppHandle; teardown: () => Promise<void
 };
 
 const login = async (app: AppHandle, email: string): Promise<string> => {
-  const res = await app.inject({
-    method: 'POST',
-    url: '/api/v2/auth/login',
-    payload: { email, password: STRONG },
-  });
-  assert.equal(res.statusCode, 200, `login ${email}: ${res.statusCode} ${res.body}`);
+  const res = await request(app).post('/api/v2/auth/login', { json: { email, password: STRONG } });
+  assert.equal(res.status, 200, `login ${email}: ${res.status} ${res.text}`);
   return (res.json() as { accessToken: string }).accessToken;
 };
 
@@ -82,23 +79,19 @@ describe('#200 — reference:read RBAC com authorize REAL', () => {
   describe('US1 — usuário com o catálogo completo (admin) lê dados de referência', () => {
     it('CA1: 401 em todos os endpoints sem Authorization', async () => {
       for (const url of REFERENCE_ENDPOINTS) {
-        const res = await app.inject({ method: 'GET', url });
-        assert.equal(res.statusCode, 401, `${url} sem token deveria 401, veio ${res.statusCode}`);
+        const res = await request(app).get(url);
+        assert.equal(res.status, 401, `${url} sem token deveria 401, veio ${res.status}`);
       }
     });
 
     it('CA2: 200 nos 3 endpoints para o admin (reference:read via PermissionCatalog.all)', async () => {
       const token = await login(app, ADMIN_EMAIL);
       for (const url of REFERENCE_ENDPOINTS) {
-        const res = await app.inject({
-          method: 'GET',
-          url,
-          headers: { authorization: `Bearer ${token}` },
-        });
+        const res = await request(app).get(url, { token });
         assert.equal(
-          res.statusCode,
+          res.status,
           200,
-          `${url} com admin deveria 200 (reference:read no catálogo), veio ${res.statusCode}: ${res.body}`,
+          `${url} com admin deveria 200 (reference:read no catálogo), veio ${res.status}: ${res.text}`,
         );
       }
     });
@@ -108,15 +101,11 @@ describe('#200 — reference:read RBAC com authorize REAL', () => {
     it('CA3: 403 nos 3 endpoints para usuário sem a permissão', async () => {
       const token = await login(app, PLAIN_EMAIL);
       for (const url of REFERENCE_ENDPOINTS) {
-        const res = await app.inject({
-          method: 'GET',
-          url,
-          headers: { authorization: `Bearer ${token}` },
-        });
+        const res = await request(app).get(url, { token });
         assert.equal(
-          res.statusCode,
+          res.status,
           403,
-          `${url} sem permissão deveria 403, veio ${res.statusCode}: ${res.body}`,
+          `${url} sem permissão deveria 403, veio ${res.status}: ${res.text}`,
         );
       }
     });

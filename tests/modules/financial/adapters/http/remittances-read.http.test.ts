@@ -14,6 +14,7 @@ import * as RemittanceId from '#src/modules/financial/domain/remittance/remittan
 import * as CedenteAccountId from '#src/modules/financial/domain/cedente/cedente-account-id.ts';
 import { create, confirmTransmitted } from '#src/modules/financial/domain/remittance/remittance.ts';
 
+import { request } from '#tests/support/http-client.ts';
 const READER = 'remittance:read';
 const PLAIN = 'none';
 const TEST_USER_ID = '99999999-9999-4999-8999-999999999999';
@@ -38,8 +39,6 @@ const authorize =
     }
     return undefined;
   };
-
-const bearer = (perms: string) => ({ authorization: `Bearer ${perms}` });
 
 const REM_OLDEST = '11111111-1111-4111-8111-111111111111';
 const REM_MIDDLE = '22222222-2222-4222-8222-222222222222';
@@ -137,32 +136,32 @@ after(async () => {
 });
 
 const list = async (query = '', perms = READER) =>
-  handle.app.inject({ method: 'GET', url: `${LIST_URL}${query}`, headers: bearer(perms) });
+  request(handle.app).get(`${LIST_URL}${query}`, { token: perms });
 
 const detail = async (id: string, perms = READER) =>
-  handle.app.inject({ method: 'GET', url: `${LIST_URL}/${id}`, headers: bearer(perms) });
+  request(handle.app).get(`${LIST_URL}/${id}`, { token: perms });
 
 describe('financial/http — GET /remittances (#728) · RBAC', () => {
   it('sem Authorization → 401', async () => {
-    const res = await handle.app.inject({ method: 'GET', url: LIST_URL });
-    assert.equal(res.statusCode, 401, res.body);
+    const res = await request(handle.app).get(LIST_URL);
+    assert.equal(res.status, 401, res.text);
   });
 
   it('token sem remittance:read → 403', async () => {
     const res = await list('', PLAIN);
-    assert.equal(res.statusCode, 403, res.body);
+    assert.equal(res.status, 403, res.text);
   });
 
   it('detalhe sem remittance:read → 403', async () => {
     const res = await detail(REM_NEWEST, PLAIN);
-    assert.equal(res.statusCode, 403, res.body);
+    assert.equal(res.status, 403, res.text);
   });
 });
 
 describe('financial/http — GET /remittances (#728) · lista', () => {
   it('devolve as remessas mais recentes primeiro (generatedAt DESC), com o total', async () => {
     const res = await list();
-    assert.equal(res.statusCode, 200, res.body);
+    assert.equal(res.status, 200, res.text);
 
     const body = res.json() as ListBody;
     assert.equal(body.total, 3);
@@ -210,19 +209,19 @@ describe('financial/http — GET /remittances (#728) · lista', () => {
 
   it('recusa limit fora do intervalo (>100) com 400 antes do use case', async () => {
     const res = await list('?limit=500');
-    assert.equal(res.statusCode, 400, res.body);
+    assert.equal(res.status, 400, res.text);
   });
 
   it('recusa page=0 com 400', async () => {
     const res = await list('?page=0');
-    assert.equal(res.statusCode, 400, res.body);
+    assert.equal(res.status, 400, res.text);
   });
 });
 
 describe('financial/http — GET /remittances/:id (#728) · detalhe', () => {
   it('devolve o detalhe com os títulos presos', async () => {
     const res = await detail(REM_MIDDLE);
-    assert.equal(res.statusCode, 200, res.body);
+    assert.equal(res.status, 200, res.text);
 
     const body = res.json() as DetailBody;
     assert.equal(body.remittanceId, REM_MIDDLE);
@@ -232,11 +231,11 @@ describe('financial/http — GET /remittances/:id (#728) · detalhe', () => {
 
   it('remessa inexistente → 404', async () => {
     const res = await detail(REM_ABSENT);
-    assert.equal(res.statusCode, 404, res.body);
+    assert.equal(res.status, 404, res.text);
   });
 
   it('id malformado (não-uuid) → 400 pela borda', async () => {
     const res = await detail('nao-e-uuid');
-    assert.equal(res.statusCode, 400, res.body);
+    assert.equal(res.status, 400, res.text);
   });
 });

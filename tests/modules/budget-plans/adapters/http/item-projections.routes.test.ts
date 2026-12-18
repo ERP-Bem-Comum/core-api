@@ -13,6 +13,7 @@ import {
 } from '#src/modules/budget-plans/public-api/http.ts';
 import { BUDGET_PLAN_PERMISSION } from '#src/modules/budget-plans/public-api/permissions.ts';
 
+import { request } from '#tests/support/http-client.ts';
 const STRONG = 'Str0ng-Passphrase-2026!';
 const WRITER_EMAIL = 'budget.writer@example.com';
 const PROGRAM_ETI_REF = '11111111-1111-4111-8111-111111111111';
@@ -69,22 +70,18 @@ const makeApp = async () => {
 type App = Awaited<ReturnType<typeof buildApp>>;
 
 const login = async (app: App): Promise<string> => {
-  const res = await app.inject({
-    method: 'POST',
-    url: '/api/v2/auth/login',
-    payload: { email: WRITER_EMAIL, password: STRONG },
+  const res = await request(app).post('/api/v2/auth/login', {
+    json: { email: WRITER_EMAIL, password: STRONG },
   });
   return (res.json() as { accessToken: string }).accessToken;
 };
 
 const createPlan = async (app: App, token: string): Promise<string> => {
-  const res = await app.inject({
-    method: 'POST',
-    url: '/api/v2/budget-plans',
-    headers: { authorization: `Bearer ${token}` },
-    payload: { year: 2026, programRef: PROGRAM_ETI_REF },
+  const res = await request(app).post('/api/v2/budget-plans', {
+    token,
+    json: { year: 2026, programRef: PROGRAM_ETI_REF },
   });
-  assert.equal(res.statusCode, 201, res.body);
+  assert.equal(res.status, 201, res.text);
   return (res.json() as { id: string }).id;
 };
 
@@ -95,13 +92,11 @@ const addBudget = async (
   partnerKind: 'state' | 'municipality',
   partnerRef: string,
 ): Promise<void> => {
-  const res = await app.inject({
-    method: 'POST',
-    url: `/api/v2/budget-plans/${planId}/budgets`,
-    headers: { authorization: `Bearer ${token}` },
-    payload: { partnerKind, partnerRef, valueInCents: 500000 },
+  const res = await request(app).post(`/api/v2/budget-plans/${planId}/budgets`, {
+    token,
+    json: { partnerKind, partnerRef, valueInCents: 500000 },
   });
-  assert.equal(res.statusCode, 201, res.body);
+  assert.equal(res.status, 201, res.text);
 };
 
 interface ListItem {
@@ -111,12 +106,8 @@ interface ListItem {
 }
 
 const firstItem = async (app: App, token: string): Promise<ListItem> => {
-  const res = await app.inject({
-    method: 'GET',
-    url: '/api/v2/budget-plans',
-    headers: { authorization: `Bearer ${token}` },
-  });
-  assert.equal(res.statusCode, 200, res.body);
+  const res = await request(app).get('/api/v2/budget-plans', { token });
+  assert.equal(res.status, 200, res.text);
   const body = res.json() as { items: ListItem[] };
   const item = body.items[0];
   assert.ok(item, 'esperava ao menos 1 item na lista');
@@ -186,11 +177,7 @@ describe('GET /budget-plans — projeções de item (#372 — BGP-ITEM-PROJECTIO
     try {
       const token = await login(app);
       await createPlan(app, token);
-      const res = await app.inject({
-        method: 'GET',
-        url: '/api/v2/budget-plans',
-        headers: { authorization: `Bearer ${token}` },
-      });
+      const res = await request(app).get('/api/v2/budget-plans', { token });
       const item = (res.json() as { items: Record<string, unknown>[] }).items[0];
       assert.ok(item);
       for (const k of [

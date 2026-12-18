@@ -13,6 +13,7 @@ import {
 } from '#src/modules/programs/public-api/http.ts';
 import { PROGRAM_PERMISSION } from '#src/modules/programs/public-api/permissions.ts';
 
+import { request } from '#tests/support/http-client.ts';
 const STRONG = 'Str0ng-Passphrase-2026!';
 const WRITER_EMAIL = 'programs.editor@example.com';
 const NOPERM_EMAIL = 'sem.permissao@example.com';
@@ -66,11 +67,7 @@ const makeApp = async () => {
 };
 
 const login = async (app: Awaited<ReturnType<typeof buildApp>>, email: string): Promise<string> => {
-  const res = await app.inject({
-    method: 'POST',
-    url: '/api/v2/auth/login',
-    payload: { email, password: STRONG },
-  });
+  const res = await request(app).post('/api/v2/auth/login', { json: { email, password: STRONG } });
   return (res.json() as { accessToken: string }).accessToken;
 };
 
@@ -78,11 +75,7 @@ const registerAndLogin = async (
   app: Awaited<ReturnType<typeof buildApp>>,
   email: string,
 ): Promise<string> => {
-  await app.inject({
-    method: 'POST',
-    url: '/api/v2/auth/register',
-    payload: { email, password: STRONG },
-  });
+  await request(app).post('/api/v2/auth/register', { json: { email, password: STRONG } });
   return login(app, email);
 };
 
@@ -90,26 +83,20 @@ const create = async (
   app: Awaited<ReturnType<typeof buildApp>>,
   token: string,
   body: Record<string, unknown> = VALID_BODY,
-) =>
-  app.inject({
-    method: 'POST',
-    url: '/api/v1/programs',
-    headers: { authorization: `Bearer ${token}` },
-    payload: body,
-  });
+) => request(app).post('/api/v1/programs', { token, json: body });
 
 describe('PROGRAMS-HTTP-WRITES — POST /programs', () => {
   it('CA: sem Authorization -> 401', async () => {
     const { app, teardown } = await makeApp();
-    const res = await app.inject({ method: 'POST', url: '/api/v1/programs', payload: VALID_BODY });
-    assert.equal(res.statusCode, 401);
+    const res = await request(app).post('/api/v1/programs', { json: VALID_BODY });
+    assert.equal(res.status, 401);
     await teardown();
   });
 
   it('CA: sem program:write -> 403', async () => {
     const { app, teardown } = await makeApp();
     const token = await registerAndLogin(app, NOPERM_EMAIL);
-    assert.equal((await create(app, token)).statusCode, 403);
+    assert.equal((await create(app, token)).status, 403);
     await teardown();
   });
 
@@ -117,7 +104,7 @@ describe('PROGRAMS-HTTP-WRITES — POST /programs', () => {
     const { app, teardown } = await makeApp();
     const token = await login(app, WRITER_EMAIL);
     const res = await create(app, token);
-    assert.equal(res.statusCode, 201);
+    assert.equal(res.status, 201);
     const body = res.json() as Record<string, unknown>;
     assert.equal(typeof body['id'], 'string');
     assert.equal(body['name'], VALID_BODY.name);
@@ -132,8 +119,8 @@ describe('PROGRAMS-HTTP-WRITES — POST /programs', () => {
   it('CA: sigla duplicada -> 409', async () => {
     const { app, teardown } = await makeApp();
     const token = await login(app, WRITER_EMAIL);
-    assert.equal((await create(app, token)).statusCode, 201);
-    assert.equal((await create(app, token)).statusCode, 409);
+    assert.equal((await create(app, token)).status, 201);
+    assert.equal((await create(app, token)).status, 409);
     await teardown();
   });
 
@@ -141,7 +128,7 @@ describe('PROGRAMS-HTTP-WRITES — POST /programs', () => {
     const { app, teardown } = await makeApp();
     const token = await login(app, WRITER_EMAIL);
     const res = await create(app, token, { ...VALID_BODY, name: 'A' });
-    assert.equal(res.statusCode, 422);
+    assert.equal(res.status, 422);
     await teardown();
   });
 
@@ -149,7 +136,7 @@ describe('PROGRAMS-HTTP-WRITES — POST /programs', () => {
     const { app, teardown } = await makeApp();
     const token = await login(app, WRITER_EMAIL);
     const res = await create(app, token, { ...VALID_BODY, sigla: 'x!' });
-    assert.equal(res.statusCode, 422);
+    assert.equal(res.status, 422);
     await teardown();
   });
 });
@@ -159,13 +146,11 @@ describe('PROGRAMS-HTTP-WRITES — PUT /programs/:id', () => {
     const { app, teardown } = await makeApp();
     const token = await login(app, WRITER_EMAIL);
     const id = ((await create(app, token)).json() as { id: string }).id;
-    const res = await app.inject({
-      method: 'PUT',
-      url: `/api/v1/programs/${id}`,
-      headers: { authorization: `Bearer ${token}` },
-      payload: { ...VALID_BODY, director: 'Novo Diretor', version: 1 },
+    const res = await request(app).put(`/api/v1/programs/${id}`, {
+      token,
+      json: { ...VALID_BODY, director: 'Novo Diretor', version: 1 },
     });
-    assert.equal(res.statusCode, 200);
+    assert.equal(res.status, 200);
     const body = res.json() as Record<string, unknown>;
     assert.equal(body['director'], 'Novo Diretor');
     assert.equal(body['version'], 2);
@@ -176,37 +161,31 @@ describe('PROGRAMS-HTTP-WRITES — PUT /programs/:id', () => {
     const { app, teardown } = await makeApp();
     const token = await login(app, WRITER_EMAIL);
     const id = ((await create(app, token)).json() as { id: string }).id;
-    const res = await app.inject({
-      method: 'PUT',
-      url: `/api/v1/programs/${id}`,
-      headers: { authorization: `Bearer ${token}` },
-      payload: { ...VALID_BODY, version: 99 },
+    const res = await request(app).put(`/api/v1/programs/${id}`, {
+      token,
+      json: { ...VALID_BODY, version: 99 },
     });
-    assert.equal(res.statusCode, 409);
+    assert.equal(res.status, 409);
     await teardown();
   });
 
   it('CA: id inexistente -> 404', async () => {
     const { app, teardown } = await makeApp();
     const token = await login(app, WRITER_EMAIL);
-    const res = await app.inject({
-      method: 'PUT',
-      url: `/api/v1/programs/${UUID_INEXISTENTE}`,
-      headers: { authorization: `Bearer ${token}` },
-      payload: { ...VALID_BODY, version: 1 },
+    const res = await request(app).put(`/api/v1/programs/${UUID_INEXISTENTE}`, {
+      token,
+      json: { ...VALID_BODY, version: 1 },
     });
-    assert.equal(res.statusCode, 404);
+    assert.equal(res.status, 404);
     await teardown();
   });
 
   it('CA: sem Authorization -> 401', async () => {
     const { app, teardown } = await makeApp();
-    const res = await app.inject({
-      method: 'PUT',
-      url: `/api/v1/programs/${UUID_INEXISTENTE}`,
-      payload: { ...VALID_BODY, version: 1 },
+    const res = await request(app).put(`/api/v1/programs/${UUID_INEXISTENTE}`, {
+      json: { ...VALID_BODY, version: 1 },
     });
-    assert.equal(res.statusCode, 401);
+    assert.equal(res.status, 401);
     await teardown();
   });
 });

@@ -26,6 +26,7 @@ import { recordManualEntry } from '#src/modules/financial/application/use-cases/
 import { getTransactionReconciliation } from '#src/modules/financial/application/use-cases/get-transaction-reconciliation.ts';
 import { confirmBatch } from '#src/modules/financial/application/use-cases/confirm-batch.ts';
 
+import { request } from '#tests/support/http-client.ts';
 const WRITER = 'reconciliation:write,reconciliation:read';
 const TEST_USER_ID = '99999999-9999-4999-8999-999999999999';
 const CAT_TARIFAS = 'f1ca7e90-0000-4000-8000-000000000003';
@@ -145,17 +146,13 @@ after(async () => {
 });
 
 const postManualEntry = (txId: string, payload: Record<string, unknown>) =>
-  handle.app.inject({
-    method: 'POST',
-    url: `/api/v2/financial/statement-transactions/${txId}/manual-entry`,
-    headers: { authorization: `Bearer ${WRITER}` },
-    payload,
+  request(handle.app).post(`/api/v2/financial/statement-transactions/${txId}/manual-entry`, {
+    token: WRITER,
+    json: payload,
   });
 const getDetailReq = (txId: string) =>
-  handle.app.inject({
-    method: 'GET',
-    url: `/api/v2/financial/statement-transactions/${txId}/reconciliation`,
-    headers: { authorization: `Bearer ${WRITER}` },
+  request(handle.app).get(`/api/v2/financial/statement-transactions/${txId}/reconciliation`, {
+    token: WRITER,
   });
 
 interface DetailDto {
@@ -170,10 +167,10 @@ describe('FIN-RECON-DETAIL-MANUAL-CATEGORY — categoria do lançamento manual (
       categoryRef: CAT_TARIFAS,
       costCenterRef: '22222222-2222-4222-8222-222222222222',
     });
-    assert.equal(created.statusCode, 201, created.body);
+    assert.equal(created.status, 201, created.text);
 
     const res = await getDetailReq(String(txIds[0]));
-    assert.equal(res.statusCode, 200, res.body);
+    assert.equal(res.status, 200, res.text);
     const body = res.json() as DetailDto;
     assert.equal(body.type, 'ManualEntry');
     assert.equal(body.category, 'Tarifas bancárias');
@@ -181,7 +178,7 @@ describe('FIN-RECON-DETAIL-MANUAL-CATEGORY — categoria do lançamento manual (
 
   it('CA2: manual entry classificável sem categoria/centro de custo → 422 (regra P.O.)', async () => {
     const created = await postManualEntry(String(txIds[1]), { type: 'Payment' });
-    assert.equal(created.statusCode, 422, created.body);
+    assert.equal(created.status, 422, created.text);
     const body = created.json() as { error: { message: string } };
     assert.match(body.error.message, /categoria e centro de custo/i);
   });

@@ -1,11 +1,9 @@
 import { type Result, ok } from '#src/shared/primitives/result.ts';
 import * as UserId from '#src/modules/auth/domain/identity/user-id.ts';
-import { listPermissions } from '#src/modules/auth/domain/authorization/list-permissions.ts';
-import * as PermissionCatalog from '#src/modules/auth/domain/authorization/permission-catalog.ts';
-import type { RbacMode } from '#src/modules/auth/domain/authorization/rbac-mode.ts';
+import type { AuthorizationPolicy } from '#src/modules/auth/application/authorization-policy.ts';
 import type { UserReader } from '#src/modules/auth/domain/identity/user/repository.ts';
 
-type Deps = Readonly<{ userReader: UserReader; rbacMode: RbacMode }>;
+type Deps = Readonly<{ userReader: UserReader; authorizationPolicy: AuthorizationPolicy }>;
 
 export const listUserPermissions =
   (deps: Deps) =>
@@ -18,9 +16,5 @@ export const listUserPermissions =
     const user = found.value;
     if (user?.status !== 'active') return ok([]);
 
-    if (deps.rbacMode === 'bypass') {
-      return ok(PermissionCatalog.all.map((permission) => String(permission)));
-    }
-
-    return ok(listPermissions(user).map((permission) => String(permission)));
+    return ok(deps.authorizationPolicy.permissionsOf(user).map((permission) => String(permission)));
   };

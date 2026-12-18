@@ -14,11 +14,14 @@ import {
 } from '#src/modules/programs/public-api/http.ts';
 import { PROGRAM_PERMISSION } from '#src/modules/programs/public-api/permissions.ts';
 
+import { request } from '#tests/support/http-client.ts';
 const STRONG = 'Str0ng-Passphrase-2026!';
 const READER_EMAIL = 'programs.reader@example.com';
 const NOPERM_EMAIL = 'sem.permissao.display@example.com';
 
-const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0xaa, 0xbb, 0xcc, 0xdd]);
+const PNG = new Uint8Array([
+  0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0xaa, 0xbb, 0xcc, 0xdd,
+]);
 
 type AppHandle = Awaited<ReturnType<typeof buildApp>>;
 
@@ -56,21 +59,15 @@ const makeApp = async (): Promise<{ app: AppHandle; teardown: () => Promise<void
 };
 
 const login = async (app: AppHandle, email: string): Promise<string> => {
-  const res = await app.inject({
-    method: 'POST',
-    url: '/api/v2/auth/login',
-    payload: { email, password: STRONG },
-  });
-  assert.equal(res.statusCode, 200);
+  const res = await request(app).post('/api/v2/auth/login', { json: { email, password: STRONG } });
+  assert.equal(res.status, 200);
   return (res.json() as { accessToken: string }).accessToken;
 };
 
 const createProgram = async (app: AppHandle, token: string): Promise<string> => {
-  const res = await app.inject({
-    method: 'POST',
-    url: '/api/v1/programs',
-    headers: { authorization: `Bearer ${token}` },
-    payload: {
+  const res = await request(app).post('/api/v1/programs', {
+    token,
+    json: {
       name: 'Escola Para a Vida',
       sigla: 'EPV',
       director: null,
@@ -78,22 +75,19 @@ const createProgram = async (app: AppHandle, token: string): Promise<string> => 
       logoKey: null,
     },
   });
-  assert.equal(res.statusCode, 201);
+  assert.equal(res.status, 201);
   return (res.json() as { id: string }).id;
 };
 
 const putLogo = (app: AppHandle, token: string, id: string) =>
-  app.inject({
-    method: 'POST',
-    url: `/api/v1/programs/${id}/logo`,
-    headers: { authorization: `Bearer ${token}`, 'content-type': 'image/png' },
-    payload: PNG,
+  request(app).post(`/api/v1/programs/${id}/logo`, {
+    token,
+    headers: { 'content-type': 'image/png' },
+    body: PNG,
   });
 
 const getLogo = (app: AppHandle, token: string | null, id: string) =>
-  app.inject({
-    method: 'GET',
-    url: `/api/v1/programs/${id}/logo`,
+  request(app).get(`/api/v1/programs/${id}/logo`, {
     headers: token !== null ? { authorization: `Bearer ${token}` } : {},
   });
 
@@ -103,12 +97,12 @@ describe('PRG-LOGO-CONTENT — GET /api/v1/programs/:id/logo', () => {
     const token = await login(app, READER_EMAIL);
     const id = await createProgram(app, token);
     const up = await putLogo(app, token, id);
-    assert.equal(up.statusCode, 200);
+    assert.equal(up.status, 200);
 
     const res = await getLogo(app, token, id);
-    assert.equal(res.statusCode, 200);
+    assert.equal(res.status, 200);
     assert.equal(res.headers['content-type'], 'image/png');
-    assert.deepEqual(res.rawPayload, PNG);
+    assert.deepEqual(res.bytes, PNG);
     await teardown();
   });
 
@@ -119,7 +113,7 @@ describe('PRG-LOGO-CONTENT — GET /api/v1/programs/:id/logo', () => {
     await putLogo(app, token, id);
 
     const res = await getLogo(app, token, id);
-    assert.equal(res.statusCode, 200);
+    assert.equal(res.status, 200);
     const cache = res.headers['cache-control'] ?? '';
     assert.ok(cache.includes('no-store'), `cache-control sem no-store: "${cache}"`);
     await teardown();
@@ -130,7 +124,7 @@ describe('PRG-LOGO-CONTENT — GET /api/v1/programs/:id/logo', () => {
     const token = await login(app, READER_EMAIL);
     const id = await createProgram(app, token);
     const res = await getLogo(app, token, id);
-    assert.equal(res.statusCode, 404);
+    assert.equal(res.status, 404);
     await teardown();
   });
 
@@ -142,7 +136,7 @@ describe('PRG-LOGO-CONTENT — GET /api/v1/programs/:id/logo', () => {
 
     const noperm = await login(app, NOPERM_EMAIL);
     const res = await getLogo(app, noperm, id);
-    assert.equal(res.statusCode, 403);
+    assert.equal(res.status, 403);
     await teardown();
   });
 
@@ -150,7 +144,7 @@ describe('PRG-LOGO-CONTENT — GET /api/v1/programs/:id/logo', () => {
     const { app, teardown } = await makeApp();
     const token = await login(app, READER_EMAIL);
     const res = await getLogo(app, token, randomUUID());
-    assert.equal(res.statusCode, 404);
+    assert.equal(res.status, 404);
     await teardown();
   });
 
@@ -158,7 +152,7 @@ describe('PRG-LOGO-CONTENT — GET /api/v1/programs/:id/logo', () => {
     const { app, teardown } = await makeApp();
     const token = await login(app, READER_EMAIL);
     const res = await getLogo(app, token, 'nao-e-uuid');
-    assert.equal(res.statusCode, 400);
+    assert.equal(res.status, 400);
     await teardown();
   });
 
@@ -167,7 +161,7 @@ describe('PRG-LOGO-CONTENT — GET /api/v1/programs/:id/logo', () => {
     const token = await login(app, READER_EMAIL);
     const id = await createProgram(app, token);
     const res = await getLogo(app, null, id);
-    assert.equal(res.statusCode, 401);
+    assert.equal(res.status, 401);
     await teardown();
   });
 });

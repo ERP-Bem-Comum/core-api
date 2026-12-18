@@ -9,6 +9,7 @@ import {
   buildFinancialHttpDeps,
 } from '#src/modules/financial/public-api/http.ts';
 
+import { request } from '#tests/support/http-client.ts';
 const WRITER = 'fiscal-document:write,fiscal-document:read,fiscal-document:cancel';
 const TEST_USER_ID = '99999999-9999-4999-8999-999999999999';
 
@@ -61,35 +62,29 @@ after(async () => {
 });
 
 const ingestXml = (fileName: string) =>
-  handle.app.inject({
-    method: 'POST',
-    url: `/api/v2/financial/documents/ingest?fileName=${encodeURIComponent(fileName)}&mimeType=text%2Fxml`,
-    headers: { authorization: `Bearer ${WRITER}`, 'content-type': 'application/octet-stream' },
-    payload: Buffer.from(XML, 'utf8'),
-  });
+  request(handle.app).post(
+    `/api/v2/financial/documents/ingest?fileName=${encodeURIComponent(fileName)}&mimeType=text%2Fxml`,
+    {
+      token: WRITER,
+      headers: { 'content-type': 'application/octet-stream' },
+      body: Buffer.from(XML, 'utf8'),
+    },
+  );
 
 const getDocument = (id: string) =>
-  handle.app.inject({
-    method: 'GET',
-    url: `/api/v2/financial/documents/${id}`,
-    headers: { authorization: `Bearer ${WRITER}` },
-  });
+  request(handle.app).get(`/api/v2/financial/documents/${id}`, { token: WRITER });
 
 const getSourceFile = (id: string) =>
-  handle.app.inject({
-    method: 'GET',
-    url: `/api/v2/financial/documents/${id}/source-file`,
-    headers: { authorization: `Bearer ${WRITER}` },
-  });
+  request(handle.app).get(`/api/v2/financial/documents/${id}/source-file`, { token: WRITER });
 
 describe('FIN-DOC-SOURCEFILE-VIEW — anexo no detalhe + servir inline', () => {
   it('CA1 — GET /documents/:id expõe `attachment` do comprovante-fonte', async () => {
     const ing = await ingestXml('nota.xml');
-    assert.equal(ing.statusCode, 201, ing.body);
+    assert.equal(ing.status, 201, ing.text);
     const id = (ing.json() as { documentId: string }).documentId;
 
     const res = await getDocument(id);
-    assert.equal(res.statusCode, 200, res.body);
+    assert.equal(res.status, 200, res.text);
     const body = res.json() as {
       attachment: {
         fileName: string;
@@ -110,27 +105,25 @@ describe('FIN-DOC-SOURCEFILE-VIEW — anexo no detalhe + servir inline', () => {
     const id = (ing.json() as { documentId: string }).documentId;
 
     const res = await getSourceFile(id);
-    assert.equal(res.statusCode, 200, res.body);
+    assert.equal(res.status, 200, res.text);
     assert.match(String(res.headers['content-type']), /text\/xml/);
     assert.match(String(res.headers['content-disposition']), /inline/);
     assert.match(String(res.headers['content-disposition']), /nota\.xml/);
-    assert.equal(res.rawPayload.toString('utf8'), XML);
+    assert.equal(res.text, XML);
   });
 
   it('CA3 — documento SEM anexo: attachment null e source-file → 404', async () => {
-    const created = await handle.app.inject({
-      method: 'POST',
-      url: '/api/v2/financial/documents',
-      headers: { authorization: `Bearer ${WRITER}` },
-      payload: { asDraft: true, type: 'NFS-e' },
+    const created = await request(handle.app).post('/api/v2/financial/documents', {
+      token: WRITER,
+      json: { asDraft: true, type: 'NFS-e' },
     });
-    assert.equal(created.statusCode, 201, created.body);
+    assert.equal(created.status, 201, created.text);
     const id = (created.json() as { id: string }).id;
 
     const detail = await getDocument(id);
     assert.equal((detail.json() as { attachment: unknown }).attachment, null);
 
     const res = await getSourceFile(id);
-    assert.equal(res.statusCode, 404, res.body);
+    assert.equal(res.status, 404, res.text);
   });
 });

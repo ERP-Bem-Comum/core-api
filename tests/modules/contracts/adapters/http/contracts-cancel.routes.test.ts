@@ -14,6 +14,7 @@ import {
 
 import { buildContract, buildPendingContract } from '../persistence/fixtures.ts';
 
+import { request } from '#tests/support/http-client.ts';
 const STRONG = 'Str0ng-Passphrase-2026!';
 const WRITER_EMAIL = 'writer@example.com';
 const PLAIN_EMAIL = 'plain@example.com';
@@ -55,55 +56,37 @@ const makeApp = async () => {
 
 type App = Awaited<ReturnType<typeof buildApp>>;
 
-const bearer = (token: string): Record<string, string> => ({ authorization: `Bearer ${token}` });
-
 const login = async (app: App, email: string): Promise<string> => {
-  const res = await app.inject({
-    method: 'POST',
-    url: '/api/v2/auth/login',
-    payload: { email, password: STRONG },
-  });
+  const res = await request(app).post('/api/v2/auth/login', { json: { email, password: STRONG } });
   return (res.json() as { accessToken: string }).accessToken;
 };
 
 const registerAndLogin = async (app: App, email: string): Promise<string> => {
-  await app.inject({
-    method: 'POST',
-    url: '/api/v2/auth/register',
-    payload: { email, password: STRONG },
-  });
+  await request(app).post('/api/v2/auth/register', { json: { email, password: STRONG } });
   return login(app, email);
 };
 
 describe('CTR-HTTP-CANCEL-PENDING — DELETE /contracts/:id', () => {
   it('sem Authorization → 401', async () => {
     const { app, teardown } = await makeApp();
-    const res = await app.inject({ method: 'DELETE', url: `/api/v2/contracts/${PENDING_ID}` });
-    assert.equal(res.statusCode, 401);
+    const res = await request(app).delete(`/api/v2/contracts/${PENDING_ID}`);
+    assert.equal(res.status, 401);
     await teardown();
   });
 
   it('token sem contract:write → 403', async () => {
     const { app, teardown } = await makeApp();
     const token = await registerAndLogin(app, PLAIN_EMAIL);
-    const res = await app.inject({
-      method: 'DELETE',
-      url: `/api/v2/contracts/${PENDING_ID}`,
-      headers: bearer(token),
-    });
-    assert.equal(res.statusCode, 403);
+    const res = await request(app).delete(`/api/v2/contracts/${PENDING_ID}`, { token });
+    assert.equal(res.status, 403);
     await teardown();
   });
 
   it('contrato Pendente → 200 + status Cancelled', async () => {
     const { app, teardown } = await makeApp();
     const token = await login(app, WRITER_EMAIL);
-    const res = await app.inject({
-      method: 'DELETE',
-      url: `/api/v2/contracts/${PENDING_ID}`,
-      headers: bearer(token),
-    });
-    assert.equal(res.statusCode, 200);
+    const res = await request(app).delete(`/api/v2/contracts/${PENDING_ID}`, { token });
+    assert.equal(res.status, 200);
     assert.equal((res.json() as { status: string }).status, 'Cancelled');
     await teardown();
   });
@@ -111,24 +94,16 @@ describe('CTR-HTTP-CANCEL-PENDING — DELETE /contracts/:id', () => {
   it('contrato Active (não-Pendente) → 409', async () => {
     const { app, teardown } = await makeApp();
     const token = await login(app, WRITER_EMAIL);
-    const res = await app.inject({
-      method: 'DELETE',
-      url: `/api/v2/contracts/${ACTIVE_ID}`,
-      headers: bearer(token),
-    });
-    assert.equal(res.statusCode, 409);
+    const res = await request(app).delete(`/api/v2/contracts/${ACTIVE_ID}`, { token });
+    assert.equal(res.status, 409);
     await teardown();
   });
 
   it('contrato inexistente → 404', async () => {
     const { app, teardown } = await makeApp();
     const token = await login(app, WRITER_EMAIL);
-    const res = await app.inject({
-      method: 'DELETE',
-      url: `/api/v2/contracts/${MISSING_ID}`,
-      headers: bearer(token),
-    });
-    assert.equal(res.statusCode, 404);
+    const res = await request(app).delete(`/api/v2/contracts/${MISSING_ID}`, { token });
+    assert.equal(res.status, 404);
     await teardown();
   });
 });

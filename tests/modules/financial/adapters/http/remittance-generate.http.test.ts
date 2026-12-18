@@ -12,6 +12,7 @@ import {
 import { createInMemoryRemittancePaymentReader } from '#src/modules/financial/adapters/persistence/repos/remittance-payment-reader.in-memory.ts';
 import { createInMemoryRemittanceRepository } from '#src/modules/financial/adapters/persistence/repos/remittance-repository.in-memory.ts';
 
+import { request } from '#tests/support/http-client.ts';
 const GENERATOR = 'remittance:generate';
 const READER_ONLY = 'remittance:read';
 const TEST_USER_ID = '99999999-9999-4999-8999-999999999999';
@@ -150,11 +151,9 @@ const buildHandle = async (
 
 /** Cria a conta-cedente que a remessa debita, pela própria borda. */
 const seedCedenteAccount = async (): Promise<string> => {
-  const res = await handle.app.inject({
-    method: 'POST',
-    url: '/api/v2/financial/cedente-accounts',
+  const res = await request(handle.app).post('/api/v2/financial/cedente-accounts', {
     headers: bearer('bank-account:write'),
-    payload: {
+    json: {
       bankCode: '237',
       bankName: 'Bradesco',
       type: 'corrente',
@@ -166,7 +165,7 @@ const seedCedenteAccount = async (): Promise<string> => {
       convenio: '000000',
     },
   });
-  assert.equal(res.statusCode, 201, res.body);
+  assert.equal(res.status, 201, res.text);
   return (res.json() as { id: string }).id;
 };
 
@@ -180,33 +179,26 @@ after(async () => {
 });
 
 const generate = async (payableIds: readonly string[], perms = GENERATOR) =>
-  handle.app.inject({
-    method: 'POST',
-    url: URL,
-    headers: bearer(perms),
-    payload: { cedenteAccountId, payableIds },
-  });
+  request(handle.app).post(URL, { token: perms, json: { cedenteAccountId, payableIds } });
 
 describe('financial/http — POST /remittances (#720) · RBAC', () => {
   it('sem Authorization → 401', async () => {
-    const res = await handle.app.inject({
-      method: 'POST',
-      url: URL,
-      payload: { cedenteAccountId, payableIds: [DOC_A] },
+    const res = await request(handle.app).post(URL, {
+      json: { cedenteAccountId, payableIds: [DOC_A] },
     });
-    assert.equal(res.statusCode, 401, res.body);
+    assert.equal(res.status, 401, res.text);
   });
 
   it('CA3: token com apenas remittance:read → 403', async () => {
     const res = await generate([DOC_A], READER_ONLY);
-    assert.equal(res.statusCode, 403, res.body);
+    assert.equal(res.status, 403, res.text);
   });
 });
 
 describe('financial/http — POST /remittances (#720) · geração', () => {
   it('CA2: gera o arquivo e devolve remessa, NSA e nome', async () => {
     const res = await generate([DOC_A]);
-    assert.equal(res.statusCode, 201, res.body);
+    assert.equal(res.status, 201, res.text);
 
     const body = res.json() as {
       files: {
@@ -231,18 +223,18 @@ describe('financial/http — POST /remittances (#720) · geração', () => {
 
   it('o NSA avança a cada remessa, e não se repete', async () => {
     const res = await generate([DOC_B]);
-    assert.equal(res.statusCode, 201, res.body);
+    assert.equal(res.status, 201, res.text);
     assert.equal((res.json() as { files: { nsa: number }[] }).files[0]?.nsa, 2);
   });
 
   it('recusa com 409 documento já incluído em remessa viva', async () => {
     const res = await generate([DOC_A]);
-    assert.equal(res.statusCode, 409, res.body);
+    assert.equal(res.status, 409, res.text);
   });
 
   it('CA5: título de rota sem emissor recusa com mensagem própria', async () => {
     const res = await generate([DOC_GUIA]);
-    assert.equal(res.statusCode, 422, res.body);
+    assert.equal(res.status, 422, res.text);
 
     const body = res.json() as { error: { message: string } };
     assert.match(body.error.message, /forma de pagamento ainda não é emitida/i);
@@ -252,7 +244,7 @@ describe('financial/http — POST /remittances (#720) · geração', () => {
     payments.setNotApproved([DOC_NAO_APROVADO]);
     try {
       const res = await generate([DOC_NAO_APROVADO]);
-      assert.equal(res.statusCode, 409, res.body);
+      assert.equal(res.status, 409, res.text);
 
       const body = res.json() as { error: { message: string } };
       assert.match(body.error.message, /não aprovado/i);
@@ -265,27 +257,23 @@ describe('financial/http — POST /remittances (#720) · geração', () => {
 describe('financial/http — POST /remittances (#720) · borda', () => {
   it('recusa seleção vazia com 400', async () => {
     const res = await generate([]);
-    assert.equal(res.statusCode, 400, res.body);
+    assert.equal(res.status, 400, res.text);
   });
 
   it('recusa conta-cedente que não é uuid com 400', async () => {
-    const res = await handle.app.inject({
-      method: 'POST',
-      url: URL,
-      headers: bearer(GENERATOR),
-      payload: { cedenteAccountId: 'nao-e-uuid', payableIds: [DOC_A] },
+    const res = await request(handle.app).post(URL, {
+      token: GENERATOR,
+      json: { cedenteAccountId: 'nao-e-uuid', payableIds: [DOC_A] },
     });
-    assert.equal(res.statusCode, 400, res.body);
+    assert.equal(res.status, 400, res.text);
   });
 
   it('recusa corpo que tenta informar a forma de lançamento', async () => {
-    const res = await handle.app.inject({
-      method: 'POST',
-      url: URL,
-      headers: bearer(GENERATOR),
-      payload: { cedenteAccountId, payableIds: [DOC_A], launchForm: '41' },
+    const res = await request(handle.app).post(URL, {
+      token: GENERATOR,
+      json: { cedenteAccountId, payableIds: [DOC_A], launchForm: '41' },
     });
-    assert.equal(res.statusCode, 400, res.body);
+    assert.equal(res.status, 400, res.text);
   });
 });
 
@@ -293,11 +281,9 @@ describe('financial/http — POST /remittances · conta-cedente sem convênio (#
   let accountId = '';
 
   before(async () => {
-    const res = await handle.app.inject({
-      method: 'POST',
-      url: '/api/v2/financial/cedente-accounts',
+    const res = await request(handle.app).post('/api/v2/financial/cedente-accounts', {
       headers: bearer('bank-account:write'),
-      payload: {
+      json: {
         bankCode: '237',
         bankName: 'Bradesco',
         type: 'corrente',
@@ -308,19 +294,17 @@ describe('financial/http — POST /remittances · conta-cedente sem convênio (#
         nickname: 'Conta sem convenio',
       },
     });
-    assert.equal(res.statusCode, 201, res.body);
+    assert.equal(res.status, 201, res.text);
     accountId = (res.json() as { id: string }).id;
   });
 
   it('recusa com erro que o operador consegue agir, não com falha interna', async () => {
-    const res = await handle.app.inject({
-      method: 'POST',
-      url: URL,
-      headers: bearer(GENERATOR),
-      payload: { cedenteAccountId: accountId, payableIds: [DOC_LIVRE] },
+    const res = await request(handle.app).post(URL, {
+      token: GENERATOR,
+      json: { cedenteAccountId: accountId, payableIds: [DOC_LIVRE] },
     });
 
-    assert.equal(res.statusCode, 422, res.body);
+    assert.equal(res.status, 422, res.text);
     const body = res.json() as { error: { code: string; message: string } };
     assert.equal(body.error.code, 'unprocessable');
     assert.match(body.error.message, /convênio/i);
@@ -329,44 +313,36 @@ describe('financial/http — POST /remittances · conta-cedente sem convênio (#
 
   it('depois de preencher o convênio, a conta gera — e o NSA começa em 1', async () => {
     for (let attempt = 0; attempt < 3; attempt += 1) {
-      const frustrada = await handle.app.inject({
-        method: 'POST',
-        url: URL,
-        headers: bearer(GENERATOR),
-        payload: { cedenteAccountId: accountId, payableIds: [DOC_LIVRE] },
+      const frustrada = await request(handle.app).post(URL, {
+        token: GENERATOR,
+        json: { cedenteAccountId: accountId, payableIds: [DOC_LIVRE] },
       });
-      assert.equal(frustrada.statusCode, 422, frustrada.body);
+      assert.equal(frustrada.status, 422, frustrada.text);
     }
 
-    const fix = await handle.app.inject({
-      method: 'PATCH',
-      url: `/api/v2/financial/cedente-accounts/${accountId}`,
+    const fix = await request(handle.app).patch(`/api/v2/financial/cedente-accounts/${accountId}`, {
       headers: bearer('bank-account:write'),
-      payload: { convenio: '999999' },
+      json: { convenio: '999999' },
     });
-    assert.equal(fix.statusCode, 200, fix.body);
+    assert.equal(fix.status, 200, fix.text);
 
-    const res = await handle.app.inject({
-      method: 'POST',
-      url: URL,
-      headers: bearer(GENERATOR),
-      payload: { cedenteAccountId: accountId, payableIds: [DOC_LIVRE] },
+    const res = await request(handle.app).post(URL, {
+      token: GENERATOR,
+      json: { cedenteAccountId: accountId, payableIds: [DOC_LIVRE] },
     });
-    assert.equal(res.statusCode, 201, res.body);
+    assert.equal(res.status, 201, res.text);
     const body = res.json() as { files: readonly { nsa: number }[] };
     assert.equal(body.files.length, 1);
     assert.equal(body.files[0]?.nsa, 1);
   });
 
   it('o convênio preenche uma vez: trocar é recusado com 409', async () => {
-    const res = await handle.app.inject({
-      method: 'PATCH',
-      url: `/api/v2/financial/cedente-accounts/${accountId}`,
+    const res = await request(handle.app).patch(`/api/v2/financial/cedente-accounts/${accountId}`, {
       headers: bearer('bank-account:write'),
-      payload: { convenio: '9999999' },
+      json: { convenio: '9999999' },
     });
 
-    assert.equal(res.statusCode, 409, res.body);
+    assert.equal(res.status, 409, res.text);
     const body = res.json() as { error: { message: string } };
     assert.match(body.error.message, /não pode ser trocado/i);
   });
@@ -392,11 +368,9 @@ describe('financial/http — POST /remittances (#720) · guarda do bypass (#634)
 
   before(async () => {
     bypassHandle = await buildHandle(bypassAuthorize);
-    const seeded = await bypassHandle.app.inject({
-      method: 'POST',
-      url: '/api/v2/financial/cedente-accounts',
+    const seeded = await request(bypassHandle.app).post('/api/v2/financial/cedente-accounts', {
       headers: bearer('sem-permissao-alguma'),
-      payload: {
+      json: {
         bankCode: '237',
         bankName: 'Bradesco',
         type: 'corrente',
@@ -408,7 +382,7 @@ describe('financial/http — POST /remittances (#720) · guarda do bypass (#634)
         convenio: '000000',
       },
     });
-    assert.equal(seeded.statusCode, 201, seeded.body);
+    assert.equal(seeded.status, 201, seeded.text);
     bypassAccountId = (seeded.json() as { id: string }).id;
   });
 
@@ -417,44 +391,34 @@ describe('financial/http — POST /remittances (#720) · guarda do bypass (#634)
   });
 
   it('sob bypass, QUALQUER autenticado gera remessa — inclusive sem a permissão', async () => {
-    const res = await bypassHandle.app.inject({
-      method: 'POST',
-      url: URL,
+    const res = await request(bypassHandle.app).post(URL, {
       headers: bearer('nenhuma-permissao'),
-      payload: { cedenteAccountId: bypassAccountId, payableIds: [DOC_B] },
+      json: { cedenteAccountId: bypassAccountId, payableIds: [DOC_B] },
     });
 
     assert.ok(
-      res.statusCode === 201 || res.statusCode === 409,
-      `esperado 201 ou 409, veio ${String(res.statusCode)}: ${res.body}`,
+      res.status === 201 || res.status === 409,
+      `esperado 201 ou 409, veio ${String(res.status)}: ${res.text}`,
     );
-    assert.notEqual(res.statusCode, 403, 'sob bypass a permissão NÃO é cobrada — por decisão');
+    assert.notEqual(res.status, 403, 'sob bypass a permissão NÃO é cobrada — por decisão');
   });
 
   it('a autenticação SOBREVIVE ao bypass — sem token continua 401', async () => {
-    const res = await bypassHandle.app.inject({
-      method: 'POST',
-      url: URL,
-      payload: { cedenteAccountId: bypassAccountId, payableIds: [DOC_B] },
+    const res = await request(bypassHandle.app).post(URL, {
+      json: { cedenteAccountId: bypassAccountId, payableIds: [DOC_B] },
     });
 
-    assert.equal(res.statusCode, 401, res.body);
+    assert.equal(res.status, 401, res.text);
   });
 
   it('o DESCARTE responde sob bypass — a assimetria com a geração é deliberada', async () => {
-    const res = await handle.app.inject({
-      method: 'POST',
-      url: `${URL}/11111111-1111-4111-8111-111111111111/discard`,
-      headers: bearer(GENERATOR),
-      payload: { reason: 'remessa presa; devolvendo os titulos' },
-    });
-
-    assert.notEqual(
-      res.statusCode,
-      503,
-      `a rota de descarte NÃO pode recusar sob bypass: ${res.body}`,
+    const res = await request(handle.app).post(
+      `${URL}/11111111-1111-4111-8111-111111111111/discard`,
+      { token: GENERATOR, json: { reason: 'remessa presa; devolvendo os titulos' } },
     );
-    assert.equal(res.statusCode, 404, res.body);
+
+    assert.notEqual(res.status, 503, `a rota de descarte NÃO pode recusar sob bypass: ${res.text}`);
+    assert.equal(res.status, 404, res.text);
 
     const body = res.json() as { error: { code: string; requestId?: string } };
     assert.equal(body.error.code, 'not-found');
@@ -465,12 +429,10 @@ describe('financial/http — POST /remittances (#720) · guarda do bypass (#634)
   });
 
   it('o pré-voo continua respondendo sob bypass', async () => {
-    const res = await handle.app.inject({
-      method: 'POST',
-      url: '/api/v2/financial/remittances:preview',
-      headers: bearer(READER_ONLY),
-      payload: { cedenteAccountId, payableIds: [DOC_A] },
+    const res = await request(handle.app).post('/api/v2/financial/remittances:preview', {
+      token: READER_ONLY,
+      json: { cedenteAccountId, payableIds: [DOC_A] },
     });
-    assert.equal(res.statusCode, 200, res.body);
+    assert.equal(res.status, 200, res.text);
   });
 });

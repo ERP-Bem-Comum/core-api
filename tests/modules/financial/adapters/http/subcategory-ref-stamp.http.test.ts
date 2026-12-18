@@ -9,6 +9,7 @@ import {
   buildFinancialHttpDeps,
 } from '#src/modules/financial/public-api/http.ts';
 
+import { request } from '#tests/support/http-client.ts';
 const WRITER = 'fiscal-document:write,fiscal-document:read,fiscal-document:cancel';
 const TEST_USER_ID = '99999999-9999-4999-8999-999999999999';
 
@@ -83,22 +84,11 @@ after(async () => {
   await handle.teardown();
 });
 
-const bearer = (perms: string) => ({ authorization: `Bearer ${perms}` });
-
 const postDocument = (perms: string, body: Record<string, unknown>) =>
-  handle.app.inject({
-    method: 'POST',
-    url: '/api/v2/financial/documents',
-    headers: bearer(perms),
-    payload: body,
-  });
+  request(handle.app).post('/api/v2/financial/documents', { token: perms, json: body });
 
 const getDocument = (perms: string, id: string) =>
-  handle.app.inject({
-    method: 'GET',
-    url: `/api/v2/financial/documents/${id}`,
-    headers: bearer(perms),
-  });
+  request(handle.app).get(`/api/v2/financial/documents/${id}`, { token: perms });
 
 interface DetailRefs {
   status: string;
@@ -110,18 +100,18 @@ interface DetailRefs {
 describe('FIN-DOC-SUBCATEGORY-STAMP — carimbo da subcategoria no documento (#502)', () => {
   it('CA2+CA6: create Open com subcategoryRef → GET ecoa subcategoryRef', async () => {
     const createRes = await postDocument(WRITER, nfseBody({ documentNumber: 'NFS-SUBCAT-OPEN' }));
-    assert.equal(createRes.statusCode, 201, createRes.body);
+    assert.equal(createRes.status, 201, createRes.text);
     const docId = (createRes.json() as { id: string }).id;
 
     const getRes = await getDocument(WRITER, docId);
-    assert.equal(getRes.statusCode, 200, getRes.body);
+    assert.equal(getRes.status, 200, getRes.text);
     const detail = getRes.json() as DetailRefs;
     assert.equal(detail.subcategoryRef, SUBCATEGORY);
   });
 
   it('CA3: subcategoryRef e budgetPlanRef convivem no mesmo documento (ambos ecoados)', async () => {
     const createRes = await postDocument(WRITER, nfseBody({ documentNumber: 'NFS-SUBCAT-COEX' }));
-    assert.equal(createRes.statusCode, 201, createRes.body);
+    assert.equal(createRes.status, 201, createRes.text);
     const docId = (createRes.json() as { id: string }).id;
 
     const detail = (await getDocument(WRITER, docId)).json() as DetailRefs;
@@ -135,7 +125,7 @@ describe('FIN-DOC-SUBCATEGORY-STAMP — carimbo da subcategoria no documento (#5
       WRITER,
       nfseBody({ asDraft: true, dueDate: undefined, documentNumber: 'NFS-SUBCAT-DRAFT' }),
     );
-    assert.equal(createRes.statusCode, 201, createRes.body);
+    assert.equal(createRes.status, 201, createRes.text);
     const docId = (createRes.json() as { id: string }).id;
 
     const detail = (await getDocument(WRITER, docId)).json() as DetailRefs;
@@ -148,7 +138,7 @@ describe('FIN-DOC-SUBCATEGORY-STAMP — carimbo da subcategoria no documento (#5
       WRITER,
       nfseBody({ documentNumber: 'NFS-SUBCAT-NONE', subcategoryRef: undefined }),
     );
-    assert.equal(createRes.statusCode, 201, createRes.body);
+    assert.equal(createRes.status, 201, createRes.text);
     const docId = (createRes.json() as { id: string }).id;
 
     const detail = (await getDocument(WRITER, docId)).json() as DetailRefs;
@@ -160,6 +150,6 @@ describe('FIN-DOC-SUBCATEGORY-STAMP — carimbo da subcategoria no documento (#5
       WRITER,
       nfseBody({ documentNumber: 'NFS-SUBCAT-BAD', subcategoryRef: 'not-a-uuid' }),
     );
-    assert.equal(res.statusCode, 400, res.body);
+    assert.equal(res.status, 400, res.text);
   });
 });

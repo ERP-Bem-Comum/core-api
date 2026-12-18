@@ -13,6 +13,7 @@ import {
 } from '#src/modules/partners/public-api/http.ts';
 import { SUPPLIER_PERMISSION } from '#src/modules/partners/public-api/permissions.ts';
 
+import { request } from '#tests/support/http-client.ts';
 const STRONG = 'Str0ng-Passphrase-2026!';
 const WRITER_EMAIL = 'compras.editor@example.com';
 const NOPERM_EMAIL = 'sem.permissao@example.com';
@@ -59,11 +60,7 @@ const makeApp = async () => {
 };
 
 const login = async (app: Awaited<ReturnType<typeof buildApp>>, email: string): Promise<string> => {
-  const res = await app.inject({
-    method: 'POST',
-    url: '/api/v2/auth/login',
-    payload: { email, password: STRONG },
-  });
+  const res = await request(app).post('/api/v2/auth/login', { json: { email, password: STRONG } });
   return (res.json() as { accessToken: string }).accessToken;
 };
 
@@ -71,11 +68,7 @@ const registerAndLogin = async (
   app: Awaited<ReturnType<typeof buildApp>>,
   email: string,
 ): Promise<string> => {
-  await app.inject({
-    method: 'POST',
-    url: '/api/v2/auth/register',
-    payload: { email, password: STRONG },
-  });
+  await request(app).post('/api/v2/auth/register', { json: { email, password: STRONG } });
   return login(app, email);
 };
 
@@ -83,23 +76,13 @@ const postSupplier = (
   app: Awaited<ReturnType<typeof buildApp>>,
   token: string,
   body: Record<string, unknown>,
-) =>
-  app.inject({
-    method: 'POST',
-    url: '/api/v1/suppliers',
-    headers: { authorization: `Bearer ${token}` },
-    payload: body,
-  });
+) => request(app).post('/api/v1/suppliers', { token, json: body });
 
 describe('SUPPLIERS-HTTP-REGISTER (S2) — POST /api/v1/suppliers', () => {
   it('CA: sem Authorization -> 401', async () => {
     const { app, teardown } = await makeApp();
-    const res = await app.inject({
-      method: 'POST',
-      url: '/api/v1/suppliers',
-      payload: VALID_BODY,
-    });
-    assert.equal(res.statusCode, 401);
+    const res = await request(app).post('/api/v1/suppliers', { json: VALID_BODY });
+    assert.equal(res.status, 401);
     await teardown();
   });
 
@@ -107,7 +90,7 @@ describe('SUPPLIERS-HTTP-REGISTER (S2) — POST /api/v1/suppliers', () => {
     const { app, teardown } = await makeApp();
     const token = await registerAndLogin(app, NOPERM_EMAIL);
     const res = await postSupplier(app, token, VALID_BODY);
-    assert.equal(res.statusCode, 403);
+    assert.equal(res.status, 403);
     await teardown();
   });
 
@@ -115,7 +98,7 @@ describe('SUPPLIERS-HTTP-REGISTER (S2) — POST /api/v1/suppliers', () => {
     const { app, teardown } = await makeApp();
     const token = await login(app, WRITER_EMAIL);
     const res = await postSupplier(app, token, VALID_BODY);
-    assert.equal(res.statusCode, 201);
+    assert.equal(res.status, 201);
     const location = res.headers['location'] ?? '';
     assert.ok(location.startsWith('/api/v1/suppliers/'));
     await teardown();
@@ -129,7 +112,7 @@ describe('SUPPLIERS-HTTP-REGISTER (S2) — POST /api/v1/suppliers', () => {
       ...VALID_BODY,
       email: 'outro@fornecedor.com.br',
     });
-    assert.equal(dup.statusCode, 409);
+    assert.equal(dup.status, 409);
     await teardown();
   });
 
@@ -138,7 +121,7 @@ describe('SUPPLIERS-HTTP-REGISTER (S2) — POST /api/v1/suppliers', () => {
     const token = await login(app, WRITER_EMAIL);
     const { document, ...rest } = VALID_BODY;
     const res = await postSupplier(app, token, { ...rest, cnpj: document });
-    assert.equal(res.statusCode, 201);
+    assert.equal(res.status, 201);
     await teardown();
   });
 
@@ -146,7 +129,7 @@ describe('SUPPLIERS-HTTP-REGISTER (S2) — POST /api/v1/suppliers', () => {
     const { app, teardown } = await makeApp();
     const token = await login(app, WRITER_EMAIL);
     const res = await postSupplier(app, token, { ...VALID_BODY, document: '123' });
-    assert.equal(res.statusCode, 400);
+    assert.equal(res.status, 400);
     await teardown();
   });
 
@@ -154,7 +137,7 @@ describe('SUPPLIERS-HTTP-REGISTER (S2) — POST /api/v1/suppliers', () => {
     const { app, teardown } = await makeApp();
     const token = await login(app, WRITER_EMAIL);
     const res = await postSupplier(app, token, { ...VALID_BODY, document: '11111111111111' });
-    assert.equal(res.statusCode, 422);
+    assert.equal(res.status, 422);
     await teardown();
   });
 
@@ -162,7 +145,7 @@ describe('SUPPLIERS-HTTP-REGISTER (S2) — POST /api/v1/suppliers', () => {
     const { app, teardown } = await makeApp();
     const token = await login(app, WRITER_EMAIL);
     const res = await postSupplier(app, token, { ...VALID_BODY, bankAccount: null, pixKey: null });
-    assert.equal(res.statusCode, 422);
+    assert.equal(res.status, 422);
     await teardown();
   });
 });

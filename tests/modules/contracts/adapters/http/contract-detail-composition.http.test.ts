@@ -15,6 +15,7 @@ import {
 import type { ContractorReadPort } from '#src/modules/partners/public-api/index.ts';
 import { buildContract } from '../persistence/fixtures.ts';
 
+import { request } from '#tests/support/http-client.ts';
 const STRONG = 'Str0ng-Passphrase-2026!';
 const READER_EMAIL = 'reader@example.com';
 const CONTRACT_ID = '11111111-1111-4111-8111-111111111111';
@@ -85,10 +86,8 @@ const makeApp = async (port: ContractorReadPort) => {
 };
 
 const login = async (app: Awaited<ReturnType<typeof buildApp>>): Promise<string> => {
-  const res = await app.inject({
-    method: 'POST',
-    url: '/api/v2/auth/login',
-    payload: { email: READER_EMAIL, password: STRONG },
+  const res = await request(app).post('/api/v2/auth/login', {
+    json: { email: READER_EMAIL, password: STRONG },
   });
   return (res.json() as { accessToken: string }).accessToken;
 };
@@ -98,12 +97,8 @@ describe('CONTRACTS-DETAIL-COMPOSITION-HTTP — GET /contracts/:id', () => {
     const { app, teardown } = await makeApp(supplierPort());
     try {
       const token = await login(app);
-      const res = await app.inject({
-        method: 'GET',
-        url: `/api/v2/contracts/${CONTRACT_ID}`,
-        headers: { authorization: `Bearer ${token}` },
-      });
-      assert.equal(res.statusCode, 200, res.body);
+      const res = await request(app).get(`/api/v2/contracts/${CONTRACT_ID}`, { token });
+      assert.equal(res.status, 200, res.text);
       const body = res.json() as {
         contractor: {
           type: string;
@@ -137,12 +132,8 @@ describe('CONTRACTS-DETAIL-COMPOSITION-HTTP — GET /contracts/:id', () => {
     const { app, teardown } = await makeApp(emptyPort());
     try {
       const token = await login(app);
-      const res = await app.inject({
-        method: 'GET',
-        url: `/api/v2/contracts/${CONTRACT_ID}`,
-        headers: { authorization: `Bearer ${token}` },
-      });
-      assert.equal(res.statusCode, 200, res.body);
+      const res = await request(app).get(`/api/v2/contracts/${CONTRACT_ID}`, { token });
+      assert.equal(res.status, 200, res.text);
       const body = res.json() as { contractor: { type: string; id: string; snapshot: unknown } };
       assert.equal(body.contractor.type, 'supplier');
       assert.equal(body.contractor.id, CONTRACTOR_ID);

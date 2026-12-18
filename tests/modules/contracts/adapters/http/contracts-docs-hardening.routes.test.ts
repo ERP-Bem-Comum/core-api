@@ -23,6 +23,7 @@ import {
 
 import { buildContract } from '../persistence/fixtures.ts';
 
+import { request } from '#tests/support/http-client.ts';
 const STRONG = 'Str0ng-Passphrase-2026!';
 const WRITER_EMAIL = 'writer@example.com';
 const USER_UUID = '44444444-4444-4444-8444-444444444444';
@@ -99,10 +100,8 @@ const makeApp = async () => {
 type App = Awaited<ReturnType<typeof buildApp>>;
 
 const login = async (app: App): Promise<string> => {
-  const res = await app.inject({
-    method: 'POST',
-    url: '/api/v2/auth/login',
-    payload: { email: WRITER_EMAIL, password: STRONG },
+  const res = await request(app).post('/api/v2/auth/login', {
+    json: { email: WRITER_EMAIL, password: STRONG },
   });
   return (res.json() as { accessToken: string }).accessToken;
 };
@@ -114,26 +113,22 @@ describe('CONTRACTS-HTTP-DOCS-HARDENING — ownership do E3 (supersede)', () => 
   it('CA1: doc pertence ao contrato do path -> 200 (regressão)', async () => {
     const { app, teardown } = await makeApp();
     const token = await login(app);
-    const res = await app.inject({
-      method: 'POST',
-      url: supersedeUrl(ACTIVE_ID, DOC_OWN_ID),
-      headers: { authorization: `Bearer ${token}` },
-      payload: { supersededByDocumentId: DOC_REPLACEMENT_ID },
+    const res = await request(app).post(supersedeUrl(ACTIVE_ID, DOC_OWN_ID), {
+      token,
+      json: { supersededByDocumentId: DOC_REPLACEMENT_ID },
     });
-    assert.equal(res.statusCode, 200);
+    assert.equal(res.status, 200);
     await teardown();
   });
 
   it('CA1: doc de OUTRO contrato (path não confere) -> 409', async () => {
     const { app, teardown } = await makeApp();
     const token = await login(app);
-    const res = await app.inject({
-      method: 'POST',
-      url: supersedeUrl(ACTIVE_ID, DOC_FOREIGN_ID),
-      headers: { authorization: `Bearer ${token}` },
-      payload: { supersededByDocumentId: DOC_REPLACEMENT_ID },
+    const res = await request(app).post(supersedeUrl(ACTIVE_ID, DOC_FOREIGN_ID), {
+      token,
+      json: { supersededByDocumentId: DOC_REPLACEMENT_ID },
     });
-    assert.equal(res.statusCode, 409);
+    assert.equal(res.status, 409);
     await teardown();
   });
 });
@@ -141,7 +136,7 @@ describe('CONTRACTS-HTTP-DOCS-HARDENING — ownership do E3 (supersede)', () => 
 describe('CONTRACTS-HTTP-DOCS-HARDENING — OpenAPI do corpo binário (E1/E2)', () => {
   it('CA2: /docs/json documenta requestBody octet-stream + format binary nas rotas de upload', async () => {
     const { app, teardown } = await makeApp();
-    const res = await app.inject({ method: 'GET', url: '/docs/json' });
+    const res = await request(app).get('/docs/json');
     const doc = res.json() as {
       paths: Record<
         string,

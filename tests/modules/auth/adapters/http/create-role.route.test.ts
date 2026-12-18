@@ -9,6 +9,7 @@ import {
   rolesHttpPlugin,
 } from '#src/modules/auth/public-api/http.ts';
 
+import { request } from '#tests/support/http-client.ts';
 const STRONG = 'Str0ng-Passphrase-2026!';
 const ADMIN = 'admin.create-role@example.com';
 const NOPERM = 'noperm.create-role@example.com';
@@ -55,12 +56,8 @@ const makeApp = async (): Promise<{ app: AppHandle; teardown: () => Promise<void
 };
 
 const login = async (app: AppHandle, email: string): Promise<string> => {
-  const res = await app.inject({
-    method: 'POST',
-    url: '/api/v2/auth/login',
-    payload: { email, password: STRONG },
-  });
-  assert.equal(res.statusCode, 200);
+  const res = await request(app).post('/api/v2/auth/login', { json: { email, password: STRONG } });
+  assert.equal(res.status, 200);
   return (res.json() as { accessToken: string }).accessToken;
 };
 
@@ -79,33 +76,27 @@ describe('AUTH-CREATE-ROLE — POST /api/v1/roles', () => {
   });
 
   it('401 sem token', async () => {
-    const res = await app.inject({
-      method: 'POST',
-      url: '/api/v1/roles',
-      payload: { name: 'auditor', permissions: ['role:read'] },
+    const res = await request(app).post('/api/v1/roles', {
+      json: { name: 'auditor', permissions: ['role:read'] },
     });
-    assert.equal(res.statusCode, 401);
+    assert.equal(res.status, 401);
   });
 
   it('403 sem role:create', async () => {
     const token = await login(app, NOPERM);
-    const res = await app.inject({
-      method: 'POST',
-      url: '/api/v1/roles',
-      headers: { authorization: `Bearer ${token}` },
-      payload: { name: 'auditor', permissions: ['role:read'] },
+    const res = await request(app).post('/api/v1/roles', {
+      token,
+      json: { name: 'auditor', permissions: ['role:read'] },
     });
-    assert.equal(res.statusCode, 403);
+    assert.equal(res.status, 403);
   });
 
   it('201 cria papel com { id }', async () => {
-    const res = await app.inject({
-      method: 'POST',
-      url: '/api/v1/roles',
-      headers: { authorization: `Bearer ${adminToken}` },
-      payload: { name: 'gerente-de-acessos', permissions: ['role:read', 'user:list'] },
+    const res = await request(app).post('/api/v1/roles', {
+      token: adminToken,
+      json: { name: 'gerente-de-acessos', permissions: ['role:read', 'user:list'] },
     });
-    assert.equal(res.statusCode, 201);
+    assert.equal(res.status, 201);
     const body = res.json() as { id: string };
     assert.equal(typeof body.id, 'string');
     assert.ok(body.id.length > 0);
@@ -113,40 +104,32 @@ describe('AUTH-CREATE-ROLE — POST /api/v1/roles', () => {
   });
 
   it('409 nome duplicado', async () => {
-    const first = await app.inject({
-      method: 'POST',
-      url: '/api/v1/roles',
-      headers: { authorization: `Bearer ${adminToken}` },
-      payload: { name: 'supervisor', permissions: ['role:read'] },
+    const first = await request(app).post('/api/v1/roles', {
+      token: adminToken,
+      json: { name: 'supervisor', permissions: ['role:read'] },
     });
-    assert.equal(first.statusCode, 201);
+    assert.equal(first.status, 201);
 
-    const second = await app.inject({
-      method: 'POST',
-      url: '/api/v1/roles',
-      headers: { authorization: `Bearer ${adminToken}` },
-      payload: { name: 'supervisor', permissions: ['user:list'] },
+    const second = await request(app).post('/api/v1/roles', {
+      token: adminToken,
+      json: { name: 'supervisor', permissions: ['user:list'] },
     });
-    assert.equal(second.statusCode, 409);
+    assert.equal(second.status, 409);
   });
 
   it('422 permissao fora do catalogo', async () => {
-    const res = await app.inject({
-      method: 'POST',
-      url: '/api/v1/roles',
-      headers: { authorization: `Bearer ${adminToken}` },
-      payload: { name: 'estranho', permissions: ['nonexistent:permission'] },
+    const res = await request(app).post('/api/v1/roles', {
+      token: adminToken,
+      json: { name: 'estranho', permissions: ['nonexistent:permission'] },
     });
-    assert.equal(res.statusCode, 422);
+    assert.equal(res.status, 422);
   });
 
   it('422 nome vazio', async () => {
-    const res = await app.inject({
-      method: 'POST',
-      url: '/api/v1/roles',
-      headers: { authorization: `Bearer ${adminToken}` },
-      payload: { name: '   ', permissions: ['role:read'] },
+    const res = await request(app).post('/api/v1/roles', {
+      token: adminToken,
+      json: { name: '   ', permissions: ['role:read'] },
     });
-    assert.equal(res.statusCode, 422);
+    assert.equal(res.status, 422);
   });
 });

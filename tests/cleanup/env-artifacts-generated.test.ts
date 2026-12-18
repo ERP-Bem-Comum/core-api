@@ -2,7 +2,10 @@ import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 import { execFileSync, execFileSync as run } from 'node:child_process';
 
+import YAML from 'yaml';
+
 import { CATALOGUED_ENVS, envDoc } from '#src/deploy/env-catalog.ts';
+import { WORKLOADS } from '#src/deploy/workloads.ts';
 
 import { PROJECT_ROOT, readSource } from '../support/source-scan.ts';
 
@@ -67,6 +70,42 @@ describe('ENV-ARTIFACTS-GENERATED — o disco concorda com o gerador', () => {
         'varredura do gate contava as `constraints` e a do gerador não. Medir o efeito é imune a ' +
         `isso:\n${missing.join('\n')}`,
     );
+  });
+
+  it('o contrato YAML traz cada variável de cada unidade com a exigência e os valores aceitos', () => {
+    const contract = YAML.parse(
+      readSource('handbook/infrastructure/environment-contract.yaml'),
+    ) as {
+      units: {
+        name: string;
+        variables: { name: string; requirement: string; allowedValues?: string[] }[];
+      }[];
+    };
+    const gaps: string[] = [];
+    for (const w of WORKLOADS) {
+      const unit = contract.units.find((u) => u.name === w.name);
+      if (unit === undefined) {
+        gaps.push(`${w.name}: unidade ausente`);
+        continue;
+      }
+      const expected = [
+        ...w.env.map((name) => ({ name, requirement: 'required' })),
+        ...w.envProductionOnly.map((name) => ({ name, requirement: 'required-in-production' })),
+        ...w.envWithDefault.map((name) => ({ name, requirement: 'optional' })),
+      ];
+      for (const { name, requirement } of expected) {
+        const found = unit.variables.find((v) => v.name === name);
+        if (found?.requirement !== requirement)
+          gaps.push(`${w.name}: ${name} deveria ser ${requirement}`);
+        const allowed = envDoc(name)?.allowedValues;
+        if (
+          allowed !== undefined &&
+          JSON.stringify(found?.allowedValues) !== JSON.stringify(allowed)
+        )
+          gaps.push(`${w.name}: ${name} sem os valores aceitos do catálogo`);
+      }
+    }
+    assert.deepEqual(gaps, [], `Contrato de ambiente divergente do manifesto:\n${gaps.join('\n')}`);
   });
 
   it('o `--check` sabe reprovar (contraprova invertida, em diretório vazio)', () => {

@@ -17,9 +17,9 @@ Este documento responde outra pergunta: **o que cada variável faz e onde ela en
 
 | Categoria | Quantas | O que significa |
 | :--- | ---: | :--- |
-| **Obrigatória** | 21 | ausente, o processo não sobe |
+| **Obrigatória** | 22 | ausente, o processo não sobe |
 | Exigida por relação | 6 | nenhuma lista a exige sozinha; a regra está nas relações |
-| Com default no código | 60 | tem substituto; ausência não derruba |
+| Com default no código | 59 | tem substituto; ausência não derruba |
 | Só em produção | 5 | exigida sob `NODE_ENV=production` |
 | Sem unidade que a declare | 1 | existe código que a lê, fora do caminho de boot |
 | **Total catalogado** | **106** | |
@@ -35,6 +35,7 @@ Ausente, o processo **não sobe**. É a política de fail-fast do ADR-0068.
 | :--- | :--- | :--- | :--- |
 | **`AUTH_DATABASE_URL`** | `mysql://dev:dev@localhost:3306/core` | `shared/persistence/module-driver-config.ts` | backend, worker-email, sync-permissions, outbox-sweeper* |
 | **`AUTH_DRIVER`** | `mysql` | `shared/persistence/module-driver-config.ts` | backend |
+| **`AUTH_RBAC_MODE`** | `enforced` | `shared/runtime/authorization-mode-config.ts` | backend |
 | **`BUDGET_PLANS_DATABASE_URL`** | `mysql://dev:dev@localhost:3306/core` | `shared/persistence/module-driver-config.ts` | backend |
 | **`BUDGET_PLANS_DRIVER`** | `mysql` | `shared/persistence/module-driver-config.ts` | backend |
 | **`CONTRACTS_DATABASE_URL`** | `mysql://dev:dev@localhost:3306/core` | `shared/persistence/module-driver-config.ts` | backend, worker-outbox, worker-projections, contract-count-backfill*, renumber-by-vigencia*, contracts-sweeper*, outbox-sweeper* |
@@ -58,6 +59,9 @@ Ausente, o processo **não sobe**. É a política de fail-fast do ADR-0068.
 **`AUTH_DATABASE_URL`** — Conexão de escrita do `auth`.
 
 **`AUTH_DRIVER`** — `mysql` ou `memory`. ⚠️ `memory` só vale em desenvolvimento — o ADR-0068 revoga o FR-007, e driver em memória declarado não sobe em homologação nem produção.
+
+**`AUTH_RBAC_MODE`** — Modo de autorização do processo, sem default: ausente ou fora da lista, a borda não sobe. `enforced` aplica o RBAC por permissão; `bypass` o desliga e todo usuário autenticado vira super-usuário, inclusive para dado sensível e para aprovar pagamento (quem tem papel aprovador com teto continua limitado por ele; quem não tem papel aprovador não tem teto). A autenticação segue ativa nos dois. O boot imprime um banner enquanto o bypass estiver ligado.
+<br>Valores aceitos: `enforced`, `bypass`.
 
 **`BUDGET_PLANS_DATABASE_URL`** — Conexão de escrita do `budget-plans`.
 
@@ -131,7 +135,6 @@ Têm substituto no código; declarar é opcional, e o valor do exemplo é o que 
 | :--- | :--- | :--- | :--- |
 | **`AUTH_LOGIN_RATE_LIMIT_MAX`** | `5` | `server.ts` | backend |
 | **`AUTH_LOGIN_RATE_LIMIT_WINDOW`** | `15 minutes` | `server.ts` | backend |
-| **`AUTH_RBAC_MODE`** | `enforced` | `modules/auth/adapters/http/rbac-mode.ts` | backend |
 | **`AUTH_SEED_JSON`** | _(vazio)_ | `modules/auth/adapters/http/e2e-seed.ts` | backend |
 | **`CONTRACTS_READER_URL`** | _(vazio)_ | `server.ts` | backend |
 | **`CORE_API_E2E`** | `false` | `modules/auth/adapters/http/e2e-seed.ts` | backend |
@@ -193,9 +196,6 @@ Têm substituto no código; declarar é opcional, e o valor do exemplo é o que 
 **`AUTH_LOGIN_RATE_LIMIT_MAX`** — Tentativas de login por janela. Separado do limite geral porque é defesa contra força bruta, não contra abuso de uso.
 
 **`AUTH_LOGIN_RATE_LIMIT_WINDOW`** — Janela do rate limit de login.
-
-**`AUTH_RBAC_MODE`** — `enforced` ou `bypass`. ⚠️ Hoje NÃO é lida: o modo está fixado em `bypass` por código (`server.ts`, duas linhas marcadas `← religar`), e sob bypass todo autenticado aprova qualquer valor. Religar é a #634; o boot emite banner quando esta variável e o modo fixo divergem.
-<br>Default no código: `enforced`.
 
 **`AUTH_SEED_JSON`** — Semente de usuários para a suíte E2E, em JSON. Só tem efeito com `CORE_API_E2E` ligada.
 

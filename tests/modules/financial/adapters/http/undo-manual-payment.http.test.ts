@@ -9,6 +9,7 @@ import {
   buildFinancialHttpDeps,
 } from '#src/modules/financial/public-api/http.ts';
 
+import { request } from '#tests/support/http-client.ts';
 const TOKEN = 'fiscal-document:write,fiscal-document:read,payable:approve';
 const TEST_USER_ID = '99999999-9999-4999-8999-999999999999';
 const SUP = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
@@ -57,7 +58,7 @@ interface PayableDto {
 }
 
 const post = (url: string, payload: Record<string, unknown>, token = TOKEN) =>
-  app.inject({ method: 'POST', url, headers: { authorization: `Bearer ${token}` }, payload });
+  request(app).post(url, { token, json: payload });
 
 let seq = 0;
 const paidDocument = async (): Promise<{ id: string; parentId: string; version: number }> => {
@@ -77,11 +78,11 @@ const paidDocument = async (): Promise<{ id: string; parentId: string; version: 
     dueDate: '2026-12-31',
     asDraft: false,
   });
-  assert.equal(created.statusCode, 201, created.body);
+  assert.equal(created.status, 201, created.text);
   const id = (created.json() as { id: string }).id;
 
   const approved = await post(`/api/v2/financial/documents/${id}/approve`, { version: 0 });
-  assert.equal(approved.statusCode, 200, approved.body);
+  assert.equal(approved.status, 200, approved.text);
   const body = approved.json() as { version: number; payables: readonly PayableDto[] };
   const parent = body.payables.find((p) => p.kind === 'Parent');
   assert.ok(parent !== undefined, 'esperava o título pai');
@@ -93,7 +94,7 @@ const paidDocument = async (): Promise<{ id: string; parentId: string; version: 
       paidAt: '2026-06-10',
     },
   );
-  assert.equal(paid.statusCode, 200, paid.body);
+  assert.equal(paid.status, 200, paid.text);
   return { id, parentId: parent.id, version: body.version };
 };
 
@@ -105,15 +106,13 @@ describe('#61 — POST undo-manual-payment', () => {
     const { id, parentId, version } = await paidDocument();
 
     const res = await post(undoUrl(id, parentId), { version, reason: 'Data da baixa errada' });
-    assert.equal(res.statusCode, 200, res.body);
+    assert.equal(res.status, 200, res.text);
     const parent = (res.json() as { payables: readonly PayableDto[] }).payables.find(
       (p) => p.kind === 'Parent',
     );
     assert.equal(parent?.status, 'Approved');
 
-    const list = await app.inject({
-      method: 'GET',
-      url: '/api/v2/financial/payable-titles',
+    const list = await request(app).get('/api/v2/financial/payable-titles', {
       headers: { authorization: 'Bearer fiscal-document:read' },
     });
     const item = (list.json() as { items: readonly Record<string, unknown>[] }).items.find(
@@ -121,12 +120,10 @@ describe('#61 — POST undo-manual-payment', () => {
     );
     assert.equal(item?.['paidAt'], null);
 
-    const timeline = await app.inject({
-      method: 'GET',
-      url: `/api/v2/financial/documents/${id}/timeline`,
+    const timeline = await request(app).get(`/api/v2/financial/documents/${id}/timeline`, {
       headers: { authorization: 'Bearer fiscal-document:read' },
     });
-    assert.equal(timeline.statusCode, 200, timeline.body);
+    assert.equal(timeline.status, 200, timeline.text);
     const entries = (
       timeline.json() as {
         entries: readonly { eventType: string; reason: string | null; actor: string | null }[];
@@ -140,15 +137,15 @@ describe('#61 — POST undo-manual-payment', () => {
 
   it('desfazer de novo (já não está Pago) → 409', async () => {
     const { id, parentId, version } = await paidDocument();
-    assert.equal((await post(undoUrl(id, parentId), { version, reason: 'x' })).statusCode, 200);
+    assert.equal((await post(undoUrl(id, parentId), { version, reason: 'x' })).status, 200);
     const again = await post(undoUrl(id, parentId), { version, reason: 'x' });
-    assert.equal(again.statusCode, 409, again.body);
+    assert.equal(again.status, 409, again.text);
   });
 
   it('sem motivo → 400 na borda; motivo só com espaços → 400', async () => {
     const { id, parentId, version } = await paidDocument();
-    assert.equal((await post(undoUrl(id, parentId), { version })).statusCode, 400);
-    assert.equal((await post(undoUrl(id, parentId), { version, reason: '   ' })).statusCode, 400);
+    assert.equal((await post(undoUrl(id, parentId), { version })).status, 400);
+    assert.equal((await post(undoUrl(id, parentId), { version, reason: '   ' })).status, 400);
   });
 
   it('exige payable:approve → 403', async () => {
@@ -158,7 +155,7 @@ describe('#61 — POST undo-manual-payment', () => {
       { version, reason: 'x' },
       'fiscal-document:write',
     );
-    assert.equal(res.statusCode, 403, res.body);
+    assert.equal(res.status, 403, res.text);
   });
 });
 
@@ -167,14 +164,14 @@ describe('#61 — "Voltar para edição" com título além de Aprovado', () => {
     const { id, parentId, version } = await paidDocument();
 
     const blocked = await post(`/api/v2/financial/documents/${id}/undo-approval`, { version });
-    assert.equal(blocked.statusCode, 409, blocked.body);
+    assert.equal(blocked.status, 409, blocked.text);
     assert.match(
       (blocked.json() as { error: { message: string } }).error.message,
       /desfaça antes a conciliação e a baixa/,
     );
 
-    assert.equal((await post(undoUrl(id, parentId), { version, reason: 'x' })).statusCode, 200);
+    assert.equal((await post(undoUrl(id, parentId), { version, reason: 'x' })).status, 200);
     const reopened = await post(`/api/v2/financial/documents/${id}/undo-approval`, { version });
-    assert.equal(reopened.statusCode, 200, reopened.body);
+    assert.equal(reopened.status, 200, reopened.text);
   });
 });

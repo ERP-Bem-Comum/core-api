@@ -9,6 +9,7 @@ import {
   buildFinancialHttpDeps,
 } from '#src/modules/financial/public-api/http.ts';
 
+import { request } from '#tests/support/http-client.ts';
 const READER = 'fiscal-document:read';
 const WRITER = 'fiscal-document:write,fiscal-document:read';
 const PLAIN = 'none';
@@ -43,8 +44,6 @@ interface AppHandle {
 }
 let handle: AppHandle;
 
-const bearer = (perms: string) => ({ authorization: `Bearer ${perms}` });
-
 const nfseBody = (overrides: Record<string, unknown> = {}) => ({
   type: 'NFS-e',
   documentNumber: 'NFS-BATCH-DOC-001',
@@ -64,13 +63,11 @@ const nfseBody = (overrides: Record<string, unknown> = {}) => ({
 
 /** Cria 1 documento Open e devolve seu documentId (o `ref` do batch). */
 const seedDocument = async (): Promise<string> => {
-  const createRes = await handle.app.inject({
-    method: 'POST',
-    url: '/api/v2/financial/documents',
-    headers: bearer(WRITER),
-    payload: nfseBody(),
+  const createRes = await request(handle.app).post('/api/v2/financial/documents', {
+    token: WRITER,
+    json: nfseBody(),
   });
-  assert.equal(createRes.statusCode, 201, createRes.body);
+  assert.equal(createRes.status, 201, createRes.text);
   return (createRes.json() as { id: string }).id;
 };
 
@@ -96,42 +93,29 @@ after(async () => {
 
 describe('financial/http — POST /documents:batch (#358)', () => {
   it('CA1: sem Authorization → 401', async () => {
-    const res = await handle.app.inject({
-      method: 'POST',
-      url: BATCH_URL,
-      payload: { refs: [MISSING_UUID] },
-    });
-    assert.equal(res.statusCode, 401, res.body);
+    const res = await request(handle.app).post(BATCH_URL, { json: { refs: [MISSING_UUID] } });
+    assert.equal(res.status, 401, res.text);
   });
 
   it('CA2: token sem fiscal-document:read → 403', async () => {
-    const res = await handle.app.inject({
-      method: 'POST',
-      url: BATCH_URL,
-      headers: bearer(PLAIN),
-      payload: { refs: [MISSING_UUID] },
+    const res = await request(handle.app).post(BATCH_URL, {
+      token: PLAIN,
+      json: { refs: [MISSING_UUID] },
     });
-    assert.equal(res.statusCode, 403, res.body);
+    assert.equal(res.status, 403, res.text);
   });
 
   it('CA3: refs com UUID mal-formado → 400', async () => {
-    const res = await handle.app.inject({
-      method: 'POST',
-      url: BATCH_URL,
-      headers: bearer(READER),
-      payload: { refs: ['not-a-uuid'] },
+    const res = await request(handle.app).post(BATCH_URL, {
+      token: READER,
+      json: { refs: ['not-a-uuid'] },
     });
-    assert.equal(res.statusCode, 400, res.body);
+    assert.equal(res.status, 400, res.text);
   });
 
   it('CA4: refs vazio → 400 (min 1)', async () => {
-    const res = await handle.app.inject({
-      method: 'POST',
-      url: BATCH_URL,
-      headers: bearer(READER),
-      payload: { refs: [] },
-    });
-    assert.equal(res.statusCode, 400, res.body);
+    const res = await request(handle.app).post(BATCH_URL, { token: READER, json: { refs: [] } });
+    assert.equal(res.status, 400, res.text);
   });
 
   it('CA5: refs > 200 → 400 (max 200)', async () => {
@@ -139,24 +123,17 @@ describe('financial/http — POST /documents:batch (#358)', () => {
       { length: 201 },
       (_v, i) => `00000000-0000-4000-8000-${String(i).padStart(12, '0')}`,
     );
-    const res = await handle.app.inject({
-      method: 'POST',
-      url: BATCH_URL,
-      headers: bearer(READER),
-      payload: { refs },
-    });
-    assert.equal(res.statusCode, 400, res.body);
+    const res = await request(handle.app).post(BATCH_URL, { token: READER, json: { refs } });
+    assert.equal(res.status, 400, res.text);
   });
 
   it('CA6: refs=[existente, inexistente] → 200 com items + missing', async () => {
     const documentId = await seedDocument();
-    const res = await handle.app.inject({
-      method: 'POST',
-      url: BATCH_URL,
-      headers: bearer(READER),
-      payload: { refs: [documentId, MISSING_UUID] },
+    const res = await request(handle.app).post(BATCH_URL, {
+      token: READER,
+      json: { refs: [documentId, MISSING_UUID] },
     });
-    assert.equal(res.statusCode, 200, res.body);
+    assert.equal(res.status, 200, res.text);
     const body = res.json() as {
       items: {
         ref: string;
@@ -191,12 +168,10 @@ describe('financial/http — POST /documents:batch (#358)', () => {
   });
 
   it('CA7: POST /documentsXYZ (fora do custom method :batch) → 404', async () => {
-    const res = await handle.app.inject({
-      method: 'POST',
-      url: '/api/v2/financial/documentsXYZ',
-      headers: bearer(READER),
-      payload: { refs: [MISSING_UUID] },
+    const res = await request(handle.app).post('/api/v2/financial/documentsXYZ', {
+      token: READER,
+      json: { refs: [MISSING_UUID] },
     });
-    assert.equal(res.statusCode, 404, res.body);
+    assert.equal(res.status, 404, res.text);
   });
 });

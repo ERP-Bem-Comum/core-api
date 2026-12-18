@@ -13,6 +13,7 @@ import {
 } from '#src/modules/partners/public-api/http.ts';
 import { COLLABORATOR_PERMISSION } from '#src/modules/partners/public-api/permissions.ts';
 
+import { request } from '#tests/support/http-client.ts';
 const STRONG = 'Str0ng-Passphrase-2026!';
 const READER_EMAIL = 'rh.leitor@example.com';
 const NOPERM_EMAIL = 'sem.permissao@example.com';
@@ -50,11 +51,7 @@ const makeApp = async () => {
 };
 
 const login = async (app: Awaited<ReturnType<typeof buildApp>>, email: string): Promise<string> => {
-  const res = await app.inject({
-    method: 'POST',
-    url: '/api/v2/auth/login',
-    payload: { email, password: STRONG },
-  });
+  const res = await request(app).post('/api/v2/auth/login', { json: { email, password: STRONG } });
   return (res.json() as { accessToken: string }).accessToken;
 };
 
@@ -62,54 +59,40 @@ const registerAndLogin = async (
   app: Awaited<ReturnType<typeof buildApp>>,
   email: string,
 ): Promise<string> => {
-  await app.inject({
-    method: 'POST',
-    url: '/api/v2/auth/register',
-    payload: { email, password: STRONG },
-  });
+  await request(app).post('/api/v2/auth/register', { json: { email, password: STRONG } });
   return login(app, email);
 };
 
 describe('PARTNERS-HTTP-V1 (P0) — GET /api/v1/collaborators', () => {
   it('CA: sem Authorization -> 401', async () => {
     const { app, teardown } = await makeApp();
-    const res = await app.inject({ method: 'GET', url: '/api/v1/collaborators' });
-    assert.equal(res.statusCode, 401);
+    const res = await request(app).get('/api/v1/collaborators');
+    assert.equal(res.status, 401);
     await teardown();
   });
 
   it('CA: Bearer inválido -> 401', async () => {
     const { app, teardown } = await makeApp();
-    const res = await app.inject({
-      method: 'GET',
-      url: '/api/v1/collaborators',
+    const res = await request(app).get('/api/v1/collaborators', {
       headers: { authorization: 'Bearer not-a-jwt' },
     });
-    assert.equal(res.statusCode, 401);
+    assert.equal(res.status, 401);
     await teardown();
   });
 
   it('CA: autenticado sem collaborator:read -> 403', async () => {
     const { app, teardown } = await makeApp();
     const token = await registerAndLogin(app, NOPERM_EMAIL);
-    const res = await app.inject({
-      method: 'GET',
-      url: '/api/v1/collaborators',
-      headers: { authorization: `Bearer ${token}` },
-    });
-    assert.equal(res.statusCode, 403);
+    const res = await request(app).get('/api/v1/collaborators', { token });
+    assert.equal(res.status, 403);
     await teardown();
   });
 
   it('CA: com collaborator:read -> 200 e { items, meta } (vazio em memory é válido)', async () => {
     const { app, teardown } = await makeApp();
     const token = await login(app, READER_EMAIL);
-    const res = await app.inject({
-      method: 'GET',
-      url: '/api/v1/collaborators',
-      headers: { authorization: `Bearer ${token}` },
-    });
-    assert.equal(res.statusCode, 200);
+    const res = await request(app).get('/api/v1/collaborators', { token });
+    assert.equal(res.status, 200);
     const body = res.json() as { items: unknown[]; meta: { totalItems: number } };
     assert.ok(Array.isArray(body.items));
     assert.equal(body.meta.totalItems, 0);
@@ -119,18 +102,14 @@ describe('PARTNERS-HTTP-V1 (P0) — GET /api/v1/collaborators', () => {
   it('CA: resposta de /api/v1 traz cache-control: no-store (hardening)', async () => {
     const { app, teardown } = await makeApp();
     const token = await login(app, READER_EMAIL);
-    const res = await app.inject({
-      method: 'GET',
-      url: '/api/v1/collaborators',
-      headers: { authorization: `Bearer ${token}` },
-    });
+    const res = await request(app).get('/api/v1/collaborators', { token });
     assert.equal(res.headers['cache-control'], 'no-store');
     await teardown();
   });
 
   it('CA: /docs/json contém o path /api/v1/collaborators', async () => {
     const { app, teardown } = await makeApp();
-    const res = await app.inject({ method: 'GET', url: '/docs/json' });
+    const res = await request(app).get('/docs/json');
     const doc = res.json() as { paths: Record<string, unknown> };
     assert.ok(Object.prototype.hasOwnProperty.call(doc.paths, '/api/v1/collaborators'));
     await teardown();

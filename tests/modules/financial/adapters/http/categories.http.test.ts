@@ -9,6 +9,7 @@ import {
   buildFinancialHttpDeps,
 } from '#src/modules/financial/public-api/http.ts';
 
+import { request } from '#tests/support/http-client.ts';
 const READER = 'reference:read';
 const TEST_USER_ID = '99999999-9999-4999-8999-999999999999';
 const GROUPS = ['despesa', 'receita', 'ajuste'];
@@ -59,12 +60,8 @@ after(async () => {
 
 describe('financial/http — GET /categories (020 · US1)', () => {
   it('reference:read → 200 com [{id,name,group}] agrupado por natureza', async () => {
-    const res = await handle.app.inject({
-      method: 'GET',
-      url: '/api/v2/financial/categories',
-      headers: { authorization: `Bearer ${READER}` },
-    });
-    assert.equal(res.statusCode, 200, res.body);
+    const res = await request(handle.app).get('/api/v2/financial/categories', { token: READER });
+    assert.equal(res.status, 200, res.text);
     const body = res.json() as readonly { id: string; name: string; group: string }[];
     assert.ok(body.length >= 1, 'seed in-memory deve popular categorias de referência');
     for (const item of body) {
@@ -79,12 +76,8 @@ describe('financial/http — GET /categories (020 · US1)', () => {
   });
 
   it('#147 F3: cada categoria expõe parentId (hierarquia auto-referente; null = top-level)', async () => {
-    const res = await handle.app.inject({
-      method: 'GET',
-      url: '/api/v2/financial/categories',
-      headers: { authorization: `Bearer ${READER}` },
-    });
-    assert.equal(res.statusCode, 200, res.body);
+    const res = await request(handle.app).get('/api/v2/financial/categories', { token: READER });
+    assert.equal(res.status, 200, res.text);
     const body = res.json() as readonly { id: string; parentId: string | null }[];
     for (const item of body) {
       assert.ok(
@@ -97,11 +90,9 @@ describe('financial/http — GET /categories (020 · US1)', () => {
   });
 
   it('sem reference:read → 403', async () => {
-    const res = await handle.app.inject({
-      method: 'GET',
-      url: '/api/v2/financial/categories',
+    const res = await request(handle.app).get('/api/v2/financial/categories', {
       headers: { authorization: 'Bearer fiscal-document:read' },
     });
-    assert.equal(res.statusCode, 403, res.body);
+    assert.equal(res.status, 403, res.text);
   });
 });

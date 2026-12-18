@@ -13,6 +13,7 @@ import {
 } from '#src/modules/partners/public-api/http.ts';
 import { COLLABORATOR_PERMISSION } from '#src/modules/partners/public-api/permissions.ts';
 
+import { request } from '#tests/support/http-client.ts';
 const STRONG = 'Str0ng-Passphrase-2026!';
 const WRITER_EMAIL = 'rh.editor@example.com';
 const NOPERM_EMAIL = 'sem.permissao@example.com';
@@ -61,11 +62,7 @@ const makeApp = async () => {
 };
 
 const login = async (app: Awaited<ReturnType<typeof buildApp>>, email: string): Promise<string> => {
-  const res = await app.inject({
-    method: 'POST',
-    url: '/api/v2/auth/login',
-    payload: { email, password: STRONG },
-  });
+  const res = await request(app).post('/api/v2/auth/login', { json: { email, password: STRONG } });
   return (res.json() as { accessToken: string }).accessToken;
 };
 
@@ -73,11 +70,7 @@ const registerAndLogin = async (
   app: Awaited<ReturnType<typeof buildApp>>,
   email: string,
 ): Promise<string> => {
-  await app.inject({
-    method: 'POST',
-    url: '/api/v2/auth/register',
-    payload: { email, password: STRONG },
-  });
+  await request(app).post('/api/v2/auth/register', { json: { email, password: STRONG } });
   return login(app, email);
 };
 
@@ -85,12 +78,7 @@ const createOne = async (
   app: Awaited<ReturnType<typeof buildApp>>,
   token: string,
 ): Promise<string> => {
-  const res = await app.inject({
-    method: 'POST',
-    url: '/api/v1/collaborators',
-    headers: { authorization: `Bearer ${token}` },
-    payload: VALID_BODY,
-  });
+  const res = await request(app).post('/api/v1/collaborators', { token, json: VALID_BODY });
   return res.headers['location']!.slice('/api/v1/collaborators/'.length);
 };
 
@@ -100,21 +88,17 @@ const deactivate = async (
   id: string,
   body: Record<string, unknown> = { disableBy: 'SOLICITACAO_RESCISAO_CONTRATUAL' },
 ) => {
-  const res = await app.inject({
-    method: 'POST',
-    url: `/api/v1/collaborators/${id}/deactivate`,
-    headers: { authorization: `Bearer ${token}` },
-    payload: body,
+  const res = await request(app).post(`/api/v1/collaborators/${id}/deactivate`, {
+    token,
+    json: body,
   });
   return res;
 };
 
 const reactivate = async (app: Awaited<ReturnType<typeof buildApp>>, token: string, id: string) => {
-  const res = await app.inject({
-    method: 'POST',
-    url: `/api/v1/collaborators/${id}/reactivate`,
-    headers: { authorization: `Bearer ${token}` },
-    payload: {},
+  const res = await request(app).post(`/api/v1/collaborators/${id}/reactivate`, {
+    token,
+    json: {},
   });
   return res;
 };
@@ -122,12 +106,10 @@ const reactivate = async (app: Awaited<ReturnType<typeof buildApp>>, token: stri
 describe('COLLABORATORS-HTTP-LIFECYCLE (P3) — deactivate', () => {
   it('CA: sem Authorization -> 401', async () => {
     const { app, teardown } = await makeApp();
-    const res = await app.inject({
-      method: 'POST',
-      url: `/api/v1/collaborators/${UUID_INEXISTENTE}/deactivate`,
-      payload: { disableBy: 'FALECIMENTO' },
+    const res = await request(app).post(`/api/v1/collaborators/${UUID_INEXISTENTE}/deactivate`, {
+      json: { disableBy: 'FALECIMENTO' },
     });
-    assert.equal(res.statusCode, 401);
+    assert.equal(res.status, 401);
     await teardown();
   });
 
@@ -135,7 +117,7 @@ describe('COLLABORATORS-HTTP-LIFECYCLE (P3) — deactivate', () => {
     const { app, teardown } = await makeApp();
     const token = await registerAndLogin(app, NOPERM_EMAIL);
     const res = await deactivate(app, token, UUID_INEXISTENTE);
-    assert.equal(res.statusCode, 403);
+    assert.equal(res.status, 403);
     await teardown();
   });
 
@@ -143,7 +125,7 @@ describe('COLLABORATORS-HTTP-LIFECYCLE (P3) — deactivate', () => {
     const { app, teardown } = await makeApp();
     const token = await login(app, WRITER_EMAIL);
     const res = await deactivate(app, token, 'nao-uuid');
-    assert.equal(res.statusCode, 400);
+    assert.equal(res.status, 400);
     await teardown();
   });
 
@@ -152,7 +134,7 @@ describe('COLLABORATORS-HTTP-LIFECYCLE (P3) — deactivate', () => {
     const token = await login(app, WRITER_EMAIL);
     const id = await createOne(app, token);
     const res = await deactivate(app, token, id, { disableBy: 'MOTIVO_INEXISTENTE' });
-    assert.equal(res.statusCode, 400);
+    assert.equal(res.status, 400);
     await teardown();
   });
 
@@ -160,7 +142,7 @@ describe('COLLABORATORS-HTTP-LIFECYCLE (P3) — deactivate', () => {
     const { app, teardown } = await makeApp();
     const token = await login(app, WRITER_EMAIL);
     const res = await deactivate(app, token, UUID_INEXISTENTE);
-    assert.equal(res.statusCode, 404);
+    assert.equal(res.status, 404);
     await teardown();
   });
 
@@ -168,8 +150,8 @@ describe('COLLABORATORS-HTTP-LIFECYCLE (P3) — deactivate', () => {
     const { app, teardown } = await makeApp();
     const token = await login(app, WRITER_EMAIL);
     const id = await createOne(app, token);
-    assert.equal((await deactivate(app, token, id)).statusCode, 200);
-    assert.equal((await deactivate(app, token, id)).statusCode, 409);
+    assert.equal((await deactivate(app, token, id)).status, 200);
+    assert.equal((await deactivate(app, token, id)).status, 409);
     await teardown();
   });
 });
@@ -180,8 +162,8 @@ describe('COLLABORATORS-HTTP-LIFECYCLE (P3) — reactivate', () => {
     const token = await login(app, WRITER_EMAIL);
     const id = await createOne(app, token);
     await deactivate(app, token, id);
-    assert.equal((await reactivate(app, token, id)).statusCode, 200);
-    assert.equal((await reactivate(app, token, id)).statusCode, 409);
+    assert.equal((await reactivate(app, token, id)).status, 200);
+    assert.equal((await reactivate(app, token, id)).status, 409);
     await teardown();
   });
 
@@ -189,7 +171,7 @@ describe('COLLABORATORS-HTTP-LIFECYCLE (P3) — reactivate', () => {
     const { app, teardown } = await makeApp();
     const token = await login(app, WRITER_EMAIL);
     const res = await reactivate(app, token, UUID_INEXISTENTE);
-    assert.equal(res.statusCode, 404);
+    assert.equal(res.status, 404);
     await teardown();
   });
 });

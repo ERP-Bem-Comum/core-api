@@ -1,7 +1,7 @@
 # Biblioteca dos hooks — remoção do CORPO de heredoc antes de qualquer varredura por padrão.
 #
-# Existe porque três hooks precisam da mesma coisa (`block-inline-interpreter.pl`,
-# `block-bash-file-io.pl` e `pre-push-review-reminder.pl`) e porque a alternativa — copiar a
+# Existe porque dois hooks precisam da mesma coisa (`block-inline-interpreter.pl` e
+# `block-bash-file-io.pl`) e porque a alternativa — copiar a
 # rotina — é a fábrica de drift conhecida desta base: a segunda cópia diverge da primeira no dia em
 # que só uma for corrigida.
 #

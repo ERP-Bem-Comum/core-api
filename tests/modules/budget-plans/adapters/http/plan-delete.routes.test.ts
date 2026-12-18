@@ -13,6 +13,7 @@ import {
 } from '#src/modules/budget-plans/public-api/http.ts';
 import { BUDGET_PLAN_PERMISSION } from '#src/modules/budget-plans/public-api/permissions.ts';
 
+import { request } from '#tests/support/http-client.ts';
 const STRONG = 'Str0ng-Passphrase-2026!';
 const WRITER_EMAIL = 'plan.delete.writer@example.com';
 
@@ -59,46 +60,29 @@ const makeApp = async () => {
 type App = Awaited<ReturnType<typeof buildApp>>;
 
 const login = async (app: App): Promise<string> => {
-  const res = await app.inject({
-    method: 'POST',
-    url: '/api/v2/auth/login',
-    payload: { email: WRITER_EMAIL, password: STRONG },
+  const res = await request(app).post('/api/v2/auth/login', {
+    json: { email: WRITER_EMAIL, password: STRONG },
   });
   return (res.json() as { accessToken: string }).accessToken;
 };
 
 const createPlan = async (app: App, token: string, year = 2026): Promise<string> => {
-  const res = await app.inject({
-    method: 'POST',
-    url: '/api/v2/budget-plans',
-    headers: { authorization: `Bearer ${token}` },
-    payload: { year, programRef: PROGRAM_ETI },
+  const res = await request(app).post('/api/v2/budget-plans', {
+    token,
+    json: { year, programRef: PROGRAM_ETI },
   });
-  assert.equal(res.statusCode, 201, `criar plano falhou: ${res.body}`);
+  assert.equal(res.status, 201, `criar plano falhou: ${res.text}`);
   return (res.json() as { id: string }).id;
 };
 
 const del = (app: App, token: string, id: string) =>
-  app.inject({
-    method: 'DELETE',
-    url: `/api/v2/budget-plans/${id}`,
-    headers: { authorization: `Bearer ${token}` },
-  });
+  request(app).delete(`/api/v2/budget-plans/${id}`, { token });
 
 const approve = (app: App, token: string, id: string) =>
-  app.inject({
-    method: 'POST',
-    url: `/api/v2/budget-plans/${id}/approve`,
-    headers: { authorization: `Bearer ${token}` },
-  });
+  request(app).post(`/api/v2/budget-plans/${id}/approve`, { token });
 
 const createScenery = (app: App, token: string, id: string, name: string) =>
-  app.inject({
-    method: 'POST',
-    url: `/api/v2/budget-plans/${id}/scenery`,
-    headers: { authorization: `Bearer ${token}` },
-    payload: { name },
-  });
+  request(app).post(`/api/v2/budget-plans/${id}/scenery`, { token, json: { name } });
 
 describe('DELETE /budget-plans/:id — sucesso (#453, CA1)', () => {
   it('CA1: plano RASCUNHO sem filhos → 204 e some da leitura', async () => {
@@ -108,14 +92,10 @@ describe('DELETE /budget-plans/:id — sucesso (#453, CA1)', () => {
       const planId = await createPlan(app, token);
 
       const res = await del(app, token, planId);
-      assert.equal(res.statusCode, 204, res.body);
+      assert.equal(res.status, 204, res.text);
 
-      const after = await app.inject({
-        method: 'GET',
-        url: `/api/v2/budget-plans/${planId}`,
-        headers: { authorization: `Bearer ${token}` },
-      });
-      assert.equal(after.statusCode, 404, 'o plano não deve mais ser encontrado');
+      const after = await request(app).get(`/api/v2/budget-plans/${planId}`, { token });
+      assert.equal(after.status, 404, 'o plano não deve mais ser encontrado');
     } finally {
       await teardown();
     }
@@ -126,16 +106,14 @@ describe('DELETE /budget-plans/:id — sucesso (#453, CA1)', () => {
     try {
       const token = await login(app);
       const planId = await createPlan(app, token);
-      const add = await app.inject({
-        method: 'POST',
-        url: `/api/v2/budget-plans/${planId}/budgets`,
-        headers: { authorization: `Bearer ${token}` },
-        payload: { partnerKind: 'state', partnerRef: STATE_REF, valueInCents: 500000 },
+      const add = await request(app).post(`/api/v2/budget-plans/${planId}/budgets`, {
+        token,
+        json: { partnerKind: 'state', partnerRef: STATE_REF, valueInCents: 500000 },
       });
-      assert.equal(add.statusCode, 201, add.body);
+      assert.equal(add.status, 201, add.text);
 
       const res = await del(app, token, planId);
-      assert.equal(res.statusCode, 204, res.body);
+      assert.equal(res.status, 204, res.text);
     } finally {
       await teardown();
     }
@@ -148,17 +126,13 @@ describe('DELETE /budget-plans/:id — bloqueios (#453, CA3/CA4)', () => {
     try {
       const token = await login(app);
       const planId = await createPlan(app, token);
-      assert.equal((await approve(app, token, planId)).statusCode, 200);
+      assert.equal((await approve(app, token, planId)).status, 200);
 
       const res = await del(app, token, planId);
-      assert.equal(res.statusCode, 409, res.body);
+      assert.equal(res.status, 409, res.text);
 
-      const after = await app.inject({
-        method: 'GET',
-        url: `/api/v2/budget-plans/${planId}`,
-        headers: { authorization: `Bearer ${token}` },
-      });
-      assert.equal(after.statusCode, 200, 'plano aprovado permanece intacto');
+      const after = await request(app).get(`/api/v2/budget-plans/${planId}`, { token });
+      assert.equal(after.status, 200, 'plano aprovado permanece intacto');
     } finally {
       await teardown();
     }
@@ -170,19 +144,15 @@ describe('DELETE /budget-plans/:id — bloqueios (#453, CA3/CA4)', () => {
       const token = await login(app);
       const planId = await createPlan(app, token);
       const scenery = await createScenery(app, token, planId, 'Otimista');
-      assert.equal(scenery.statusCode, 201, scenery.body);
+      assert.equal(scenery.status, 201, scenery.text);
       const sceneryId = (scenery.json() as { id: string }).id;
 
       const res = await del(app, token, planId);
-      assert.equal(res.statusCode, 409, res.body);
+      assert.equal(res.status, 409, res.text);
 
       for (const id of [planId, sceneryId]) {
-        const after = await app.inject({
-          method: 'GET',
-          url: `/api/v2/budget-plans/${id}`,
-          headers: { authorization: `Bearer ${token}` },
-        });
-        assert.equal(after.statusCode, 200, `${id} deveria continuar existindo`);
+        const after = await request(app).get(`/api/v2/budget-plans/${id}`, { token });
+        assert.equal(after.status, 200, `${id} deveria continuar existindo`);
       }
     } finally {
       await teardown();
@@ -197,8 +167,8 @@ describe('DELETE /budget-plans/:id — bloqueios (#453, CA3/CA4)', () => {
       const scenery = await createScenery(app, token, planId, 'Otimista');
       const sceneryId = (scenery.json() as { id: string }).id;
 
-      assert.equal((await del(app, token, sceneryId)).statusCode, 204, 'folha sai primeiro');
-      assert.equal((await del(app, token, planId)).statusCode, 204, 'sem filhos, o pai sai');
+      assert.equal((await del(app, token, sceneryId)).status, 204, 'folha sai primeiro');
+      assert.equal((await del(app, token, planId)).status, 204, 'sem filhos, o pai sai');
     } finally {
       await teardown();
     }
@@ -211,9 +181,9 @@ describe('DELETE /budget-plans/:id — erros de entrada (#453, CA5/CA6)', () => 
     try {
       const token = await login(app);
       const res = await del(app, token, MISSING_PLAN);
-      assert.equal(res.statusCode, 404, res.body);
+      assert.equal(res.status, 404, res.text);
       const body = res.json() as { error?: { code?: string } };
-      assert.equal(body.error?.code, 'budget-plan-not-found', res.body);
+      assert.equal(body.error?.code, 'budget-plan-not-found', res.text);
     } finally {
       await teardown();
     }
@@ -224,7 +194,7 @@ describe('DELETE /budget-plans/:id — erros de entrada (#453, CA5/CA6)', () => 
     try {
       const token = await login(app);
       const res = await del(app, token, 'nao-e-uuid');
-      assert.equal(res.statusCode, 400, res.body);
+      assert.equal(res.status, 400, res.text);
     } finally {
       await teardown();
     }
@@ -233,11 +203,8 @@ describe('DELETE /budget-plans/:id — erros de entrada (#453, CA5/CA6)', () => 
   it('sem token → 401 (a rota é protegida como as demais de escrita)', async () => {
     const { app, teardown } = await makeApp();
     try {
-      const res = await app.inject({
-        method: 'DELETE',
-        url: `/api/v2/budget-plans/${MISSING_PLAN}`,
-      });
-      assert.equal(res.statusCode, 401, res.body);
+      const res = await request(app).delete(`/api/v2/budget-plans/${MISSING_PLAN}`);
+      assert.equal(res.status, 401, res.text);
     } finally {
       await teardown();
     }

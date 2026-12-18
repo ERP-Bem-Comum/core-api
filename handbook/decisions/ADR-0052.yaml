@@ -266,21 +266,20 @@ claims:
     kind: obligation
     source_lines: ['57-59']
     applies_to:
-      - 'src/modules/auth/adapters/http/rbac-mode.ts'
+      - 'src/shared/runtime/authorization-mode-config.ts'
       - 'src/server.ts'
     reality:
       verdict: holds
       holds_in: [auth]
       absent_in: []
       evidence:
-        - 'src/modules/auth/adapters/http/rbac-mode.ts:19 — #  ⚠️  AUTORIZAÇÃO RBAC DESLIGADA (AUTH_RBAC_MODE=bypass)       #'
-        - 'src/modules/auth/adapters/http/rbac-mode.ts:20 — #  TODO USUÁRIO AUTENTICADO É SUPER-USUÁRIO.                    #'
-        - 'src/modules/auth/adapters/http/rbac-mode.ts:23 — #  Reversível: remova a env ou use AUTH_RBAC_MODE=enforced.     #'
-        - 'src/server.ts:170 — if (rbacMode === bypass) — o disparo do banner'
-        - 'src/modules/auth/adapters/http/rbac-mode.ts:14 — comentário: um refactor que apague o `stderr.write` no server.ts não pode passar sem um teste vermelho'
-        - 'nota: o banner inclui NODE_ENV com padEnd, formando um bloco cercado de # — desenhado para ser impossível de perder no log de boot'
+        - 'src/shared/runtime/authorization-mode-config.ts:68 — #  ⚠️  AUTORIZAÇÃO RBAC DESLIGADA (AUTH_RBAC_MODE=bypass)       #'
+        - 'src/shared/runtime/authorization-mode-config.ts:69 — #  TODO USUÁRIO AUTENTICADO É SUPER-USUÁRIO.                    #'
+        - 'src/server.ts:116 — process.stderr.write(authorizationBypassBanner(...)), sob authorizationBypassed — o disparo do banner'
+        - 'tests/shared/runtime/authorization-mode-config.test.ts:53 — o teste do banner: RBAC DESLIGADA, SUPER-USUÁRIO, NODE_ENV e AUTH_RBAC_MODE=enforced'
+        - 'nota: movido do auth para shared/runtime pelo ADR-0083 (2026-12-18); o banner inclui NODE_ENV com padEnd, formando um bloco cercado de #'
       verify: |
-        grep -n "SUPER-USUÁRIO\|stderr.write" src/modules/auth/adapters/http/rbac-mode.ts src/server.ts | head
+        grep -n "SUPER-USUÁRIO\|authorizationBypassBanner" src/shared/runtime/authorization-mode-config.ts src/server.ts | head
     testability:
       verdict: testable
       layer: unit
@@ -290,7 +289,7 @@ claims:
         decisão inteira no fallback silencioso que ela combate.
       expected_error: null
       blocker: null
-      enforced_by: ['src/modules/auth/adapters/http/rbac-mode.ts']
+      enforced_by: ['tests/shared/runtime/authorization-mode-config.test.ts']
     rule:
       status: proposed
       disposition: adopt

@@ -12,6 +12,7 @@ import {
   buildProgramsHttpDeps,
 } from '#src/modules/programs/public-api/http.ts';
 import { PROGRAM_PERMISSION } from '#src/modules/programs/public-api/permissions.ts';
+import { request, type HttpClient } from '#tests/support/http-client.ts';
 
 const STRONG = 'Str0ng-Passphrase-2026!';
 const READER_EMAIL = 'programs.reader@example.com';
@@ -47,41 +48,28 @@ const makeApp = async () => {
     await programsDeps.shutdown();
     await authDeps.shutdown();
   };
-  return { app, teardown };
+  return { http: request(app), teardown };
 };
 
-const login = async (app: Awaited<ReturnType<typeof buildApp>>, email: string): Promise<string> => {
-  const res = await app.inject({
-    method: 'POST',
-    url: '/api/v2/auth/login',
-    payload: { email, password: STRONG },
-  });
+const login = async (http: HttpClient, email: string): Promise<string> => {
+  const res = await http.post('/api/v2/auth/login', { json: { email, password: STRONG } });
   return (res.json() as { accessToken: string }).accessToken;
 };
 
-const registerAndLogin = async (
-  app: Awaited<ReturnType<typeof buildApp>>,
-  email: string,
-): Promise<string> => {
-  await app.inject({
-    method: 'POST',
-    url: '/api/v2/auth/register',
-    payload: { email, password: STRONG },
-  });
-  return login(app, email);
+const registerAndLogin = async (http: HttpClient, email: string): Promise<string> => {
+  await http.post('/api/v2/auth/register', { json: { email, password: STRONG } });
+  return login(http, email);
 };
 
 const seedPrograms = async (
-  app: Awaited<ReturnType<typeof buildApp>>,
+  http: HttpClient,
   token: string,
   programs: readonly Readonly<{ name: string; sigla: string }>[],
 ): Promise<void> => {
   for (const p of programs) {
-    await app.inject({
-      method: 'POST',
-      url: '/api/v1/programs',
-      headers: { authorization: `Bearer ${token}` },
-      payload: {
+    await http.post('/api/v1/programs', {
+      token,
+      json: {
         name: p.name,
         sigla: p.sigla,
         director: null,
@@ -94,33 +82,25 @@ const seedPrograms = async (
 
 describe('PROGRAMS-HTTP-LIST — GET /programs', () => {
   it('CA: sem Authorization -> 401', async () => {
-    const { app, teardown } = await makeApp();
-    const res = await app.inject({ method: 'GET', url: '/api/v1/programs' });
-    assert.equal(res.statusCode, 401);
+    const { http, teardown } = await makeApp();
+    const res = await http.get('/api/v1/programs');
+    assert.equal(res.status, 401);
     await teardown();
   });
 
   it('CA: sem program:read -> 403', async () => {
-    const { app, teardown } = await makeApp();
-    const token = await registerAndLogin(app, NOPERM_EMAIL);
-    const res = await app.inject({
-      method: 'GET',
-      url: '/api/v1/programs',
-      headers: { authorization: `Bearer ${token}` },
-    });
-    assert.equal(res.statusCode, 403);
+    const { http, teardown } = await makeApp();
+    const token = await registerAndLogin(http, NOPERM_EMAIL);
+    const res = await http.get('/api/v1/programs', { token });
+    assert.equal(res.status, 403);
     await teardown();
   });
 
   it('CA: lista vazia -> 200 com items:[] e meta coerente (FR-011)', async () => {
-    const { app, teardown } = await makeApp();
-    const token = await login(app, READER_EMAIL);
-    const res = await app.inject({
-      method: 'GET',
-      url: '/api/v1/programs',
-      headers: { authorization: `Bearer ${token}` },
-    });
-    assert.equal(res.statusCode, 200);
+    const { http, teardown } = await makeApp();
+    const token = await login(http, READER_EMAIL);
+    const res = await http.get('/api/v1/programs', { token });
+    assert.equal(res.status, 200);
     const body = res.json() as { items: unknown[]; meta: Record<string, number> };
     assert.deepEqual(body.items, []);
     assert.equal(body.meta['totalItems'], 0);
@@ -130,19 +110,15 @@ describe('PROGRAMS-HTTP-LIST — GET /programs', () => {
   });
 
   it('CA: paginação -> page 1 limit 5 traz 5 de 7; totalPages 2', async () => {
-    const { app, teardown } = await makeApp();
-    const token = await login(app, READER_EMAIL);
+    const { http, teardown } = await makeApp();
+    const token = await login(http, READER_EMAIL);
     await seedPrograms(
-      app,
+      http,
       token,
       Array.from({ length: 7 }, (_v, i) => ({ name: `Programa ${i}`, sigla: `PRG${i}` })),
     );
-    const res = await app.inject({
-      method: 'GET',
-      url: '/api/v1/programs?page=1&limit=5',
-      headers: { authorization: `Bearer ${token}` },
-    });
-    assert.equal(res.statusCode, 200);
+    const res = await http.get('/api/v1/programs?page=1&limit=5', { token });
+    assert.equal(res.status, 200);
     const body = res.json() as { items: unknown[]; meta: Record<string, number> };
     assert.equal(body.items.length, 5);
     assert.equal(body.meta['totalItems'], 7);
@@ -151,18 +127,14 @@ describe('PROGRAMS-HTTP-LIST — GET /programs', () => {
   });
 
   it('CA: busca por substring (name OU sigla, case-insensitive)', async () => {
-    const { app, teardown } = await makeApp();
-    const token = await login(app, READER_EMAIL);
-    await seedPrograms(app, token, [
+    const { http, teardown } = await makeApp();
+    const token = await login(http, READER_EMAIL);
+    await seedPrograms(http, token, [
       { name: 'Escola Para a Vida', sigla: 'EPV' },
       { name: 'Banco de Alimentos', sigla: 'BAL' },
     ]);
-    const res = await app.inject({
-      method: 'GET',
-      url: '/api/v1/programs?search=escola',
-      headers: { authorization: `Bearer ${token}` },
-    });
-    assert.equal(res.statusCode, 200);
+    const res = await http.get('/api/v1/programs?search=escola', { token });
+    assert.equal(res.status, 200);
     const body = res.json() as { items: { sigla: string }[] };
     assert.equal(body.items.length, 1);
     assert.equal(body.items[0]?.sigla, 'EPV');
@@ -172,13 +144,11 @@ describe('PROGRAMS-HTTP-LIST — GET /programs', () => {
 
 describe('PROGRAMS-HTTP-LIST — GET /programs/:id', () => {
   it('CA: detalhe existente -> 200 com todos os campos', async () => {
-    const { app, teardown } = await makeApp();
-    const token = await login(app, READER_EMAIL);
-    const created = await app.inject({
-      method: 'POST',
-      url: '/api/v1/programs',
-      headers: { authorization: `Bearer ${token}` },
-      payload: {
+    const { http, teardown } = await makeApp();
+    const token = await login(http, READER_EMAIL);
+    const created = await http.post('/api/v1/programs', {
+      token,
+      json: {
         name: 'Escola Para a Vida',
         sigla: 'EPV',
         director: 'Diretor',
@@ -187,12 +157,8 @@ describe('PROGRAMS-HTTP-LIST — GET /programs/:id', () => {
       },
     });
     const id = (created.json() as { id: string }).id;
-    const res = await app.inject({
-      method: 'GET',
-      url: `/api/v1/programs/${id}`,
-      headers: { authorization: `Bearer ${token}` },
-    });
-    assert.equal(res.statusCode, 200);
+    const res = await http.get(`/api/v1/programs/${id}`, { token });
+    assert.equal(res.status, 200);
     const body = res.json() as Record<string, unknown>;
     assert.equal(body['id'], id);
     assert.equal(body['sigla'], 'EPV');
@@ -203,14 +169,10 @@ describe('PROGRAMS-HTTP-LIST — GET /programs/:id', () => {
   });
 
   it('CA: id inexistente -> 404', async () => {
-    const { app, teardown } = await makeApp();
-    const token = await login(app, READER_EMAIL);
-    const res = await app.inject({
-      method: 'GET',
-      url: `/api/v1/programs/${UUID_INEXISTENTE}`,
-      headers: { authorization: `Bearer ${token}` },
-    });
-    assert.equal(res.statusCode, 404);
+    const { http, teardown } = await makeApp();
+    const token = await login(http, READER_EMAIL);
+    const res = await http.get(`/api/v1/programs/${UUID_INEXISTENTE}`, { token });
+    assert.equal(res.status, 404);
     await teardown();
   });
 });

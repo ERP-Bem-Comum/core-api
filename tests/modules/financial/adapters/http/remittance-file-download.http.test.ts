@@ -10,6 +10,7 @@ import {
   buildFinancialHttpDeps,
 } from '#src/modules/financial/public-api/http.ts';
 
+import { request } from '#tests/support/http-client.ts';
 const READER = 'remittance:read';
 const TEST_USER_ID = '99999999-9999-4999-8999-999999999999';
 const REMITTANCE_ID = '11111111-1111-4111-8111-111111111111';
@@ -78,86 +79,77 @@ after(async () => {
 
 describe('financial/http — download da remessa existe FORA de produção', () => {
   it('id malformado responde 400: a rota está registrada e o use case rodou', async () => {
-    const res = await homolog.app.inject({
-      method: 'GET',
-      url: `/api/v2/financial/remittances/${MALFORMED_ID}/file`,
-      headers: { authorization: `Bearer ${READER}` },
-    });
+    const res = await request(homolog.app).get(
+      `/api/v2/financial/remittances/${MALFORMED_ID}/file`,
+      { token: READER },
+    );
 
-    assert.equal(res.statusCode, 400);
+    assert.equal(res.status, 400);
   });
 
   it('remessa inexistente responde 404 com o código de domínio', async () => {
-    const res = await homolog.app.inject({
-      method: 'GET',
-      url: `/api/v2/financial/remittances/${REMITTANCE_ID}/file`,
-      headers: { authorization: `Bearer ${READER}` },
-    });
+    const res = await request(homolog.app).get(
+      `/api/v2/financial/remittances/${REMITTANCE_ID}/file`,
+      { token: READER },
+    );
 
-    assert.equal(res.statusCode, 404);
-    assert.match(res.body, /Remessa não encontrada/);
+    assert.equal(res.status, 404);
+    assert.match(res.text, /Remessa não encontrada/);
   });
 
   it('sem a permissão de leitura de remessa responde 403', async () => {
-    const res = await homolog.app.inject({
-      method: 'GET',
-      url: `/api/v2/financial/remittances/${REMITTANCE_ID}/file`,
-      headers: { authorization: 'Bearer document:read' },
-    });
+    const res = await request(homolog.app).get(
+      `/api/v2/financial/remittances/${REMITTANCE_ID}/file`,
+      { headers: { authorization: 'Bearer document:read' } },
+    );
 
-    assert.equal(res.statusCode, 403);
+    assert.equal(res.status, 403);
   });
 
   it('sem token responde 401', async () => {
-    const res = await homolog.app.inject({
-      method: 'GET',
-      url: `/api/v2/financial/remittances/${REMITTANCE_ID}/file`,
-    });
+    const res = await request(homolog.app).get(
+      `/api/v2/financial/remittances/${REMITTANCE_ID}/file`,
+    );
 
-    assert.equal(res.statusCode, 401);
+    assert.equal(res.status, 401);
   });
 });
 
 describe('financial/http — a rota de download EXISTE em produção (#822)', () => {
   it('em produção o id malformado dá 400, como em homologação — a rota responde', async () => {
-    const res = await producao.app.inject({
-      method: 'GET',
-      url: `/api/v2/financial/remittances/${MALFORMED_ID}/file`,
-      headers: { authorization: `Bearer ${READER}` },
-    });
+    const res = await request(producao.app).get(
+      `/api/v2/financial/remittances/${MALFORMED_ID}/file`,
+      { token: READER },
+    );
 
-    assert.equal(res.statusCode, 400, 'a rota tem de existir em produção (#822)');
+    assert.equal(res.status, 400, 'a rota tem de existir em produção (#822)');
   });
 
   it('em produção a rota continua exigindo a permissão — 403 sem ela', async () => {
-    const res = await producao.app.inject({
-      method: 'GET',
-      url: `/api/v2/financial/remittances/${REMITTANCE_ID}/file`,
-      headers: { authorization: 'Bearer document:read' },
-    });
+    const res = await request(producao.app).get(
+      `/api/v2/financial/remittances/${REMITTANCE_ID}/file`,
+      { headers: { authorization: 'Bearer document:read' } },
+    );
 
-    assert.equal(res.statusCode, 403);
+    assert.equal(res.status, 403);
   });
 
   it('em produção a rota continua exigindo token — 401 sem ele', async () => {
-    const res = await producao.app.inject({
-      method: 'GET',
-      url: `/api/v2/financial/remittances/${REMITTANCE_ID}/file`,
-    });
+    const res = await request(producao.app).get(
+      `/api/v2/financial/remittances/${REMITTANCE_ID}/file`,
+    );
 
-    assert.equal(res.statusCode, 401);
+    assert.equal(res.status, 401);
   });
 
   it('a rota IRMÃ de detalhe também responde em produção', async () => {
-    const res = await producao.app.inject({
-      method: 'GET',
-      url: `/api/v2/financial/remittances/${REMITTANCE_ID}`,
-      headers: { authorization: `Bearer ${READER}` },
+    const res = await request(producao.app).get(`/api/v2/financial/remittances/${REMITTANCE_ID}`, {
+      token: READER,
     });
 
-    assert.equal(res.statusCode, 404);
+    assert.equal(res.status, 404);
     assert.match(
-      res.body,
+      res.text,
       /Remessa não encontrada/,
       '404 VAZIO aqui significaria app mal montado, não remessa inexistente',
     );

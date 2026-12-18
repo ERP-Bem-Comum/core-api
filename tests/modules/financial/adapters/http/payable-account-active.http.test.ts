@@ -9,6 +9,7 @@ import {
   buildFinancialHttpDeps,
 } from '#src/modules/financial/public-api/http.ts';
 
+import { request } from '#tests/support/http-client.ts';
 const TOKEN = 'bank-account:write,bank-account:read,fiscal-document:write,fiscal-document:read';
 const TEST_USER_ID = '99999999-9999-4999-8999-999999999999';
 const SUP = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
@@ -67,13 +68,11 @@ interface AppHandle {
 let handle: AppHandle;
 
 const createAccount = async (over: Record<string, unknown>): Promise<string> => {
-  const res = await handle.app.inject({
-    method: 'POST',
-    url: '/api/v2/financial/cedente-accounts',
-    headers: { authorization: `Bearer ${TOKEN}` },
-    payload: accountBody(over),
+  const res = await request(handle.app).post('/api/v2/financial/cedente-accounts', {
+    token: TOKEN,
+    json: accountBody(over),
   });
-  assert.equal(res.statusCode, 201, res.body);
+  assert.equal(res.status, 201, res.text);
   return (res.json() as { id: string }).id;
 };
 
@@ -101,48 +100,41 @@ describe('financial/http — seletor Pagar da Conta + guard conta-débito (#293)
   it('CA3: ?status=active omite contas encerradas; sem query lista todas', async () => {
     const activeId = await createAccount({ accountNumber: '111111' });
     const closedId = await createAccount({ accountNumber: '222222' });
-    const closed = await handle.app.inject({
-      method: 'POST',
-      url: `/api/v2/financial/cedente-accounts/${closedId}/close`,
-      headers: { authorization: `Bearer ${TOKEN}` },
-    });
-    assert.equal(closed.statusCode, 200, closed.body);
+    const closed = await request(handle.app).post(
+      `/api/v2/financial/cedente-accounts/${closedId}/close`,
+      { token: TOKEN },
+    );
+    assert.equal(closed.status, 200, closed.text);
 
-    const activeOnly = await handle.app.inject({
-      method: 'GET',
-      url: '/api/v2/financial/cedente-accounts?status=active',
-      headers: { authorization: `Bearer ${TOKEN}` },
-    });
-    assert.equal(activeOnly.statusCode, 200, activeOnly.body);
+    const activeOnly = await request(handle.app).get(
+      '/api/v2/financial/cedente-accounts?status=active',
+      { token: TOKEN },
+    );
+    assert.equal(activeOnly.status, 200, activeOnly.text);
     const ids = (activeOnly.json() as readonly { id: string }[]).map((a) => a.id);
     assert.ok(ids.includes(activeId), 'conta ativa deve aparecer');
     assert.ok(!ids.includes(closedId), 'conta encerrada NÃO deve aparecer no seletor');
 
-    const all = await handle.app.inject({
-      method: 'GET',
-      url: '/api/v2/financial/cedente-accounts',
-      headers: { authorization: `Bearer ${TOKEN}` },
+    const all = await request(handle.app).get('/api/v2/financial/cedente-accounts', {
+      token: TOKEN,
     });
-    assert.equal(all.statusCode, 200, all.body);
+    assert.equal(all.status, 200, all.text);
     const allIds = (all.json() as readonly { id: string }[]).map((a) => a.id);
     assert.ok(allIds.includes(closedId), 'sem query a listagem geral mantém as encerradas');
   });
 
   it('CA6: POST /documents com conta-débito encerrada → 422', async () => {
     const closedId = await createAccount({ accountNumber: '333333' });
-    const closed = await handle.app.inject({
-      method: 'POST',
-      url: `/api/v2/financial/cedente-accounts/${closedId}/close`,
-      headers: { authorization: `Bearer ${TOKEN}` },
-    });
-    assert.equal(closed.statusCode, 200, closed.body);
+    const closed = await request(handle.app).post(
+      `/api/v2/financial/cedente-accounts/${closedId}/close`,
+      { token: TOKEN },
+    );
+    assert.equal(closed.status, 200, closed.text);
 
-    const res = await handle.app.inject({
-      method: 'POST',
-      url: '/api/v2/financial/documents',
-      headers: { authorization: `Bearer ${TOKEN}` },
-      payload: nfseBody({ contaDebitoRef: closedId }),
+    const res = await request(handle.app).post('/api/v2/financial/documents', {
+      token: TOKEN,
+      json: nfseBody({ contaDebitoRef: closedId }),
     });
-    assert.equal(res.statusCode, 422, res.body);
+    assert.equal(res.status, 422, res.text);
   });
 });

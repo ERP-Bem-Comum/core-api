@@ -12,6 +12,8 @@ import {
 import {
   financialHttpPlugin,
   buildFinancialHttpDeps,
+  withRbacBypass,
+  type ApproverAuthorityProxy,
 } from '#src/modules/financial/public-api/http.ts';
 import type {
   AuthUserReadPort,
@@ -19,6 +21,7 @@ import type {
 } from '#src/modules/auth/public-api/read.ts';
 import { adminDevPermissions } from '#src/modules/auth/adapters/http/dev-seed.ts';
 
+import { request } from '#tests/support/http-client.ts';
 const STRONG = 'Str0ng-Passphrase-2026!';
 const EMAIL = 'sem.papel.aprovador@example.com';
 
@@ -37,7 +40,7 @@ const withoutApproverRole = (): AuthUserReadPort & ApproverAuthorityReadPort => 
 });
 
 const makeApp = async (
-  rbacBypass: boolean,
+  approverAuthorityProxy?: ApproverAuthorityProxy,
 ): Promise<{ app: AppHandle; teardown: () => Promise<void> }> => {
   const authDeps = await buildAuthHttpDeps({
     driver: 'memory',
@@ -47,7 +50,7 @@ const makeApp = async (
   const finDeps = await buildFinancialHttpDeps({
     driver: 'memory',
     authUserReadPort: withoutApproverRole(),
-    rbacBypass,
+    ...(approverAuthorityProxy !== undefined ? { approverAuthorityProxy } : {}),
   });
 
   const requireAuth = makeRequireAuth(authDeps.verifyAccessToken);
@@ -68,22 +71,18 @@ const makeApp = async (
 };
 
 const login = async (app: AppHandle): Promise<string> => {
-  const res = await app.inject({
-    method: 'POST',
-    url: '/api/v2/auth/login',
-    payload: { email: EMAIL, password: STRONG },
+  const res = await request(app).post('/api/v2/auth/login', {
+    json: { email: EMAIL, password: STRONG },
   });
-  assert.equal(res.statusCode, 200, `login: ${res.statusCode} ${res.body}`);
+  assert.equal(res.status, 200, `login: ${res.status} ${res.text}`);
   return (res.json() as { accessToken: string }).accessToken;
 };
 
 /** Boleto sem retenções: líquido = bruto = 100000 (R$ 1.000,00). */
 const createDocument = (app: AppHandle, token: string, numero: string, approverRef?: string) =>
-  app.inject({
-    method: 'POST',
-    url: '/api/v2/financial/documents',
-    headers: { authorization: `Bearer ${token}` },
-    payload: {
+  request(app).post('/api/v2/financial/documents', {
+    token,
+    json: {
       ...(approverRef !== undefined ? { approverRef } : {}),
       type: 'Boleto',
       documentNumber: numero,
@@ -108,18 +107,13 @@ const createOpenDocument = async (
   numero: string,
 ): Promise<{ id: string; version: number }> => {
   const res = await createDocument(app, token, numero);
-  assert.equal(res.statusCode, 201, `create: ${res.statusCode} ${res.body}`);
+  assert.equal(res.status, 201, `create: ${res.status} ${res.text}`);
   const body = res.json() as { id: string; version: number };
   return { id: body.id, version: body.version };
 };
 
 const approve = (app: AppHandle, token: string, id: string, version: number) =>
-  app.inject({
-    method: 'POST',
-    url: `/api/v2/financial/documents/${id}/approve`,
-    headers: { authorization: `Bearer ${token}` },
-    payload: { version },
-  });
+  request(app).post(`/api/v2/financial/documents/${id}/approve`, { token, json: { version } });
 
 describe('ADR-0052 — a alçada sob bypass do RBAC (borda HTTP)', () => {
   describe('bypass LIGADO', () => {
@@ -127,7 +121,7 @@ describe('ADR-0052 — a alçada sob bypass do RBAC (borda HTTP)', () => {
     let teardown: () => Promise<void>;
 
     before(async () => {
-      ({ app, teardown } = await makeApp(true));
+      ({ app, teardown } = await makeApp(withRbacBypass));
     });
     after(async () => {
       await teardown();
@@ -139,7 +133,7 @@ describe('ADR-0052 — a alçada sob bypass do RBAC (borda HTTP)', () => {
 
       const res = await approve(app, token, id, version);
 
-      assert.equal(res.statusCode, 200, `approve: ${res.statusCode} ${res.body}`);
+      assert.equal(res.status, 200, `approve: ${res.status} ${res.text}`);
       assert.equal((res.json() as { status: string }).status, 'Approved');
     });
 
@@ -154,9 +148,9 @@ describe('ADR-0052 — a alçada sob bypass do RBAC (borda HTTP)', () => {
       );
 
       assert.equal(
-        res.statusCode,
+        res.status,
         422,
-        `o bypass vazou para o gate de indicacao: ${res.statusCode} ${res.body}`,
+        `o bypass vazou para o gate de indicacao: ${res.status} ${res.text}`,
       );
     });
   });
@@ -166,7 +160,7 @@ describe('ADR-0052 — a alçada sob bypass do RBAC (borda HTTP)', () => {
     let teardown: () => Promise<void>;
 
     before(async () => {
-      ({ app, teardown } = await makeApp(false));
+      ({ app, teardown } = await makeApp());
     });
     after(async () => {
       await teardown();
@@ -178,9 +172,9 @@ describe('ADR-0052 — a alçada sob bypass do RBAC (borda HTTP)', () => {
 
       const res = await approve(app, token, id, version);
 
-      assert.equal(res.statusCode, 422, `approve: ${res.statusCode} ${res.body}`);
+      assert.equal(res.status, 422, `approve: ${res.status} ${res.text}`);
       assert.equal(
-        res.body.includes('approver-missing-permission'),
+        res.text.includes('approver-missing-permission'),
         false,
         'o slug interno vazou no body',
       );
@@ -192,12 +186,8 @@ describe('ADR-0052 — a alçada sob bypass do RBAC (borda HTTP)', () => {
 
       await approve(app, token, id, version);
 
-      const res = await app.inject({
-        method: 'GET',
-        url: `/api/v2/financial/documents/${id}`,
-        headers: { authorization: `Bearer ${token}` },
-      });
-      assert.equal(res.statusCode, 200);
+      const res = await request(app).get(`/api/v2/financial/documents/${id}`, { token });
+      assert.equal(res.status, 200);
       assert.equal((res.json() as { status: string }).status, 'Open');
     });
   });

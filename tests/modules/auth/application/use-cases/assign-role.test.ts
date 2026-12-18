@@ -2,6 +2,11 @@ import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 
 import { assignRole } from '#src/modules/auth/application/use-cases/assign-role.ts';
+import {
+  type AuthorizationPolicy,
+  allowAllPolicy,
+  rbacPolicy,
+} from '#src/modules/auth/application/authorization-policy.ts';
 import { registerUser } from '#src/modules/auth/application/use-cases/register-user.ts';
 import { makeInMemoryUserStore } from '#src/modules/auth/adapters/persistence/repos/user-repository.in-memory.ts';
 import { makeInMemoryRoleStore } from '#src/modules/auth/adapters/persistence/repos/role-repository.in-memory.ts';
@@ -31,7 +36,7 @@ const makeRole = (name: string, permissions: readonly string[]): RoleType => {
   return r.value;
 };
 
-const makeCtx = (rbacMode: 'enforced' | 'bypass' = 'enforced') => {
+const makeCtx = (authorizationPolicy: AuthorizationPolicy = rbacPolicy) => {
   const userStore = makeInMemoryUserStore();
   const roleStore = makeInMemoryRoleStore();
   const passwordHasher = makeFakePasswordHasher();
@@ -46,7 +51,7 @@ const makeCtx = (rbacMode: 'enforced' | 'bypass' = 'enforced') => {
     userRepo: userStore.repository,
     roleRepo: roleStore.repository,
     clock: ClockFixed(AT),
-    rbacMode,
+    authorizationPolicy,
   });
   return { userStore, roleStore, register, assign };
 };
@@ -113,7 +118,7 @@ describe('assignRole (A9)', () => {
   });
 
   it('bypass: ator SEM permissao atribui a role mesmo assim (auto-gestão liberada)', async () => {
-    const ctx = makeCtx('bypass');
+    const ctx = makeCtx(allowAllPolicy);
     const actorId = (await registerActive(ctx, ADMIN_EMAIL)).id;
     const targetId = (await registerActive(ctx, TARGET_EMAIL)).id;
     const editor = makeRole('editor', []);

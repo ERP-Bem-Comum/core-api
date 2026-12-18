@@ -11,6 +11,7 @@ import {
 import { createInMemorySuppliersWithoutContractReader } from '#src/modules/financial/adapters/persistence/repos/suppliers-without-contract-reader.in-memory.ts';
 import type { SupplierWithoutContractRow } from '#src/modules/financial/public-api/suppliers-without-contract-projection.ts';
 
+import { request } from '#tests/support/http-client.ts';
 const READER = 'reference:read';
 const TEST_USER_ID = '99999999-9999-4999-8999-999999999999';
 
@@ -75,12 +76,10 @@ after(async () => {
 
 describe('financial/http — GET /dashboard/no-contract-suppliers (#242)', () => {
   it('reference:read → 200 com Top-5 por total desc, corte no 5º (semeados 6)', async () => {
-    const res = await handle.app.inject({
-      method: 'GET',
-      url: '/api/v2/financial/dashboard/no-contract-suppliers',
-      headers: { authorization: `Bearer ${READER}` },
+    const res = await request(handle.app).get('/api/v2/financial/dashboard/no-contract-suppliers', {
+      token: READER,
     });
-    assert.equal(res.statusCode, 200, res.body);
+    assert.equal(res.status, 200, res.text);
     const body = res.json() as {
       suppliers: readonly { supplierRef: string; name: string | null; totalCents: number }[];
     };
@@ -116,12 +115,10 @@ describe('financial/http — GET /dashboard/no-contract-suppliers (#242)', () =>
       routes: [financialHttpPlugin(base, { requireAuth, authorize })],
     });
     try {
-      const res = await app.inject({
-        method: 'GET',
-        url: '/api/v2/financial/dashboard/no-contract-suppliers',
-        headers: { authorization: `Bearer ${READER}` },
+      const res = await request(app).get('/api/v2/financial/dashboard/no-contract-suppliers', {
+        token: READER,
       });
-      assert.equal(res.statusCode, 200, res.body);
+      assert.equal(res.status, 200, res.text);
       assert.deepEqual(res.json(), {
         suppliers: [{ supplierRef: sup(6), name: null, totalCents: 5000 }],
       });
@@ -132,12 +129,10 @@ describe('financial/http — GET /dashboard/no-contract-suppliers (#242)', () =>
   });
 
   it('sem reference:read → 403', async () => {
-    const res = await handle.app.inject({
-      method: 'GET',
-      url: '/api/v2/financial/dashboard/no-contract-suppliers',
+    const res = await request(handle.app).get('/api/v2/financial/dashboard/no-contract-suppliers', {
       headers: { authorization: 'Bearer fiscal-document:read' },
     });
-    assert.equal(res.statusCode, 403, res.body);
+    assert.equal(res.status, 403, res.text);
   });
 
   it('sem candidatos → 200 com envelope de suppliers vazio', async () => {
@@ -152,12 +147,10 @@ describe('financial/http — GET /dashboard/no-contract-suppliers (#242)', () =>
       routes: [financialHttpPlugin(base, { requireAuth, authorize })],
     });
     try {
-      const res = await app.inject({
-        method: 'GET',
-        url: '/api/v2/financial/dashboard/no-contract-suppliers',
-        headers: { authorization: `Bearer ${READER}` },
+      const res = await request(app).get('/api/v2/financial/dashboard/no-contract-suppliers', {
+        token: READER,
       });
-      assert.equal(res.statusCode, 200, res.body);
+      assert.equal(res.status, 200, res.text);
       assert.deepEqual(res.json(), { suppliers: [] });
     } finally {
       await app.close();

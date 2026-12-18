@@ -3,6 +3,7 @@ import { strict as assert } from 'node:assert';
 
 import { ok, err } from '#src/shared/primitives/result.ts';
 import { createUserByAdmin } from '#src/modules/auth/application/use-cases/create-user-by-admin.ts';
+import { rbacPolicy } from '#src/modules/auth/application/authorization-policy.ts';
 import type { OutboxMessage } from '#src/modules/auth/application/ports/outbox.ts';
 import type {
   UserReader,
@@ -75,7 +76,7 @@ const makeRbacCtx = () => {
     resetTokenRepo,
     minter,
     clock: ClockFixed(AT),
-    rbacMode: 'enforced',
+    authorizationPolicy: rbacPolicy,
     unusablePasswordHash: unusableHash(),
     inviteTtlSeconds: TTL,
     activationBaseUrl: BASE_URL,
@@ -133,7 +134,7 @@ const makeDeps = (opts?: { existingEmail?: string; saveFails?: boolean }) => {
     resetTokenRepo,
     minter,
     clock,
-    rbacMode: 'enforced' as const,
+    authorizationPolicy: rbacPolicy,
     unusablePasswordHash: unusableHash(),
     inviteTtlSeconds: TTL,
     activationBaseUrl: BASE_URL,

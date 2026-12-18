@@ -10,6 +10,7 @@ import {
 } from '#src/modules/auth/public-api/http.ts';
 import { syntheticCpf } from '#tests/support/synthetic-cpf.ts';
 
+import { request } from '#tests/support/http-client.ts';
 const STRONG = 'Str0ng-Passphrase-2026!';
 const ADMIN = 'admin.photo@example.com';
 const NOPERM = 'noperm.photo@example.com';
@@ -64,39 +65,32 @@ const makeApp = async (): Promise<{ app: AppHandle; teardown: () => Promise<void
 };
 
 const login = async (app: AppHandle, email: string): Promise<string> => {
-  const res = await app.inject({
-    method: 'POST',
-    url: '/api/v2/auth/login',
-    payload: { email, password: STRONG },
-  });
-  assert.equal(res.statusCode, 200);
+  const res = await request(app).post('/api/v2/auth/login', { json: { email, password: STRONG } });
+  assert.equal(res.status, 200);
   return (res.json() as { accessToken: string }).accessToken;
 };
 
 let seq = 0;
 const createUser = async (app: AppHandle, token: string): Promise<string> => {
   seq += 1;
-  const res = await app.inject({
-    method: 'POST',
-    url: '/api/v1/users',
-    headers: { authorization: `Bearer ${token}` },
-    payload: {
+  const res = await request(app).post('/api/v1/users', {
+    token,
+    json: {
       name: 'Foto User',
       cpf: syntheticCpf(seq),
       email: `foto${seq}@example.com`,
       telephone: '15997133502',
     },
   });
-  assert.equal(res.statusCode, 201);
+  assert.equal(res.status, 201);
   return (res.json() as { id: string }).id;
 };
 
 const putPhoto = (app: AppHandle, token: string, id: string, mimeType: string, body: Buffer) =>
-  app.inject({
-    method: 'PUT',
-    url: `/api/v1/users/${id}/photo?mimeType=${encodeURIComponent(mimeType)}`,
-    headers: { authorization: `Bearer ${token}`, 'content-type': 'application/octet-stream' },
-    payload: body,
+  request(app).put(`/api/v1/users/${id}/photo?mimeType=${encodeURIComponent(mimeType)}`, {
+    token,
+    headers: { 'content-type': 'application/octet-stream' },
+    body,
   });
 
 describe('AUTH-HTTP-PHOTO — PUT/DELETE /api/v1/users/:id/photo', () => {
@@ -114,26 +108,24 @@ describe('AUTH-HTTP-PHOTO — PUT/DELETE /api/v1/users/:id/photo', () => {
   });
 
   it('CA1: 401 sem token', async () => {
-    const res = await app.inject({
-      method: 'PUT',
-      url: '/api/v1/users/x/photo?mimeType=image/jpeg',
+    const res = await request(app).put('/api/v1/users/x/photo?mimeType=image/jpeg', {
       headers: { 'content-type': 'application/octet-stream' },
-      payload: JPEG,
+      body: JPEG,
     });
-    assert.equal(res.statusCode, 401);
+    assert.equal(res.status, 401);
   });
 
   it('CA2: 403 sem user:update', async () => {
     const token = await login(app, NOPERM);
     const id = await createUser(app, adminToken);
     const res = await putPhoto(app, token, id, 'image/jpeg', JPEG);
-    assert.equal(res.statusCode, 403);
+    assert.equal(res.status, 403);
   });
 
   it('CA3: 200 upload JPEG valido; detalhe com imageUrl', async () => {
     const id = await createUser(app, adminToken);
     const res = await putPhoto(app, adminToken, id, 'image/jpeg', JPEG);
-    assert.equal(res.statusCode, 200);
+    assert.equal(res.status, 200);
     const body = res.json() as { imageUrl: string | null };
     assert.notEqual(body.imageUrl, null);
   });
@@ -141,24 +133,20 @@ describe('AUTH-HTTP-PHOTO — PUT/DELETE /api/v1/users/:id/photo', () => {
   it('CA4: 422 mimeType nao suportado', async () => {
     const id = await createUser(app, adminToken);
     const res = await putPhoto(app, adminToken, id, 'application/pdf', JPEG);
-    assert.equal(res.statusCode, 422);
+    assert.equal(res.status, 422);
   });
 
   it('CA5: 422 magic bytes divergentes do mimeType', async () => {
     const id = await createUser(app, adminToken);
     const res = await putPhoto(app, adminToken, id, 'image/png', JPEG);
-    assert.equal(res.statusCode, 422);
+    assert.equal(res.status, 422);
   });
 
   it('CA6: DELETE photo -> 200 e imageUrl null', async () => {
     const id = await createUser(app, adminToken);
     await putPhoto(app, adminToken, id, 'image/png', PNG);
-    const res = await app.inject({
-      method: 'DELETE',
-      url: `/api/v1/users/${id}/photo`,
-      headers: { authorization: `Bearer ${adminToken}` },
-    });
-    assert.equal(res.statusCode, 200);
+    const res = await request(app).delete(`/api/v1/users/${id}/photo`, { token: adminToken });
+    assert.equal(res.status, 200);
     assert.equal((res.json() as { imageUrl: string | null }).imageUrl, null);
   });
 
@@ -170,6 +158,6 @@ describe('AUTH-HTTP-PHOTO — PUT/DELETE /api/v1/users/:id/photo', () => {
       'image/jpeg',
       JPEG,
     );
-    assert.equal(res.statusCode, 404);
+    assert.equal(res.status, 404);
   });
 });

@@ -34,6 +34,7 @@ import * as FinancierId from '#src/modules/partners/domain/financier/financier-i
 import * as Act from '#src/modules/partners/domain/act/act.ts';
 import * as ActId from '#src/modules/partners/domain/act/act-id.ts';
 
+import { request } from '#tests/support/http-client.ts';
 const STRONG = 'Str0ng-Passphrase-2026!';
 const NOW = new Date('2026-01-10T08:00:00.000Z');
 
@@ -170,11 +171,7 @@ const makeApp = async (opts: {
 };
 
 const login = async (app: Awaited<ReturnType<typeof buildApp>>, email: string): Promise<string> => {
-  const res = await app.inject({
-    method: 'POST',
-    url: '/api/v2/auth/login',
-    payload: { email, password: STRONG },
-  });
+  const res = await request(app).post('/api/v2/auth/login', { json: { email, password: STRONG } });
   return (res.json() as { accessToken: string }).accessToken;
 };
 
@@ -183,12 +180,8 @@ const listRows = async (
   token: string,
   path: string,
 ): Promise<readonly Record<string, unknown>[]> => {
-  const res = await app.inject({
-    method: 'GET',
-    url: `${path}?limit=50`,
-    headers: { authorization: `Bearer ${token}` },
-  });
-  assert.equal(res.statusCode, 200);
+  const res = await request(app).get(`${path}?limit=50`, { token });
+  assert.equal(res.status, 200);
   return (res.json() as { items: readonly Record<string, unknown>[] }).items;
 };
 
@@ -198,12 +191,8 @@ const getDetail = async (
   path: string,
   id: string,
 ): Promise<Record<string, unknown>> => {
-  const res = await app.inject({
-    method: 'GET',
-    url: `${path}/${id}`,
-    headers: { authorization: `Bearer ${token}` },
-  });
-  assert.equal(res.statusCode, 200);
+  const res = await request(app).get(`${path}/${id}`, { token });
+  assert.equal(res.status, 200);
   return res.json() as Record<string, unknown>;
 };
 
