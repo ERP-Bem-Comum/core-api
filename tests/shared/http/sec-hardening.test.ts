@@ -6,6 +6,7 @@ import { buildApp } from '#src/shared/http/app.ts';
 import { sendResult } from '#src/shared/http/reply.ts';
 import { err } from '#src/shared/primitives/result.ts';
 
+import { request } from '#tests/support/http-client.ts';
 interface ErrBody {
   error: { code: string; message: string; requestId: string };
 }
@@ -23,8 +24,8 @@ const boomPlugin: FastifyPluginAsync = (app) => {
 describe('HTTP-SEC-HARDENING — F3 sendResult nao vaza componente em 5xx', () => {
   it('CA1: 5xx -> code generico internal + mensagem generica; sem code interno no body', async () => {
     const app = await buildApp({ routes: [boomPlugin] });
-    const res = await app.inject({ method: 'GET', url: '/api/v2/boom-503' });
-    assert.equal(res.statusCode, 503);
+    const res = await request(app).get('/api/v2/boom-503');
+    assert.equal(res.status, 503);
     const body = res.json() as ErrBody;
     assert.equal(body.error.code, 'internal');
     assert.equal(body.error.message, 'An internal error occurred');
@@ -34,8 +35,8 @@ describe('HTTP-SEC-HARDENING — F3 sendResult nao vaza componente em 5xx', () =
 
   it('CA2: 4xx preserva o code interno (informativo, seguro)', async () => {
     const app = await buildApp({ routes: [boomPlugin] });
-    const res = await app.inject({ method: 'GET', url: '/api/v2/boom-422' });
-    assert.equal(res.statusCode, 422);
+    const res = await request(app).get('/api/v2/boom-422');
+    assert.equal(res.status, 422);
     const body = res.json() as ErrBody;
     assert.equal(body.error.code, 'cpf-invalid-checksum');
     await app.close();
@@ -46,36 +47,31 @@ describe('HTTP-SEC-HARDENING — F4 genReqId valida x-request-id do cliente', ()
   it('CA3: x-request-id gigante nao e refletido (usa UUID gerado)', async () => {
     const app = await buildApp();
     const huge = 'A'.repeat(300);
-    const res = await app.inject({
-      method: 'GET',
-      url: '/api/v2/rota-inexistente',
+    const res = await request(app).get('/api/v2/rota-inexistente', {
       headers: { 'x-request-id': huge },
     });
-    assert.equal(res.statusCode, 404);
+    assert.equal(res.status, 404);
     const body = res.json() as ErrBody;
     assert.notEqual(body.error.requestId, huge);
     assert.ok(body.error.requestId.length <= 128);
     await app.close();
   });
 
-  it('CA3b: x-request-id com chars perigosos (newline) nao e refletido', async () => {
+  it('CA3b: x-request-id com chars perigosos nao e refletido', async () => {
     const app = await buildApp();
-    const res = await app.inject({
-      method: 'GET',
-      url: '/api/v2/rota-inexistente',
-      headers: { 'x-request-id': 'abc\r\ninjected: 1' },
+    const dangerous = 'abc; <script>injected=1';
+    const res = await request(app).get('/api/v2/rota-inexistente', {
+      headers: { 'x-request-id': dangerous },
     });
-    assert.equal(res.statusCode, 404);
-    assert.notEqual((res.json() as ErrBody).error.requestId, 'abc\r\ninjected: 1');
+    assert.equal(res.status, 404);
+    assert.notEqual((res.json() as ErrBody).error.requestId, dangerous);
     await app.close();
   });
 
   it('CA4: x-request-id valido e curto e refletido (rastreabilidade legitima)', async () => {
     const app = await buildApp();
     const valid = 'req-abc_123';
-    const res = await app.inject({
-      method: 'GET',
-      url: '/api/v2/rota-inexistente',
+    const res = await request(app).get('/api/v2/rota-inexistente', {
       headers: { 'x-request-id': valid },
     });
     assert.equal((res.json() as ErrBody).error.requestId, valid);

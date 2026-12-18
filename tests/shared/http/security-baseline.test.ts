@@ -5,6 +5,7 @@ import type { FastifyPluginAsync } from 'fastify';
 import { buildApp, buildLoggerOptions } from '#src/shared/http/app.ts';
 import { readHttpConfig } from '#src/shared/http/config.ts';
 
+import { request } from '#tests/support/http-client.ts';
 const dummyApiPlugin: FastifyPluginAsync = (app) => {
   app.get('/ping', () => ({ ok: true }));
   return Promise.resolve();
@@ -65,23 +66,23 @@ describe('CORE-HTTP-SECURITY-BASELINE — logger redact (CA6)', () => {
 describe('CORE-HTTP-SECURITY-BASELINE — app hardening', () => {
   it('CA1: rota /api/v2/* responde com cache-control: no-store', async () => {
     const app = await buildApp({ routes: [dummyApiPlugin] });
-    const res = await app.inject({ method: 'GET', url: '/api/v2/ping' });
-    assert.equal(res.statusCode, 200);
+    const res = await request(app).get('/api/v2/ping');
+    assert.equal(res.status, 200);
     assert.equal(res.headers['cache-control'], 'no-store');
     await app.close();
   });
 
   it('CA1: /health segue 200 (isento de no-store)', async () => {
     const app = await buildApp();
-    const res = await app.inject({ method: 'GET', url: '/health' });
-    assert.equal(res.statusCode, 200);
+    const res = await request(app).get('/health');
+    assert.equal(res.status, 200);
     assert.deepEqual(res.json(), { status: 'ok' });
     await app.close();
   });
 
   it('CA2: headers helmet permanecem (x-content-type-options: nosniff)', async () => {
     const app = await buildApp();
-    const res = await app.inject({ method: 'GET', url: '/health' });
+    const res = await request(app).get('/health');
     assert.equal(res.headers['x-content-type-options'], 'nosniff');
     await app.close();
   });
