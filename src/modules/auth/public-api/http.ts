@@ -1,7 +1,6 @@
 export { authHttpPlugin } from '../adapters/http/plugin.ts';
 export { buildAuthHttpDeps } from '../adapters/http/composition.ts';
 export { makeRequireAuth, makeHttpGuards } from '../adapters/http/auth-hook.ts';
-export { resolveRbacMode, rbacBypassBanner, type RbacMode } from '../adapters/http/rbac-mode.ts';
 export {
   readAuthJwtKeys,
   type AuthJwtKeys,

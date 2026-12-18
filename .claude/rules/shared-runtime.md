@@ -22,6 +22,7 @@ verify:
       - 'src/shared/observability/event-log.ts'
       - 'src/shared/ports/clock.ts'
       - 'src/shared/ports/content-hasher.ts'
+      - 'src/shared/runtime/authorization-mode-config.ts'
       - 'src/shared/runtime/env-echo.ts'
       - 'src/shared/runtime/last-resort.ts'
       - 'src/shared/runtime/node-env.ts'
@@ -45,7 +46,9 @@ Arquivos pequenos e muito consumidos (a lista exata é o `verify` acima, cobrado
 
 - **`ClockFixed` é o mecanismo de determinismo, não um detalhe de teste.** Operação nova que dependa de tempo recebe o instante por parâmetro (`at`), resolvido pelo use case a partir do `Clock` — o teste fica determinístico sem congelar relógio global.
 
-- **"É produção?" se decide por `isProductionEnv`, nunca por comparação com literal.** Comparar `env['NODE_ENV'] === 'production'` faz `NODE_ENV=Production` degradar em silêncio (driver em memória, link de e-mail com default `localhost`, chave JWT efêmera) ou, invertido, expor em produção a doc da API (#606). `runtime/node-env.ts` normaliza caixa e espaço e aceita `prod`: entre reconhecer produção a mais (restringe) e a menos (degrada calado), o lado seguro é o restritivo — mesmo critério do default de `auth/adapters/http/rbac-mode.ts`.
+- **"É produção?" se decide por `isProductionEnv`, nunca por comparação com literal.** Comparar `env['NODE_ENV'] === 'production'` faz `NODE_ENV=Production` degradar em silêncio (driver em memória, link de e-mail com default `localhost`, chave JWT efêmera) ou, invertido, expor em produção a doc da API (#606). `runtime/node-env.ts` normaliza caixa e espaço e aceita `prod`: entre reconhecer produção a mais (restringe) e a menos (degrada calado), o lado seguro é o restritivo.
+
+- **O modo de autorização (`runtime/authorization-mode-config.ts`) não tem default, e é de propósito.** Ao contrário do `NODE_ENV`, ele não normaliza nada: só `enforced` e `bypass` exatos, e ausente ou fora da lista o boot recusa ([ADR-0083](../../handbook/architecture/adr/0083-authorization-mode-system-config-supersedes-0052-partial.md)). Um default, seguro ou não, deixaria um deploy sem a variável trocar o modo em silêncio — e quem define a variável é a infraestrutura, não este repositório.
 
 - **O `shutdown` passado ao `installLastResortHandlers` tem de DRENAR, não só abortar.** Em `uncaughtException` o `finally` do `try` nunca roda, então quem fecha o pool no caminho normal não é chamado. Um shutdown que só faz `controller.abort()` satisfaz o gate e deixa as conexões abertas no servidor até o `wait_timeout` ([Incident-0001](../../handbook/incidents/0001-prod-rds-connection-exhaustion-2026-07-10.md)). O padrão do repositório é um `drain` que aborta **e** fecha, usado no `finally` e no handler. Quais entrypoints instalam é cobrado por `tests/cleanup/longrunning-drains-pool.test.ts`; job one-shot fica de fora por desenho.
 

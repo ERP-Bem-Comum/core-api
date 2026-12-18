@@ -21,7 +21,7 @@ verify:
       - 'src/modules/auth/application/use-cases/update-user-profile.ts'
 ---
 
-Identidade própria e RBAC por permissão granular ([ADR-0024](../../handbook/architecture/adr/0024-identity-and-rbac-auth-module.md)). Teste de autorização se escreve contra o `PermissionCatalog` + `authorize`, nunca montando uma `Role` a partir de string crua. A resolução de `AUTH_RBAC_MODE` (default `enforced`, typo não abre, bypass não toca o 401) é cobrada por `tests/modules/auth/adapters/http/rbac-mode.test.ts` e `rbac-bypass.routes.test.ts`. O que segue é o que eles não pegam.
+Identidade própria e RBAC por permissão granular ([ADR-0024](../../handbook/architecture/adr/0024-identity-and-rbac-auth-module.md)). Teste de autorização se escreve contra o `PermissionCatalog` + `authorize`, nunca montando uma `Role` a partir de string crua. O modo de autorização não é deste módulo: `AUTH_RBAC_MODE` é obrigatória, sem default, e é lida uma vez pelo composition root em `src/shared/runtime/authorization-mode-config.ts` ([ADR-0083](../../handbook/architecture/adr/0083-authorization-mode-system-config-supersedes-0052-partial.md)); o efeito nas rotas é cobrado por `rbac-bypass.routes.test.ts`. O que segue é o que eles não pegam.
 
 - **Em autenticação, a decisão vigente é o [ADR-0055](../../handbook/architecture/adr/0055-cognito-external-idp-supersedes-0024-authn.md); o RBAC do ADR-0024 segue vigente.** O 0055 substitui em parte o 0024 (fonte de identidade, emissão de token, refresh opaco), mas o arquivo do 0024 não aponta para ele — a skill `estado-do-repo` lista a substituição parcial. O código ainda não implementa o 0055 (sem `external_subject` no schema): a divergência entre decisão e código é defeito registrado, não premissa.
 

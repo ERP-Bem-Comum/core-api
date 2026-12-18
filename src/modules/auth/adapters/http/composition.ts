@@ -81,7 +81,7 @@ import * as Permission from '../../domain/authorization/permission.ts';
 import * as Role from '../../domain/authorization/role.ts';
 import * as User from '../../domain/identity/user/user.ts';
 import { makeHttpGuards } from './auth-hook.ts';
-import type { RbacMode } from './rbac-mode.ts';
+import type { RbacMode } from '../../domain/authorization/rbac-mode.ts';
 
 export type AuthDriver = 'memory' | 'mysql';
 

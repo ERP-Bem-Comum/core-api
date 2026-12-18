@@ -162,6 +162,7 @@ export const WORKLOADS = [
       'VAN_S3_BUCKET',
       'PROGRAMS_LOGO_S3_ENDPOINT',
       'PROGRAMS_LOGO_S3_BUCKET',
+      'AUTH_RBAC_MODE',
     ],
     envProductionOnly: [
       'AUTH_JWT_PRIVATE_KEY',
@@ -190,7 +191,6 @@ export const WORKLOADS = [
       'PROGRAMS_LOGO_S3_ACCESS_KEY_ID',
       'PROGRAMS_LOGO_S3_SECRET_ACCESS_KEY',
       'PROGRAMS_LOGO_S3_FORCE_PATH_STYLE',
-      'AUTH_RBAC_MODE',
       'AUTH_SEED_JSON',
       'CORE_API_E2E',
       'AUTH_LOGIN_RATE_LIMIT_MAX',

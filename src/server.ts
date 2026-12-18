@@ -12,13 +12,15 @@ import {
   processLastResortDeps,
 } from '#src/shared/runtime/last-resort.ts';
 import {
+  authorizationBypassBanner,
+  describeAuthorizationModeError,
+  readAuthorizationMode,
+} from '#src/shared/runtime/authorization-mode-config.ts';
+import {
   authHttpPlugin,
   buildAuthHttpDeps,
   makeRequireAuth,
-  resolveRbacMode,
-  type RbacMode,
   readAuthJwtKeys,
-  rbacBypassBanner,
   parseE2eAuthSeed,
   usersHttpPlugin,
   approversHttpPlugin,
@@ -103,20 +105,19 @@ const main = async (): Promise<void> => {
     process.exitCode = 78;
     return;
   }
-  const configuredRbacMode = resolveRbacMode(process.env);
-  const rbacMode: RbacMode = 'bypass';
-
-  process.stderr.write(rbacBypassBanner(process.env['NODE_ENV'] ?? 'undefined'));
-
-  if (configuredRbacMode !== 'bypass') {
-    process.stderr.write(
-      `server: AUTH_RBAC_MODE resolve para "${configuredRbacMode}", mas o modo está FIXADO em ` +
-        '"bypass" no composition root (decisão do dono, #634). A env não tem efeito até isso sair.\n',
-    );
+  const authorizationMode = readAuthorizationMode(process.env);
+  if (!authorizationMode.ok) {
+    process.stderr.write(`server: ${describeAuthorizationModeError(authorizationMode.error)}\n`);
+    process.exitCode = 78;
+    return;
+  }
+  const authorizationBypassed = authorizationMode.value === 'bypass';
+  if (authorizationBypassed) {
+    process.stderr.write(authorizationBypassBanner(process.env['NODE_ENV'] ?? 'undefined'));
   }
   const authDeps = await buildAuthHttpDeps({
     driver: 'mysql',
-    rbacMode,
+    rbacMode: authorizationMode.value,
     connectionString: modules.auth.connectionString,
     ...(authSeed !== undefined ? { seed: authSeed } : {}),
     ...(sensitiveRateLimit !== undefined ? { sensitiveRateLimit } : {}),
@@ -174,7 +175,7 @@ const main = async (): Promise<void> => {
   const financialDeps = await buildFinancialHttpDeps({
     driver: 'mysql',
     writerUrl: financial.connectionString,
-    rbacBypass: true,
+    rbacBypass: authorizationBypassed,
   });
 
   const budgetPlans = modules.budgetPlans;
