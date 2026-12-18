@@ -7,6 +7,21 @@ do histórico é registro que mente.
 Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) ·
 versionamento: [SemVer 2.0.0](https://semver.org/lang/pt-BR/).
 
+## [1.0.0-rc.9] — 2026-12-16
+
+### Adicionado
+
+- **financial:** ciclo de vida do rascunho — salvar de novo, concluir e excluir com motivo ([#1151](https://github.com/ERP-Bem-Comum/core-api/pull/1151))
+
+### Corrigido
+
+- **http:** todo código de erro tem status declarado no sendResult (ADR-0082) ([#1149](https://github.com/ERP-Bem-Comum/core-api/pull/1149))
+- **financial,partners,kernel:** chave Pix de telefone em E.164 e Telephone no kernel (ADR-0081) ([#1148](https://github.com/ERP-Bem-Comum/core-api/pull/1148))
+
+### Interno
+
+- **adr:** ADR-0081 e ADR-0082 aceitos ([#1150](https://github.com/ERP-Bem-Comum/core-api/pull/1150))
+
 ## [1.0.0-rc.8] — 2026-12-09
 
 ### Adicionado
