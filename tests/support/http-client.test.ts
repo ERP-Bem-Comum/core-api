@@ -90,6 +90,14 @@ describe('httpClient sobre fastifyHandler', () => {
     assert.equal(res.text, 'ok');
   });
 
+  it('o texto preserva o BOM do UTF-8', async () => {
+    const res = await http.post('/bytes', {
+      body: new Uint8Array([0xef, 0xbb, 0xbf, 0x61]),
+      headers: { 'content-type': 'image/png' },
+    });
+    assert.equal(res.text, '\uFEFFa');
+  });
+
   it('resposta 204 chega com corpo vazio', async () => {
     const res = await http.delete('/empty');
     assert.equal(res.status, 204);

@@ -9,6 +9,7 @@ import {
 } from '#src/modules/budget-plans/public-api/http.ts';
 import { BUDGET_PLAN_PERMISSION } from '#src/modules/budget-plans/public-api/permissions.ts';
 
+import { request } from '#tests/support/http-client.ts';
 const PROGRAM_ETI_REF = '11111111-1111-4111-8111-111111111111';
 const STATE_CE = 'CE';
 const USER_A = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
@@ -66,13 +67,11 @@ const makeApp = async () => {
 type App = Awaited<ReturnType<typeof buildApp>>;
 
 const createPlan = async (app: App, actor: string): Promise<string> => {
-  const res = await app.inject({
-    method: 'POST',
-    url: '/api/v2/budget-plans',
+  const res = await request(app).post('/api/v2/budget-plans', {
     headers: { authorization: bearer(actor) },
-    payload: { year: 2026, programRef: PROGRAM_ETI_REF },
+    json: { year: 2026, programRef: PROGRAM_ETI_REF },
   });
-  assert.equal(res.statusCode, 201, res.body);
+  assert.equal(res.status, 201, res.text);
   return (res.json() as { id: string }).id;
 };
 
@@ -82,12 +81,10 @@ interface Item {
 }
 
 const firstItem = async (app: App, actor: string): Promise<Item> => {
-  const res = await app.inject({
-    method: 'GET',
-    url: '/api/v2/budget-plans',
+  const res = await request(app).get('/api/v2/budget-plans', {
     headers: { authorization: bearer(actor) },
   });
-  assert.equal(res.statusCode, 200, res.body);
+  assert.equal(res.status, 200, res.text);
   const item = (res.json() as { items: Item[] }).items[0];
   assert.ok(item, 'esperava 1 item');
   return item;
@@ -109,13 +106,11 @@ describe('BGP-UPDATED-BY-AUDIT — updatedByRef nas mutações (#373)', () => {
     const { app, teardown } = await makeApp();
     try {
       const planId = await createPlan(app, USER_A);
-      const res = await app.inject({
-        method: 'POST',
-        url: `/api/v2/budget-plans/${planId}/budgets`,
+      const res = await request(app).post(`/api/v2/budget-plans/${planId}/budgets`, {
         headers: { authorization: bearer(USER_B) },
-        payload: { partnerKind: 'state', partnerRef: STATE_CE, valueInCents: 500000 },
+        json: { partnerKind: 'state', partnerRef: STATE_CE, valueInCents: 500000 },
       });
-      assert.equal(res.statusCode, 201, res.body);
+      assert.equal(res.status, 201, res.text);
       const item = await firstItem(app, USER_A);
       assert.equal(item.updatedByRef, USER_B, 'última mutação (addBudget por B) vence');
     } finally {
@@ -127,20 +122,16 @@ describe('BGP-UPDATED-BY-AUDIT — updatedByRef nas mutações (#373)', () => {
     const { app, teardown } = await makeApp();
     try {
       const planId = await createPlan(app, USER_A);
-      const res = await app.inject({
-        method: 'POST',
-        url: `/api/v2/budget-plans/${planId}/scenery`,
+      const res = await request(app).post(`/api/v2/budget-plans/${planId}/scenery`, {
         headers: { authorization: bearer(USER_C) },
-        payload: { name: 'Otimista' },
+        json: { name: 'Otimista' },
       });
-      assert.equal(res.statusCode, 201, res.body);
+      assert.equal(res.status, 201, res.text);
       const childId = (res.json() as { id: string }).id;
-      const children = await app.inject({
-        method: 'GET',
-        url: `/api/v2/budget-plans/${planId}/children`,
+      const children = await request(app).get(`/api/v2/budget-plans/${planId}/children`, {
         headers: { authorization: bearer(USER_A) },
       });
-      assert.equal(children.statusCode, 200, children.body);
+      assert.equal(children.status, 200, children.text);
       const child = (children.json() as { items: Item[] }).items.find((i) => i.id === childId);
       assert.ok(child, 'cenário filho presente');
       assert.equal(child?.updatedByRef, USER_C);
@@ -153,9 +144,7 @@ describe('BGP-UPDATED-BY-AUDIT — updatedByRef nas mutações (#373)', () => {
     const { app, teardown } = await makeApp();
     try {
       await createPlan(app, USER_A);
-      const res = await app.inject({
-        method: 'GET',
-        url: '/api/v2/budget-plans',
+      const res = await request(app).get('/api/v2/budget-plans', {
         headers: { authorization: bearer(USER_A) },
       });
       const item = (res.json() as { items: Record<string, unknown>[] }).items[0];

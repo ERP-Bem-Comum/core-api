@@ -13,6 +13,7 @@ import {
 } from '#src/modules/budget-plans/public-api/http.ts';
 import { BUDGET_PLAN_PERMISSION } from '#src/modules/budget-plans/public-api/permissions.ts';
 
+import { request } from '#tests/support/http-client.ts';
 const STRONG = 'Str0ng-Passphrase-2026!';
 const WRITER_EMAIL = 'budget.writer@example.com';
 
@@ -59,54 +60,40 @@ const makeApp = async () => {
 type App = Awaited<ReturnType<typeof buildApp>>;
 
 const login = async (app: App, email: string): Promise<string> => {
-  const res = await app.inject({
-    method: 'POST',
-    url: '/api/v2/auth/login',
-    payload: { email, password: STRONG },
-  });
+  const res = await request(app).post('/api/v2/auth/login', { json: { email, password: STRONG } });
   return (res.json() as { accessToken: string }).accessToken;
 };
 
 const registerAndLogin = async (app: App, email: string): Promise<string> => {
-  await app.inject({
-    method: 'POST',
-    url: '/api/v2/auth/register',
-    payload: { email, password: STRONG },
-  });
+  await request(app).post('/api/v2/auth/register', { json: { email, password: STRONG } });
   return login(app, email);
 };
 
 const createPlan = async (app: App, token: string): Promise<string> => {
-  const res = await app.inject({
-    method: 'POST',
-    url: '/api/v2/budget-plans',
-    headers: { authorization: `Bearer ${token}` },
-    payload: { year: 2026, programRef: PROGRAM_ETI },
+  const res = await request(app).post('/api/v2/budget-plans', {
+    token,
+    json: { year: 2026, programRef: PROGRAM_ETI },
   });
-  assert.equal(res.statusCode, 201, `criar plano falhou: ${res.body}`);
+  assert.equal(res.status, 201, `criar plano falhou: ${res.text}`);
   return (res.json() as { id: string }).id;
 };
 
 const addBudget = async (app: App, token: string, planId: string): Promise<string> => {
-  const res = await app.inject({
-    method: 'POST',
-    url: `/api/v2/budget-plans/${planId}/budgets`,
-    headers: { authorization: `Bearer ${token}` },
-    payload: { partnerKind: 'state', partnerRef: STATE_REF, valueInCents: 500000 },
+  const res = await request(app).post(`/api/v2/budget-plans/${planId}/budgets`, {
+    token,
+    json: { partnerKind: 'state', partnerRef: STATE_REF, valueInCents: 500000 },
   });
-  assert.equal(res.statusCode, 201, `add budget falhou: ${res.body}`);
+  assert.equal(res.status, 201, `add budget falhou: ${res.text}`);
   return (res.json() as { id: string }).id;
 };
 
 describe('POST /budget-plans/:id/budgets', () => {
   it('sem Authorization -> 401', async () => {
     const { app, teardown } = await makeApp();
-    const res = await app.inject({
-      method: 'POST',
-      url: `/api/v2/budget-plans/${PROGRAM_ETI}/budgets`,
-      payload: { partnerKind: 'state', partnerRef: STATE_REF, valueInCents: 1 },
+    const res = await request(app).post(`/api/v2/budget-plans/${PROGRAM_ETI}/budgets`, {
+      json: { partnerKind: 'state', partnerRef: STATE_REF, valueInCents: 1 },
     });
-    assert.equal(res.statusCode, 401);
+    assert.equal(res.status, 401);
     await teardown();
   });
 
@@ -114,13 +101,11 @@ describe('POST /budget-plans/:id/budgets', () => {
     const { app, teardown } = await makeApp();
     const token = await login(app, WRITER_EMAIL);
     const planId = await createPlan(app, token);
-    const res = await app.inject({
-      method: 'POST',
-      url: `/api/v2/budget-plans/${planId}/budgets`,
-      headers: { authorization: `Bearer ${token}` },
-      payload: { partnerKind: 'state', partnerRef: STATE_REF },
+    const res = await request(app).post(`/api/v2/budget-plans/${planId}/budgets`, {
+      token,
+      json: { partnerKind: 'state', partnerRef: STATE_REF },
     });
-    assert.equal(res.statusCode, 201, res.body);
+    assert.equal(res.status, 201, res.text);
     const body = res.json() as { partner: { kind: string }; valueInCents: number };
     assert.equal(body.partner.kind, 'state');
     assert.equal(body.valueInCents, 0);
@@ -132,13 +117,11 @@ describe('POST /budget-plans/:id/budgets', () => {
     const token = await login(app, WRITER_EMAIL);
     const planId = await createPlan(app, token);
     await addBudget(app, token, planId);
-    const res = await app.inject({
-      method: 'POST',
-      url: `/api/v2/budget-plans/${planId}/budgets`,
-      headers: { authorization: `Bearer ${token}` },
-      payload: { partnerKind: 'state', partnerRef: STATE_REF, valueInCents: 999 },
+    const res = await request(app).post(`/api/v2/budget-plans/${planId}/budgets`, {
+      token,
+      json: { partnerKind: 'state', partnerRef: STATE_REF, valueInCents: 999 },
     });
-    assert.equal(res.statusCode, 422, res.body);
+    assert.equal(res.status, 422, res.text);
     await teardown();
   });
 });
@@ -149,12 +132,10 @@ describe('DELETE /budget-plans/:id/budgets/:budgetId', () => {
     const token = await login(app, WRITER_EMAIL);
     const planId = await createPlan(app, token);
     const budgetId = await addBudget(app, token, planId);
-    const res = await app.inject({
-      method: 'DELETE',
-      url: `/api/v2/budget-plans/${planId}/budgets/${budgetId}`,
-      headers: { authorization: `Bearer ${token}` },
+    const res = await request(app).delete(`/api/v2/budget-plans/${planId}/budgets/${budgetId}`, {
+      token,
     });
-    assert.equal(res.statusCode, 204, res.body);
+    assert.equal(res.status, 204, res.text);
     await teardown();
   });
 
@@ -162,12 +143,11 @@ describe('DELETE /budget-plans/:id/budgets/:budgetId', () => {
     const { app, teardown } = await makeApp();
     const token = await login(app, WRITER_EMAIL);
     const planId = await createPlan(app, token);
-    const res = await app.inject({
-      method: 'DELETE',
-      url: `/api/v2/budget-plans/${planId}/budgets/${MISSING_BUDGET}`,
-      headers: { authorization: `Bearer ${token}` },
-    });
-    assert.equal(res.statusCode, 404, res.body);
+    const res = await request(app).delete(
+      `/api/v2/budget-plans/${planId}/budgets/${MISSING_BUDGET}`,
+      { token },
+    );
+    assert.equal(res.status, 404, res.text);
     await teardown();
   });
 
@@ -177,12 +157,10 @@ describe('DELETE /budget-plans/:id/budgets/:budgetId', () => {
     const planId = await createPlan(app, writer);
     const budgetId = await addBudget(app, writer, planId);
     const noperm = await registerAndLogin(app, 'budget.semperm@example.com');
-    const res = await app.inject({
-      method: 'DELETE',
-      url: `/api/v2/budget-plans/${planId}/budgets/${budgetId}`,
-      headers: { authorization: `Bearer ${noperm}` },
+    const res = await request(app).delete(`/api/v2/budget-plans/${planId}/budgets/${budgetId}`, {
+      token: noperm,
     });
-    assert.equal(res.statusCode, 403, res.body);
+    assert.equal(res.status, 403, res.text);
     await teardown();
   });
 });

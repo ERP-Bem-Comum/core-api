@@ -16,6 +16,7 @@ import {
 import type { BudgetPlansHttpDeps } from '#src/modules/budget-plans/adapters/http/composition.ts';
 import { BUDGET_PLAN_PERMISSION } from '#src/modules/budget-plans/public-api/permissions.ts';
 
+import { request } from '#tests/support/http-client.ts';
 const STRONG = 'Str0ng-Passphrase-2026!';
 const USER_EMAIL = 'public.message@example.com';
 const BUDGET_ID = '88888888-8888-4888-8888-888888888888';
@@ -43,10 +44,8 @@ const makeApp = async (withDeps: (deps: BudgetPlansHttpDeps) => BudgetPlansHttpD
       }),
     ],
   });
-  const login = await app.inject({
-    method: 'POST',
-    url: '/api/v2/auth/login',
-    payload: { email: USER_EMAIL, password: STRONG },
+  const login = await request(app).post('/api/v2/auth/login', {
+    json: { email: USER_EMAIL, password: STRONG },
   });
   const token = (login.json() as { accessToken: string }).accessToken;
   const teardown = async (): Promise<void> => {
@@ -63,12 +62,11 @@ describe('budget-plans — 5xx nunca mostra frase específica', () => {
       ...d,
       getBudgetResults: () => Promise.resolve(err('budget-result-corrupt')),
     }));
-    const res = await app.inject({
-      method: 'GET',
-      url: `/api/v2/budget-plans/budget-results/by-budget/${BUDGET_ID}`,
-      headers: { authorization: `Bearer ${token}` },
-    });
-    assert.equal(res.statusCode, 503, res.body);
+    const res = await request(app).get(
+      `/api/v2/budget-plans/budget-results/by-budget/${BUDGET_ID}`,
+      { token },
+    );
+    assert.equal(res.status, 503, res.text);
     const body = res.json() as { error: { code: string; message: string } };
     assert.equal(body.error.code, 'budget-result-corrupt');
     assert.equal(body.error.message, GENERIC_PUBLIC_MESSAGES.internal);
@@ -80,12 +78,11 @@ describe('budget-plans — 5xx nunca mostra frase específica', () => {
       ...d,
       getBudgetResults: () => Promise.resolve(err('budget-id-invalid')),
     }));
-    const res = await app.inject({
-      method: 'GET',
-      url: `/api/v2/budget-plans/budget-results/by-budget/${BUDGET_ID}`,
-      headers: { authorization: `Bearer ${token}` },
-    });
-    assert.equal(res.statusCode, 422, res.body);
+    const res = await request(app).get(
+      `/api/v2/budget-plans/budget-results/by-budget/${BUDGET_ID}`,
+      { token },
+    );
+    assert.equal(res.status, 422, res.text);
     const body = res.json() as { error: { code: string; message: string } };
     assert.equal(body.error.code, 'budget-id-invalid');
     assert.equal(body.error.message, 'Identificador de orçamento inválido.');

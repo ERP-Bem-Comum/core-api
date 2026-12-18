@@ -13,6 +13,7 @@ import {
 } from '#src/modules/budget-plans/public-api/http.ts';
 import { BUDGET_PLAN_PERMISSION } from '#src/modules/budget-plans/public-api/permissions.ts';
 
+import { request } from '#tests/support/http-client.ts';
 const STRONG = 'Str0ng-Passphrase-2026!';
 const WRITER_EMAIL = 'budget.writer@example.com';
 const PROGRAM_ETI_REF = '11111111-1111-4111-8111-111111111111';
@@ -61,22 +62,18 @@ const makeApp = async () => {
 type App = Awaited<ReturnType<typeof buildApp>>;
 
 const login = async (app: App): Promise<string> => {
-  const res = await app.inject({
-    method: 'POST',
-    url: '/api/v2/auth/login',
-    payload: { email: WRITER_EMAIL, password: STRONG },
+  const res = await request(app).post('/api/v2/auth/login', {
+    json: { email: WRITER_EMAIL, password: STRONG },
   });
   return (res.json() as { accessToken: string }).accessToken;
 };
 
 const createPlan = async (app: App, token: string): Promise<string> => {
-  const res = await app.inject({
-    method: 'POST',
-    url: '/api/v2/budget-plans',
-    headers: { authorization: `Bearer ${token}` },
-    payload: { year: 2026, programRef: PROGRAM_ETI_REF },
+  const res = await request(app).post('/api/v2/budget-plans', {
+    token,
+    json: { year: 2026, programRef: PROGRAM_ETI_REF },
   });
-  assert.equal(res.statusCode, 201, res.body);
+  assert.equal(res.status, 201, res.text);
   return (res.json() as { id: string }).id;
 };
 
@@ -86,22 +83,16 @@ const createScenery = async (
   planId: string,
   name: string,
 ): Promise<{ id: string; scenarioName: string }> => {
-  const res = await app.inject({
-    method: 'POST',
-    url: `/api/v2/budget-plans/${planId}/scenery`,
-    headers: { authorization: `Bearer ${token}` },
-    payload: { name },
+  const res = await request(app).post(`/api/v2/budget-plans/${planId}/scenery`, {
+    token,
+    json: { name },
   });
-  assert.equal(res.statusCode, 201, res.body);
+  assert.equal(res.status, 201, res.text);
   return res.json() as { id: string; scenarioName: string };
 };
 
 const list = (app: App, token: string, query = '') =>
-  app.inject({
-    method: 'GET',
-    url: `/api/v2/budget-plans${query}`,
-    headers: { authorization: `Bearer ${token}` },
-  });
+  request(app).get(`/api/v2/budget-plans${query}`, { token });
 
 interface ListItem {
   id: string;
@@ -118,7 +109,7 @@ describe('GET /budget-plans — aninhar cenários (#423 — BGP-LIST-NEST-SCENAR
       const scenery = await createScenery(app, token, rootId, 'Otimista');
 
       const res = await list(app, token);
-      assert.equal(res.statusCode, 200, res.body);
+      assert.equal(res.status, 200, res.text);
       const items = (res.json() as { items: ListItem[] }).items;
 
       const rootItem = items.find((i) => i.id === rootId);
@@ -142,7 +133,7 @@ describe('GET /budget-plans — aninhar cenários (#423 — BGP-LIST-NEST-SCENAR
       await createPlan(app, token);
 
       const res = await list(app, token);
-      assert.equal(res.statusCode, 200, res.body);
+      assert.equal(res.status, 200, res.text);
       const item = (res.json() as { items: Record<string, unknown>[] }).items[0];
       assert.ok(item, 'esperava ao menos 1 item');
       for (const k of [
@@ -176,7 +167,7 @@ describe('GET /budget-plans — aninhar cenários (#423 — BGP-LIST-NEST-SCENAR
       const scenery = await createScenery(app, token, rootId, 'Otimista');
 
       const res = await list(app, token, '?rootsOnly=true');
-      assert.equal(res.statusCode, 200, res.body);
+      assert.equal(res.status, 200, res.text);
       const items = (res.json() as { items: ListItem[] }).items;
 
       assert.equal(items.length, 1, 'só a raiz');
@@ -199,13 +190,13 @@ describe('GET /budget-plans — aninhar cenários (#423 — BGP-LIST-NEST-SCENAR
       const scenery = await createScenery(app, token, rootId, 'Otimista');
 
       const semParam = await list(app, token);
-      assert.equal(semParam.statusCode, 200, semParam.body);
+      assert.equal(semParam.status, 200, semParam.text);
       const idsSem = (semParam.json() as { items: ListItem[] }).items.map((i) => i.id);
       assert.equal(idsSem.length, 2, 'sem param: lista completa flat (raiz + cenário)');
       assert.ok(idsSem.includes(rootId) && idsSem.includes(scenery.id));
 
       const falseParam = await list(app, token, '?rootsOnly=false');
-      assert.equal(falseParam.statusCode, 200, falseParam.body);
+      assert.equal(falseParam.status, 200, falseParam.text);
       const idsFalse = (falseParam.json() as { items: ListItem[] }).items.map((i) => i.id);
       assert.equal(idsFalse.length, 2, 'rootsOnly=false: idêntico a sem param');
     } finally {
@@ -218,7 +209,7 @@ describe('GET /budget-plans — aninhar cenários (#423 — BGP-LIST-NEST-SCENAR
     try {
       const token = await login(app);
       const res = await list(app, token, '?rootsOnly=banana');
-      assert.equal(res.statusCode, 400, res.body);
+      assert.equal(res.status, 400, res.text);
     } finally {
       await teardown();
     }

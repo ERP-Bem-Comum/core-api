@@ -13,6 +13,7 @@ import {
 } from '#src/modules/budget-plans/public-api/http.ts';
 import { BUDGET_PLAN_PERMISSION } from '#src/modules/budget-plans/public-api/permissions.ts';
 
+import { request } from '#tests/support/http-client.ts';
 const STRONG = 'Str0ng-Passphrase-2026!';
 const WRITER_EMAIL = 'budget.writer@example.com';
 const READER_EMAIL = 'budget.reader@example.com';
@@ -66,42 +67,30 @@ const makeApp = async () => {
 type App = Awaited<ReturnType<typeof buildApp>>;
 
 const login = async (app: App, email: string): Promise<string> => {
-  const res = await app.inject({
-    method: 'POST',
-    url: '/api/v2/auth/login',
-    payload: { email, password: STRONG },
-  });
+  const res = await request(app).post('/api/v2/auth/login', { json: { email, password: STRONG } });
   return (res.json() as { accessToken: string }).accessToken;
 };
 
 const createPlan = async (app: App, token: string): Promise<string> => {
-  const res = await app.inject({
-    method: 'POST',
-    url: '/api/v2/budget-plans',
-    headers: { authorization: `Bearer ${token}` },
-    payload: { year: 2026, programRef: PROGRAM_ETI_REF },
+  const res = await request(app).post('/api/v2/budget-plans', {
+    token,
+    json: { year: 2026, programRef: PROGRAM_ETI_REF },
   });
-  assert.equal(res.statusCode, 201, res.body);
+  assert.equal(res.status, 201, res.text);
   return (res.json() as { id: string }).id;
 };
 
 const createScenery = async (app: App, token: string, planId: string, name: string) => {
-  const res = await app.inject({
-    method: 'POST',
-    url: `/api/v2/budget-plans/${planId}/scenery`,
-    headers: { authorization: `Bearer ${token}` },
-    payload: { name },
+  const res = await request(app).post(`/api/v2/budget-plans/${planId}/scenery`, {
+    token,
+    json: { name },
   });
-  assert.equal(res.statusCode, 201, res.body);
+  assert.equal(res.status, 201, res.text);
   return res.json() as { id: string; version: string; scenarioName: string };
 };
 
 const getChildren = (app: App, token: string, planId: string) =>
-  app.inject({
-    method: 'GET',
-    url: `/api/v2/budget-plans/${planId}/children`,
-    headers: { authorization: `Bearer ${token}` },
-  });
+  request(app).get(`/api/v2/budget-plans/${planId}/children`, { token });
 
 interface ChildDto {
   id: string;
@@ -121,7 +110,7 @@ describe('GET /budget-plans/:id/children (#401 — BGP-SCENARIO-CHILDREN)', () =
       const s2 = await createScenery(app, token, planId, 'Pessimista');
 
       const res = await getChildren(app, token, planId);
-      assert.equal(res.statusCode, 200, res.body);
+      assert.equal(res.status, 200, res.text);
       const body = res.json() as { items: ChildDto[] };
       assert.ok(Array.isArray(body.items), 'items deve ser array');
       assert.equal(body.items.length, 2, `esperava 2 filhos, veio ${body.items.length}`);
@@ -146,7 +135,7 @@ describe('GET /budget-plans/:id/children (#401 — BGP-SCENARIO-CHILDREN)', () =
       const token = await login(app, WRITER_EMAIL);
       const planId = await createPlan(app, token);
       const res = await getChildren(app, token, planId);
-      assert.equal(res.statusCode, 200, res.body);
+      assert.equal(res.status, 200, res.text);
       const body = res.json() as { items: readonly unknown[] };
       assert.deepEqual(body.items, []);
     } finally {
@@ -162,7 +151,7 @@ describe('GET /budget-plans/:id/children (#401 — BGP-SCENARIO-CHILDREN)', () =
       await createScenery(app, token, planId, 'A');
       await createScenery(app, token, planId, 'B');
       const res = await getChildren(app, token, planId);
-      assert.equal(res.statusCode, 200, res.body);
+      assert.equal(res.status, 200, res.text);
       const versions = (res.json() as { items: { version: string }[] }).items.map((i) => i.version);
       assert.deepEqual(versions, ['1.1', '1.2'], 'filhos ordenados por versão ascendente');
     } finally {
@@ -175,7 +164,7 @@ describe('GET /budget-plans/:id/children (#401 — BGP-SCENARIO-CHILDREN)', () =
     try {
       const token = await login(app, WRITER_EMAIL);
       const res = await getChildren(app, token, UUID_INEXISTENTE);
-      assert.equal(res.statusCode, 404, res.body);
+      assert.equal(res.status, 404, res.text);
     } finally {
       await teardown();
     }
@@ -186,7 +175,7 @@ describe('GET /budget-plans/:id/children (#401 — BGP-SCENARIO-CHILDREN)', () =
     try {
       const token = await login(app, WRITER_EMAIL);
       const res = await getChildren(app, token, 'nao-e-uuid');
-      assert.equal(res.statusCode, 400, res.body);
+      assert.equal(res.status, 400, res.text);
     } finally {
       await teardown();
     }
@@ -195,11 +184,8 @@ describe('GET /budget-plans/:id/children (#401 — BGP-SCENARIO-CHILDREN)', () =
   it('RBAC: sem Authorization → 401', async () => {
     const { app, teardown } = await makeApp();
     try {
-      const res = await app.inject({
-        method: 'GET',
-        url: `/api/v2/budget-plans/${UUID_INEXISTENTE}/children`,
-      });
-      assert.equal(res.statusCode, 401);
+      const res = await request(app).get(`/api/v2/budget-plans/${UUID_INEXISTENTE}/children`);
+      assert.equal(res.status, 401);
     } finally {
       await teardown();
     }
@@ -212,7 +198,7 @@ describe('GET /budget-plans/:id/children (#401 — BGP-SCENARIO-CHILDREN)', () =
       const planId = await createPlan(app, writer);
       const reader = await login(app, READER_EMAIL);
       const res = await getChildren(app, reader, planId);
-      assert.equal(res.statusCode, 200, res.body);
+      assert.equal(res.status, 200, res.text);
     } finally {
       await teardown();
     }
@@ -225,7 +211,7 @@ describe('GET /budget-plans/:id/children (#401 — BGP-SCENARIO-CHILDREN)', () =
       const planId = await createPlan(app, writer);
       const noperm = await login(app, NOPERM_EMAIL);
       const res = await getChildren(app, noperm, planId);
-      assert.equal(res.statusCode, 403, res.body);
+      assert.equal(res.status, 403, res.text);
     } finally {
       await teardown();
     }

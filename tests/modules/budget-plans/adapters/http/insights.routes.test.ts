@@ -13,6 +13,7 @@ import {
 } from '#src/modules/budget-plans/public-api/http.ts';
 import { BUDGET_PLAN_PERMISSION } from '#src/modules/budget-plans/public-api/permissions.ts';
 
+import { request } from '#tests/support/http-client.ts';
 const STRONG = 'Str0ng-Passphrase-2026!';
 const WRITER_EMAIL = 'budget.writer@example.com';
 const PROGRAM_ETI_REF = '11111111-1111-4111-8111-111111111111';
@@ -67,22 +68,18 @@ const makeApp = async () => {
 type App = Awaited<ReturnType<typeof buildApp>>;
 
 const login = async (app: App): Promise<string> => {
-  const res = await app.inject({
-    method: 'POST',
-    url: '/api/v2/auth/login',
-    payload: { email: WRITER_EMAIL, password: STRONG },
+  const res = await request(app).post('/api/v2/auth/login', {
+    json: { email: WRITER_EMAIL, password: STRONG },
   });
   return (res.json() as { accessToken: string }).accessToken;
 };
 
 const createPlan = async (app: App, token: string): Promise<string> => {
-  const res = await app.inject({
-    method: 'POST',
-    url: '/api/v2/budget-plans',
-    headers: { authorization: `Bearer ${token}` },
-    payload: { year: 2026, programRef: PROGRAM_ETI_REF },
+  const res = await request(app).post('/api/v2/budget-plans', {
+    token,
+    json: { year: 2026, programRef: PROGRAM_ETI_REF },
   });
-  assert.equal(res.statusCode, 201, res.body);
+  assert.equal(res.status, 201, res.text);
   return (res.json() as { id: string }).id;
 };
 
@@ -92,13 +89,11 @@ const addBudget = async (
   planId: string,
   partnerRef: string,
 ): Promise<void> => {
-  const res = await app.inject({
-    method: 'POST',
-    url: `/api/v2/budget-plans/${planId}/budgets`,
-    headers: { authorization: `Bearer ${token}` },
-    payload: { partnerKind: 'state', partnerRef, valueInCents: 500000 },
+  const res = await request(app).post(`/api/v2/budget-plans/${planId}/budgets`, {
+    token,
+    json: { partnerKind: 'state', partnerRef, valueInCents: 500000 },
   });
-  assert.equal(res.statusCode, 201, res.body);
+  assert.equal(res.status, 201, res.text);
 };
 
 interface YearTotal {
@@ -113,11 +108,7 @@ interface InsightsBody {
 }
 
 const getInsights = async (app: App, token: string, planId: string) =>
-  app.inject({
-    method: 'GET',
-    url: `/api/v2/budget-plans/${planId}/insights`,
-    headers: { authorization: `Bearer ${token}` },
-  });
+  request(app).get(`/api/v2/budget-plans/${planId}/insights`, { token });
 
 describe('GET /budget-plans/:id/insights — Realizado + networksCount (#416)', () => {
   it('CA1/CA3/CA4: networksCount = Redes; realizedInCents 0 (memory); Planejado intacto', async () => {
@@ -129,7 +120,7 @@ describe('GET /budget-plans/:id/insights — Realizado + networksCount (#416)', 
       await addBudget(app, token, planId, STATE_SP);
 
       const res = await getInsights(app, token, planId);
-      assert.equal(res.statusCode, 200, res.body);
+      assert.equal(res.status, 200, res.text);
       const body = res.json() as InsightsBody;
 
       assert.equal(body.networksCount, 2);
@@ -149,7 +140,7 @@ describe('GET /budget-plans/:id/insights — Realizado + networksCount (#416)', 
       const planId = await createPlan(app, token);
 
       const res = await getInsights(app, token, planId);
-      assert.equal(res.statusCode, 200, res.body);
+      assert.equal(res.status, 200, res.text);
       const body = res.json() as InsightsBody;
       assert.equal(body.networksCount, 0);
       assert.equal(body.current.realizedInCents, 0);
@@ -163,11 +154,8 @@ describe('GET /budget-plans/:id/insights — Realizado + networksCount (#416)', 
     try {
       const token = await login(app);
       const planId = await createPlan(app, token);
-      const res = await app.inject({
-        method: 'GET',
-        url: `/api/v2/budget-plans/${planId}/insights`,
-      });
-      assert.equal(res.statusCode, 401, res.body);
+      const res = await request(app).get(`/api/v2/budget-plans/${planId}/insights`);
+      assert.equal(res.status, 401, res.text);
     } finally {
       await teardown();
     }

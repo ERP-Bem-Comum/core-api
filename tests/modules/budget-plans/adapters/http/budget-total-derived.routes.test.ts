@@ -13,6 +13,7 @@ import {
 } from '#src/modules/budget-plans/public-api/http.ts';
 import { BUDGET_PLAN_PERMISSION } from '#src/modules/budget-plans/public-api/permissions.ts';
 
+import { request, type HttpTestResponse } from '#tests/support/http-client.ts';
 const STRONG = 'Str0ng-Passphrase-2026!';
 const WRITER_EMAIL = 'total.writer@example.com';
 const PROGRAM_ETI = '11111111-1111-4111-8111-111111111111';
@@ -64,13 +65,10 @@ const makeApp = async () => {
 };
 
 type App = Awaited<ReturnType<typeof buildApp>>;
-const H = (t: string) => ({ authorization: `Bearer ${t}` });
 
 const login = async (app: App): Promise<string> => {
-  const res = await app.inject({
-    method: 'POST',
-    url: '/api/v2/auth/login',
-    payload: { email: WRITER_EMAIL, password: STRONG },
+  const res = await request(app).post('/api/v2/auth/login', {
+    json: { email: WRITER_EMAIL, password: STRONG },
   });
   return (res.json() as { accessToken: string }).accessToken;
 };
@@ -81,13 +79,11 @@ const createPlan = async (
   year = 2026,
   programRef = PROGRAM_ETI,
 ): Promise<string> => {
-  const res = await app.inject({
-    method: 'POST',
-    url: '/api/v2/budget-plans',
-    headers: H(token),
-    payload: { year, programRef },
+  const res = await request(app).post('/api/v2/budget-plans', {
+    token,
+    json: { year, programRef },
   });
-  assert.equal(res.statusCode, 201, res.body);
+  assert.equal(res.status, 201, res.text);
   return (res.json() as { id: string }).id;
 };
 
@@ -97,22 +93,18 @@ const addBudget = async (
   planId: string,
   partnerRef = STATE_REF,
 ): Promise<string> => {
-  const res = await app.inject({
-    method: 'POST',
-    url: `/api/v2/budget-plans/${planId}/budgets`,
-    headers: H(token),
-    payload: { partnerKind: 'state', partnerRef },
+  const res = await request(app).post(`/api/v2/budget-plans/${planId}/budgets`, {
+    token,
+    json: { partnerKind: 'state', partnerRef },
   });
-  assert.equal(res.statusCode, 201, `add budget sem valueInCents deve funcionar: ${res.body}`);
+  assert.equal(res.status, 201, `add budget sem valueInCents deve funcionar: ${res.text}`);
   return (res.json() as { id: string }).id;
 };
 
 const launchIpca = (app: App, token: string, budgetId: string, month: number) =>
-  app.inject({
-    method: 'POST',
-    url: '/api/v2/budget-plans/budget-results/ipca',
-    headers: H(token),
-    payload: {
+  request(app).post('/api/v2/budget-plans/budget-results/ipca', {
+    token,
+    json: {
       budgetId,
       subcategoryId: SUB_IPCA,
       month,
@@ -122,12 +114,8 @@ const launchIpca = (app: App, token: string, budgetId: string, month: number) =>
   });
 
 const getDetail = async (app: App, token: string, planId: string) => {
-  const res = await app.inject({
-    method: 'GET',
-    url: `/api/v2/budget-plans/${planId}`,
-    headers: H(token),
-  });
-  assert.equal(res.statusCode, 200, res.body);
+  const res = await request(app).get(`/api/v2/budget-plans/${planId}`, { token });
+  assert.equal(res.status, 200, res.text);
   return res.json() as {
     totalInCents: number;
     budgets: { id: string; valueInCents: number }[];
@@ -135,8 +123,8 @@ const getDetail = async (app: App, token: string, planId: string) => {
 };
 
 const getListTotal = async (app: App, token: string, planId: string): Promise<number> => {
-  const res = await app.inject({ method: 'GET', url: '/api/v2/budget-plans', headers: H(token) });
-  assert.equal(res.statusCode, 200, res.body);
+  const res = await request(app).get('/api/v2/budget-plans', { token });
+  assert.equal(res.status, 200, res.text);
   const items = (res.json() as { items: { id: string; totalInCents: number }[] }).items;
   const item = items.find((i) => i.id === planId);
   assert.ok(item !== undefined, 'o plano deve estar na lista');
@@ -151,8 +139,8 @@ describe('total derivado — o número bate entre as telas (#458, CA1/CA4/CA5)',
       const planId = await createPlan(app, token);
       const budgetId = await addBudget(app, token, planId);
 
-      assert.equal((await launchIpca(app, token, budgetId, 1)).statusCode, 201);
-      assert.equal((await launchIpca(app, token, budgetId, 2)).statusCode, 201);
+      assert.equal((await launchIpca(app, token, budgetId, 1)).status, 201);
+      assert.equal((await launchIpca(app, token, budgetId, 2)).status, 201);
 
       const detail = await getDetail(app, token, planId);
       assert.equal(detail.totalInCents, IPCA_ONE * 2, 'total do plano = soma dos 2 meses');
@@ -223,13 +211,11 @@ describe('total derivado — CA6: valueInCents sai do input', () => {
     try {
       const token = await login(app);
       const planId = await createPlan(app, token);
-      const res = await app.inject({
-        method: 'POST',
-        url: `/api/v2/budget-plans/${planId}/budgets`,
-        headers: H(token),
-        payload: { partnerKind: 'state', partnerRef: STATE_REF },
+      const res = await request(app).post(`/api/v2/budget-plans/${planId}/budgets`, {
+        token,
+        json: { partnerKind: 'state', partnerRef: STATE_REF },
       });
-      assert.equal(res.statusCode, 201, res.body);
+      assert.equal(res.status, 201, res.text);
       assert.equal((res.json() as { valueInCents: number }).valueInCents, 0);
     } finally {
       await teardown();
@@ -247,12 +233,10 @@ describe('total derivado — CA7: insights usam o Planejado derivado', () => {
       await launchIpca(app, token, budgetId, 1);
       await launchIpca(app, token, budgetId, 2);
 
-      const res = await app.inject({
-        method: 'GET',
-        url: `/api/v2/budget-plans/${planId}/insights`,
-        headers: H(token),
+      const res = await request(app).get(`/api/v2/budget-plans/${planId}/insights`, {
+        token,
       });
-      assert.equal(res.statusCode, 200, res.body);
+      assert.equal(res.status, 200, res.text);
       const body = res.json() as { current: { totalInCents: number } };
       assert.equal(body.current.totalInCents, IPCA_ONE * 2, 'Planejado = soma dos lançamentos');
     } finally {
@@ -263,30 +247,24 @@ describe('total derivado — CA7: insights usam o Planejado derivado', () => {
 
 describe('total derivado — lifecycle-create devolve o total do filho clonado (#458, W2)', () => {
   const seedTreeSub = async (app: App, token: string, planId: string): Promise<string> => {
-    const cc = await app.inject({
-      method: 'POST',
-      url: `/api/v2/budget-plans/${planId}/cost-structure/cost-centers`,
-      headers: H(token),
-      payload: { name: 'Operacional', direction: 'A PAGAR' },
-    });
-    assert.equal(cc.statusCode, 201, cc.body);
+    const cc = await request(app).post(
+      `/api/v2/budget-plans/${planId}/cost-structure/cost-centers`,
+      { token, json: { name: 'Operacional', direction: 'A PAGAR' } },
+    );
+    assert.equal(cc.status, 201, cc.text);
     const ccId = (cc.json() as { costCenters: { id: string }[] }).costCenters[0]!.id;
-    const cat = await app.inject({
-      method: 'POST',
-      url: `/api/v2/budget-plans/${planId}/cost-structure/categories`,
-      headers: H(token),
-      payload: { costCenterId: ccId, name: 'Pessoal' },
-    });
-    assert.equal(cat.statusCode, 201, cat.body);
+    const cat = await request(app).post(
+      `/api/v2/budget-plans/${planId}/cost-structure/categories`,
+      { token, json: { costCenterId: ccId, name: 'Pessoal' } },
+    );
+    assert.equal(cat.status, 201, cat.text);
     const catId = (cat.json() as { costCenters: { categories: { id: string }[] }[] })
       .costCenters[0]!.categories[0]!.id;
-    const sub = await app.inject({
-      method: 'POST',
-      url: `/api/v2/budget-plans/${planId}/cost-structure/subcategories`,
-      headers: H(token),
-      payload: { categoryId: catId, name: 'Salários', launchType: 'IPCA' },
-    });
-    assert.equal(sub.statusCode, 201, sub.body);
+    const sub = await request(app).post(
+      `/api/v2/budget-plans/${planId}/cost-structure/subcategories`,
+      { token, json: { categoryId: catId, name: 'Salários', launchType: 'IPCA' } },
+    );
+    assert.equal(sub.status, 201, sub.text);
     return (
       sub.json() as {
         costCenters: { categories: { subcategories: { id: string }[] }[] }[];
@@ -295,11 +273,9 @@ describe('total derivado — lifecycle-create devolve o total do filho clonado (
   };
 
   const launchOn = (app: App, token: string, budgetId: string, subId: string, month: number) =>
-    app.inject({
-      method: 'POST',
-      url: '/api/v2/budget-plans/budget-results/ipca',
-      headers: H(token),
-      payload: {
+    request(app).post('/api/v2/budget-plans/budget-results/ipca', {
+      token,
+      json: {
         budgetId,
         subcategoryId: subId,
         month,
@@ -309,7 +285,7 @@ describe('total derivado — lifecycle-create devolve o total do filho clonado (
     });
 
   const approve = (app: App, token: string, id: string) =>
-    app.inject({ method: 'POST', url: `/api/v2/budget-plans/${id}/approve`, headers: H(token) });
+    request(app).post(`/api/v2/budget-plans/${id}/approve`, { token });
 
   it('calibração: a response 201 mostra o total dos lançamentos clonados, não 0', async () => {
     const { app, teardown } = await makeApp();
@@ -318,16 +294,14 @@ describe('total derivado — lifecycle-create devolve o total do filho clonado (
       const planId = await createPlan(app, token);
       const budgetId = await addBudget(app, token, planId);
       const subId = await seedTreeSub(app, token, planId);
-      assert.equal((await launchOn(app, token, budgetId, subId, 1)).statusCode, 201);
-      assert.equal((await launchOn(app, token, budgetId, subId, 2)).statusCode, 201);
-      assert.equal((await approve(app, token, planId)).statusCode, 200);
+      assert.equal((await launchOn(app, token, budgetId, subId, 1)).status, 201);
+      assert.equal((await launchOn(app, token, budgetId, subId, 2)).status, 201);
+      assert.equal((await approve(app, token, planId)).status, 200);
 
-      const cal = await app.inject({
-        method: 'POST',
-        url: `/api/v2/budget-plans/${planId}/start-calibration`,
-        headers: H(token),
+      const cal = await request(app).post(`/api/v2/budget-plans/${planId}/start-calibration`, {
+        token,
       });
-      assert.equal(cal.statusCode, 201, cal.body);
+      assert.equal(cal.status, 201, cal.text);
       const child = cal.json() as { id: string; totalInCents: number };
       assert.equal(child.totalInCents, IPCA_ONE * 2, 'a 201 já traz o total clonado, não 0');
 
@@ -345,15 +319,13 @@ describe('total derivado — lifecycle-create devolve o total do filho clonado (
       const planId = await createPlan(app, token);
       const budgetId = await addBudget(app, token, planId);
       const subId = await seedTreeSub(app, token, planId);
-      assert.equal((await launchOn(app, token, budgetId, subId, 1)).statusCode, 201);
+      assert.equal((await launchOn(app, token, budgetId, subId, 1)).status, 201);
 
-      const sc = await app.inject({
-        method: 'POST',
-        url: `/api/v2/budget-plans/${planId}/scenery`,
-        headers: H(token),
-        payload: { name: 'Otimista' },
+      const sc = await request(app).post(`/api/v2/budget-plans/${planId}/scenery`, {
+        token,
+        json: { name: 'Otimista' },
       });
-      assert.equal(sc.statusCode, 201, sc.body);
+      assert.equal(sc.status, 201, sc.text);
       const child = sc.json() as { id: string; totalInCents: number };
       assert.equal(child.totalInCents, IPCA_ONE, 'a 201 já traz o total clonado, não 0');
       const detail = await getDetail(app, token, child.id);
@@ -374,19 +346,15 @@ describe('total derivado — CA4: consolidado usa a mesma fonte', () => {
       await launchIpca(app, token, budgetId, 1);
       await launchIpca(app, token, budgetId, 2);
 
-      const approve = await app.inject({
-        method: 'POST',
-        url: `/api/v2/budget-plans/${planId}/approve`,
-        headers: H(token),
+      const approve = await request(app).post(`/api/v2/budget-plans/${planId}/approve`, {
+        token,
       });
-      assert.equal(approve.statusCode, 200, approve.body);
+      assert.equal(approve.status, 200, approve.text);
 
-      const res = await app.inject({
-        method: 'GET',
-        url: `/api/v2/budget-plans/consolidated-result?year=2026`,
-        headers: H(token),
+      const res = await request(app).get(`/api/v2/budget-plans/consolidated-result?year=2026`, {
+        token,
       });
-      assert.equal(res.statusCode, 200, res.body);
+      assert.equal(res.status, 200, res.text);
       const body = res.json() as {
         totalCents: number;
         plans: { id: string; totalCents: number }[];
@@ -447,11 +415,9 @@ const launchLogistics = async (
   month: number,
   l: Logistics,
 ): Promise<number> => {
-  const res = await app.inject({
-    method: 'POST',
-    url: '/api/v2/budget-plans/budget-results/logistics-expenses',
-    headers: H(token),
-    payload: {
+  const res = await request(app).post('/api/v2/budget-plans/budget-results/logistics-expenses', {
+    token,
+    json: {
       budgetId,
       subcategoryId: subId,
       month,
@@ -468,7 +434,7 @@ const launchLogistics = async (
       carAndFuelInCents: l.car ?? 0,
     },
   });
-  assert.equal(res.statusCode, 201, res.body);
+  assert.equal(res.status, 201, res.text);
   return (res.json() as { valueInCents: number }).valueInCents;
 };
 
@@ -497,30 +463,24 @@ const seedTree = async (
   planId: string,
   launchType: 'IPCA' | 'DESPESAS_LOGISTICAS',
 ): Promise<string> => {
-  const cc = await app.inject({
-    method: 'POST',
-    url: `/api/v2/budget-plans/${planId}/cost-structure/cost-centers`,
-    headers: H(token),
-    payload: { name: 'Operacional', direction: 'A PAGAR' },
+  const cc = await request(app).post(`/api/v2/budget-plans/${planId}/cost-structure/cost-centers`, {
+    token,
+    json: { name: 'Operacional', direction: 'A PAGAR' },
   });
-  assert.equal(cc.statusCode, 201, cc.body);
+  assert.equal(cc.status, 201, cc.text);
   const ccId = (cc.json() as { costCenters: { id: string }[] }).costCenters[0]!.id;
-  const cat = await app.inject({
-    method: 'POST',
-    url: `/api/v2/budget-plans/${planId}/cost-structure/categories`,
-    headers: H(token),
-    payload: { costCenterId: ccId, name: 'Pessoal' },
+  const cat = await request(app).post(`/api/v2/budget-plans/${planId}/cost-structure/categories`, {
+    token,
+    json: { costCenterId: ccId, name: 'Pessoal' },
   });
-  assert.equal(cat.statusCode, 201, cat.body);
+  assert.equal(cat.status, 201, cat.text);
   const catId = (cat.json() as { costCenters: { categories: { id: string }[] }[] }).costCenters[0]!
     .categories[0]!.id;
-  const sub = await app.inject({
-    method: 'POST',
-    url: `/api/v2/budget-plans/${planId}/cost-structure/subcategories`,
-    headers: H(token),
-    payload: { categoryId: catId, name: 'Viagens', launchType },
-  });
-  assert.equal(sub.statusCode, 201, sub.body);
+  const sub = await request(app).post(
+    `/api/v2/budget-plans/${planId}/cost-structure/subcategories`,
+    { token, json: { categoryId: catId, name: 'Viagens', launchType } },
+  );
+  assert.equal(sub.status, 201, sub.text);
   return (
     sub.json() as {
       costCenters: { categories: { subcategories: { id: string }[] }[] }[];
@@ -538,11 +498,9 @@ const seedRealistic = async (app: App, token: string) => {
     [b1, 2],
     [b2, 1],
   ] as const) {
-    const res = await app.inject({
-      method: 'POST',
-      url: '/api/v2/budget-plans/budget-results/ipca',
-      headers: H(token),
-      payload: {
+    const res = await request(app).post('/api/v2/budget-plans/budget-results/ipca', {
+      token,
+      json: {
         budgetId,
         subcategoryId: subId,
         month,
@@ -550,19 +508,16 @@ const seedRealistic = async (app: App, token: string) => {
         ipca: IPCA_PCT,
       },
     });
-    assert.equal(res.statusCode, 201, res.body);
+    assert.equal(res.status, 201, res.text);
   }
   const known = { [planId]: '<plan>', [b1]: '<b1>', [b2]: '<b2>', [PROGRAM_ETI]: '<program>' };
   return { planId, b1, b2, subId, known };
 };
 
 const call = (app: App, token: string, method: 'GET' | 'POST', url: string, payload?: object) =>
-  app.inject({
-    method,
-    url: `/api/v2${url}`,
-    headers: H(token),
-    ...(payload === undefined ? {} : { payload }),
-  });
+  method === 'GET'
+    ? request(app).get(`/api/v2${url}`, { token })
+    : request(app).post(`/api/v2${url}`, { token, json: payload });
 
 describe('totais derivados — resposta realista fixada (regressão do guarda de overflow)', () => {
   it('GET /budget-plans', async () => {
@@ -571,7 +526,7 @@ describe('totais derivados — resposta realista fixada (regressão do guarda de
       const token = await login(app);
       const { known } = await seedRealistic(app, token);
       const res = await call(app, token, 'GET', '/budget-plans');
-      assert.equal(res.statusCode, 200, res.body);
+      assert.equal(res.status, 200, res.text);
       assert.deepEqual(normalize(res.json(), known), {
         items: [
           {
@@ -603,7 +558,7 @@ describe('totais derivados — resposta realista fixada (regressão do guarda de
       const token = await login(app);
       const { planId, known } = await seedRealistic(app, token);
       const res = await call(app, token, 'GET', `/budget-plans/${planId}`);
-      assert.equal(res.statusCode, 200, res.body);
+      assert.equal(res.status, 200, res.text);
       assert.deepEqual(normalize(res.json(), known), {
         id: '<plan>',
         year: 2026,
@@ -631,7 +586,7 @@ describe('totais derivados — resposta realista fixada (regressão do guarda de
       const token = await login(app);
       const { planId, known } = await seedRealistic(app, token);
       const res = await call(app, token, 'GET', `/budget-plans/${planId}/insights`);
-      assert.equal(res.statusCode, 200, res.body);
+      assert.equal(res.status, 200, res.text);
       assert.deepEqual(normalize(res.json(), known), {
         current: { year: 2026, totalInCents: 313500, realizedInCents: 0 },
         previousYears: [],
@@ -650,7 +605,7 @@ describe('totais derivados — resposta realista fixada (regressão do guarda de
       const sc = await call(app, token, 'POST', `/budget-plans/${planId}/scenery`, {
         name: 'Otimista',
       });
-      assert.equal(sc.statusCode, 201, sc.body);
+      assert.equal(sc.status, 201, sc.text);
       const childId = (sc.json() as { id: string }).id;
       const k = { ...known, [childId]: '<child>' };
       assert.deepEqual(normalize(sc.json(), k), {
@@ -664,7 +619,7 @@ describe('totais derivados — resposta realista fixada (regressão do guarda de
         totalInCents: 313500,
       });
       const children = await call(app, token, 'GET', `/budget-plans/${planId}/children`);
-      assert.equal(children.statusCode, 200, children.body);
+      assert.equal(children.status, 200, children.text);
       assert.deepEqual(normalize(children.json(), k), {
         items: [
           {
@@ -688,7 +643,7 @@ describe('totais derivados — resposta realista fixada (regressão do guarda de
       const token = await login(app);
       const { planId, known } = await seedRealistic(app, token);
       const approve = await call(app, token, 'POST', `/budget-plans/${planId}/approve`);
-      assert.equal(approve.statusCode, 200, approve.body);
+      assert.equal(approve.status, 200, approve.text);
       assert.deepEqual(normalize(approve.json(), known), {
         id: '<plan>',
         year: 2026,
@@ -700,7 +655,7 @@ describe('totais derivados — resposta realista fixada (regressão do guarda de
         totalInCents: 313500,
       });
       const cal = await call(app, token, 'POST', `/budget-plans/${planId}/start-calibration`);
-      assert.equal(cal.statusCode, 201, cal.body);
+      assert.equal(cal.status, 201, cal.text);
       const childId = (cal.json() as { id: string }).id;
       const k = { ...known, [childId]: '<child>' };
       assert.deepEqual(normalize(cal.json(), k), {
@@ -714,7 +669,7 @@ describe('totais derivados — resposta realista fixada (regressão do guarda de
         totalInCents: 313500,
       });
       const cons = await call(app, token, 'GET', '/budget-plans/consolidated-result?year=2026');
-      assert.equal(cons.statusCode, 200, cons.body);
+      assert.equal(cons.status, 200, cons.text);
       assert.deepEqual(normalize(cons.json(), k), {
         year: 2026,
         totalCents: 313500,
@@ -747,13 +702,11 @@ const CONSOLIDATED_OVERFLOW = {
   message: 'A soma dos planos consolidados excede o limite monetário permitido.',
 } as const;
 
-type InjectResponse = Awaited<ReturnType<App['inject']>>;
-
 const assertOverflow = (
-  res: InjectResponse,
+  res: HttpTestResponse,
   expected: Readonly<{ code: string; message: string }>,
 ): void => {
-  assert.equal(res.statusCode, 422, res.body);
+  assert.equal(res.status, 422, res.text);
   const body = res.json() as { error: { code: string; message: string; requestId: unknown } };
   assert.equal(body.error.code, expected.code);
   assert.equal(body.error.message, expected.message);
@@ -762,7 +715,7 @@ const assertOverflow = (
 
 const statusOf = async (app: App, token: string, planId: string): Promise<string> => {
   const res = await call(app, token, 'GET', `/budget-plans/${planId}`);
-  assert.equal(res.statusCode, 200, res.body);
+  assert.equal(res.status, 200, res.text);
   return (res.json() as { status: string }).status;
 };
 
@@ -782,17 +735,14 @@ describe('totais derivados — overflow vira 422, nunca 500', () => {
       const planId = await createPlan(app, token);
       const budgetId = await addBudget(app, token, planId);
       const approved = await call(app, token, 'POST', `/budget-plans/${planId}/approve`);
-      assert.equal(approved.statusCode, 200, approved.body);
+      assert.equal(approved.status, 200, approved.text);
       await launchLogistics(app, token, budgetId, SUB_LOG, 1, FIVE_E15);
       await launchLogistics(app, token, budgetId, SUB_LOG, 2, FIVE_E15);
 
       const other = await createPlan(app, token, 2027, PROGRAM_PARC);
       const otherBudget = await addBudget(app, token, other);
       await launchLogistics(app, token, otherBudget, SUB_LOG, 1, { airfare: 700 });
-      assert.equal(
-        (await call(app, token, 'POST', `/budget-plans/${other}/approve`)).statusCode,
-        200,
-      );
+      assert.equal((await call(app, token, 'POST', `/budget-plans/${other}/approve`)).status, 200);
 
       for (const url of [
         '/budget-plans',
@@ -804,7 +754,7 @@ describe('totais derivados — overflow vira 422, nunca 500', () => {
       }
 
       const list2027 = await call(app, token, 'GET', '/budget-plans?year=2027');
-      assert.equal(list2027.statusCode, 200, list2027.body);
+      assert.equal(list2027.status, 200, list2027.text);
       assert.deepEqual(
         (list2027.json() as { items: { id: string; totalInCents: number }[] }).items.map((i) => [
           i.id,
@@ -813,7 +763,7 @@ describe('totais derivados — overflow vira 422, nunca 500', () => {
         [[other, 700]],
       );
       const cons2027 = await call(app, token, 'GET', '/budget-plans/consolidated-result?year=2027');
-      assert.equal(cons2027.statusCode, 200, cons2027.body);
+      assert.equal(cons2027.status, 200, cons2027.text);
       assert.equal((cons2027.json() as { totalCents: number }).totalCents, 700);
     } finally {
       await teardown();
@@ -827,7 +777,7 @@ describe('totais derivados — overflow vira 422, nunca 500', () => {
       const planId = await createPlan(app, token);
       await addBudget(app, token, planId);
       const sc = await call(app, token, 'POST', `/budget-plans/${planId}/scenery`, { name: 'X' });
-      assert.equal(sc.statusCode, 201, sc.body);
+      assert.equal(sc.status, 201, sc.text);
       const childId = (sc.json() as { id: string }).id;
       const child = await call(app, token, 'GET', `/budget-plans/${childId}`);
       const childBudget = (child.json() as { budgets: { id: string }[] }).budgets[0]!.id;
@@ -897,7 +847,7 @@ describe('totais derivados — overflow vira 422, nunca 500', () => {
       );
 
       const children = await call(app, token, 'GET', `/budget-plans/${planId}/children`);
-      assert.equal(children.statusCode, 200, children.body);
+      assert.equal(children.status, 200, children.text);
       assert.deepEqual(children.json(), { items: [] });
     } finally {
       await teardown();
@@ -911,10 +861,7 @@ describe('totais derivados — overflow vira 422, nunca 500', () => {
       const planId = await createPlan(app, token);
       const budgetId = await addBudget(app, token, planId);
       const subId = await seedTree(app, token, planId, 'DESPESAS_LOGISTICAS');
-      assert.equal(
-        (await call(app, token, 'POST', `/budget-plans/${planId}/approve`)).statusCode,
-        200,
-      );
+      assert.equal((await call(app, token, 'POST', `/budget-plans/${planId}/approve`)).status, 200);
       await launchLogistics(app, token, budgetId, subId, 1, FIVE_E15);
       await launchLogistics(app, token, budgetId, subId, 2, FIVE_E15);
 
@@ -924,7 +871,7 @@ describe('totais derivados — overflow vira 422, nunca 500', () => {
       );
 
       const children = await call(app, token, 'GET', `/budget-plans/${planId}/children`);
-      assert.equal(children.statusCode, 200, children.body);
+      assert.equal(children.status, 200, children.text);
       assert.deepEqual(children.json(), { items: [] });
     } finally {
       await teardown();
@@ -946,7 +893,7 @@ describe('totais derivados — overflow vira 422, nunca 500', () => {
   };
   const assertNoChildren = async (app: App, token: string, planId: string) => {
     const children = await call(app, token, 'GET', `/budget-plans/${planId}/children`);
-    assert.equal(children.statusCode, 200, children.body);
+    assert.equal(children.status, 200, children.text);
     assert.deepEqual(children.json(), { items: [] });
   };
 
@@ -974,10 +921,7 @@ describe('totais derivados — overflow vira 422, nunca 500', () => {
       const token = await login(app);
       const planId = await createPlan(app, token);
       const seeded = await seedTwoBudgets(app, token, planId);
-      assert.equal(
-        (await call(app, token, 'POST', `/budget-plans/${planId}/approve`)).statusCode,
-        200,
-      );
+      assert.equal((await call(app, token, 'POST', `/budget-plans/${planId}/approve`)).status, 200);
       await launchFiveE15InEach(app, token, seeded);
 
       assertOverflow(
@@ -998,7 +942,7 @@ describe('totais derivados — overflow vira 422, nunca 500', () => {
       const sourceId = await createPlan(app, token, 2025);
       const seeded = await seedTwoBudgets(app, token, sourceId);
       assert.equal(
-        (await call(app, token, 'POST', `/budget-plans/${sourceId}/approve`)).statusCode,
+        (await call(app, token, 'POST', `/budget-plans/${sourceId}/approve`)).status,
         200,
       );
       await launchFiveE15InEach(app, token, seeded);
@@ -1013,7 +957,7 @@ describe('totais derivados — overflow vira 422, nunca 500', () => {
       );
 
       const list2026 = await call(app, token, 'GET', '/budget-plans?year=2026');
-      assert.equal(list2026.statusCode, 200, list2026.body);
+      assert.equal(list2026.status, 200, list2026.text);
       assert.deepEqual((list2026.json() as { items: unknown[] }).items, []);
     } finally {
       await teardown();
@@ -1051,7 +995,7 @@ describe('totais derivados — overflow vira 422, nunca 500', () => {
         const budgetId = await addBudget(app, token, planId);
         await launchLogistics(app, token, budgetId, SUB_LOG, 1, FIVE_E15);
         const ap = await call(app, token, 'POST', `/budget-plans/${planId}/approve`);
-        assert.equal(ap.statusCode, 200, ap.body);
+        assert.equal(ap.status, 200, ap.text);
       }
 
       assertOverflow(
@@ -1065,7 +1009,7 @@ describe('totais derivados — overflow vira 422, nunca 500', () => {
         'GET',
         `/budget-plans/consolidated-result?year=2026&programRef=${PROGRAM_PARC}`,
       );
-      assert.equal(filtered.statusCode, 200, filtered.body);
+      assert.equal(filtered.status, 200, filtered.text);
       assert.equal((filtered.json() as { totalCents: number }).totalCents, 5e15);
     } finally {
       await teardown();
@@ -1098,7 +1042,7 @@ describe('totais derivados — vizinhança de MAX_SAFE_INTEGER', () => {
       await seedMaxMinus(app, token, budgetId, SUB_LOG, 0);
 
       const detail = await call(app, token, 'GET', `/budget-plans/${planId}`);
-      assert.equal(detail.statusCode, 200, detail.body);
+      assert.equal(detail.status, 200, detail.text);
       const body = detail.json() as { totalInCents: number; budgets: { valueInCents: number }[] };
       assert.equal(body.totalInCents, MAX);
       assert.equal(body.budgets[0]!.valueInCents, MAX);
@@ -1121,7 +1065,7 @@ describe('totais derivados — vizinhança de MAX_SAFE_INTEGER', () => {
       await launchLogistics(app, token, b2, SUB_LOG, 1, { airfare: 1 });
 
       const detail = await call(app, token, 'GET', `/budget-plans/${planId}`);
-      assert.equal(detail.statusCode, 200, detail.body);
+      assert.equal(detail.status, 200, detail.text);
       const body = detail.json() as { totalInCents: number; budgets: { valueInCents: number }[] };
       assert.equal(body.totalInCents, MAX);
       assert.deepEqual(
@@ -1129,13 +1073,13 @@ describe('totais derivados — vizinhança de MAX_SAFE_INTEGER', () => {
         [MAX - 1, 1],
       );
       const list = await call(app, token, 'GET', '/budget-plans');
-      assert.equal(list.statusCode, 200, list.body);
+      assert.equal(list.status, 200, list.text);
       assert.equal(
         (list.json() as { items: { totalInCents: number }[] }).items[0]!.totalInCents,
         MAX,
       );
       const insights = await call(app, token, 'GET', `/budget-plans/${planId}/insights`);
-      assert.equal(insights.statusCode, 200, insights.body);
+      assert.equal(insights.status, 200, insights.text);
       assert.equal(
         (insights.json() as { current: { totalInCents: number } }).current.totalInCents,
         MAX,
@@ -1160,11 +1104,11 @@ describe('totais derivados — vizinhança de MAX_SAFE_INTEGER', () => {
       await launchLogistics(app, token, parcBudget, SUB_LOG, 1, { airfare: 1 });
       for (const id of [eti, parc]) {
         const ap = await call(app, token, 'POST', `/budget-plans/${id}/approve`);
-        assert.equal(ap.statusCode, 200, ap.body);
+        assert.equal(ap.status, 200, ap.text);
       }
 
       const cons = await call(app, token, 'GET', '/budget-plans/consolidated-result?year=2026');
-      assert.equal(cons.statusCode, 200, cons.body);
+      assert.equal(cons.status, 200, cons.text);
       assert.equal((cons.json() as { totalCents: number }).totalCents, MAX);
 
       await launchLogistics(app, token, parcBudget, SUB_LOG, 1, { airfare: 2 });

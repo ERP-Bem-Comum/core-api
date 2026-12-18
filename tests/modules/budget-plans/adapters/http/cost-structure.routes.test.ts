@@ -13,6 +13,7 @@ import {
 } from '#src/modules/budget-plans/public-api/http.ts';
 import { BUDGET_PLAN_PERMISSION } from '#src/modules/budget-plans/public-api/permissions.ts';
 
+import { request } from '#tests/support/http-client.ts';
 const STRONG = 'Str0ng-Passphrase-2026!';
 const WRITER_EMAIL = 'cost.writer@example.com';
 const NOPERM_EMAIL = 'cost.semperm@example.com';
@@ -68,31 +69,21 @@ const makeApp = async () => {
 type App = Awaited<ReturnType<typeof buildApp>>;
 
 const login = async (app: App, email: string): Promise<string> => {
-  const res = await app.inject({
-    method: 'POST',
-    url: '/api/v2/auth/login',
-    payload: { email, password: STRONG },
-  });
+  const res = await request(app).post('/api/v2/auth/login', { json: { email, password: STRONG } });
   return (res.json() as { accessToken: string }).accessToken;
 };
 
 const registerAndLogin = async (app: App, email: string): Promise<string> => {
-  await app.inject({
-    method: 'POST',
-    url: '/api/v2/auth/register',
-    payload: { email, password: STRONG },
-  });
+  await request(app).post('/api/v2/auth/register', { json: { email, password: STRONG } });
   return login(app, email);
 };
 
 const createPlan = async (app: App, token: string): Promise<string> => {
-  const res = await app.inject({
-    method: 'POST',
-    url: '/api/v2/budget-plans',
-    headers: { authorization: `Bearer ${token}` },
-    payload: { year: 2026, programRef: PROGRAM_ETI_REF },
+  const res = await request(app).post('/api/v2/budget-plans', {
+    token,
+    json: { year: 2026, programRef: PROGRAM_ETI_REF },
   });
-  assert.equal(res.statusCode, 201, `criar plano falhou: ${res.body}`);
+  assert.equal(res.status, 201, `criar plano falhou: ${res.text}`);
   return (res.json() as { id: string }).id;
 };
 
@@ -102,20 +93,16 @@ const url = (planId: string, suffix = ''): string =>
 describe('GET /budget-plans/:id/cost-structure', () => {
   it('sem Authorization -> 401', async () => {
     const { app, teardown } = await makeApp();
-    const res = await app.inject({ method: 'GET', url: url(APROVADO_PLAN_ID) });
-    assert.equal(res.statusCode, 401);
+    const res = await request(app).get(url(APROVADO_PLAN_ID));
+    assert.equal(res.status, 401);
     await teardown();
   });
 
   it('sem budget-plan:read -> 403', async () => {
     const { app, teardown } = await makeApp();
     const token = await registerAndLogin(app, NOPERM_EMAIL);
-    const res = await app.inject({
-      method: 'GET',
-      url: url(APROVADO_PLAN_ID),
-      headers: { authorization: `Bearer ${token}` },
-    });
-    assert.equal(res.statusCode, 403);
+    const res = await request(app).get(url(APROVADO_PLAN_ID), { token });
+    assert.equal(res.status, 403);
     await teardown();
   });
 
@@ -123,12 +110,8 @@ describe('GET /budget-plans/:id/cost-structure', () => {
     const { app, teardown } = await makeApp();
     const token = await login(app, WRITER_EMAIL);
     const planId = await createPlan(app, token);
-    const res = await app.inject({
-      method: 'GET',
-      url: url(planId),
-      headers: { authorization: `Bearer ${token}` },
-    });
-    assert.equal(res.statusCode, 200);
+    const res = await request(app).get(url(planId), { token });
+    assert.equal(res.status, 200);
     const body = res.json() as { budgetPlanId: string; costCenters: unknown[] };
     assert.equal(body.budgetPlanId, planId);
     assert.deepEqual(body.costCenters, []);
@@ -138,12 +121,8 @@ describe('GET /budget-plans/:id/cost-structure', () => {
   it('id inexistente -> 404', async () => {
     const { app, teardown } = await makeApp();
     const token = await login(app, WRITER_EMAIL);
-    const res = await app.inject({
-      method: 'GET',
-      url: url('00000000-0000-4000-8000-000000000000'),
-      headers: { authorization: `Bearer ${token}` },
-    });
-    assert.equal(res.statusCode, 404);
+    const res = await request(app).get(url('00000000-0000-4000-8000-000000000000'), { token });
+    assert.equal(res.status, 404);
     await teardown();
   });
 });
@@ -155,13 +134,11 @@ describe('POST cost-structure — CA2 (add 3 níveis)', () => {
     const planId = await createPlan(app, token);
     const auth = { authorization: `Bearer ${token}` };
 
-    const ccRes = await app.inject({
-      method: 'POST',
-      url: url(planId, '/cost-centers'),
+    const ccRes = await request(app).post(url(planId, '/cost-centers'), {
       headers: auth,
-      payload: { name: 'Pessoal', direction: 'A PAGAR' },
+      json: { name: 'Pessoal', direction: 'A PAGAR' },
     });
-    assert.equal(ccRes.statusCode, 201);
+    assert.equal(ccRes.status, 201);
     const ccBody = ccRes.json() as {
       costCenters: { id: string; name: string; direction: string }[];
     };
@@ -170,26 +147,22 @@ describe('POST cost-structure — CA2 (add 3 níveis)', () => {
     const costCenterId = ccBody.costCenters[0]?.id;
     assert.ok(costCenterId);
 
-    const catRes = await app.inject({
-      method: 'POST',
-      url: url(planId, '/categories'),
+    const catRes = await request(app).post(url(planId, '/categories'), {
       headers: auth,
-      payload: { costCenterId, name: 'Salários' },
+      json: { costCenterId, name: 'Salários' },
     });
-    assert.equal(catRes.statusCode, 201);
+    assert.equal(catRes.status, 201);
     const catBody = catRes.json() as {
       costCenters: { categories: { id: string; name: string }[] }[];
     };
     const categoryId = catBody.costCenters[0]?.categories[0]?.id;
     assert.ok(categoryId);
 
-    const subRes = await app.inject({
-      method: 'POST',
-      url: url(planId, '/subcategories'),
+    const subRes = await request(app).post(url(planId, '/subcategories'), {
       headers: auth,
-      payload: { categoryId, name: 'CLT', launchType: 'IPCA' },
+      json: { categoryId, name: 'CLT', launchType: 'IPCA' },
     });
-    assert.equal(subRes.statusCode, 201);
+    assert.equal(subRes.status, 201);
     const subBody = subRes.json() as {
       costCenters: { categories: { subcategories: { name: string; launchType: string }[] }[] }[];
     };
@@ -203,50 +176,42 @@ describe('POST cost-structure — CA2 (add 3 níveis)', () => {
     const { app, teardown } = await makeApp();
     const token = await login(app, WRITER_EMAIL);
     const planId = await createPlan(app, token);
-    const res = await app.inject({
-      method: 'POST',
-      url: url(planId, '/categories'),
-      headers: { authorization: `Bearer ${token}` },
-      payload: { costCenterId: UUID_ORFAO, name: 'Salários' },
+    const res = await request(app).post(url(planId, '/categories'), {
+      token,
+      json: { costCenterId: UUID_ORFAO, name: 'Salários' },
     });
-    assert.equal(res.statusCode, 400);
+    assert.equal(res.status, 400);
     await teardown();
   });
 
   it('CA3: cost-center em plano APROVADO -> 409', async () => {
     const { app, teardown } = await makeApp();
     const token = await login(app, WRITER_EMAIL);
-    const res = await app.inject({
-      method: 'POST',
-      url: url(APROVADO_PLAN_ID, '/cost-centers'),
-      headers: { authorization: `Bearer ${token}` },
-      payload: { name: 'Pessoal', direction: 'A PAGAR' },
+    const res = await request(app).post(url(APROVADO_PLAN_ID, '/cost-centers'), {
+      token,
+      json: { name: 'Pessoal', direction: 'A PAGAR' },
     });
-    assert.equal(res.statusCode, 409);
+    assert.equal(res.status, 409);
     await teardown();
   });
 
   it('sem Authorization -> 401', async () => {
     const { app, teardown } = await makeApp();
-    const res = await app.inject({
-      method: 'POST',
-      url: url(APROVADO_PLAN_ID, '/cost-centers'),
-      payload: { name: 'Pessoal', direction: 'A PAGAR' },
+    const res = await request(app).post(url(APROVADO_PLAN_ID, '/cost-centers'), {
+      json: { name: 'Pessoal', direction: 'A PAGAR' },
     });
-    assert.equal(res.statusCode, 401);
+    assert.equal(res.status, 401);
     await teardown();
   });
 
   it('sem budget-plan:write -> 403', async () => {
     const { app, teardown } = await makeApp();
     const token = await registerAndLogin(app, NOPERM_EMAIL);
-    const res = await app.inject({
-      method: 'POST',
-      url: url(APROVADO_PLAN_ID, '/cost-centers'),
-      headers: { authorization: `Bearer ${token}` },
-      payload: { name: 'Pessoal', direction: 'A PAGAR' },
+    const res = await request(app).post(url(APROVADO_PLAN_ID, '/cost-centers'), {
+      token,
+      json: { name: 'Pessoal', direction: 'A PAGAR' },
     });
-    assert.equal(res.statusCode, 403);
+    assert.equal(res.status, 403);
     await teardown();
   });
 
@@ -254,13 +219,11 @@ describe('POST cost-structure — CA2 (add 3 níveis)', () => {
     const { app, teardown } = await makeApp();
     const token = await login(app, WRITER_EMAIL);
     const planId = await createPlan(app, token);
-    const res = await app.inject({
-      method: 'POST',
-      url: url(planId, '/cost-centers'),
-      headers: { authorization: `Bearer ${token}` },
-      payload: { name: 'x'.repeat(256), direction: 'A PAGAR' },
+    const res = await request(app).post(url(planId, '/cost-centers'), {
+      token,
+      json: { name: 'x'.repeat(256), direction: 'A PAGAR' },
     });
-    assert.equal(res.statusCode, 400);
+    assert.equal(res.status, 400);
     await teardown();
   });
 
@@ -268,16 +231,11 @@ describe('POST cost-structure — CA2 (add 3 níveis)', () => {
     const { app, teardown } = await makeApp();
     const token = await login(app, WRITER_EMAIL);
     const planId = await createPlan(app, token);
-    const res = await app.inject({
-      method: 'POST',
-      url: url(planId, '/cost-centers'),
-      headers: { authorization: `Bearer ${token}` },
-      payload: { name: 'Pessoal' },
+    const res = await request(app).post(url(planId, '/cost-centers'), {
+      token,
+      json: { name: 'Pessoal' },
     });
-    assert.ok(
-      res.statusCode === 400 || res.statusCode === 422,
-      `esperava 400/422, veio ${res.statusCode}`,
-    );
+    assert.ok(res.status === 400 || res.status === 422, `esperava 400/422, veio ${res.status}`);
     await teardown();
   });
 });

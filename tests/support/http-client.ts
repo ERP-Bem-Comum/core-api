@@ -21,7 +21,7 @@ export type HttpTestResponse = Readonly<{
   status: number;
   /** Cabeçalhos com o nome em minúsculas. */
   headers: Readonly<Record<string, string | undefined>>;
-  /** Corpo decodificado como UTF-8. */
+  /** Corpo decodificado como UTF-8, com o BOM preservado. */
   text: string;
   /** Corpo em bytes. */
   bytes: Uint8Array;
@@ -63,7 +63,7 @@ const headerRecord = (headers: Headers): Readonly<Record<string, string>> => {
 
 const readResponse = async (response: Response): Promise<HttpTestResponse> => {
   const bytes = new Uint8Array(await response.arrayBuffer());
-  const text = new TextDecoder().decode(bytes);
+  const text = new TextDecoder('utf-8', { ignoreBOM: true }).decode(bytes);
   return {
     status: response.status,
     headers: headerRecord(response.headers),

@@ -13,6 +13,7 @@ import {
 } from '#src/modules/budget-plans/public-api/http.ts';
 import { BUDGET_PLAN_PERMISSION } from '#src/modules/budget-plans/public-api/permissions.ts';
 
+import { request } from '#tests/support/http-client.ts';
 const STRONG = 'Str0ng-Passphrase-2026!';
 const WRITER_EMAIL = 'import.writer@example.com';
 const PROGRAM_ETI = '11111111-1111-4111-8111-111111111111';
@@ -55,50 +56,42 @@ const makeApp = async () => {
 };
 
 type App = Awaited<ReturnType<typeof buildApp>>;
-const H = (t: string) => ({ authorization: `Bearer ${t}` });
 
 const login = async (app: App): Promise<string> => {
-  const res = await app.inject({
-    method: 'POST',
-    url: '/api/v2/auth/login',
-    payload: { email: WRITER_EMAIL, password: STRONG },
+  const res = await request(app).post('/api/v2/auth/login', {
+    json: { email: WRITER_EMAIL, password: STRONG },
   });
   return (res.json() as { accessToken: string }).accessToken;
 };
 
 const post = (app: App, token: string, url: string, payload?: object) =>
-  app.inject({
-    method: 'POST',
-    url: `/api/v2/budget-plans${url}`,
-    headers: H(token),
-    ...(payload === undefined ? {} : { payload }),
-  });
+  request(app).post(`/api/v2/budget-plans${url}`, { token, json: payload });
 
 const idOf = (body: string): string => (JSON.parse(body) as { id: string }).id;
 
 const seed2025 = async (app: App, token: string, approve: boolean): Promise<string> => {
   const plan = await post(app, token, '', { year: 2025, programRef: PROGRAM_ETI });
-  assert.equal(plan.statusCode, 201, plan.body);
-  const planId = idOf(plan.body);
+  assert.equal(plan.status, 201, plan.text);
+  const planId = idOf(plan.text);
 
   const budget = await post(app, token, `/${planId}/budgets`, {
     partnerKind: 'state',
     partnerRef: 'CE',
   });
-  assert.equal(budget.statusCode, 201, budget.body);
-  const budgetId = idOf(budget.body);
+  assert.equal(budget.status, 201, budget.text);
+  const budgetId = idOf(budget.text);
 
   const cc = await post(app, token, `/${planId}/cost-structure/cost-centers`, {
     name: 'Operacional',
     direction: 'A PAGAR',
   });
-  assert.equal(cc.statusCode, 201, cc.body);
+  assert.equal(cc.status, 201, cc.text);
   const ccId = (cc.json() as { costCenters: { id: string }[] }).costCenters[0]!.id;
   const cat = await post(app, token, `/${planId}/cost-structure/categories`, {
     costCenterId: ccId,
     name: 'Pessoal',
   });
-  assert.equal(cat.statusCode, 201, cat.body);
+  assert.equal(cat.status, 201, cat.text);
   const catId = (cat.json() as { costCenters: { categories: { id: string }[] }[] }).costCenters[0]!
     .categories[0]!.id;
   const sub = await post(app, token, `/${planId}/cost-structure/subcategories`, {
@@ -106,7 +99,7 @@ const seed2025 = async (app: App, token: string, approve: boolean): Promise<stri
     name: 'Salários',
     launchType: 'IPCA',
   });
-  assert.equal(sub.statusCode, 201, sub.body);
+  assert.equal(sub.status, 201, sub.text);
   const subId = (
     sub.json() as { costCenters: { categories: { subcategories: { id: string }[] }[] }[] }
   ).costCenters[0]!.categories[0]!.subcategories[0]!.id;
@@ -119,11 +112,11 @@ const seed2025 = async (app: App, token: string, approve: boolean): Promise<stri
       baseValueInCents: BASE,
       ipca: 0,
     });
-    assert.equal(launched.statusCode, 201, launched.body);
+    assert.equal(launched.status, 201, launched.text);
   }
   if (approve) {
     const approved = await post(app, token, `/${planId}/approve`);
-    assert.equal(approved.statusCode, 200, approved.body);
+    assert.equal(approved.status, 200, approved.text);
   }
   return planId;
 };
@@ -140,7 +133,7 @@ describe('POST /budget-plans com importFromYear (#1092)', () => {
         programRef: PROGRAM_ETI,
         importFromYear: 2025,
       });
-      assert.equal(res.statusCode, 201, res.body);
+      assert.equal(res.status, 201, res.text);
       const created = res.json() as {
         id: string;
         year: number;
@@ -153,12 +146,10 @@ describe('POST /budget-plans com importFromYear (#1092)', () => {
       assert.equal(created.version, '1.0');
       assert.equal(created.totalInCents, BASE * 2);
 
-      const detail = await app.inject({
-        method: 'GET',
-        url: `/api/v2/budget-plans/${created.id}`,
-        headers: H(token),
+      const detail = await request(app).get(`/api/v2/budget-plans/${created.id}`, {
+        token,
       });
-      assert.equal(detail.statusCode, 200, detail.body);
+      assert.equal(detail.status, 200, detail.text);
       assert.equal((detail.json() as { totalInCents: number }).totalInCents, BASE * 2);
     } finally {
       await teardown();
@@ -176,7 +167,7 @@ describe('POST /budget-plans com importFromYear (#1092)', () => {
         programRef: PROGRAM_ETI,
         importFromYear: 2025,
       });
-      assert.equal(res.statusCode, 409, res.body);
+      assert.equal(res.status, 409, res.text);
       assert.equal(
         (res.json() as { error: { code: string } }).error.code,
         'budget-plan-import-source-not-approved',
@@ -195,7 +186,7 @@ describe('POST /budget-plans com importFromYear (#1092)', () => {
         programRef: PROGRAM_ETI,
         importFromYear: 2026,
       });
-      assert.equal(res.statusCode, 422, res.body);
+      assert.equal(res.status, 422, res.text);
       assert.equal(
         (res.json() as { error: { code: string } }).error.code,
         'budget-plan-import-same-year',
@@ -215,7 +206,7 @@ describe('POST /budget-plans com importFromYear (#1092)', () => {
           programRef: PROGRAM_ETI,
           importFromYear,
         });
-        assert.equal(res.statusCode, 400, `${String(importFromYear)}: ${res.body}`);
+        assert.equal(res.status, 400, `${String(importFromYear)}: ${res.text}`);
       }
     } finally {
       await teardown();
