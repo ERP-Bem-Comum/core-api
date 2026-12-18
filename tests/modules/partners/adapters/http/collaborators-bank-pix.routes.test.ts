@@ -16,6 +16,7 @@ import type { CollaboratorReadRecord } from '#src/modules/partners/application/p
 import * as Collaborator from '#src/modules/partners/domain/collaborator/collaborator.ts';
 import * as CollaboratorId from '#src/modules/partners/domain/collaborator/collaborator-id.ts';
 
+import { request } from '#tests/support/http-client.ts';
 const STRONG = 'Str0ng-Passphrase-2026!';
 const WRITER_EMAIL = 'rh.bank@example.com';
 const NOW = new Date('2026-01-10T08:00:00.000Z');
@@ -94,10 +95,8 @@ const makeApp = async (collaborators: readonly CollaboratorReadRecord[] = []) =>
 };
 
 const login = async (app: Awaited<ReturnType<typeof buildApp>>): Promise<string> => {
-  const res = await app.inject({
-    method: 'POST',
-    url: '/api/v2/auth/login',
-    payload: { email: WRITER_EMAIL, password: STRONG },
+  const res = await request(app).post('/api/v2/auth/login', {
+    json: { email: WRITER_EMAIL, password: STRONG },
   });
   return (res.json() as { accessToken: string }).accessToken;
 };
@@ -106,13 +105,8 @@ describe('COLLABORATORS — banco/PIX (US1)', () => {
   it('CA2: POST /collaborators com bankAccount+pixKey válidos → 201', async () => {
     const { app, teardown } = await makeApp();
     const token = await login(app);
-    const created = await app.inject({
-      method: 'POST',
-      url: '/api/v1/collaborators',
-      headers: { authorization: `Bearer ${token}` },
-      payload: BODY,
-    });
-    assert.equal(created.statusCode, 201);
+    const created = await request(app).post('/api/v1/collaborators', { token, json: BODY });
+    assert.equal(created.status, 201);
     await teardown();
   });
 
@@ -120,12 +114,8 @@ describe('COLLABORATORS — banco/PIX (US1)', () => {
     const { id, record } = seedWithBankPix();
     const { app, teardown } = await makeApp([record]);
     const token = await login(app);
-    const detail = await app.inject({
-      method: 'GET',
-      url: `/api/v1/collaborators/${id}`,
-      headers: { authorization: `Bearer ${token}` },
-    });
-    assert.equal(detail.statusCode, 200);
+    const detail = await request(app).get(`/api/v1/collaborators/${id}`, { token });
+    assert.equal(detail.status, 200);
     const body = detail.json() as { bankAccount: unknown; pixKey: unknown };
     assert.deepEqual(body.bankAccount, BANK);
     assert.deepEqual(body.pixKey, { ...PIX, needsCorrection: false });
@@ -135,13 +125,11 @@ describe('COLLABORATORS — banco/PIX (US1)', () => {
   it('CA3: agency fora do formato (4 díg + DV) → 422', async () => {
     const { app, teardown } = await makeApp();
     const token = await login(app);
-    const res = await app.inject({
-      method: 'POST',
-      url: '/api/v1/collaborators',
-      headers: { authorization: `Bearer ${token}` },
-      payload: { ...BODY, bankAccount: { ...BANK, agency: '12' } },
+    const res = await request(app).post('/api/v1/collaborators', {
+      token,
+      json: { ...BODY, bankAccount: { ...BANK, agency: '12' } },
     });
-    assert.equal(res.statusCode, 422);
+    assert.equal(res.status, 422);
     await teardown();
   });
 
@@ -149,13 +137,8 @@ describe('COLLABORATORS — banco/PIX (US1)', () => {
     const { app, teardown } = await makeApp();
     const token = await login(app);
     const { bankAccount: _b, pixKey: _p, ...noBank } = BODY;
-    const res = await app.inject({
-      method: 'POST',
-      url: '/api/v1/collaborators',
-      headers: { authorization: `Bearer ${token}` },
-      payload: noBank,
-    });
-    assert.equal(res.statusCode, 201);
+    const res = await request(app).post('/api/v1/collaborators', { token, json: noBank });
+    assert.equal(res.status, 201);
     await teardown();
   });
 });

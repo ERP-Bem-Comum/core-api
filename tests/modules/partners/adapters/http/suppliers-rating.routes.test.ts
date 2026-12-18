@@ -16,6 +16,7 @@ import * as SupplierId from '#src/modules/partners/domain/supplier/supplier-id.t
 import * as Supplier from '#src/modules/partners/domain/supplier/supplier.ts';
 import type { SupplierReadRecord } from '#src/modules/partners/application/ports/supplier-reader.ts';
 
+import { request } from '#tests/support/http-client.ts';
 const STRONG = 'Str0ng-Passphrase-2026!';
 const OPERATOR = 'compras@example.com';
 const NOW = new Date('2026-06-01T12:00:00.000Z');
@@ -85,10 +86,8 @@ const makeApp = async (records: readonly SupplierReadRecord[]) => {
 };
 
 const login = async (app: Awaited<ReturnType<typeof buildApp>>): Promise<string> => {
-  const res = await app.inject({
-    method: 'POST',
-    url: '/api/v2/auth/login',
-    payload: { email: OPERATOR, password: STRONG },
+  const res = await request(app).post('/api/v2/auth/login', {
+    json: { email: OPERATOR, password: STRONG },
   });
   return (res.json() as { accessToken: string }).accessToken;
 };
@@ -97,12 +96,8 @@ describe('SUPPLIERS-RATING — catálogo', () => {
   it('GET /suppliers/service-ratings → 200 com os 4 níveis', async () => {
     const { app, teardown } = await makeApp([]);
     const token = await login(app);
-    const res = await app.inject({
-      method: 'GET',
-      url: '/api/v1/suppliers/service-ratings',
-      headers: { authorization: `Bearer ${token}` },
-    });
-    assert.equal(res.statusCode, 200);
+    const res = await request(app).get('/api/v1/suppliers/service-ratings', { token });
+    assert.equal(res.status, 200);
     assert.deepEqual(res.json(), ['RUIM', 'REGULAR', 'BOM', 'OTIMO']);
     await teardown();
   });
@@ -113,12 +108,8 @@ describe('SUPPLIERS-RATING — detail', () => {
     const s = mkSupplier('BOM', 'Entrega pontual.');
     const { app, teardown } = await makeApp([record(s)]);
     const token = await login(app);
-    const res = await app.inject({
-      method: 'GET',
-      url: `/api/v1/suppliers/${String(s.id)}`,
-      headers: { authorization: `Bearer ${token}` },
-    });
-    assert.equal(res.statusCode, 200);
+    const res = await request(app).get(`/api/v1/suppliers/${String(s.id)}`, { token });
+    assert.equal(res.status, 200);
     const body = res.json() as Record<string, unknown>;
     assert.equal(body['serviceRating'], 'BOM');
     assert.equal(body['ratingComment'], 'Entrega pontual.');
@@ -129,12 +120,8 @@ describe('SUPPLIERS-RATING — detail', () => {
     const s = mkSupplier(null, null);
     const { app, teardown } = await makeApp([record(s)]);
     const token = await login(app);
-    const res = await app.inject({
-      method: 'GET',
-      url: `/api/v1/suppliers/${String(s.id)}`,
-      headers: { authorization: `Bearer ${token}` },
-    });
-    assert.equal(res.statusCode, 200);
+    const res = await request(app).get(`/api/v1/suppliers/${String(s.id)}`, { token });
+    assert.equal(res.status, 200);
     const body = res.json() as Record<string, unknown>;
     assert.equal(body['serviceRating'], null);
     assert.equal(body['ratingComment'], null);
@@ -146,11 +133,9 @@ describe('SUPPLIERS-RATING — POST validação', () => {
   it('POST /suppliers com serviceRating inválido → 422', async () => {
     const { app, teardown } = await makeApp([]);
     const token = await login(app);
-    const res = await app.inject({
-      method: 'POST',
-      url: '/api/v1/suppliers',
-      headers: { authorization: `Bearer ${token}` },
-      payload: {
+    const res = await request(app).post('/api/v1/suppliers', {
+      token,
+      json: {
         name: 'Novo',
         email: 'novo@x.com',
         document: '11222333000181',
@@ -163,7 +148,7 @@ describe('SUPPLIERS-RATING — POST validação', () => {
         ratingComment: null,
       },
     });
-    assert.equal(res.statusCode, 422);
+    assert.equal(res.status, 422);
     await teardown();
   });
 });

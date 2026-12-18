@@ -13,6 +13,7 @@ import {
 } from '#src/modules/partners/public-api/http.ts';
 import { COLLABORATOR_PERMISSION } from '#src/modules/partners/public-api/permissions.ts';
 
+import { request } from '#tests/support/http-client.ts';
 const STRONG = 'Str0ng-Passphrase-2026!';
 const WRITER_EMAIL = 'rh.import@example.com';
 const NOPERM_EMAIL = 'sem.permissao.import@example.com';
@@ -57,11 +58,7 @@ const makeApp = async () => {
 };
 
 const login = async (app: Awaited<ReturnType<typeof buildApp>>, email: string): Promise<string> => {
-  const res = await app.inject({
-    method: 'POST',
-    url: '/api/v2/auth/login',
-    payload: { email, password: STRONG },
-  });
+  const res = await request(app).post('/api/v2/auth/login', { json: { email, password: STRONG } });
   return (res.json() as { accessToken: string }).accessToken;
 };
 
@@ -69,30 +66,24 @@ const registerAndLogin = async (
   app: Awaited<ReturnType<typeof buildApp>>,
   email: string,
 ): Promise<string> => {
-  await app.inject({
-    method: 'POST',
-    url: '/api/v2/auth/register',
-    payload: { email, password: STRONG },
-  });
+  await request(app).post('/api/v2/auth/register', { json: { email, password: STRONG } });
   return login(app, email);
 };
 
 const importCsv = (app: Awaited<ReturnType<typeof buildApp>>, token: string | null, body: string) =>
-  app.inject({
-    method: 'POST',
-    url: '/api/v1/collaborators/import',
+  request(app).post('/api/v1/collaborators/import', {
     headers: {
       'content-type': 'text/csv',
       ...(token === null ? {} : { authorization: `Bearer ${token}` }),
     },
-    payload: body,
+    body,
   });
 
 describe('PARTNERS-COLLAB-IMPORT-HTTP — POST /api/v1/collaborators/import', () => {
   it('CA: sem Authorization → 401', async () => {
     const { app, teardown } = await makeApp();
     const res = await importCsv(app, null, csv(ROW_OK1));
-    assert.equal(res.statusCode, 401);
+    assert.equal(res.status, 401);
     await teardown();
   });
 
@@ -100,7 +91,7 @@ describe('PARTNERS-COLLAB-IMPORT-HTTP — POST /api/v1/collaborators/import', ()
     const { app, teardown } = await makeApp();
     const token = await registerAndLogin(app, NOPERM_EMAIL);
     const res = await importCsv(app, token, csv(ROW_OK1));
-    assert.equal(res.statusCode, 403);
+    assert.equal(res.status, 403);
     await teardown();
   });
 
@@ -108,7 +99,7 @@ describe('PARTNERS-COLLAB-IMPORT-HTTP — POST /api/v1/collaborators/import', ()
     const { app, teardown } = await makeApp();
     const token = await login(app, WRITER_EMAIL);
     const res = await importCsv(app, token, csv(ROW_OK1, ROW_OK2));
-    assert.equal(res.statusCode, 200);
+    assert.equal(res.status, 200);
     const body = res.json() as { created: number; failed: unknown[] };
     assert.equal(body.created, 2);
     assert.equal(body.failed.length, 0);
@@ -119,7 +110,7 @@ describe('PARTNERS-COLLAB-IMPORT-HTTP — POST /api/v1/collaborators/import', ()
     const { app, teardown } = await makeApp();
     const token = await login(app, WRITER_EMAIL);
     const res = await importCsv(app, token, csv(ROW_OK1, ROW_BAD_CPF));
-    assert.equal(res.statusCode, 200);
+    assert.equal(res.status, 200);
     const body = res.json() as { created: number; failed: { line: number; error: string }[] };
     assert.equal(body.created, 1);
     assert.equal(body.failed.length, 1);
@@ -131,7 +122,7 @@ describe('PARTNERS-COLLAB-IMPORT-HTTP — POST /api/v1/collaborators/import', ()
     const { app, teardown } = await makeApp();
     const token = await login(app, WRITER_EMAIL);
     const res = await importCsv(app, token, `${HEADER}\n"sem fim`);
-    assert.equal(res.statusCode, 400);
+    assert.equal(res.status, 400);
     const body = res.json() as { error?: { requestId?: string } };
     assert.ok(body.error?.requestId);
     await teardown();
@@ -141,7 +132,7 @@ describe('PARTNERS-COLLAB-IMPORT-HTTP — POST /api/v1/collaborators/import', ()
     const { app, teardown } = await makeApp();
     const token = await login(app, WRITER_EMAIL);
     const res = await importCsv(app, token, '');
-    assert.equal(res.statusCode, 200);
+    assert.equal(res.status, 200);
     const body = res.json() as { created: number; failed: unknown[] };
     assert.equal(body.created, 0);
     assert.equal(body.failed.length, 0);

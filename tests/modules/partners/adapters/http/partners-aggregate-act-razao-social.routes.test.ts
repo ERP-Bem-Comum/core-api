@@ -20,6 +20,7 @@ import {
 import * as Act from '#src/modules/partners/domain/act/act.ts';
 import * as ActId from '#src/modules/partners/domain/act/act-id.ts';
 
+import { request } from '#tests/support/http-client.ts';
 const STRONG = 'Str0ng-Passphrase-2026!';
 const NOW = new Date('2026-01-10T08:00:00.000Z');
 const FULL_EMAIL = 'leitor.total@example.com';
@@ -97,11 +98,7 @@ const makeApp = async () => {
 type App = Awaited<ReturnType<typeof buildApp>>;
 
 const login = async (app: App, email: string): Promise<string> => {
-  const res = await app.inject({
-    method: 'POST',
-    url: '/api/v2/auth/login',
-    payload: { email, password: STRONG },
-  });
+  const res = await request(app).post('/api/v2/auth/login', { json: { email, password: STRONG } });
   return (res.json() as { accessToken: string }).accessToken;
 };
 
@@ -110,12 +107,8 @@ describe('CON-ACT-CONTRACTOR-RAZAO-SOCIAL — GET /api/v1/partners (item act)', 
     const { app, teardown } = await makeApp();
     try {
       const token = await login(app, FULL_EMAIL);
-      const res = await app.inject({
-        method: 'GET',
-        url: '/api/v1/partners?type=act',
-        headers: { authorization: `Bearer ${token}` },
-      });
-      assert.equal(res.statusCode, 200, res.body);
+      const res = await request(app).get('/api/v1/partners?type=act', { token });
+      assert.equal(res.status, 200, res.text);
       const body = res.json() as { items: readonly { type: string; name: string }[] };
       assert.equal(body.items.length, 1);
       const act = body.items[0];

@@ -18,6 +18,7 @@ import * as CollaboratorId from '#src/modules/partners/domain/collaborator/colla
 import type { CollaboratorReadRecord } from '#src/modules/partners/application/ports/collaborator-reader.ts';
 import type { CollaboratorHistoryEntry } from '#src/modules/partners/application/ports/collaborator-history.ts';
 
+import { request } from '#tests/support/http-client.ts';
 const STRONG = 'Str0ng-Passphrase-2026!';
 const READER = 'rh.hist@example.com';
 const NOW = new Date('2026-01-10T08:00:00.000Z');
@@ -132,10 +133,8 @@ const makeApp = async (
 };
 
 const login = async (app: Awaited<ReturnType<typeof buildApp>>): Promise<string> => {
-  const res = await app.inject({
-    method: 'POST',
-    url: '/api/v2/auth/login',
-    payload: { email: READER, password: STRONG },
+  const res = await request(app).post('/api/v2/auth/login', {
+    json: { email: READER, password: STRONG },
   });
   return (res.json() as { accessToken: string }).accessToken;
 };
@@ -151,21 +150,20 @@ describe('COLLABORATORS — export de histórico 9 colunas (#126)', () => {
         Promise.resolve(ok(id === String(ID_A) ? [entry(String(ID_A), {})] : [])),
     }));
     const token = await login(app);
-    const exp = await app.inject({
-      method: 'GET',
-      url: `/api/v1/collaborators/${String(ID_A)}/export?type=history`,
-      headers: { authorization: `Bearer ${token}` },
-    });
-    assert.equal(exp.statusCode, 200, exp.body);
+    const exp = await request(app).get(
+      `/api/v1/collaborators/${String(ID_A)}/export?type=history`,
+      { token },
+    );
+    assert.equal(exp.status, 200, exp.text);
     assert.equal(exp.headers['content-type'], 'text/csv; charset=utf-8');
-    assert.ok(exp.body.includes(HEADER), `cabeçalho ausente:\n${exp.body}`);
+    assert.ok(exp.text.includes(HEADER), `cabeçalho ausente:\n${exp.text}`);
     assert.ok(
-      exp.body.includes('Cazé TV;leka.devcode@gmail.com;'),
-      `identidade ausente:\n${exp.body}`,
+      exp.text.includes('Cazé TV;leka.devcode@gmail.com;'),
+      `identidade ausente:\n${exp.text}`,
     );
     assert.ok(
-      exp.body.includes(';DCE;03/06/2026;Cargo;Diretor;Diretor Adjunto;18/06/2026'),
-      `linha de alteração ausente:\n${exp.body}`,
+      exp.text.includes(';DCE;03/06/2026;Cargo;Diretor;Diretor Adjunto;18/06/2026'),
+      `linha de alteração ausente:\n${exp.text}`,
     );
     await teardown();
   });
@@ -191,23 +189,19 @@ describe('COLLABORATORS — export de histórico 9 colunas (#126)', () => {
         ),
     }));
     const token = await login(app);
-    const exp = await app.inject({
-      method: 'GET',
-      url: '/api/v1/collaborators/export?type=history',
-      headers: { authorization: `Bearer ${token}` },
-    });
-    assert.equal(exp.statusCode, 200, exp.body);
+    const exp = await request(app).get('/api/v1/collaborators/export?type=history', { token });
+    assert.equal(exp.status, 200, exp.text);
     assert.equal(
       exp.headers['content-disposition'],
       'attachment; filename="collaborators-history.csv"',
     );
     assert.ok(
-      exp.body.includes('Cazé TV;leka.devcode@gmail.com'),
-      `falta colaborador A:\n${exp.body}`,
+      exp.text.includes('Cazé TV;leka.devcode@gmail.com'),
+      `falta colaborador A:\n${exp.text}`,
     );
     assert.ok(
-      exp.body.includes('kauan;kauanoliveira@abemcomum.org'),
-      `falta colaborador B:\n${exp.body}`,
+      exp.text.includes('kauan;kauanoliveira@abemcomum.org'),
+      `falta colaborador B:\n${exp.text}`,
     );
     await teardown();
   });
@@ -218,12 +212,11 @@ describe('COLLABORATORS — export de histórico 9 colunas (#126)', () => {
       listCollaboratorHistory: () => Promise.resolve(err('collaborator-repo-unavailable' as const)),
     }));
     const token = await login(app);
-    const res = await app.inject({
-      method: 'GET',
-      url: `/api/v1/collaborators/${String(ID_A)}/export?type=history`,
-      headers: { authorization: `Bearer ${token}` },
-    });
-    assert.equal(res.statusCode, 503);
+    const res = await request(app).get(
+      `/api/v1/collaborators/${String(ID_A)}/export?type=history`,
+      { token },
+    );
+    assert.equal(res.status, 503);
     await teardown();
   });
 });
@@ -245,14 +238,13 @@ describe('COLLABORATORS — Território no export de histórico (#1053)', () => 
         Promise.resolve(ok(id === String(ID_A) ? [territoryEntry] : [])),
     }));
     const token = await login(app);
-    const exp = await app.inject({
-      method: 'GET',
-      url: `/api/v1/collaborators/${String(ID_A)}/export?type=history`,
-      headers: { authorization: `Bearer ${token}` },
-    });
-    assert.equal(exp.statusCode, 200, exp.body);
-    assert.ok(exp.body.includes(HEADER), `cabeçalho ausente:\n${exp.body}`);
-    assert.ok(exp.body.includes(EXPECTED_ROW), `linha de Território ausente:\n${exp.body}`);
+    const exp = await request(app).get(
+      `/api/v1/collaborators/${String(ID_A)}/export?type=history`,
+      { token },
+    );
+    assert.equal(exp.status, 200, exp.text);
+    assert.ok(exp.text.includes(HEADER), `cabeçalho ausente:\n${exp.text}`);
+    assert.ok(exp.text.includes(EXPECTED_ROW), `linha de Território ausente:\n${exp.text}`);
     await teardown();
   });
 
@@ -263,17 +255,13 @@ describe('COLLABORATORS — Território no export de histórico (#1053)', () => 
         Promise.resolve(ok(id === String(ID_A) ? [territoryEntry] : [])),
     }));
     const token = await login(app);
-    const exp = await app.inject({
-      method: 'GET',
-      url: '/api/v1/collaborators/export?type=history',
-      headers: { authorization: `Bearer ${token}` },
-    });
-    assert.equal(exp.statusCode, 200, exp.body);
+    const exp = await request(app).get('/api/v1/collaborators/export?type=history', { token });
+    assert.equal(exp.status, 200, exp.text);
     assert.ok(
-      exp.body.includes('Cazé TV;leka.devcode@gmail.com'),
-      `falta o colaborador alterado:\n${exp.body}`,
+      exp.text.includes('Cazé TV;leka.devcode@gmail.com'),
+      `falta o colaborador alterado:\n${exp.text}`,
     );
-    assert.ok(exp.body.includes(EXPECTED_ROW), `linha de Território no grid ausente:\n${exp.body}`);
+    assert.ok(exp.text.includes(EXPECTED_ROW), `linha de Território no grid ausente:\n${exp.text}`);
     await teardown();
   });
 });

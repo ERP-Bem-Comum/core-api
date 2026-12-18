@@ -25,6 +25,7 @@ import * as CollaboratorId from '#src/modules/partners/domain/collaborator/colla
 import * as Act from '#src/modules/partners/domain/act/act.ts';
 import * as ActId from '#src/modules/partners/domain/act/act-id.ts';
 
+import { request } from '#tests/support/http-client.ts';
 const STRONG = 'Str0ng-Passphrase-2026!';
 const NOW = new Date('2026-01-10T08:00:00.000Z');
 const READER_EMAIL = 'leitor@example.com';
@@ -145,11 +146,7 @@ const makeApp = async () => {
 };
 
 const login = async (app: Awaited<ReturnType<typeof buildApp>>, email: string): Promise<string> => {
-  const res = await app.inject({
-    method: 'POST',
-    url: '/api/v2/auth/login',
-    payload: { email, password: STRONG },
-  });
+  const res = await request(app).post('/api/v2/auth/login', { json: { email, password: STRONG } });
   return (res.json() as { accessToken: string }).accessToken;
 };
 
@@ -160,12 +157,8 @@ describe('PARTNERS-EXPORT-PARITY-HTTP — paridade de export CSV', () => {
     it(`CA: ${url} 200 text/csv + headers de download`, async () => {
       const { app, teardown } = await makeApp();
       const token = await login(app, READER_EMAIL);
-      const res = await app.inject({
-        method: 'GET',
-        url: `/api/v1${url}`,
-        headers: { authorization: `Bearer ${token}` },
-      });
-      assert.equal(res.statusCode, 200);
+      const res = await request(app).get(`/api/v1${url}`, { token });
+      assert.equal(res.status, 200);
       assert.match(String(res.headers['content-type']), /text\/csv/);
       assert.match(String(res.headers['content-disposition']), /attachment/);
       assert.equal(res.headers['x-content-type-options'], 'nosniff');
@@ -174,19 +167,15 @@ describe('PARTNERS-EXPORT-PARITY-HTTP — paridade de export CSV', () => {
 
     it(`CA: ${url} sem Authorization → 401`, async () => {
       const { app, teardown } = await makeApp();
-      assert.equal((await app.inject({ method: 'GET', url: `/api/v1${url}` })).statusCode, 401);
+      assert.equal((await request(app).get(`/api/v1${url}`)).status, 401);
       await teardown();
     });
 
     it(`CA: ${url} sem permissão → 403`, async () => {
       const { app, teardown } = await makeApp();
       const token = await login(app, NOPERM_EMAIL);
-      const res = await app.inject({
-        method: 'GET',
-        url: `/api/v1${url}`,
-        headers: { authorization: `Bearer ${token}` },
-      });
-      assert.equal(res.statusCode, 403);
+      const res = await request(app).get(`/api/v1${url}`, { token });
+      assert.equal(res.status, 403);
       await teardown();
     });
   }

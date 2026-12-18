@@ -14,6 +14,7 @@ import {
 } from '#src/modules/partners/public-api/http.ts';
 import { COLLABORATOR_PERMISSION } from '#src/modules/partners/public-api/permissions.ts';
 
+import { request } from '#tests/support/http-client.ts';
 const STRONG = 'Str0ng-Passphrase-2026!';
 const WRITER_EMAIL = 'rh.editor@example.com';
 const DIRECTOR_EMAIL = 'rh.diretor@example.com';
@@ -79,11 +80,7 @@ const makeApp = async () => {
 };
 
 const login = async (app: Awaited<ReturnType<typeof buildApp>>, email: string): Promise<string> => {
-  const res = await app.inject({
-    method: 'POST',
-    url: '/api/v2/auth/login',
-    payload: { email, password: STRONG },
-  });
+  const res = await request(app).post('/api/v2/auth/login', { json: { email, password: STRONG } });
   return (res.json() as { accessToken: string }).accessToken;
 };
 
@@ -91,11 +88,7 @@ const registerAndLogin = async (
   app: Awaited<ReturnType<typeof buildApp>>,
   email: string,
 ): Promise<string> => {
-  await app.inject({
-    method: 'POST',
-    url: '/api/v2/auth/register',
-    payload: { email, password: STRONG },
-  });
+  await request(app).post('/api/v2/auth/register', { json: { email, password: STRONG } });
   return login(app, email);
 };
 
@@ -104,12 +97,7 @@ const create = async (
   token: string,
   over: Record<string, unknown>,
 ): Promise<string> => {
-  const res = await app.inject({
-    method: 'POST',
-    url: '/api/v1/collaborators',
-    headers: { authorization: `Bearer ${token}` },
-    payload: body(over),
-  });
+  const res = await request(app).post('/api/v1/collaborators', { token, json: body(over) });
   return (res.headers['location'] ?? '').slice('/api/v1/collaborators/'.length);
 };
 
@@ -118,37 +106,26 @@ const put = (
   token: string,
   id: string,
   payload: Record<string, unknown>,
-) =>
-  app.inject({
-    method: 'PUT',
-    url: `/api/v1/collaborators/${id}`,
-    headers: { authorization: `Bearer ${token}` },
-    payload,
-  });
+) => request(app).put(`/api/v1/collaborators/${id}`, { token, json: payload });
 
 describe('COLLABORATORS-HTTP-EDIT — PUT /api/v1/collaborators/:id', () => {
   it('CA: sem Authorization -> 401; sem write -> 403', async () => {
     const { app, teardown } = await makeApp();
     assert.equal(
-      (
-        await app.inject({
-          method: 'PUT',
-          url: `/api/v1/collaborators/${UUID_INEXISTENTE}`,
-          payload: body(),
-        })
-      ).statusCode,
+      (await request(app).put(`/api/v1/collaborators/${UUID_INEXISTENTE}`, { json: body() }))
+        .status,
       401,
     );
     const token = await registerAndLogin(app, NOPERM_EMAIL);
-    assert.equal((await put(app, token, UUID_INEXISTENTE, body())).statusCode, 403);
+    assert.equal((await put(app, token, UUID_INEXISTENTE, body())).status, 403);
     await teardown();
   });
 
   it('CA: :id não-UUID -> 400; inexistente -> 404', async () => {
     const { app, teardown } = await makeApp();
     const token = await login(app, WRITER_EMAIL);
-    assert.equal((await put(app, token, 'nao-uuid', body())).statusCode, 400);
-    assert.equal((await put(app, token, UUID_INEXISTENTE, body())).statusCode, 404);
+    assert.equal((await put(app, token, 'nao-uuid', body())).status, 400);
+    assert.equal((await put(app, token, UUID_INEXISTENTE, body())).status, 404);
     await teardown();
   });
 
@@ -157,7 +134,7 @@ describe('COLLABORATORS-HTTP-EDIT — PUT /api/v1/collaborators/:id', () => {
     const token = await login(app, WRITER_EMAIL);
     const id = await create(app, token, {});
     assert.equal(
-      await put(app, token, id, body({ name: 'Maria S. Renomeada' })).then((r) => r.statusCode),
+      await put(app, token, id, body({ name: 'Maria S. Renomeada' })).then((r) => r.status),
       200,
     );
     await teardown();
@@ -167,7 +144,7 @@ describe('COLLABORATORS-HTTP-EDIT — PUT /api/v1/collaborators/:id', () => {
     const { app, teardown } = await makeApp();
     const token = await login(app, WRITER_EMAIL);
     const id = await create(app, token, {});
-    assert.equal(await put(app, token, id, body({ cpf: CPF_B })).then((r) => r.statusCode), 403);
+    assert.equal(await put(app, token, id, body({ cpf: CPF_B })).then((r) => r.status), 403);
     await teardown();
   });
 
@@ -175,11 +152,11 @@ describe('COLLABORATORS-HTTP-EDIT — PUT /api/v1/collaborators/:id', () => {
     const { app, teardown } = await makeApp();
     const token = await login(app, DIRECTOR_EMAIL);
     const id = await create(app, token, {});
-    assert.equal(await put(app, token, id, body({ cpf: CPF_B })).then((r) => r.statusCode), 200);
+    assert.equal(await put(app, token, id, body({ cpf: CPF_B })).then((r) => r.status), 200);
     const other = await create(app, token, { email: 'outro@bemcomum.org', cpf: CPF_A });
     assert.equal(
       await put(app, token, other, body({ email: 'outro@bemcomum.org', cpf: CPF_B })).then(
-        (r) => r.statusCode,
+        (r) => r.status,
       ),
       409,
     );
@@ -192,7 +169,7 @@ describe('COLLABORATORS-HTTP-EDIT — PUT /api/v1/collaborators/:id', () => {
     const id = await create(app, token, {});
     await create(app, token, { email: 'ocupado@bemcomum.org', cpf: CPF_B });
     assert.equal(
-      await put(app, token, id, body({ email: 'ocupado@bemcomum.org' })).then((r) => r.statusCode),
+      await put(app, token, id, body({ email: 'ocupado@bemcomum.org' })).then((r) => r.status),
       409,
     );
     await teardown();
@@ -202,8 +179,8 @@ describe('COLLABORATORS-HTTP-EDIT — PUT /api/v1/collaborators/:id', () => {
     const { app, teardown } = await makeApp();
     const token = await login(app, WRITER_EMAIL);
     const id = await create(app, token, {});
-    assert.equal(await put(app, token, id, body({ name: '   ' })).then((r) => r.statusCode), 422);
-    assert.equal(await put(app, token, id, body({ cpf: '123' })).then((r) => r.statusCode), 400);
+    assert.equal(await put(app, token, id, body({ name: '   ' })).then((r) => r.status), 422);
+    assert.equal(await put(app, token, id, body({ cpf: '123' })).then((r) => r.status), 400);
     await teardown();
   });
 });
@@ -226,7 +203,7 @@ describe('COLLABORATORS-HTTP-EDIT — banco/PIX no PUT (#1029)', () => {
     const token = await login(app, WRITER_EMAIL);
     const id = await create(app, token, {});
     const res = await put(app, token, id, body({ bankAccount: BANK, pixKey: PIX }));
-    assert.equal(res.statusCode, 200, res.body);
+    assert.equal(res.status, 200, res.text);
 
     const bank = (await historyOf(partnersDeps, id)).find((e) => e.fieldName === 'bankAccount');
     assert.ok(bank, 'esperava linha de bankAccount');
@@ -247,7 +224,7 @@ describe('COLLABORATORS-HTTP-EDIT — banco/PIX no PUT (#1029)', () => {
       id,
       body({ bankAccount: { ...BANK, accountNumber: '99999', checkDigit: '9' } }),
     );
-    assert.equal(res.statusCode, 200, res.body);
+    assert.equal(res.status, 200, res.text);
 
     const bank = (await historyOf(partnersDeps, id)).find((e) => e.fieldName === 'bankAccount');
     assert.equal(bank?.valueBefore, '237/1234/56789-0');
@@ -265,7 +242,7 @@ describe('COLLABORATORS-HTTP-EDIT — banco/PIX no PUT (#1029)', () => {
       id,
       body({ role: 'Coordenadora', territory: null, bankAccount: null, pixKey: null }),
     );
-    assert.equal(res.statusCode, 200, res.body);
+    assert.equal(res.status, 200, res.text);
 
     const fields = (await historyOf(partnersDeps, id)).map((e) => e.fieldName);
     assert.deepEqual(fields, ['role']);
@@ -287,9 +264,9 @@ describe('COLLABORATORS-HTTP-EDIT — banco/PIX no PUT (#1029)', () => {
     const token = await login(app, WRITER_EMAIL);
     const id = await create(app, token, {});
     const agency = await put(app, token, id, body({ bankAccount: { ...BANK, agency: '12' } }));
-    assert.equal(agency.statusCode, 422, agency.body);
+    assert.equal(agency.status, 422, agency.text);
     const pix = await put(app, token, id, body({ pixKey: { keyType: 'fax', key: 'x' } }));
-    assert.equal(pix.statusCode, 400, pix.body);
+    assert.equal(pix.status, 400, pix.text);
     await teardown();
   });
 
@@ -298,7 +275,7 @@ describe('COLLABORATORS-HTTP-EDIT — banco/PIX no PUT (#1029)', () => {
     const token = await login(app, WRITER_EMAIL);
     const id = await create(app, token, {});
     const res = await put(app, token, id, body({ bankAccount: { ...BANK, checkDigit: '123456' } }));
-    assert.equal(res.statusCode, 400, res.body);
+    assert.equal(res.status, 400, res.text);
     await teardown();
   });
 });
@@ -323,7 +300,7 @@ describe('COLLABORATORS-HTTP-EDIT — território no PUT (#1053)', () => {
     const token = await login(app, WRITER_EMAIL);
     const id = await create(app, token, { territory: CE });
     const res = await put(app, token, id, body({ territory: SP }));
-    assert.equal(res.statusCode, 200, res.body);
+    assert.equal(res.status, 200, res.text);
 
     const line = territoryLine(await historyOf(partnersDeps, id));
     assert.ok(line, 'esperava linha de territory');
@@ -340,7 +317,7 @@ describe('COLLABORATORS-HTTP-EDIT — território no PUT (#1053)', () => {
     const token = await login(app, WRITER_EMAIL);
     const id = await create(app, token, {});
     const res = await put(app, token, id, body({ territory: CE }));
-    assert.equal(res.statusCode, 200, res.body);
+    assert.equal(res.status, 200, res.text);
 
     const line = territoryLine(await historyOf(partnersDeps, id));
     assert.equal(line?.valueBefore, null);
@@ -352,9 +329,9 @@ describe('COLLABORATORS-HTTP-EDIT — território no PUT (#1053)', () => {
     const { app, teardown, partnersDeps } = await makeApp();
     const token = await login(app, WRITER_EMAIL);
     const id = await create(app, token, { territory: CE });
-    assert.equal((await put(app, token, id, body({ role: 'Coord.' }))).statusCode, 200);
+    assert.equal((await put(app, token, id, body({ role: 'Coord.' }))).status, 200);
     assert.equal(
-      (await put(app, token, id, body({ role: 'Coord.', territory: null }))).statusCode,
+      (await put(app, token, id, body({ role: 'Coord.', territory: null }))).status,
       200,
     );
     const fields = (await historyOf(partnersDeps, id)).map((e) => e.fieldName);
@@ -370,7 +347,7 @@ describe('COLLABORATORS-HTTP-EDIT — território no PUT (#1053)', () => {
     const token = await login(app, WRITER_EMAIL);
     const id = await create(app, token, { territory: CE });
     const res = await put(app, token, id, body({ territory: { uf: 'SP', municipality: '' } }));
-    assert.equal(res.statusCode, 200, res.body);
+    assert.equal(res.status, 200, res.text);
     const line = territoryLine(await historyOf(partnersDeps, id));
     assert.equal(line?.valueBefore, 'CE/Fortaleza');
     assert.equal(line?.valueAfter, 'SP/');
@@ -387,7 +364,7 @@ describe('COLLABORATORS-HTTP-EDIT — território no PUT (#1053)', () => {
       { uf: '  ', municipality: '  ' },
     ]) {
       const res = await put(app, token, id, body({ territory: terr }));
-      assert.equal(res.statusCode, 422, res.body);
+      assert.equal(res.status, 422, res.text);
     }
     const fields = (await historyOf(partnersDeps, id)).map((e) => e.fieldName);
     assert.ok(!fields.includes('territory'), 'recusa não devia escrever histórico');
@@ -399,7 +376,7 @@ describe('COLLABORATORS-HTTP-EDIT — território no PUT (#1053)', () => {
     const token = await login(app, WRITER_EMAIL);
     const id = await create(app, token, {});
     const res = await put(app, token, id, body({ territory: { uf: '', municipality: '' } }));
-    assert.equal(res.statusCode, 200, res.body);
+    assert.equal(res.status, 200, res.text);
     const fields = (await historyOf(partnersDeps, id)).map((e) => e.fieldName);
     assert.ok(!fields.includes('territory'), 'não devia haver linha de territory');
     await teardown();
@@ -415,7 +392,7 @@ describe('COLLABORATORS-HTTP-EDIT — território no PUT (#1053)', () => {
       id,
       body({ territory: { uf: 'XX', municipality: 'Qualquer' } }),
     );
-    assert.equal(res.statusCode, 422, res.body);
+    assert.equal(res.status, 422, res.text);
     await teardown();
   });
 
@@ -423,16 +400,14 @@ describe('COLLABORATORS-HTTP-EDIT — território no PUT (#1053)', () => {
     const { app, teardown, partnersDeps } = await makeApp();
     const token = await login(app, WRITER_EMAIL);
     const id = await create(app, token, { territory: CE });
-    const completed = await app.inject({
-      method: 'PATCH',
-      url: `/api/v1/collaborators/${id}/complete-registration`,
-      headers: { authorization: `Bearer ${token}` },
-      payload: {},
-    });
-    assert.equal(completed.statusCode, 200, completed.body);
+    const completed = await request(app).patch(
+      `/api/v1/collaborators/${id}/complete-registration`,
+      { token, json: {} },
+    );
+    assert.equal(completed.status, 200, completed.text);
 
     const res = await put(app, token, id, body({ territory: SP }));
-    assert.equal(res.statusCode, 200, res.body);
+    assert.equal(res.status, 200, res.text);
     const line = territoryLine(await historyOf(partnersDeps, id));
     assert.equal(line?.valueAfter, 'SP/Campinas');
     await teardown();
@@ -454,13 +429,11 @@ describe('COLLABORATORS-HTTP-EDIT — RG, nascimento e raça preenchidos uma vez
     token: string,
   ) => {
     const id = await create(app, token, {});
-    const completed = await app.inject({
-      method: 'PATCH',
-      url: `/api/v1/collaborators/${id}/complete-registration`,
-      headers: { authorization: `Bearer ${token}` },
-      payload: {},
-    });
-    assert.equal(completed.statusCode, 200, completed.body);
+    const completed = await request(app).patch(
+      `/api/v1/collaborators/${id}/complete-registration`,
+      { token, json: {} },
+    );
+    assert.equal(completed.status, 200, completed.text);
     return id;
   };
 
@@ -472,7 +445,7 @@ describe('COLLABORATORS-HTTP-EDIT — RG, nascimento e raça preenchidos uma vez
     const id = await createCompleteWithout(app, token);
 
     const res = await put(app, token, id, body(FILLED));
-    assert.equal(res.statusCode, 200, res.body);
+    assert.equal(res.status, 200, res.text);
 
     const entries = await historyOf(partnersDeps, id);
     const byField = (f: string) => entries.find((e) => e.fieldName === f);
@@ -491,10 +464,10 @@ describe('COLLABORATORS-HTTP-EDIT — RG, nascimento e raça preenchidos uma vez
     const { app, teardown, partnersDeps } = await makeApp();
     const token = await login(app, WRITER_EMAIL);
     const id = await createCompleteWithout(app, token);
-    assert.equal((await put(app, token, id, body(FILLED))).statusCode, 200);
+    assert.equal((await put(app, token, id, body(FILLED))).status, 200);
     const before = (await historyOf(partnersDeps, id)).length;
 
-    assert.equal((await put(app, token, id, body(FILLED))).statusCode, 200);
+    assert.equal((await put(app, token, id, body(FILLED))).status, 200);
     assert.equal((await historyOf(partnersDeps, id)).length, before);
 
     for (const change of [
@@ -503,7 +476,7 @@ describe('COLLABORATORS-HTTP-EDIT — RG, nascimento e raça preenchidos uma vez
       { race: 'BRANCO' },
     ]) {
       const res = await put(app, token, id, body({ ...FILLED, ...change }));
-      assert.equal(res.statusCode, 409, res.body);
+      assert.equal(res.status, 409, res.text);
       assert.equal(
         (res.json() as { error: { code: string } }).error.code,
         'collaborator-personal-data-immutable',
@@ -521,7 +494,7 @@ describe('COLLABORATORS-HTTP-EDIT — RG, nascimento e raça preenchidos uma vez
     const { app, teardown, partnersDeps } = await makeApp();
     const token = await login(app, WRITER_EMAIL);
     const id = await createCompleteWithout(app, token);
-    assert.equal((await put(app, token, id, body(FILLED))).statusCode, 200);
+    assert.equal((await put(app, token, id, body(FILLED))).status, 200);
 
     const res = await put(
       app,
@@ -529,9 +502,9 @@ describe('COLLABORATORS-HTTP-EDIT — RG, nascimento e raça preenchidos uma vez
       id,
       body({ role: 'Coordenadora', rg: null, dateOfBirth: null, race: null }),
     );
-    assert.equal(res.statusCode, 200, res.body);
+    assert.equal(res.status, 200, res.text);
     const swap = await put(app, token, id, body({ race: 'BRANCO' }));
-    assert.equal(swap.statusCode, 409, swap.body);
+    assert.equal(swap.status, 409, swap.text);
     const fields = (await historyOf(partnersDeps, id)).map((e) => e.fieldName);
     assert.equal(fields.filter((f) => f === 'race').length, 1, 'só a linha do preenchimento');
     await teardown();
@@ -541,8 +514,8 @@ describe('COLLABORATORS-HTTP-EDIT — RG, nascimento e raça preenchidos uma vez
     const { app, teardown } = await makeApp();
     const token = await login(app, WRITER_EMAIL);
     const id = await createCompleteWithout(app, token);
-    assert.equal((await put(app, token, id, body({ race: 'XYZ' }))).statusCode, 422);
-    assert.equal((await put(app, token, id, body({ dateOfBirth: 'não-é-data' }))).statusCode, 400);
+    assert.equal((await put(app, token, id, body({ race: 'XYZ' }))).status, 422);
+    assert.equal((await put(app, token, id, body({ dateOfBirth: 'não-é-data' }))).status, 400);
     await teardown();
   });
 });
@@ -562,11 +535,9 @@ describe('#1072 — dado pessoal normalizado e "preenche uma vez" em todo comand
     id: string,
     payload: Record<string, unknown>,
   ) =>
-    app.inject({
-      method: 'PATCH',
-      url: `/api/v1/collaborators/${id}/complete-registration`,
-      headers: { authorization: `Bearer ${token}` },
-      payload,
+    request(app).patch(`/api/v1/collaborators/${id}/complete-registration`, {
+      token,
+      json: payload,
     });
   const codeOf = (res: { json: () => unknown }): string =>
     (res.json() as { error: { code: string } }).error.code;
@@ -576,7 +547,7 @@ describe('#1072 — dado pessoal normalizado e "preenche uma vez" em todo comand
   ): Promise<string> => {
     const id = await create(app, token, {});
     const completed = await patchComplete(app, token, id, {});
-    assert.equal(completed.statusCode, 200, completed.body);
+    assert.equal(completed.status, 200, completed.text);
     return id;
   };
 
@@ -584,17 +555,17 @@ describe('#1072 — dado pessoal normalizado e "preenche uma vez" em todo comand
     const { app, teardown } = await makeApp();
     const token = await login(app, WRITER_EMAIL);
     const id = await create(app, token, {});
-    assert.equal((await put(app, token, id, body({ rg: '123' }))).statusCode, 200);
+    assert.equal((await put(app, token, id, body({ rg: '123' }))).status, 200);
 
     const conflict = await patchComplete(app, token, id, { rg: '999' });
-    assert.equal(conflict.statusCode, 409, conflict.body);
+    assert.equal(conflict.status, 409, conflict.text);
     assert.equal(codeOf(conflict), 'collaborator-personal-data-immutable');
 
     const completed = await patchComplete(app, token, id, {});
-    assert.equal(completed.statusCode, 200, completed.body);
+    assert.equal(completed.status, 200, completed.text);
     const swap = await put(app, token, id, body({ rg: '999' }));
-    assert.equal(swap.statusCode, 409, swap.body);
-    assert.equal((await put(app, token, id, body({ rg: '123' }))).statusCode, 200);
+    assert.equal(swap.status, 409, swap.text);
+    assert.equal((await put(app, token, id, body({ rg: '123' }))).status, 200);
     await teardown();
   });
 
@@ -603,9 +574,9 @@ describe('#1072 — dado pessoal normalizado e "preenche uma vez" em todo comand
     const token = await login(app, WRITER_EMAIL);
     const id = await create(app, token, {});
     const rg21 = '1'.repeat(21);
-    assert.equal((await put(app, token, id, body({ rg: rg21 }))).statusCode, 400);
-    assert.equal((await patchComplete(app, token, id, { rg: rg21 })).statusCode, 400);
-    assert.equal((await put(app, token, id, body({ rg: '1'.repeat(20) }))).statusCode, 200);
+    assert.equal((await put(app, token, id, body({ rg: rg21 }))).status, 400);
+    assert.equal((await patchComplete(app, token, id, { rg: rg21 })).status, 400);
+    assert.equal((await put(app, token, id, body({ rg: '1'.repeat(20) }))).status, 200);
     await teardown();
   });
 
@@ -615,14 +586,14 @@ describe('#1072 — dado pessoal normalizado e "preenche uma vez" em todo comand
     const id = await createCompleteWithout(app, token);
 
     const first = await put(app, token, id, body({ dateOfBirth: '1990-05-10T22:00:00-03:00' }));
-    assert.equal(first.statusCode, 200, first.body);
+    assert.equal(first.status, 200, first.text);
     const entries = await historyOf(partnersDeps, id);
     const dob = entries.filter((e) => e.fieldName === 'dateOfBirth');
     assert.equal(dob.length, 1);
     assert.equal(dob[0]?.valueAfter, '1990-05-10');
 
     const again = await put(app, token, id, body({ dateOfBirth: '1990-05-10' }));
-    assert.equal(again.statusCode, 200, again.body);
+    assert.equal(again.status, 200, again.text);
     assert.equal((await historyOf(partnersDeps, id)).length, entries.length, 'sem linha nova');
     await teardown();
   });
@@ -631,13 +602,13 @@ describe('#1072 — dado pessoal normalizado e "preenche uma vez" em todo comand
     const { app, teardown, partnersDeps } = await makeApp();
     const token = await login(app, WRITER_EMAIL);
     const id = await createCompleteWithout(app, token);
-    assert.equal((await put(app, token, id, body({ dateOfBirth: '1990-05-10' }))).statusCode, 200);
+    assert.equal((await put(app, token, id, body({ dateOfBirth: '1990-05-10' }))).status, 200);
     const before = (await historyOf(partnersDeps, id)).length;
 
     const blank = await put(app, token, id, body({ dateOfBirth: '' }));
-    assert.equal(blank.statusCode, 200, blank.body);
+    assert.equal(blank.status, 200, blank.text);
     assert.equal((await historyOf(partnersDeps, id)).length, before);
-    assert.equal((await put(app, token, id, body({ dateOfBirth: '1991-01-01' }))).statusCode, 409);
+    assert.equal((await put(app, token, id, body({ dateOfBirth: '1991-01-01' }))).status, 409);
     await teardown();
   });
 
@@ -647,17 +618,17 @@ describe('#1072 — dado pessoal normalizado e "preenche uma vez" em todo comand
     const id = await createCompleteWithout(app, token);
 
     const future = await put(app, token, id, body({ dateOfBirth: '2090-01-01' }));
-    assert.equal(future.statusCode, 422, future.body);
+    assert.equal(future.status, 422, future.text);
     assert.equal(codeOf(future), 'collaborator-date-of-birth-in-future');
 
     for (const dateOfBirth of ['2026-02-30', 0, '10/05/1990', '1990-05-10T25:00:00Z']) {
       const res = await put(app, token, id, body({ dateOfBirth }));
-      assert.equal(res.statusCode, 400, `${String(dateOfBirth)}: ${res.body}`);
+      assert.equal(res.status, 400, `${String(dateOfBirth)}: ${res.text}`);
     }
 
     for (const dateOfBirth of ['0500-01-01', '0050-01-01']) {
       const ancient = await put(app, token, id, body({ dateOfBirth }));
-      assert.equal(ancient.statusCode, 422, `${dateOfBirth}: ${ancient.body}`);
+      assert.equal(ancient.status, 422, `${dateOfBirth}: ${ancient.text}`);
       assert.equal(codeOf(ancient), 'collaborator-date-of-birth-invalid');
     }
     await teardown();
@@ -665,8 +636,8 @@ describe('#1072 — dado pessoal normalizado e "preenche uma vez" em todo comand
 
   it('contrato: /docs/json gera e documenta rg (maxLength 20) e dateOfBirth (string) no PUT', async () => {
     const { app, teardown } = await makeApp();
-    const res = await app.inject({ method: 'GET', url: '/docs/json' });
-    assert.equal(res.statusCode, 200, res.body);
+    const res = await request(app).get('/docs/json');
+    assert.equal(res.status, 200, res.text);
     const doc = res.json() as {
       paths: Record<string, Record<string, { requestBody?: unknown }>>;
     };

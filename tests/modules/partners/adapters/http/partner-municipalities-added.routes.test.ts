@@ -13,6 +13,7 @@ import {
 } from '#src/modules/partners/public-api/http.ts';
 import { GEOGRAPHY_PERMISSION } from '#src/modules/partners/public-api/permissions.ts';
 
+import { request } from '#tests/support/http-client.ts';
 const STRONG = 'Str0ng-Passphrase-2026!';
 const READER = 'geo.reader@example.com';
 const WRITER = 'geo.writer@example.com';
@@ -57,11 +58,7 @@ const makeApp = async () => {
 };
 
 const login = async (app: Awaited<ReturnType<typeof buildApp>>, email: string): Promise<string> => {
-  const res = await app.inject({
-    method: 'POST',
-    url: '/api/v2/auth/login',
-    payload: { email, password: STRONG },
-  });
+  const res = await request(app).post('/api/v2/auth/login', { json: { email, password: STRONG } });
   return (res.json() as { accessToken: string }).accessToken;
 };
 
@@ -69,39 +66,26 @@ const registerAndLogin = async (
   app: Awaited<ReturnType<typeof buildApp>>,
   email: string,
 ): Promise<string> => {
-  await app.inject({
-    method: 'POST',
-    url: '/api/v2/auth/register',
-    payload: { email, password: STRONG },
-  });
+  await request(app).post('/api/v2/auth/register', { json: { email, password: STRONG } });
   return login(app, email);
 };
 
 const addPartner = (app: Awaited<ReturnType<typeof buildApp>>, token: string, code: string) =>
-  app.inject({
-    method: 'POST',
-    url: `/api/v1/partner-municipalities/${code}`,
-    headers: { authorization: `Bearer ${token}` },
-    payload: {},
-  });
+  request(app).post(`/api/v1/partner-municipalities/${code}`, { token, json: {} });
 
 describe('PAR-GEO-ADDED — GET /partner-municipalities/added', () => {
   it('sem Authorization → 401', async () => {
     const { app, teardown } = await makeApp();
-    const res = await app.inject({ method: 'GET', url: '/api/v1/partner-municipalities/added' });
-    assert.equal(res.statusCode, 401);
+    const res = await request(app).get('/api/v1/partner-municipalities/added');
+    assert.equal(res.status, 401);
     await teardown();
   });
 
   it('sem geography:read → 403', async () => {
     const { app, teardown } = await makeApp();
     const token = await registerAndLogin(app, NOPERM);
-    const res = await app.inject({
-      method: 'GET',
-      url: '/api/v1/partner-municipalities/added',
-      headers: { authorization: `Bearer ${token}` },
-    });
-    assert.equal(res.statusCode, 403);
+    const res = await request(app).get('/api/v1/partner-municipalities/added', { token });
+    assert.equal(res.status, 403);
     await teardown();
   });
 
@@ -112,12 +96,8 @@ describe('PAR-GEO-ADDED — GET /partner-municipalities/added', () => {
     await addPartner(app, writer, RJ);
 
     const reader = await login(app, READER);
-    const res = await app.inject({
-      method: 'GET',
-      url: '/api/v1/partner-municipalities/added',
-      headers: { authorization: `Bearer ${reader}` },
-    });
-    assert.equal(res.statusCode, 200);
+    const res = await request(app).get('/api/v1/partner-municipalities/added', { token: reader });
+    assert.equal(res.status, 200);
     const body = res.json() as {
       items: { ibgeCode: string; uf: string; name: string }[];
       meta: Record<string, number>;
@@ -135,12 +115,10 @@ describe('PAR-GEO-ADDED — GET /partner-municipalities/added', () => {
     await addPartner(app, writer, SP);
     await addPartner(app, writer, RJ);
 
-    const res = await app.inject({
-      method: 'GET',
-      url: '/api/v1/partner-municipalities/added?search=paulo',
-      headers: { authorization: `Bearer ${writer}` },
+    const res = await request(app).get('/api/v1/partner-municipalities/added?search=paulo', {
+      token: writer,
     });
-    assert.equal(res.statusCode, 200);
+    assert.equal(res.status, 200);
     const body = res.json() as { items: { ibgeCode: string; name: string }[] };
     assert.equal(body.items.length, 1);
     assert.equal(body.items[0]?.ibgeCode, SP);
@@ -150,12 +128,8 @@ describe('PAR-GEO-ADDED — GET /partner-municipalities/added', () => {
   it('lista vazia → items [] e meta coerente', async () => {
     const { app, teardown } = await makeApp();
     const reader = await login(app, READER);
-    const res = await app.inject({
-      method: 'GET',
-      url: '/api/v1/partner-municipalities/added',
-      headers: { authorization: `Bearer ${reader}` },
-    });
-    assert.equal(res.statusCode, 200);
+    const res = await request(app).get('/api/v1/partner-municipalities/added', { token: reader });
+    assert.equal(res.status, 200);
     const body = res.json() as { items: unknown[]; meta: Record<string, number> };
     assert.deepEqual(body.items, []);
     assert.equal(body.meta['totalItems'], 0);

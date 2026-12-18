@@ -16,6 +16,7 @@ import type { CollaboratorReadRecord } from '#src/modules/partners/application/p
 import * as Collaborator from '#src/modules/partners/domain/collaborator/collaborator.ts';
 import * as CollaboratorId from '#src/modules/partners/domain/collaborator/collaborator-id.ts';
 
+import { request } from '#tests/support/http-client.ts';
 const STRONG = 'Str0ng-Passphrase-2026!';
 const READER_EMAIL = 'rh.leitor@example.com';
 const NOPERM_EMAIL = 'sem.permissao@example.com';
@@ -83,11 +84,7 @@ const makeApp = async (seedRecords: readonly CollaboratorReadRecord[]) => {
 };
 
 const login = async (app: Awaited<ReturnType<typeof buildApp>>, email: string): Promise<string> => {
-  const res = await app.inject({
-    method: 'POST',
-    url: '/api/v2/auth/login',
-    payload: { email, password: STRONG },
-  });
+  const res = await request(app).post('/api/v2/auth/login', { json: { email, password: STRONG } });
   return (res.json() as { accessToken: string }).accessToken;
 };
 
@@ -95,11 +92,7 @@ const registerAndLogin = async (
   app: Awaited<ReturnType<typeof buildApp>>,
   email: string,
 ): Promise<string> => {
-  await app.inject({
-    method: 'POST',
-    url: '/api/v2/auth/register',
-    payload: { email, password: STRONG },
-  });
+  await request(app).post('/api/v2/auth/register', { json: { email, password: STRONG } });
   return login(app, email);
 };
 
@@ -109,8 +102,8 @@ describe('COLLABORATORS-HTTP-DETAIL (P1a) — GET /api/v1/collaborators/:id', ()
   it('CA: sem Authorization -> 401', async () => {
     const { id, record } = seedRecord();
     const { app, teardown } = await makeApp([record]);
-    const res = await app.inject({ method: 'GET', url: `/api/v1/collaborators/${id}` });
-    assert.equal(res.statusCode, 401);
+    const res = await request(app).get(`/api/v1/collaborators/${id}`);
+    assert.equal(res.status, 401);
     await teardown();
   });
 
@@ -118,36 +111,24 @@ describe('COLLABORATORS-HTTP-DETAIL (P1a) — GET /api/v1/collaborators/:id', ()
     const { id, record } = seedRecord();
     const { app, teardown } = await makeApp([record]);
     const token = await registerAndLogin(app, NOPERM_EMAIL);
-    const res = await app.inject({
-      method: 'GET',
-      url: `/api/v1/collaborators/${id}`,
-      headers: { authorization: `Bearer ${token}` },
-    });
-    assert.equal(res.statusCode, 403);
+    const res = await request(app).get(`/api/v1/collaborators/${id}`, { token });
+    assert.equal(res.status, 403);
     await teardown();
   });
 
   it('CA: :id não-UUID -> 400 (Zod, antes do domínio)', async () => {
     const { app, teardown } = await makeApp([]);
     const token = await login(app, READER_EMAIL);
-    const res = await app.inject({
-      method: 'GET',
-      url: '/api/v1/collaborators/nao-e-uuid',
-      headers: { authorization: `Bearer ${token}` },
-    });
-    assert.equal(res.statusCode, 400);
+    const res = await request(app).get('/api/v1/collaborators/nao-e-uuid', { token });
+    assert.equal(res.status, 400);
     await teardown();
   });
 
   it('CA: UUID válido inexistente -> 404', async () => {
     const { app, teardown } = await makeApp([]);
     const token = await login(app, READER_EMAIL);
-    const res = await app.inject({
-      method: 'GET',
-      url: `/api/v1/collaborators/${UUID_INEXISTENTE}`,
-      headers: { authorization: `Bearer ${token}` },
-    });
-    assert.equal(res.statusCode, 404);
+    const res = await request(app).get(`/api/v1/collaborators/${UUID_INEXISTENTE}`, { token });
+    assert.equal(res.status, 404);
     await teardown();
   });
 
@@ -155,12 +136,8 @@ describe('COLLABORATORS-HTTP-DETAIL (P1a) — GET /api/v1/collaborators/:id', ()
     const { id, record } = seedRecord();
     const { app, teardown } = await makeApp([record]);
     const token = await login(app, READER_EMAIL);
-    const res = await app.inject({
-      method: 'GET',
-      url: `/api/v1/collaborators/${id}`,
-      headers: { authorization: `Bearer ${token}` },
-    });
-    assert.equal(res.statusCode, 200);
+    const res = await request(app).get(`/api/v1/collaborators/${id}`, { token });
+    assert.equal(res.status, 200);
     const body = res.json() as Record<string, unknown>;
     assert.equal(body['id'], id);
     assert.equal('legacyId' in body, false);

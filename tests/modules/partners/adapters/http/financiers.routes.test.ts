@@ -16,6 +16,7 @@ import type { FinancierReadRecord } from '#src/modules/partners/application/port
 import * as Financier from '#src/modules/partners/domain/financier/financier.ts';
 import * as FinancierId from '#src/modules/partners/domain/financier/financier-id.ts';
 
+import { request } from '#tests/support/http-client.ts';
 const NOW = new Date('2026-01-10T08:00:00.000Z');
 
 const seedRecord = (): { id: string; record: FinancierReadRecord } => {
@@ -86,11 +87,7 @@ const makeApp = async (financiers: readonly FinancierReadRecord[] = []) => {
 };
 
 const login = async (app: Awaited<ReturnType<typeof buildApp>>, email: string): Promise<string> => {
-  const res = await app.inject({
-    method: 'POST',
-    url: '/api/v2/auth/login',
-    payload: { email, password: STRONG },
-  });
+  const res = await request(app).post('/api/v2/auth/login', { json: { email, password: STRONG } });
   return (res.json() as { accessToken: string }).accessToken;
 };
 
@@ -98,11 +95,7 @@ const registerAndLogin = async (
   app: Awaited<ReturnType<typeof buildApp>>,
   email: string,
 ): Promise<string> => {
-  await app.inject({
-    method: 'POST',
-    url: '/api/v2/auth/register',
-    payload: { email, password: STRONG },
-  });
+  await request(app).post('/api/v2/auth/register', { json: { email, password: STRONG } });
   return login(app, email);
 };
 
@@ -110,13 +103,7 @@ const post = (
   app: Awaited<ReturnType<typeof buildApp>>,
   token: string,
   body: Record<string, unknown>,
-) =>
-  app.inject({
-    method: 'POST',
-    url: '/api/v1/financiers',
-    headers: { authorization: `Bearer ${token}` },
-    payload: body,
-  });
+) => request(app).post('/api/v1/financiers', { token, json: body });
 
 const createOne = async (
   app: Awaited<ReturnType<typeof buildApp>>,
@@ -132,26 +119,17 @@ const action = async (
   id: string,
   verb: 'deactivate' | 'reactivate',
 ) => {
-  const res = await app.inject({
-    method: 'POST',
-    url: `/api/v1/financiers/${id}/${verb}`,
-    headers: { authorization: `Bearer ${token}` },
-    payload: {},
-  });
+  const res = await request(app).post(`/api/v1/financiers/${id}/${verb}`, { token, json: {} });
   return res;
 };
 
 describe('FINANCIERS-HTTP-V1 — reads', () => {
   it('CA: GET /financiers sem token -> 401; sem financier:read -> 403', async () => {
     const { app, teardown } = await makeApp();
-    assert.equal((await app.inject({ method: 'GET', url: '/api/v1/financiers' })).statusCode, 401);
+    assert.equal((await request(app).get('/api/v1/financiers')).status, 401);
     const token = await registerAndLogin(app, NOPERM_EMAIL);
-    const res = await app.inject({
-      method: 'GET',
-      url: '/api/v1/financiers',
-      headers: { authorization: `Bearer ${token}` },
-    });
-    assert.equal(res.statusCode, 403);
+    const res = await request(app).get('/api/v1/financiers', { token });
+    assert.equal(res.status, 403);
     await teardown();
   });
 
@@ -160,12 +138,8 @@ describe('FINANCIERS-HTTP-V1 — reads', () => {
     const { app, teardown } = await makeApp([record]);
     const rToken = await login(app, READER_EMAIL);
 
-    const list = await app.inject({
-      method: 'GET',
-      url: '/api/v1/financiers?search=Apoio',
-      headers: { authorization: `Bearer ${rToken}` },
-    });
-    assert.equal(list.statusCode, 200);
+    const list = await request(app).get('/api/v1/financiers?search=Apoio', { token: rToken });
+    assert.equal(list.status, 200);
     const body = list.json() as {
       items: readonly { id: string }[];
       meta: { totalItems: number };
@@ -174,12 +148,8 @@ describe('FINANCIERS-HTTP-V1 — reads', () => {
     assert.ok(body.items.some((f) => f.id === id));
     assert.equal('legacyId' in body.items[0]!, false);
 
-    const detail = await app.inject({
-      method: 'GET',
-      url: `/api/v1/financiers/${id}`,
-      headers: { authorization: `Bearer ${rToken}` },
-    });
-    assert.equal(detail.statusCode, 200);
+    const detail = await request(app).get(`/api/v1/financiers/${id}`, { token: rToken });
+    assert.equal(detail.status, 200);
     const dto = detail.json() as {
       id: string;
       cnpj: string;
@@ -199,18 +169,11 @@ describe('FINANCIERS-HTTP-V1 — reads', () => {
     const token = await login(app, READER_EMAIL);
     const hdr = { authorization: `Bearer ${token}` };
     assert.equal(
-      (
-        await app.inject({
-          method: 'GET',
-          url: `/api/v1/financiers/${UUID_INEXISTENTE}`,
-          headers: hdr,
-        })
-      ).statusCode,
+      (await request(app).get(`/api/v1/financiers/${UUID_INEXISTENTE}`, { headers: hdr })).status,
       404,
     );
     assert.equal(
-      (await app.inject({ method: 'GET', url: '/api/v1/financiers/nao-uuid', headers: hdr }))
-        .statusCode,
+      (await request(app).get('/api/v1/financiers/nao-uuid', { headers: hdr })).status,
       400,
     );
     await teardown();
@@ -221,7 +184,7 @@ describe('FINANCIERS-HTTP-V1 — cadastro', () => {
   it('CA: sem financier:write -> 403', async () => {
     const { app, teardown } = await makeApp();
     const token = await registerAndLogin(app, NOPERM_EMAIL);
-    assert.equal((await post(app, token, VALID_BODY)).statusCode, 403);
+    assert.equal((await post(app, token, VALID_BODY)).status, 403);
     await teardown();
   });
 
@@ -229,7 +192,7 @@ describe('FINANCIERS-HTTP-V1 — cadastro', () => {
     const { app, teardown } = await makeApp();
     const token = await login(app, WRITER_EMAIL);
     const res = await post(app, token, VALID_BODY);
-    assert.equal(res.statusCode, 201);
+    assert.equal(res.status, 201);
     assert.ok((res.headers['location'] ?? '').startsWith('/api/v1/financiers/'));
     await teardown();
   });
@@ -238,12 +201,9 @@ describe('FINANCIERS-HTTP-V1 — cadastro', () => {
     const { app, teardown } = await makeApp();
     const token = await login(app, WRITER_EMAIL);
     await post(app, token, VALID_BODY);
-    assert.equal((await post(app, token, VALID_BODY)).statusCode, 409);
-    assert.equal((await post(app, token, { ...VALID_BODY, cnpj: '123' })).statusCode, 400);
-    assert.equal(
-      (await post(app, token, { ...VALID_BODY, cnpj: '11111111111111' })).statusCode,
-      422,
-    );
+    assert.equal((await post(app, token, VALID_BODY)).status, 409);
+    assert.equal((await post(app, token, { ...VALID_BODY, cnpj: '123' })).status, 400);
+    assert.equal((await post(app, token, { ...VALID_BODY, cnpj: '11111111111111' })).status, 422);
     await teardown();
   });
 });
@@ -253,17 +213,17 @@ describe('FINANCIERS-HTTP-V1 — lifecycle', () => {
     const { app, teardown } = await makeApp();
     const token = await login(app, WRITER_EMAIL);
     const id = await createOne(app, token);
-    assert.equal((await action(app, token, id, 'deactivate')).statusCode, 200);
-    assert.equal((await action(app, token, id, 'deactivate')).statusCode, 409);
-    assert.equal((await action(app, token, id, 'reactivate')).statusCode, 200);
-    assert.equal((await action(app, token, id, 'reactivate')).statusCode, 409);
+    assert.equal((await action(app, token, id, 'deactivate')).status, 200);
+    assert.equal((await action(app, token, id, 'deactivate')).status, 409);
+    assert.equal((await action(app, token, id, 'reactivate')).status, 200);
+    assert.equal((await action(app, token, id, 'reactivate')).status, 409);
     await teardown();
   });
 
   it('CA: deactivate id inexistente -> 404', async () => {
     const { app, teardown } = await makeApp();
     const token = await login(app, WRITER_EMAIL);
-    assert.equal((await action(app, token, UUID_INEXISTENTE, 'deactivate')).statusCode, 404);
+    assert.equal((await action(app, token, UUID_INEXISTENTE, 'deactivate')).status, 404);
     await teardown();
   });
 });

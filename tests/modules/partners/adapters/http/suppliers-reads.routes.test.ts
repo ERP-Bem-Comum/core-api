@@ -16,6 +16,7 @@ import type { SupplierReadRecord } from '#src/modules/partners/application/ports
 import * as Supplier from '#src/modules/partners/domain/supplier/supplier.ts';
 import * as SupplierId from '#src/modules/partners/domain/supplier/supplier-id.ts';
 
+import { request } from '#tests/support/http-client.ts';
 const STRONG = 'Str0ng-Passphrase-2026!';
 const READER_EMAIL = 'compras.leitor@example.com';
 const NOPERM_EMAIL = 'sem.permissao@example.com';
@@ -91,11 +92,7 @@ const makeApp = async (records: readonly SupplierReadRecord[]) => {
 };
 
 const login = async (app: Awaited<ReturnType<typeof buildApp>>, email: string): Promise<string> => {
-  const res = await app.inject({
-    method: 'POST',
-    url: '/api/v2/auth/login',
-    payload: { email, password: STRONG },
-  });
+  const res = await request(app).post('/api/v2/auth/login', { json: { email, password: STRONG } });
   return (res.json() as { accessToken: string }).accessToken;
 };
 
@@ -103,11 +100,7 @@ const registerAndLogin = async (
   app: Awaited<ReturnType<typeof buildApp>>,
   email: string,
 ): Promise<string> => {
-  await app.inject({
-    method: 'POST',
-    url: '/api/v2/auth/register',
-    payload: { email, password: STRONG },
-  });
+  await request(app).post('/api/v2/auth/register', { json: { email, password: STRONG } });
   return login(app, email);
 };
 
@@ -124,31 +117,23 @@ const listing = async (
   token: string,
   query: string,
 ): Promise<Body> => {
-  const res = await app.inject({
-    method: 'GET',
-    url: `/api/v1/suppliers${query}`,
-    headers: { authorization: `Bearer ${token}` },
-  });
-  assert.equal(res.statusCode, 200);
+  const res = await request(app).get(`/api/v1/suppliers${query}`, { token });
+  assert.equal(res.status, 200);
   return res.json() as Body;
 };
 
 describe('SUPPLIERS-HTTP-READS (S1) — GET /api/v1/suppliers', () => {
   it('CA: sem Authorization -> 401', async () => {
     const { app, teardown } = await makeApp(seedRecords());
-    assert.equal((await app.inject({ method: 'GET', url: '/api/v1/suppliers' })).statusCode, 401);
+    assert.equal((await request(app).get('/api/v1/suppliers')).status, 401);
     await teardown();
   });
 
   it('CA: autenticado sem supplier:read -> 403', async () => {
     const { app, teardown } = await makeApp(seedRecords());
     const token = await registerAndLogin(app, NOPERM_EMAIL);
-    const res = await app.inject({
-      method: 'GET',
-      url: '/api/v1/suppliers',
-      headers: { authorization: `Bearer ${token}` },
-    });
-    assert.equal(res.statusCode, 403);
+    const res = await request(app).get('/api/v1/suppliers', { token });
+    assert.equal(res.status, 403);
     await teardown();
   });
 
@@ -184,12 +169,8 @@ describe('SUPPLIERS-HTTP-READS (S1) — GET /api/v1/suppliers/:id', () => {
     const { app, teardown } = await makeApp(records);
     const token = await login(app, READER_EMAIL);
     const id = String(records[0]!.supplier.id);
-    const res = await app.inject({
-      method: 'GET',
-      url: `/api/v1/suppliers/${id}`,
-      headers: { authorization: `Bearer ${token}` },
-    });
-    assert.equal(res.statusCode, 200);
+    const res = await request(app).get(`/api/v1/suppliers/${id}`, { token });
+    assert.equal(res.status, 200);
     const dto = res.json() as {
       id: string;
       document: string;
@@ -213,18 +194,11 @@ describe('SUPPLIERS-HTTP-READS (S1) — GET /api/v1/suppliers/:id', () => {
     const token = await login(app, READER_EMAIL);
     const hdr = { authorization: `Bearer ${token}` };
     assert.equal(
-      (
-        await app.inject({
-          method: 'GET',
-          url: `/api/v1/suppliers/${UUID_INEXISTENTE}`,
-          headers: hdr,
-        })
-      ).statusCode,
+      (await request(app).get(`/api/v1/suppliers/${UUID_INEXISTENTE}`, { headers: hdr })).status,
       404,
     );
     assert.equal(
-      (await app.inject({ method: 'GET', url: '/api/v1/suppliers/nao-uuid', headers: hdr }))
-        .statusCode,
+      (await request(app).get('/api/v1/suppliers/nao-uuid', { headers: hdr })).status,
       400,
     );
     await teardown();

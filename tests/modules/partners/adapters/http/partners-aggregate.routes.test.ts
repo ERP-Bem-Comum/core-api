@@ -26,6 +26,7 @@ import * as CollaboratorId from '#src/modules/partners/domain/collaborator/colla
 import * as Act from '#src/modules/partners/domain/act/act.ts';
 import * as ActId from '#src/modules/partners/domain/act/act-id.ts';
 
+import { request } from '#tests/support/http-client.ts';
 const STRONG = 'Str0ng-Passphrase-2026!';
 const NOW = new Date('2026-01-10T08:00:00.000Z');
 const FULL_EMAIL = 'leitor.total@example.com';
@@ -151,32 +152,24 @@ const makeApp = async () => {
 };
 
 const login = async (app: Awaited<ReturnType<typeof buildApp>>, email: string): Promise<string> => {
-  const res = await app.inject({
-    method: 'POST',
-    url: '/api/v2/auth/login',
-    payload: { email, password: STRONG },
-  });
+  const res = await request(app).post('/api/v2/auth/login', { json: { email, password: STRONG } });
   return (res.json() as { accessToken: string }).accessToken;
 };
 
 const get = async (app: Awaited<ReturnType<typeof buildApp>>, token: string, query: string) =>
-  app.inject({
-    method: 'GET',
-    url: `/api/v1/partners${query}`,
-    headers: { authorization: `Bearer ${token}` },
-  });
+  request(app).get(`/api/v1/partners${query}`, { token });
 
 describe('PARTNERS-AGGREGATOR-HTTP — GET /api/v1/partners', () => {
   it('CA: sem Authorization → 401', async () => {
     const { app, teardown } = await makeApp();
-    assert.equal((await app.inject({ method: 'GET', url: '/api/v1/partners' })).statusCode, 401);
+    assert.equal((await request(app).get('/api/v1/partners')).status, 401);
     await teardown();
   });
 
   it('CA: faltando uma das 4 reads (sem act:read) → 403', async () => {
     const { app, teardown } = await makeApp();
     const token = await login(app, PARTIAL_EMAIL);
-    assert.equal((await get(app, token, '')).statusCode, 403);
+    assert.equal((await get(app, token, '')).status, 403);
     await teardown();
   });
 
@@ -184,7 +177,7 @@ describe('PARTNERS-AGGREGATOR-HTTP — GET /api/v1/partners', () => {
     const { app, teardown } = await makeApp();
     const token = await login(app, FULL_EMAIL);
     const res = await get(app, token, '');
-    assert.equal(res.statusCode, 200);
+    assert.equal(res.status, 200);
     const body = res.json() as {
       items: readonly {
         type: string;
@@ -228,7 +221,7 @@ describe('PARTNERS-AGGREGATOR-HTTP — GET /api/v1/partners', () => {
   it('CA: ?type inválido → 400', async () => {
     const { app, teardown } = await makeApp();
     const token = await login(app, FULL_EMAIL);
-    assert.equal((await get(app, token, '?type=cliente')).statusCode, 400);
+    assert.equal((await get(app, token, '?type=cliente')).status, 400);
     await teardown();
   });
 });

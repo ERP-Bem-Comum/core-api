@@ -16,6 +16,7 @@ import type { CollaboratorReadRecord } from '#src/modules/partners/application/p
 import * as Collaborator from '#src/modules/partners/domain/collaborator/collaborator.ts';
 import * as CollaboratorId from '#src/modules/partners/domain/collaborator/collaborator-id.ts';
 
+import { request } from '#tests/support/http-client.ts';
 const STRONG = 'Str0ng-Passphrase-2026!';
 const WRITER = 'rh.fields@example.com';
 const NOW = new Date('2026-01-10T08:00:00.000Z');
@@ -120,10 +121,8 @@ const makeApp = async (collaborators: readonly CollaboratorReadRecord[] = []) =>
 };
 
 const login = async (app: Awaited<ReturnType<typeof buildApp>>): Promise<string> => {
-  const res = await app.inject({
-    method: 'POST',
-    url: '/api/v2/auth/login',
-    payload: { email: WRITER, password: STRONG },
+  const res = await request(app).post('/api/v2/auth/login', {
+    json: { email: WRITER, password: STRONG },
   });
   return (res.json() as { accessToken: string }).accessToken;
 };
@@ -132,12 +131,7 @@ const createPre = async (
   app: Awaited<ReturnType<typeof buildApp>>,
   token: string,
 ): Promise<string> => {
-  const res = await app.inject({
-    method: 'POST',
-    url: '/api/v1/collaborators',
-    headers: { authorization: `Bearer ${token}` },
-    payload: PRE,
-  });
+  const res = await request(app).post('/api/v1/collaborators', { token, json: PRE });
   return (res.headers['location'] ?? '').slice('/api/v1/collaborators/'.length);
 };
 
@@ -146,13 +140,11 @@ describe('COLLABORATORS — campos de perfil (US2)', () => {
     const { app, teardown } = await makeApp();
     const token = await login(app);
     const id = await createPre(app, token);
-    const res = await app.inject({
-      method: 'PATCH',
-      url: `/api/v1/collaborators/${id}/complete-registration`,
-      headers: { authorization: `Bearer ${token}` },
-      payload: { sex: 'F', maritalStatus: 'single', hasChildren: false, childrenAges: [] },
+    const res = await request(app).patch(`/api/v1/collaborators/${id}/complete-registration`, {
+      token,
+      json: { sex: 'F', maritalStatus: 'single', hasChildren: false, childrenAges: [] },
     });
-    assert.equal(res.statusCode, 200);
+    assert.equal(res.status, 200);
     await teardown();
   });
 
@@ -160,12 +152,8 @@ describe('COLLABORATORS — campos de perfil (US2)', () => {
     const { id, record } = seedComplete();
     const { app, teardown } = await makeApp([record]);
     const token = await login(app);
-    const detail = await app.inject({
-      method: 'GET',
-      url: `/api/v1/collaborators/${id}`,
-      headers: { authorization: `Bearer ${token}` },
-    });
-    assert.equal(detail.statusCode, 200);
+    const detail = await request(app).get(`/api/v1/collaborators/${id}`, { token });
+    assert.equal(detail.status, 200);
     const b = detail.json() as Record<string, unknown>;
     assert.equal(b.sex, 'F');
     assert.equal(b.maritalStatus, 'married');
@@ -180,13 +168,11 @@ describe('COLLABORATORS — campos de perfil (US2)', () => {
     const { app, teardown } = await makeApp();
     const token = await login(app);
     const id = await createPre(app, token);
-    const res = await app.inject({
-      method: 'PATCH',
-      url: `/api/v1/collaborators/${id}/complete-registration`,
-      headers: { authorization: `Bearer ${token}` },
-      payload: { sex: 'X' },
+    const res = await request(app).patch(`/api/v1/collaborators/${id}/complete-registration`, {
+      token,
+      json: { sex: 'X' },
     });
-    assert.equal(res.statusCode, 422);
+    assert.equal(res.status, 422);
     await teardown();
   });
 
@@ -194,13 +180,11 @@ describe('COLLABORATORS — campos de perfil (US2)', () => {
     const { app, teardown } = await makeApp();
     const token = await login(app);
     const id = await createPre(app, token);
-    const res = await app.inject({
-      method: 'PATCH',
-      url: `/api/v1/collaborators/${id}/complete-registration`,
-      headers: { authorization: `Bearer ${token}` },
-      payload: { maritalStatus: 'complicated' },
+    const res = await request(app).patch(`/api/v1/collaborators/${id}/complete-registration`, {
+      token,
+      json: { maritalStatus: 'complicated' },
     });
-    assert.equal(res.statusCode, 422);
+    assert.equal(res.status, 422);
     await teardown();
   });
 
@@ -208,13 +192,11 @@ describe('COLLABORATORS — campos de perfil (US2)', () => {
     const { app, teardown } = await makeApp();
     const token = await login(app);
     const id = await createPre(app, token);
-    const res = await app.inject({
-      method: 'PATCH',
-      url: `/api/v1/collaborators/${id}/complete-registration`,
-      headers: { authorization: `Bearer ${token}` },
-      payload: { genderIdentity: 'OUTRO', genderIdentityDescription: 'Agênero' },
+    const res = await request(app).patch(`/api/v1/collaborators/${id}/complete-registration`, {
+      token,
+      json: { genderIdentity: 'OUTRO', genderIdentityDescription: 'Agênero' },
     });
-    assert.equal(res.statusCode, 200);
+    assert.equal(res.status, 200);
     await teardown();
   });
 
@@ -222,13 +204,11 @@ describe('COLLABORATORS — campos de perfil (US2)', () => {
     const { app, teardown } = await makeApp();
     const token = await login(app);
     const id = await createPre(app, token);
-    const res = await app.inject({
-      method: 'PATCH',
-      url: `/api/v1/collaborators/${id}/complete-registration`,
-      headers: { authorization: `Bearer ${token}` },
-      payload: { genderIdentity: 'MULHER_CIS', genderIdentityDescription: 'Agênero' },
+    const res = await request(app).patch(`/api/v1/collaborators/${id}/complete-registration`, {
+      token,
+      json: { genderIdentity: 'MULHER_CIS', genderIdentityDescription: 'Agênero' },
     });
-    assert.equal(res.statusCode, 422);
+    assert.equal(res.status, 422);
     await teardown();
   });
 
@@ -236,13 +216,11 @@ describe('COLLABORATORS — campos de perfil (US2)', () => {
     const { app, teardown } = await makeApp();
     const token = await login(app);
     const id = await createPre(app, token);
-    const res = await app.inject({
-      method: 'PATCH',
-      url: `/api/v1/collaborators/${id}/complete-registration`,
-      headers: { authorization: `Bearer ${token}` },
-      payload: { genderIdentity: 'OUTRO', genderIdentityDescription: 'x'.repeat(121) },
+    const res = await request(app).patch(`/api/v1/collaborators/${id}/complete-registration`, {
+      token,
+      json: { genderIdentity: 'OUTRO', genderIdentityDescription: 'x'.repeat(121) },
     });
-    assert.equal(res.statusCode, 400);
+    assert.equal(res.status, 400);
     await teardown();
   });
 });
