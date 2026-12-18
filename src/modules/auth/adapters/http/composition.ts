@@ -71,6 +71,8 @@ import type { UserQuery } from '../../application/ports/user-query.ts';
 import type { Clock } from '#src/shared/ports/clock.ts';
 
 import type { FastifyRequest, preHandlerAsyncHookHandler } from 'fastify';
+import type { HttpGuards } from '#src/shared/http/auth-guards.ts';
+import { toFastifyGuards } from '#src/shared/http/fastify-guards.ts';
 import * as Email from '../../domain/identity/email.ts';
 import * as Password from '../../domain/credential/password-policy.ts';
 import * as UserId from '../../domain/identity/user-id.ts';
@@ -78,7 +80,7 @@ import * as RoleId from '../../domain/authorization/role-id.ts';
 import * as Permission from '../../domain/authorization/permission.ts';
 import * as Role from '../../domain/authorization/role.ts';
 import * as User from '../../domain/identity/user/user.ts';
-import { makeAuthorize, makeHasPermission } from './auth-hook.ts';
+import { makeHttpGuards } from './auth-hook.ts';
 import type { RbacMode } from './rbac-mode.ts';
 
 export type AuthDriver = 'memory' | 'mysql';
@@ -147,6 +149,8 @@ export type AuthHttpDeps = Readonly<{
   revokeAllSessionsForUser: ReturnType<typeof revokeAllSessionsForUser>;
   /** Verificador de access JWT — consumido pelo preHandler `requireAuth`. */
   verifyAccessToken: TokenIssuer['verifyAccessToken'];
+  /** Autenticação e autorização que os plugins dos módulos recebem. */
+  guards: HttpGuards;
   /** Fábrica de preHandler RBAC. */
   authorize: (permissionName: string) => preHandlerAsyncHookHandler;
   /**
@@ -391,6 +395,13 @@ export const buildAuthHttpDeps = async (config: AuthCompositionConfig): Promise<
     });
   }
 
+  const guards = makeHttpGuards({
+    verifyAccessToken: tokenIssuer.verifyAccessToken,
+    userReader: stores.userReader,
+    rbacMode,
+  });
+  const guardHooks = toFastifyGuards(guards);
+
   return {
     registerUser: registerUser({
       userReader: stores.userReader,
@@ -522,18 +533,9 @@ export const buildAuthHttpDeps = async (config: AuthCompositionConfig): Promise<
     }),
     verifyAccessToken: tokenIssuer.verifyAccessToken,
     sensitiveRateLimit: config.sensitiveRateLimit ?? DEFAULT_SENSITIVE_RATE_LIMIT,
-    authorize: (permissionName: string): preHandlerAsyncHookHandler => {
-      const parsed = Permission.parse(permissionName);
-      if (!parsed.ok) {
-        throw new Error(`auth-composition: permission invalida no wiring (${permissionName})`);
-      }
-      if (rbacMode === 'bypass') return async () => undefined;
-      return makeAuthorize(stores.userReader)(parsed.value);
-    },
-    hasPermission:
-      rbacMode === 'bypass'
-        ? async (): Promise<boolean> => true
-        : makeHasPermission(stores.userReader),
+    guards,
+    authorize: guardHooks.authorize,
+    hasPermission: guardHooks.hasPermission,
     shutdown: async () => {
       await stores.shutdown();
     },

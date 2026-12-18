@@ -6,7 +6,7 @@ import {
   authHttpPlugin,
   buildAuthHttpDeps,
   makeRequireAuth,
-  makeAuthorize,
+  makeHttpGuards,
 } from '#src/modules/auth/public-api/http.ts';
 
 import { request } from '#tests/support/http-client.ts';
@@ -54,9 +54,9 @@ describe('AUTH-HTTP-AUTHZ-HOOK (H2) — GET /me protegida', () => {
 });
 
 describe('AUTH-HTTP-AUTHZ-HOOK (H2) — mecanismo exposto + contrato', () => {
-  it('CA4: makeRequireAuth e makeAuthorize são exportados (mecanismo p/ rotas futuras)', () => {
+  it('CA4: makeRequireAuth e makeHttpGuards são exportados (mecanismo p/ rotas futuras)', () => {
     assert.equal(typeof makeRequireAuth, 'function');
-    assert.equal(typeof makeAuthorize, 'function');
+    assert.equal(typeof makeHttpGuards, 'function');
   });
 
   it('CA5: /docs/json contém /api/v2/auth/me', async () => {

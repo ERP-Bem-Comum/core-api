@@ -47,8 +47,8 @@ return [
   {
     id => 'A3', smoke => 'auth', what => 'rota autenticada aceita token inválido',
     file => 'src/modules/auth/adapters/http/auth-hook.ts',
-    find => "    if (!result.ok) {\n      return sendUnauthorized(req, reply);\n    }\n    req.userId = result.value.userId;",
-    replace => "    if (!result.ok) {\n      req.userId = '00000000-0000-4000-8000-000000000000';\n      return undefined;\n    }\n    req.userId = result.value.userId;",
+    find => "    if (!result.ok) return err('unauthenticated');\n    return ok({ userId: result.value.userId });",
+    replace => "    if (!result.ok) return ok({ userId: '00000000-0000-4000-8000-000000000000' });\n    return ok({ userId: result.value.userId });",
   },
   {
     id => 'A4', smoke => 'auth', what => 'refresh devolve o mesmo refresh token (não rotaciona)',
