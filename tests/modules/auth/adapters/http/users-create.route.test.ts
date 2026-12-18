@@ -11,6 +11,7 @@ import {
 import { syntheticCpf } from '#tests/support/synthetic-cpf.ts';
 import { INVALID_TELEPHONES } from '#tests/support/invalid-telephones.ts';
 
+import { request } from '#tests/support/http-client.ts';
 const STRONG = 'Str0ng-Passphrase-2026!';
 const ADMIN = 'admin.create@example.com';
 const NOPERM = 'noperm.create@example.com';
@@ -58,12 +59,8 @@ const makeApp = async (): Promise<{ app: AppHandle; teardown: () => Promise<void
 };
 
 const login = async (app: AppHandle, email: string): Promise<string> => {
-  const res = await app.inject({
-    method: 'POST',
-    url: '/api/v2/auth/login',
-    payload: { email, password: STRONG },
-  });
-  assert.equal(res.statusCode, 200);
+  const res = await request(app).post('/api/v2/auth/login', { json: { email, password: STRONG } });
+  assert.equal(res.status, 200);
   return (res.json() as { accessToken: string }).accessToken;
 };
 
@@ -90,29 +87,19 @@ describe('AUTH-HTTP-CREATE-USER — POST /api/v1/users', () => {
   });
 
   it('CA1: 401 sem token', async () => {
-    const res = await app.inject({ method: 'POST', url: '/api/v1/users', payload: validBody() });
-    assert.equal(res.statusCode, 401);
+    const res = await request(app).post('/api/v1/users', { json: validBody() });
+    assert.equal(res.status, 401);
   });
 
   it('CA2: 403 sem permissao user:create', async () => {
     const token = await login(app, NOPERM);
-    const res = await app.inject({
-      method: 'POST',
-      url: '/api/v1/users',
-      headers: { authorization: `Bearer ${token}` },
-      payload: validBody(),
-    });
-    assert.equal(res.statusCode, 403);
+    const res = await request(app).post('/api/v1/users', { token, json: validBody() });
+    assert.equal(res.status, 403);
   });
 
   it('CA3: 201 cria usuario valido (retorna id)', async () => {
-    const res = await app.inject({
-      method: 'POST',
-      url: '/api/v1/users',
-      headers: { authorization: `Bearer ${adminToken}` },
-      payload: validBody(),
-    });
-    assert.equal(res.statusCode, 201);
+    const res = await request(app).post('/api/v1/users', { token: adminToken, json: validBody() });
+    assert.equal(res.status, 201);
     const body = res.json() as { id: string };
     assert.ok(typeof body.id === 'string' && body.id.length > 0);
     assert.equal(res.headers.location, `/api/v1/users/${body.id}`);
@@ -120,61 +107,43 @@ describe('AUTH-HTTP-CREATE-USER — POST /api/v1/users', () => {
 
   it('CA4: 409 email duplicado', async () => {
     const dup = { ...validBody(), email: 'dup@example.com' };
-    const first = await app.inject({
-      method: 'POST',
-      url: '/api/v1/users',
-      headers: { authorization: `Bearer ${adminToken}` },
-      payload: dup,
-    });
-    assert.equal(first.statusCode, 201);
-    const second = await app.inject({
-      method: 'POST',
-      url: '/api/v1/users',
-      headers: { authorization: `Bearer ${adminToken}` },
-      payload: dup,
-    });
-    assert.equal(second.statusCode, 409);
+    const first = await request(app).post('/api/v1/users', { token: adminToken, json: dup });
+    assert.equal(first.status, 201);
+    const second = await request(app).post('/api/v1/users', { token: adminToken, json: dup });
+    assert.equal(second.status, 409);
   });
 
   it('CA4b: 409 cpf duplicado com e-mail diferente', async () => {
     const cpf = syntheticCpf(7777);
-    const first = await app.inject({
-      method: 'POST',
-      url: '/api/v1/users',
-      headers: { authorization: `Bearer ${adminToken}` },
-      payload: { ...validBody(), email: 'cpf.dup.a@example.com', cpf },
+    const first = await request(app).post('/api/v1/users', {
+      token: adminToken,
+      json: { ...validBody(), email: 'cpf.dup.a@example.com', cpf },
     });
-    assert.equal(first.statusCode, 201);
+    assert.equal(first.status, 201);
 
-    const second = await app.inject({
-      method: 'POST',
-      url: '/api/v1/users',
-      headers: { authorization: `Bearer ${adminToken}` },
-      payload: { ...validBody(), email: 'cpf.dup.b@example.com', cpf },
+    const second = await request(app).post('/api/v1/users', {
+      token: adminToken,
+      json: { ...validBody(), email: 'cpf.dup.b@example.com', cpf },
     });
-    assert.equal(second.statusCode, 409);
+    assert.equal(second.status, 409);
   });
 
   it('CA5: 422 cpf invalido', async () => {
-    const res = await app.inject({
-      method: 'POST',
-      url: '/api/v1/users',
-      headers: { authorization: `Bearer ${adminToken}` },
-      payload: { ...validBody(), email: 'outro@example.com', cpf: '11111111111' },
+    const res = await request(app).post('/api/v1/users', {
+      token: adminToken,
+      json: { ...validBody(), email: 'outro@example.com', cpf: '11111111111' },
     });
-    assert.equal(res.statusCode, 422);
+    assert.equal(res.status, 422);
   });
 
   it('CA6: telefone recusado responde 422 com o código da guarda violada', async () => {
     const outcomes = await Promise.all(
       INVALID_TELEPHONES.map(async ([telephone]) => {
-        const res = await app.inject({
-          method: 'POST',
-          url: '/api/v1/users',
-          headers: { authorization: `Bearer ${adminToken}` },
-          payload: { ...validBody(), email: 'tel.invalido@example.com', telephone },
+        const res = await request(app).post('/api/v1/users', {
+          token: adminToken,
+          json: { ...validBody(), email: 'tel.invalido@example.com', telephone },
         });
-        return [telephone, res.statusCode, (res.json() as { error: { code: string } }).error.code];
+        return [telephone, res.status, (res.json() as { error: { code: string } }).error.code];
       }),
     );
     assert.deepEqual(
@@ -246,21 +215,15 @@ describe('AUTH-MASS-APPROVE-SETTABLE — POST /api/v1/users (massApprovalPermiss
   });
 
   it('CA1: cria com massApprovalPermission=true e o detalhe reflete true', async () => {
-    const res = await app.inject({
-      method: 'POST',
-      url: '/api/v1/users',
-      headers: { authorization: `Bearer ${adminToken}` },
-      payload: { ...validBody(), email: 'ma.true@example.com', massApprovalPermission: true },
+    const res = await request(app).post('/api/v1/users', {
+      token: adminToken,
+      json: { ...validBody(), email: 'ma.true@example.com', massApprovalPermission: true },
     });
-    assert.equal(res.statusCode, 201);
+    assert.equal(res.status, 201);
     const { id } = res.json() as { id: string };
 
-    const detail = await app.inject({
-      method: 'GET',
-      url: `/api/v1/users/${id}`,
-      headers: { authorization: `Bearer ${adminToken}` },
-    });
-    assert.equal(detail.statusCode, 200);
+    const detail = await request(app).get(`/api/v1/users/${id}`, { token: adminToken });
+    assert.equal(detail.status, 200);
     assert.equal(
       (detail.json() as { massApprovalPermission: boolean }).massApprovalPermission,
       true,
@@ -268,21 +231,15 @@ describe('AUTH-MASS-APPROVE-SETTABLE — POST /api/v1/users (massApprovalPermiss
   });
 
   it('CA2: cria com massApprovalPermission=false; detalhe reflete false', async () => {
-    const res = await app.inject({
-      method: 'POST',
-      url: '/api/v1/users',
-      headers: { authorization: `Bearer ${adminToken}` },
-      payload: { ...validBody(), email: 'ma.false@example.com', massApprovalPermission: false },
+    const res = await request(app).post('/api/v1/users', {
+      token: adminToken,
+      json: { ...validBody(), email: 'ma.false@example.com', massApprovalPermission: false },
     });
-    assert.equal(res.statusCode, 201);
+    assert.equal(res.status, 201);
     const { id } = res.json() as { id: string };
 
-    const detail = await app.inject({
-      method: 'GET',
-      url: `/api/v1/users/${id}`,
-      headers: { authorization: `Bearer ${adminToken}` },
-    });
-    assert.equal(detail.statusCode, 200);
+    const detail = await request(app).get(`/api/v1/users/${id}`, { token: adminToken });
+    assert.equal(detail.status, 200);
     assert.equal(
       (detail.json() as { massApprovalPermission: boolean }).massApprovalPermission,
       false,
@@ -291,12 +248,10 @@ describe('AUTH-MASS-APPROVE-SETTABLE — POST /api/v1/users (massApprovalPermiss
 
   it('CA6: ator sem user:assign-role que seta a flag -> 403', async () => {
     const weakToken = await login(app, WEAK_MA);
-    const res = await app.inject({
-      method: 'POST',
-      url: '/api/v1/users',
-      headers: { authorization: `Bearer ${weakToken}` },
-      payload: { ...validBody(), email: 'ma.forbidden@example.com', massApprovalPermission: true },
+    const res = await request(app).post('/api/v1/users', {
+      token: weakToken,
+      json: { ...validBody(), email: 'ma.forbidden@example.com', massApprovalPermission: true },
     });
-    assert.equal(res.statusCode, 403);
+    assert.equal(res.status, 403);
   });
 });

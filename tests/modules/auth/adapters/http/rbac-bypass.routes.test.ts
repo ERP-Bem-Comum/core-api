@@ -13,6 +13,7 @@ import {
 } from '#src/modules/budget-plans/public-api/http.ts';
 import { BUDGET_PLAN_PERMISSION } from '#src/modules/budget-plans/public-api/permissions.ts';
 
+import { request } from '#tests/support/http-client.ts';
 const STRONG = 'Str0ng-Passphrase-2026!';
 const PROGRAM_ETI = '11111111-1111-4111-8111-111111111111';
 const READER_EMAIL = 'rbac.reader@example.com';
@@ -53,20 +54,16 @@ const makeApp = async (rbacMode: 'enforced' | 'bypass') => {
 type App = Awaited<ReturnType<typeof buildApp>>;
 
 const login = async (app: App): Promise<string> => {
-  const res = await app.inject({
-    method: 'POST',
-    url: '/api/v2/auth/login',
-    payload: { email: READER_EMAIL, password: STRONG },
+  const res = await request(app).post('/api/v2/auth/login', {
+    json: { email: READER_EMAIL, password: STRONG },
   });
   return (res.json() as { accessToken: string }).accessToken;
 };
 
 const createPlan = (app: App, token: string) =>
-  app.inject({
-    method: 'POST',
-    url: '/api/v2/budget-plans',
-    headers: { authorization: `Bearer ${token}` },
-    payload: { year: 2026, programRef: PROGRAM_ETI },
+  request(app).post('/api/v2/budget-plans', {
+    token,
+    json: { year: 2026, programRef: PROGRAM_ETI },
   });
 
 describe('RBAC bypass — comportamento na borda (ADR-0052)', () => {
@@ -74,7 +71,7 @@ describe('RBAC bypass — comportamento na borda (ADR-0052)', () => {
     const { app, teardown } = await makeApp('enforced');
     try {
       const res = await createPlan(app, await login(app));
-      assert.equal(res.statusCode, 403, res.body);
+      assert.equal(res.status, 403, res.text);
     } finally {
       await teardown();
     }
@@ -84,7 +81,7 @@ describe('RBAC bypass — comportamento na borda (ADR-0052)', () => {
     const { app, teardown } = await makeApp('bypass');
     try {
       const res = await createPlan(app, await login(app));
-      assert.equal(res.statusCode, 201, `bypass deveria liberar a escrita: ${res.body}`);
+      assert.equal(res.status, 201, `bypass deveria liberar a escrita: ${res.text}`);
     } finally {
       await teardown();
     }
@@ -93,12 +90,10 @@ describe('RBAC bypass — comportamento na borda (ADR-0052)', () => {
   it('CA6: bypass NÃO afeta a autenticação — sem token → 401', async () => {
     const { app, teardown } = await makeApp('bypass');
     try {
-      const res = await app.inject({
-        method: 'POST',
-        url: '/api/v2/budget-plans',
-        payload: { year: 2026, programRef: PROGRAM_ETI },
+      const res = await request(app).post('/api/v2/budget-plans', {
+        json: { year: 2026, programRef: PROGRAM_ETI },
       });
-      assert.equal(res.statusCode, 401, 'logado continua obrigatório');
+      assert.equal(res.status, 401, 'logado continua obrigatório');
     } finally {
       await teardown();
     }
@@ -109,16 +104,14 @@ describe('RBAC bypass — comportamento na borda (ADR-0052)', () => {
     try {
       const token = await login(app);
       const planRes = await createPlan(app, token);
-      assert.equal(planRes.statusCode, 201, planRes.body);
+      assert.equal(planRes.status, 201, planRes.text);
       const planId = (planRes.json() as { id: string }).id;
 
-      const budget = await app.inject({
-        method: 'POST',
-        url: `/api/v2/budget-plans/${planId}/budgets`,
-        headers: { authorization: `Bearer ${token}` },
-        payload: { partnerKind: 'state', partnerRef: 'CE' },
+      const budget = await request(app).post(`/api/v2/budget-plans/${planId}/budgets`, {
+        token,
+        json: { partnerKind: 'state', partnerRef: 'CE' },
       });
-      assert.equal(budget.statusCode, 201, budget.body);
+      assert.equal(budget.status, 201, budget.text);
     } finally {
       await teardown();
     }

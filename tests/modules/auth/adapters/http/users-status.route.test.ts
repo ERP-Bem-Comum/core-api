@@ -10,6 +10,7 @@ import {
 } from '#src/modules/auth/public-api/http.ts';
 import { syntheticCpf } from '#tests/support/synthetic-cpf.ts';
 
+import { request } from '#tests/support/http-client.ts';
 const STRONG = 'Str0ng-Passphrase-2026!';
 const ADMIN = 'admin.status@example.com';
 const NOPERM = 'noperm.status@example.com';
@@ -58,40 +59,30 @@ const makeApp = async (): Promise<{ app: AppHandle; teardown: () => Promise<void
 };
 
 const login = async (app: AppHandle, email: string): Promise<string> => {
-  const res = await app.inject({
-    method: 'POST',
-    url: '/api/v2/auth/login',
-    payload: { email, password: STRONG },
-  });
-  assert.equal(res.statusCode, 200);
+  const res = await request(app).post('/api/v2/auth/login', { json: { email, password: STRONG } });
+  assert.equal(res.status, 200);
   return (res.json() as { accessToken: string }).accessToken;
 };
 
 let emailSeq = 0;
 const createUser = async (app: AppHandle, token: string): Promise<string> => {
   emailSeq += 1;
-  const res = await app.inject({
-    method: 'POST',
-    url: '/api/v1/users',
-    headers: { authorization: `Bearer ${token}` },
-    payload: {
+  const res = await request(app).post('/api/v1/users', {
+    token,
+    json: {
       name: 'Amanda Manoel',
       cpf: syntheticCpf(emailSeq),
       email: `status${emailSeq}@example.com`,
       telephone: '15997133502',
     },
   });
-  assert.equal(res.statusCode, 201);
+  assert.equal(res.status, 201);
   return (res.json() as { id: string }).id;
 };
 
 const isActive = async (app: AppHandle, token: string, id: string): Promise<boolean> => {
-  const res = await app.inject({
-    method: 'GET',
-    url: `/api/v1/users/${id}`,
-    headers: { authorization: `Bearer ${token}` },
-  });
-  assert.equal(res.statusCode, 200);
+  const res = await request(app).get(`/api/v1/users/${id}`, { token });
+  assert.equal(res.status, 200);
   return (res.json() as { active: boolean }).active;
 };
 
@@ -110,88 +101,61 @@ describe('AUTH-HTTP-STATUS — PATCH /api/v1/users/:id/activate|deactivate', () 
   });
 
   it('CA1: 401 sem token (deactivate)', async () => {
-    const res = await app.inject({ method: 'PATCH', url: '/api/v1/users/x/deactivate' });
-    assert.equal(res.statusCode, 401);
+    const res = await request(app).patch('/api/v1/users/x/deactivate');
+    assert.equal(res.status, 401);
   });
 
   it('CA2: 403 sem permissao user:deactivate', async () => {
     const token = await login(app, NOPERM);
     const id = await createUser(app, adminToken);
-    const res = await app.inject({
-      method: 'PATCH',
-      url: `/api/v1/users/${id}/deactivate`,
-      headers: { authorization: `Bearer ${token}` },
-    });
-    assert.equal(res.statusCode, 403);
+    const res = await request(app).patch(`/api/v1/users/${id}/deactivate`, { token });
+    assert.equal(res.status, 403);
   });
 
   it('CA3: deactivate de usuario ativo -> 200; detalhe active=false', async () => {
     const id = await createUser(app, adminToken);
-    const res = await app.inject({
-      method: 'PATCH',
-      url: `/api/v1/users/${id}/deactivate`,
-      headers: { authorization: `Bearer ${adminToken}` },
-    });
-    assert.equal(res.statusCode, 200);
+    const res = await request(app).patch(`/api/v1/users/${id}/deactivate`, { token: adminToken });
+    assert.equal(res.status, 200);
     assert.equal(await isActive(app, adminToken, id), false);
   });
 
   it('CA4: activate de usuario inativo -> 200; detalhe active=true', async () => {
     const id = await createUser(app, adminToken);
-    await app.inject({
-      method: 'PATCH',
-      url: `/api/v1/users/${id}/deactivate`,
-      headers: { authorization: `Bearer ${adminToken}` },
-    });
-    const res = await app.inject({
-      method: 'PATCH',
-      url: `/api/v1/users/${id}/activate`,
-      headers: { authorization: `Bearer ${adminToken}` },
-    });
-    assert.equal(res.statusCode, 200);
+    await request(app).patch(`/api/v1/users/${id}/deactivate`, { token: adminToken });
+    const res = await request(app).patch(`/api/v1/users/${id}/activate`, { token: adminToken });
+    assert.equal(res.status, 200);
     assert.equal(await isActive(app, adminToken, id), true);
   });
 
   it('CA5: deactivate repetido (ja inativo) -> 200 idempotente', async () => {
     const id = await createUser(app, adminToken);
-    const first = await app.inject({
-      method: 'PATCH',
-      url: `/api/v1/users/${id}/deactivate`,
-      headers: { authorization: `Bearer ${adminToken}` },
+    const first = await request(app).patch(`/api/v1/users/${id}/deactivate`, { token: adminToken });
+    assert.equal(first.status, 200);
+    const second = await request(app).patch(`/api/v1/users/${id}/deactivate`, {
+      token: adminToken,
     });
-    assert.equal(first.statusCode, 200);
-    const second = await app.inject({
-      method: 'PATCH',
-      url: `/api/v1/users/${id}/deactivate`,
-      headers: { authorization: `Bearer ${adminToken}` },
-    });
-    assert.equal(second.statusCode, 200);
+    assert.equal(second.status, 200);
   });
 
   it('CA6: admin desativa a propria conta -> 422 cannot-deactivate-self', async () => {
-    const list = await app.inject({
-      method: 'GET',
-      url: `/api/v1/users?pageSize=25&status=all`,
-      headers: { authorization: `Bearer ${adminToken}` },
+    const list = await request(app).get(`/api/v1/users?pageSize=25&status=all`, {
+      token: adminToken,
     });
-    assert.equal(list.statusCode, 200);
+    assert.equal(list.status, 200);
     const items = (list.json() as { items: { id: string; email: string }[] }).items;
     const me = items.find((u) => u.email === ADMIN);
     assert.ok(me !== undefined, 'admin deve aparecer na listagem');
-    const res = await app.inject({
-      method: 'PATCH',
-      url: `/api/v1/users/${me.id}/deactivate`,
-      headers: { authorization: `Bearer ${adminToken}` },
+    const res = await request(app).patch(`/api/v1/users/${me.id}/deactivate`, {
+      token: adminToken,
     });
-    assert.equal(res.statusCode, 422);
+    assert.equal(res.status, 422);
   });
 
   it('CA7: 404 para id inexistente (activate)', async () => {
-    const res = await app.inject({
-      method: 'PATCH',
-      url: '/api/v1/users/00000000-0000-4000-8000-000000000000/activate',
-      headers: { authorization: `Bearer ${adminToken}` },
-    });
-    assert.equal(res.statusCode, 404);
+    const res = await request(app).patch(
+      '/api/v1/users/00000000-0000-4000-8000-000000000000/activate',
+      { token: adminToken },
+    );
+    assert.equal(res.status, 404);
   });
 });

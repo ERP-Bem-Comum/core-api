@@ -9,6 +9,7 @@ import {
   rolesHttpPlugin,
 } from '#src/modules/auth/public-api/http.ts';
 
+import { request } from '#tests/support/http-client.ts';
 const STRONG = 'Str0ng-Passphrase-2026!';
 const ADMIN = 'admin.roles@example.com';
 const NOPERM = 'noperm.roles@example.com';
@@ -55,12 +56,8 @@ const makeApp = async (): Promise<{ app: AppHandle; teardown: () => Promise<void
 };
 
 const login = async (app: AppHandle, email: string): Promise<string> => {
-  const res = await app.inject({
-    method: 'POST',
-    url: '/api/v2/auth/login',
-    payload: { email, password: STRONG },
-  });
-  assert.equal(res.statusCode, 200);
+  const res = await request(app).post('/api/v2/auth/login', { json: { email, password: STRONG } });
+  assert.equal(res.status, 200);
   return (res.json() as { accessToken: string }).accessToken;
 };
 
@@ -86,27 +83,19 @@ describe('AUTH-LIST-ROLES — GET /api/v1/roles', () => {
   });
 
   it('401 sem token', async () => {
-    const res = await app.inject({ method: 'GET', url: '/api/v1/roles' });
-    assert.equal(res.statusCode, 401);
+    const res = await request(app).get('/api/v1/roles');
+    assert.equal(res.status, 401);
   });
 
   it('403 sem permissao role:read', async () => {
     const token = await login(app, NOPERM);
-    const res = await app.inject({
-      method: 'GET',
-      url: '/api/v1/roles',
-      headers: { authorization: `Bearer ${token}` },
-    });
-    assert.equal(res.statusCode, 403);
+    const res = await request(app).get('/api/v1/roles', { token });
+    assert.equal(res.status, 403);
   });
 
   it('200 com { items: [...] } incluindo um role ativo com permissoes', async () => {
-    const res = await app.inject({
-      method: 'GET',
-      url: '/api/v1/roles',
-      headers: { authorization: `Bearer ${adminToken}` },
-    });
-    assert.equal(res.statusCode, 200);
+    const res = await request(app).get('/api/v1/roles', { token: adminToken });
+    assert.equal(res.status, 200);
     const body = res.json() as { items: RoleListItem[] };
     assert.ok(Array.isArray(body.items));
     assert.ok(body.items.length >= 1);

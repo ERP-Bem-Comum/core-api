@@ -10,6 +10,7 @@ import {
 } from '#src/modules/auth/public-api/http.ts';
 import * as PermissionCatalog from '#src/modules/auth/domain/authorization/permission-catalog.ts';
 
+import { request } from '#tests/support/http-client.ts';
 const STRONG = 'Str0ng-Passphrase-2026!';
 const ADMIN = 'admin.catalog@example.com';
 const NOPERM = 'noperm.catalog@example.com';
@@ -56,12 +57,8 @@ const makeApp = async (): Promise<{ app: AppHandle; teardown: () => Promise<void
 };
 
 const login = async (app: AppHandle, email: string): Promise<string> => {
-  const res = await app.inject({
-    method: 'POST',
-    url: '/api/v2/auth/login',
-    payload: { email, password: STRONG },
-  });
-  assert.equal(res.statusCode, 200);
+  const res = await request(app).post('/api/v2/auth/login', { json: { email, password: STRONG } });
+  assert.equal(res.status, 200);
   return (res.json() as { accessToken: string }).accessToken;
 };
 
@@ -80,27 +77,19 @@ describe('AUTH-PERMISSIONS-CATALOG — GET /api/v1/permissions', () => {
   });
 
   it('401 sem token', async () => {
-    const res = await app.inject({ method: 'GET', url: '/api/v1/permissions' });
-    assert.equal(res.statusCode, 401);
+    const res = await request(app).get('/api/v1/permissions');
+    assert.equal(res.status, 401);
   });
 
   it('403 sem permissao role:read', async () => {
     const token = await login(app, NOPERM);
-    const res = await app.inject({
-      method: 'GET',
-      url: '/api/v1/permissions',
-      headers: { authorization: `Bearer ${token}` },
-    });
-    assert.equal(res.statusCode, 403);
+    const res = await request(app).get('/api/v1/permissions', { token });
+    assert.equal(res.status, 403);
   });
 
   it('200 com { items: [...] } catalogo completo', async () => {
-    const res = await app.inject({
-      method: 'GET',
-      url: '/api/v1/permissions',
-      headers: { authorization: `Bearer ${adminToken}` },
-    });
-    assert.equal(res.statusCode, 200);
+    const res = await request(app).get('/api/v1/permissions', { token: adminToken });
+    assert.equal(res.status, 200);
     const body = res.json() as {
       items: { id: string; resource: string; action: string }[];
     };
@@ -116,12 +105,10 @@ describe('AUTH-PERMISSIONS-CATALOG — GET /api/v1/permissions', () => {
   });
 
   it('404 em POST /api/v1/permissions (catalogo read-only, sem escrita)', async () => {
-    const res = await app.inject({
-      method: 'POST',
-      url: '/api/v1/permissions',
-      headers: { authorization: `Bearer ${adminToken}` },
-      payload: { id: 'role:read' },
+    const res = await request(app).post('/api/v1/permissions', {
+      token: adminToken,
+      json: { id: 'role:read' },
     });
-    assert.equal(res.statusCode, 404);
+    assert.equal(res.status, 404);
   });
 });

@@ -4,6 +4,7 @@ import { strict as assert } from 'node:assert';
 import { buildApp } from '#src/shared/http/app.ts';
 import { authHttpPlugin, buildAuthHttpDeps } from '#src/modules/auth/public-api/http.ts';
 
+import { request } from '#tests/support/http-client.ts';
 const STRONG = 'Str0ng-Passphrase-2026!';
 const EMAIL = 'user@example.com';
 
@@ -22,11 +23,11 @@ describe('CTR-AUTH-RATELIMIT-LOGIN (BE-REC-001)', () => {
     const payload = { email: EMAIL, password: 'Wr0ng-Passphrase-2026!' };
 
     for (let i = 0; i < max; i += 1) {
-      const r = await app.inject({ method: 'POST', url: '/api/v2/auth/login', payload });
-      assert.notEqual(r.statusCode, 429, `tentativa ${i + 1} nao deveria ser 429`);
+      const r = await request(app).post('/api/v2/auth/login', { json: payload });
+      assert.notEqual(r.status, 429, `tentativa ${i + 1} nao deveria ser 429`);
     }
-    const blocked = await app.inject({ method: 'POST', url: '/api/v2/auth/login', payload });
-    assert.equal(blocked.statusCode, 429);
+    const blocked = await request(app).post('/api/v2/auth/login', { json: payload });
+    assert.equal(blocked.status, 429);
     await app.close();
   });
 
@@ -36,11 +37,11 @@ describe('CTR-AUTH-RATELIMIT-LOGIN (BE-REC-001)', () => {
     const payload = { refreshToken: 'inexistente' };
 
     for (let i = 0; i < max; i += 1) {
-      const r = await app.inject({ method: 'POST', url: '/api/v2/auth/refresh', payload });
-      assert.notEqual(r.statusCode, 429);
+      const r = await request(app).post('/api/v2/auth/refresh', { json: payload });
+      assert.notEqual(r.status, 429);
     }
-    const blocked = await app.inject({ method: 'POST', url: '/api/v2/auth/refresh', payload });
-    assert.equal(blocked.statusCode, 429);
+    const blocked = await request(app).post('/api/v2/auth/refresh', { json: payload });
+    assert.equal(blocked.status, 429);
     await app.close();
   });
 
@@ -48,12 +49,10 @@ describe('CTR-AUTH-RATELIMIT-LOGIN (BE-REC-001)', () => {
     const max = 3;
     const app = await makeApp(max);
     for (let i = 0; i < max + 2; i += 1) {
-      const r = await app.inject({
-        method: 'POST',
-        url: '/api/v2/auth/register',
-        payload: { email: `u${String(i)}@example.com`, password: STRONG },
+      const r = await request(app).post('/api/v2/auth/register', {
+        json: { email: `u${String(i)}@example.com`, password: STRONG },
       });
-      assert.notEqual(r.statusCode, 429, `register ${i + 1} nao deveria ser 429`);
+      assert.notEqual(r.status, 429, `register ${i + 1} nao deveria ser 429`);
     }
     await app.close();
   });
@@ -66,19 +65,11 @@ describe('AUTH-FORGOT-RESET-RATELIMIT-TESTS (BE-REC-003 rate-limit)', () => {
     const payload = { email: EMAIL };
 
     for (let i = 0; i < max; i += 1) {
-      const r = await app.inject({
-        method: 'POST',
-        url: '/api/v2/auth/forgot-password',
-        payload,
-      });
-      assert.equal(r.statusCode, 202, `tentativa ${i + 1} deveria ser 202`);
+      const r = await request(app).post('/api/v2/auth/forgot-password', { json: payload });
+      assert.equal(r.status, 202, `tentativa ${i + 1} deveria ser 202`);
     }
-    const blocked = await app.inject({
-      method: 'POST',
-      url: '/api/v2/auth/forgot-password',
-      payload,
-    });
-    assert.equal(blocked.statusCode, 429);
+    const blocked = await request(app).post('/api/v2/auth/forgot-password', { json: payload });
+    assert.equal(blocked.status, 429);
     await app.close();
   });
 
@@ -88,19 +79,11 @@ describe('AUTH-FORGOT-RESET-RATELIMIT-TESTS (BE-REC-003 rate-limit)', () => {
     const payload = { token: 'inexistente', newPassword: STRONG };
 
     for (let i = 0; i < max; i += 1) {
-      const r = await app.inject({
-        method: 'POST',
-        url: '/api/v2/auth/reset-password',
-        payload,
-      });
-      assert.notEqual(r.statusCode, 429, `tentativa ${i + 1} nao deveria ser 429`);
+      const r = await request(app).post('/api/v2/auth/reset-password', { json: payload });
+      assert.notEqual(r.status, 429, `tentativa ${i + 1} nao deveria ser 429`);
     }
-    const blocked = await app.inject({
-      method: 'POST',
-      url: '/api/v2/auth/reset-password',
-      payload,
-    });
-    assert.equal(blocked.statusCode, 429);
+    const blocked = await request(app).post('/api/v2/auth/reset-password', { json: payload });
+    assert.equal(blocked.status, 429);
     await app.close();
   });
 
@@ -109,27 +92,19 @@ describe('AUTH-FORGOT-RESET-RATELIMIT-TESTS (BE-REC-003 rate-limit)', () => {
     const app = await makeApp(max);
 
     for (let i = 0; i < max + 1; i += 1) {
-      await app.inject({
-        method: 'POST',
-        url: '/api/v2/auth/forgot-password',
-        payload: { email: EMAIL },
-      });
+      await request(app).post('/api/v2/auth/forgot-password', { json: { email: EMAIL } });
     }
 
-    const login = await app.inject({
-      method: 'POST',
-      url: '/api/v2/auth/login',
-      payload: { email: EMAIL, password: 'Wr0ng-Passphrase-2026!' },
+    const login = await request(app).post('/api/v2/auth/login', {
+      json: { email: EMAIL, password: 'Wr0ng-Passphrase-2026!' },
     });
-    assert.notEqual(login.statusCode, 429, '/login nao deveria herdar o balde de /forgot-password');
+    assert.notEqual(login.status, 429, '/login nao deveria herdar o balde de /forgot-password');
 
-    const reset = await app.inject({
-      method: 'POST',
-      url: '/api/v2/auth/reset-password',
-      payload: { token: 'inexistente', newPassword: STRONG },
+    const reset = await request(app).post('/api/v2/auth/reset-password', {
+      json: { token: 'inexistente', newPassword: STRONG },
     });
     assert.notEqual(
-      reset.statusCode,
+      reset.status,
       429,
       '/reset-password nao deveria herdar o balde de /forgot-password',
     );

@@ -9,6 +9,7 @@ import {
   approversHttpPlugin,
 } from '#src/modules/auth/public-api/http.ts';
 
+import { request } from '#tests/support/http-client.ts';
 const STRONG = 'Str0ng-Passphrase-2026!';
 const ADMIN_EMAIL = 'admin.appr@example.com';
 const APPROVER1_EMAIL = 'aprovador1@example.com';
@@ -52,12 +53,8 @@ const makeApp = async (): Promise<{ app: AppHandle; teardown: () => Promise<void
 };
 
 const login = async (app: AppHandle, email: string): Promise<string> => {
-  const res = await app.inject({
-    method: 'POST',
-    url: '/api/v2/auth/login',
-    payload: { email, password: STRONG },
-  });
-  assert.equal(res.statusCode, 200, `login ${email}: ${res.statusCode}`);
+  const res = await request(app).post('/api/v2/auth/login', { json: { email, password: STRONG } });
+  assert.equal(res.status, 200, `login ${email}: ${res.status}`);
   return (res.json() as { accessToken: string }).accessToken;
 };
 
@@ -80,27 +77,19 @@ describe('FIN-APPROVER-LISTING — GET /api/v1/approvers (#148)', () => {
   });
 
   it('CA1: 401 sem Authorization', async () => {
-    const res = await app.inject({ method: 'GET', url: '/api/v1/approvers' });
-    assert.equal(res.statusCode, 401);
+    const res = await request(app).get('/api/v1/approvers');
+    assert.equal(res.status, 401);
   });
 
   it('CA2: 403 com token sem user:list', async () => {
     const token = await login(app, PLAIN_EMAIL);
-    const res = await app.inject({
-      method: 'GET',
-      url: '/api/v1/approvers',
-      headers: { authorization: `Bearer ${token}` },
-    });
-    assert.equal(res.statusCode, 403);
+    const res = await request(app).get('/api/v1/approvers', { token });
+    assert.equal(res.status, 403);
   });
 
   it('CA3: 200 → só usuários com payable:approve (2 de 4 ativos; exclui admin/plain)', async () => {
-    const res = await app.inject({
-      method: 'GET',
-      url: '/api/v1/approvers',
-      headers: { authorization: `Bearer ${adminToken}` },
-    });
-    assert.equal(res.statusCode, 200, res.body);
+    const res = await request(app).get('/api/v1/approvers', { token: adminToken });
+    assert.equal(res.status, 200, res.text);
     const body = res.json() as ApproversBody;
     assert.equal(body.items.length, 2);
     for (const item of body.items) {

@@ -9,11 +9,14 @@ import {
   meHttpPlugin,
 } from '#src/modules/auth/public-api/http.ts';
 
+import { request } from '#tests/support/http-client.ts';
 const STRONG = 'Str0ng-Passphrase-2026!';
 const WITH_PHOTO = 'with.photo.display@example.com';
 const NO_PHOTO = 'no.photo.display@example.com';
 
-const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0xaa, 0xbb, 0xcc, 0xdd]);
+const PNG = new Uint8Array([
+  0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0xaa, 0xbb, 0xcc, 0xdd,
+]);
 
 type AppHandle = Awaited<ReturnType<typeof buildApp>>;
 
@@ -55,12 +58,8 @@ const makeApp = async (): Promise<{ app: AppHandle; teardown: () => Promise<void
 };
 
 const login = async (app: AppHandle, email: string): Promise<string> => {
-  const res = await app.inject({
-    method: 'POST',
-    url: '/api/v2/auth/login',
-    payload: { email, password: STRONG },
-  });
-  assert.equal(res.statusCode, 200);
+  const res = await request(app).post('/api/v2/auth/login', { json: { email, password: STRONG } });
+  assert.equal(res.status, 200);
   return (res.json() as { accessToken: string }).accessToken;
 };
 
@@ -72,13 +71,12 @@ describe('USR-ME-PHOTO-DISPLAY — GET /api/v1/me/photo', () => {
   before(async () => {
     ({ app, teardown } = await makeApp());
     token = await login(app, WITH_PHOTO);
-    const up = await app.inject({
-      method: 'PUT',
-      url: '/api/v1/me/photo?mimeType=image%2Fpng',
-      headers: { authorization: `Bearer ${token}`, 'content-type': 'application/octet-stream' },
-      payload: PNG,
+    const up = await request(app).put('/api/v1/me/photo?mimeType=image%2Fpng', {
+      token,
+      headers: { 'content-type': 'application/octet-stream' },
+      body: PNG,
     });
-    assert.equal(up.statusCode, 200);
+    assert.equal(up.status, 200);
   });
 
   after(async () => {
@@ -86,39 +84,27 @@ describe('USR-ME-PHOTO-DISPLAY — GET /api/v1/me/photo', () => {
   });
 
   it('CA1: com foto -> 200, bytes identicos ao upload, Content-Type do upload', async () => {
-    const res = await app.inject({
-      method: 'GET',
-      url: '/api/v1/me/photo',
-      headers: { authorization: `Bearer ${token}` },
-    });
-    assert.equal(res.statusCode, 200);
+    const res = await request(app).get('/api/v1/me/photo', { token });
+    assert.equal(res.status, 200);
     assert.equal(res.headers['content-type'], 'image/png');
-    assert.deepEqual(res.rawPayload, PNG);
+    assert.deepEqual(res.bytes, PNG);
   });
 
   it('CA1b: resposta nao e cacheavel (Cache-Control no-store — politica global /api/*)', async () => {
-    const res = await app.inject({
-      method: 'GET',
-      url: '/api/v1/me/photo',
-      headers: { authorization: `Bearer ${token}` },
-    });
-    assert.equal(res.statusCode, 200);
+    const res = await request(app).get('/api/v1/me/photo', { token });
+    assert.equal(res.status, 200);
     const cache = res.headers['cache-control'] ?? '';
     assert.ok(cache.includes('no-store'), `cache-control sem no-store: "${cache}"`);
   });
 
   it('CA2: sem foto -> 404 (front cai no fallback de iniciais)', async () => {
     const bare = await login(app, NO_PHOTO);
-    const res = await app.inject({
-      method: 'GET',
-      url: '/api/v1/me/photo',
-      headers: { authorization: `Bearer ${bare}` },
-    });
-    assert.equal(res.statusCode, 404);
+    const res = await request(app).get('/api/v1/me/photo', { token: bare });
+    assert.equal(res.status, 404);
   });
 
   it('CA3: sem token -> 401', async () => {
-    const res = await app.inject({ method: 'GET', url: '/api/v1/me/photo' });
-    assert.equal(res.statusCode, 401);
+    const res = await request(app).get('/api/v1/me/photo');
+    assert.equal(res.status, 401);
   });
 });

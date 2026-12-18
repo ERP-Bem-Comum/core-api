@@ -11,6 +11,7 @@ import {
 } from '#src/modules/auth/public-api/http.ts';
 import { INVALID_TELEPHONES } from '#tests/support/invalid-telephones.ts';
 
+import { request } from '#tests/support/http-client.ts';
 const STRONG = 'Str0ng-Passphrase-2026!';
 const SELF = 'self.me@example.com';
 const ADMIN = 'admin.me@example.com';
@@ -72,12 +73,8 @@ const makeApp = async (): Promise<{ app: AppHandle; teardown: () => Promise<void
 };
 
 const login = async (app: AppHandle, email: string): Promise<string> => {
-  const res = await app.inject({
-    method: 'POST',
-    url: '/api/v2/auth/login',
-    payload: { email, password: STRONG },
-  });
-  assert.equal(res.statusCode, 200);
+  const res = await request(app).post('/api/v2/auth/login', { json: { email, password: STRONG } });
+  assert.equal(res.status, 200);
   return (res.json() as { accessToken: string }).accessToken;
 };
 
@@ -96,28 +93,22 @@ describe('AUTH-HTTP-ME — minha conta', () => {
   });
 
   it('CA1: GET /me sem token -> 401', async () => {
-    const res = await app.inject({ method: 'GET', url: '/api/v1/me' });
-    assert.equal(res.statusCode, 401);
+    const res = await request(app).get('/api/v1/me');
+    assert.equal(res.status, 401);
   });
 
   it('CA2: GET /me -> 200 com o proprio perfil', async () => {
-    const res = await app.inject({
-      method: 'GET',
-      url: '/api/v1/me',
-      headers: { authorization: `Bearer ${selfToken}` },
-    });
-    assert.equal(res.statusCode, 200);
+    const res = await request(app).get('/api/v1/me', { token: selfToken });
+    assert.equal(res.status, 200);
     assert.equal((res.json() as { email: string }).email, SELF);
   });
 
   it('CA3: PUT /me altera nome/telefone -> 200; reflete', async () => {
-    const res = await app.inject({
-      method: 'PUT',
-      url: '/api/v1/me',
-      headers: { authorization: `Bearer ${selfToken}` },
-      payload: { name: 'Self Nome', telephone: '15991111111' },
+    const res = await request(app).put('/api/v1/me', {
+      token: selfToken,
+      json: { name: 'Self Nome', telephone: '15991111111' },
     });
-    assert.equal(res.statusCode, 200);
+    assert.equal(res.status, 200);
     const body = res.json() as { name: string; telephone: string };
     assert.equal(body.name, 'Self Nome');
     assert.equal(body.telephone, '15991111111');
@@ -126,13 +117,8 @@ describe('AUTH-HTTP-ME — minha conta', () => {
   it('CA3b: PUT /me com telefone recusado -> 422 com o código da guarda violada', async () => {
     const outcomes = await Promise.all(
       INVALID_TELEPHONES.map(async ([telephone]) => {
-        const res = await app.inject({
-          method: 'PUT',
-          url: '/api/v1/me',
-          headers: { authorization: `Bearer ${selfToken}` },
-          payload: { telephone },
-        });
-        return [telephone, res.statusCode, (res.json() as { error: { code: string } }).error.code];
+        const res = await request(app).put('/api/v1/me', { token: selfToken, json: { telephone } });
+        return [telephone, res.status, (res.json() as { error: { code: string } }).error.code];
       }),
     );
     assert.deepEqual(
@@ -142,30 +128,20 @@ describe('AUTH-HTTP-ME — minha conta', () => {
   });
 
   it('CA4: PUT /me sem token -> 401', async () => {
-    const res = await app.inject({
-      method: 'PUT',
-      url: '/api/v1/me',
-      payload: { name: 'X' },
-    });
-    assert.equal(res.statusCode, 401);
+    const res = await request(app).put('/api/v1/me', { json: { name: 'X' } });
+    assert.equal(res.status, 401);
   });
 
   it('CA5: POST /me/password-reset -> 202', async () => {
-    const res = await app.inject({
-      method: 'POST',
-      url: '/api/v1/me/password-reset',
-      headers: { authorization: `Bearer ${selfToken}` },
-    });
-    assert.equal(res.statusCode, 202);
+    const res = await request(app).post('/api/v1/me/password-reset', { token: selfToken });
+    assert.equal(res.status, 202);
   });
 
   it('CA6: usuario comum nao edita terceiro via PUT /users/:id -> 403', async () => {
-    const res = await app.inject({
-      method: 'PUT',
-      url: '/api/v1/users/00000000-0000-4000-8000-000000000000',
-      headers: { authorization: `Bearer ${selfToken}` },
-      payload: { name: 'Hack' },
+    const res = await request(app).put('/api/v1/users/00000000-0000-4000-8000-000000000000', {
+      token: selfToken,
+      json: { name: 'Hack' },
     });
-    assert.equal(res.statusCode, 403);
+    assert.equal(res.status, 403);
   });
 });

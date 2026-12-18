@@ -9,6 +9,7 @@ import {
   usersHttpPlugin,
 } from '#src/modules/auth/public-api/http.ts';
 
+import { request } from '#tests/support/http-client.ts';
 const STRONG = 'Str0ng-Passphrase-2026!';
 const ADMIN_EMAIL = 'admin.users@example.com';
 const NO_PERM_EMAIL = 'sem.perm@example.com';
@@ -62,11 +63,7 @@ const makeApp = async (): Promise<{ app: AppHandle; teardown: () => Promise<void
   });
 
   for (const email of ['alice@example.com', 'bob@example.com', 'carol@example.com']) {
-    await app.inject({
-      method: 'POST',
-      url: '/api/v2/auth/register',
-      payload: { email, password: STRONG },
-    });
+    await request(app).post('/api/v2/auth/register', { json: { email, password: STRONG } });
   }
 
   const teardown = async (): Promise<void> => {
@@ -77,12 +74,8 @@ const makeApp = async (): Promise<{ app: AppHandle; teardown: () => Promise<void
 };
 
 const login = async (app: AppHandle, email: string): Promise<string> => {
-  const res = await app.inject({
-    method: 'POST',
-    url: '/api/v2/auth/login',
-    payload: { email, password: STRONG },
-  });
-  assert.equal(res.statusCode, 200, `login ${email}: esperava 200, got ${res.statusCode}`);
+  const res = await request(app).post('/api/v2/auth/login', { json: { email, password: STRONG } });
+  assert.equal(res.status, 200, `login ${email}: esperava 200, got ${res.status}`);
   return (res.json() as { accessToken: string }).accessToken;
 };
 
@@ -101,27 +94,19 @@ describe('AUTH-HTTP-LIST-USERS — GET /api/v1/users', () => {
   });
 
   it('CA1: 401 sem Authorization', async () => {
-    const res = await app.inject({ method: 'GET', url: '/api/v1/users' });
-    assert.equal(res.statusCode, 401);
+    const res = await request(app).get('/api/v1/users');
+    assert.equal(res.status, 401);
   });
 
   it('CA2: 403 com token sem permissao user:list', async () => {
     const token = await login(app, NO_PERM_EMAIL);
-    const res = await app.inject({
-      method: 'GET',
-      url: '/api/v1/users',
-      headers: { authorization: `Bearer ${token}` },
-    });
-    assert.equal(res.statusCode, 403);
+    const res = await request(app).get('/api/v1/users', { token });
+    assert.equal(res.status, 403);
   });
 
   it('CA3: 200 paginado default (page=1, pageSize=5)', async () => {
-    const res = await app.inject({
-      method: 'GET',
-      url: '/api/v1/users',
-      headers: { authorization: `Bearer ${adminToken}` },
-    });
-    assert.equal(res.statusCode, 200);
+    const res = await request(app).get('/api/v1/users', { token: adminToken });
+    assert.equal(res.status, 200);
     const body = res.json() as UserListBody;
     assert.equal(body.meta.currentPage, 1);
     assert.equal(body.meta.itemsPerPage, 5);
@@ -131,55 +116,35 @@ describe('AUTH-HTTP-LIST-USERS — GET /api/v1/users', () => {
   });
 
   it('CA4: pageSize=10 valido', async () => {
-    const res = await app.inject({
-      method: 'GET',
-      url: '/api/v1/users?pageSize=10',
-      headers: { authorization: `Bearer ${adminToken}` },
-    });
-    assert.equal(res.statusCode, 200);
+    const res = await request(app).get('/api/v1/users?pageSize=10', { token: adminToken });
+    assert.equal(res.status, 200);
     assert.equal((res.json() as UserListBody).meta.itemsPerPage, 10);
   });
 
   it('CA5: 400 pageSize invalido (7) — validacao de querystring (padrao do projeto)', async () => {
-    const res = await app.inject({
-      method: 'GET',
-      url: '/api/v1/users?pageSize=7',
-      headers: { authorization: `Bearer ${adminToken}` },
-    });
-    assert.equal(res.statusCode, 400);
+    const res = await request(app).get('/api/v1/users?pageSize=7', { token: adminToken });
+    assert.equal(res.status, 400);
   });
 
   it('CA6: status=active retorna so ativos', async () => {
-    const res = await app.inject({
-      method: 'GET',
-      url: '/api/v1/users?status=active',
-      headers: { authorization: `Bearer ${adminToken}` },
-    });
-    assert.equal(res.statusCode, 200);
+    const res = await request(app).get('/api/v1/users?status=active', { token: adminToken });
+    assert.equal(res.status, 200);
     for (const item of (res.json() as UserListBody).items) {
       assert.equal(item.status, 'active');
     }
   });
 
   it('CA7: status=inactive sem desativados retorna vazio', async () => {
-    const res = await app.inject({
-      method: 'GET',
-      url: '/api/v1/users?status=inactive',
-      headers: { authorization: `Bearer ${adminToken}` },
-    });
-    assert.equal(res.statusCode, 200);
+    const res = await request(app).get('/api/v1/users?status=inactive', { token: adminToken });
+    assert.equal(res.status, 200);
     const body = res.json() as UserListBody;
     assert.equal(body.meta.totalItems, 0);
     assert.equal(body.items.length, 0);
   });
 
   it('CA8: page=2 pageSize=5 com 5 usuarios -> items vazios, meta coerente', async () => {
-    const res = await app.inject({
-      method: 'GET',
-      url: '/api/v1/users?page=2&pageSize=5',
-      headers: { authorization: `Bearer ${adminToken}` },
-    });
-    assert.equal(res.statusCode, 200);
+    const res = await request(app).get('/api/v1/users?page=2&pageSize=5', { token: adminToken });
+    assert.equal(res.status, 200);
     const body = res.json() as UserListBody;
     assert.equal(body.meta.currentPage, 2);
     assert.equal(body.meta.itemCount, 0);
