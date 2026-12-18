@@ -1,8 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
 import path from 'node:path';
 
 const PROJECT_DIR = path.resolve(import.meta.dirname, '../..');
@@ -309,38 +307,6 @@ describe('strip_heredoc_bodies — léxico sobre o texto inteiro', () => {
 });
 
 describe('outros chamadores — falso <<X e heredoc fechado não cegam os hooks', () => {
-  const PUSH_HOOK = path.join(PROJECT_DIR, '.claude/hooks/pre-push-review-reminder.pl');
-
-  const withEmptyProject = (fn: (dir: string) => void): void => {
-    const dir = mkdtempSync(path.join(tmpdir(), 'heredoc-hook-'));
-    try {
-      fn(dir);
-    } finally {
-      rmSync(dir, { recursive: true, force: true });
-    }
-  };
-
-  it('pre-push barra git push depois de <<X falso', () => {
-    withEmptyProject((dir) => {
-      assert.equal(decideWith(PUSH_HOOK, "echo '<<X'\ngit push origin dev\nX", dir), 'deny');
-    });
-  });
-
-  it('pre-push barra git push depois de heredoc fechado', () => {
-    withEmptyProject((dir) => {
-      assert.equal(decideWith(PUSH_HOOK, "cat <<'EOF'\nx\nEOF\ngit push origin dev", dir), 'deny');
-    });
-  });
-
-  it('pre-push não opina quando o push só aparece no corpo do heredoc', () => {
-    withEmptyProject((dir) => {
-      assert.equal(
-        decideWith(PUSH_HOOK, "git commit -F - <<'EOF'\nmenciona git push\nEOF", dir),
-        'allow',
-      );
-    });
-  });
-
   it('block-inline-interpreter recusa python depois de <<X falso', () => {
     assert.equal(decideWith(INTERPRETER_HOOK, "echo '<<X'\npython3 x.py\nX", PROJECT_DIR), 'deny');
   });

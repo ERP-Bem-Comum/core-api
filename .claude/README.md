@@ -61,7 +61,6 @@ Registrados em `settings.json`, que é a lista canônica:
 | `PreToolUse` | `block-cross-project-docker.pl` | Docker não toca projeto vizinho |
 | `PreToolUse` | `block-inline-interpreter.pl` | Script utilitário não nasce como interpretador inline |
 | `PreToolUse` | `block-bash-file-io.pl` | Código do repositório não é lido nem escrito por shell |
-| `PreToolUse` | `pre-push-review-reminder.pl` | Push não sai sem a revisão dimensionada pelo diff |
 | `PostToolUse` | `prettier-write.pl` | Arquivo editado sai formatado |
 | `PostToolUse` | `regen-inquiry-index.pl` | Índice de inquiries acompanha o que foi escrito |
 | `Stop` | `stop-quality-gate.pl` | Com qualquer mudança na árvore, roda o gate e bloqueia se vermelho |
