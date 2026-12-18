@@ -9,6 +9,7 @@ import {
   buildFinancialHttpDeps,
 } from '#src/modules/financial/public-api/http.ts';
 
+import { request } from '#tests/support/http-client.ts';
 const TOKEN = 'fiscal-document:write,fiscal-document:read';
 const TEST_USER_ID = '99999999-9999-4999-8999-999999999999';
 const SUP = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
@@ -76,60 +77,48 @@ after(async () => {
 
 describe('financial/http — competência + conta-débito (#197)', () => {
   it('CA: competência YYYY-MM válida → 201 e GET /:id expõe', async () => {
-    const created = await handle.app.inject({
-      method: 'POST',
-      url: '/api/v2/financial/documents',
-      headers: { authorization: `Bearer ${TOKEN}` },
-      payload: nfseBody({ competencia: '2026-06' }),
+    const created = await request(handle.app).post('/api/v2/financial/documents', {
+      token: TOKEN,
+      json: nfseBody({ competencia: '2026-06' }),
     });
-    assert.equal(created.statusCode, 201, created.body);
+    assert.equal(created.status, 201, created.text);
     const id = (created.json() as { id: string }).id;
 
-    const detail = await handle.app.inject({
-      method: 'GET',
-      url: `/api/v2/financial/documents/${id}`,
-      headers: { authorization: `Bearer ${TOKEN}` },
+    const detail = await request(handle.app).get(`/api/v2/financial/documents/${id}`, {
+      token: TOKEN,
     });
-    assert.equal(detail.statusCode, 200, detail.body);
+    assert.equal(detail.status, 200, detail.text);
     assert.equal((detail.json() as { competencia: string | null }).competencia, '2026-06');
   });
 
   it('CA: competência inválida → 422 invalid-competencia', async () => {
-    const res = await handle.app.inject({
-      method: 'POST',
-      url: '/api/v2/financial/documents',
-      headers: { authorization: `Bearer ${TOKEN}` },
-      payload: nfseBody({ competencia: '2026-13' }),
+    const res = await request(handle.app).post('/api/v2/financial/documents', {
+      token: TOKEN,
+      json: nfseBody({ competencia: '2026-13' }),
     });
-    assert.equal(res.statusCode, 422, res.body);
+    assert.equal(res.status, 422, res.text);
   });
 
   it('CA: contaDebitoRef inexistente → 422 (by-identity)', async () => {
-    const res = await handle.app.inject({
-      method: 'POST',
-      url: '/api/v2/financial/documents',
-      headers: { authorization: `Bearer ${TOKEN}` },
-      payload: nfseBody({ contaDebitoRef: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb' }),
+    const res = await request(handle.app).post('/api/v2/financial/documents', {
+      token: TOKEN,
+      json: nfseBody({ contaDebitoRef: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb' }),
     });
-    assert.equal(res.statusCode, 422, res.body);
+    assert.equal(res.status, 422, res.text);
   });
 
   it('#95: series do documento aparece no GET /:id', async () => {
-    const created = await handle.app.inject({
-      method: 'POST',
-      url: '/api/v2/financial/documents',
-      headers: { authorization: `Bearer ${TOKEN}` },
-      payload: nfseBody({ documentNumber: 'NFS-95', series: '5' }),
+    const created = await request(handle.app).post('/api/v2/financial/documents', {
+      token: TOKEN,
+      json: nfseBody({ documentNumber: 'NFS-95', series: '5' }),
     });
-    assert.equal(created.statusCode, 201, created.body);
+    assert.equal(created.status, 201, created.text);
     const id = (created.json() as { id: string }).id;
 
-    const detail = await handle.app.inject({
-      method: 'GET',
-      url: `/api/v2/financial/documents/${id}`,
-      headers: { authorization: `Bearer ${TOKEN}` },
+    const detail = await request(handle.app).get(`/api/v2/financial/documents/${id}`, {
+      token: TOKEN,
     });
-    assert.equal(detail.statusCode, 200, detail.body);
+    assert.equal(detail.status, 200, detail.text);
     assert.equal((detail.json() as { series: string | null }).series, '5');
   });
 });

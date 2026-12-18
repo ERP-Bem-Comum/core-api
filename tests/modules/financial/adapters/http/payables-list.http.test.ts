@@ -9,6 +9,7 @@ import {
   buildFinancialHttpDeps,
 } from '#src/modules/financial/public-api/http.ts';
 
+import { request } from '#tests/support/http-client.ts';
 const TOKEN = 'fiscal-document:write,fiscal-document:read';
 const TEST_USER_ID = '99999999-9999-4999-8999-999999999999';
 const SUP = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
@@ -83,20 +84,14 @@ interface PayableRow {
 
 describe('financial/http — GET /financial/payables (#222)', () => {
   it('lista pai + filho (ISS) como linhas pagáveis distintas (200)', async () => {
-    const created = await handle.app.inject({
-      method: 'POST',
-      url: '/api/v2/financial/documents',
-      headers: { authorization: `Bearer ${TOKEN}` },
-      payload: openNfseBody(),
+    const created = await request(handle.app).post('/api/v2/financial/documents', {
+      token: TOKEN,
+      json: openNfseBody(),
     });
-    assert.equal(created.statusCode, 201, created.body);
+    assert.equal(created.status, 201, created.text);
 
-    const res = await handle.app.inject({
-      method: 'GET',
-      url: '/api/v2/financial/payable-titles',
-      headers: { authorization: `Bearer ${TOKEN}` },
-    });
-    assert.equal(res.statusCode, 200, res.body);
+    const res = await request(handle.app).get('/api/v2/financial/payable-titles', { token: TOKEN });
+    assert.equal(res.status, 200, res.text);
     const body = res.json() as { items: readonly PayableRow[]; total: number };
     assert.equal(body.total, 2);
     assert.ok(body.items.some((i) => i.kind === 'Parent'));
@@ -105,40 +100,30 @@ describe('financial/http — GET /financial/payables (#222)', () => {
   });
 
   it('filtro status=Paid → vazio (títulos estão Open)', async () => {
-    const res = await handle.app.inject({
-      method: 'GET',
-      url: '/api/v2/financial/payable-titles?status=Paid',
-      headers: { authorization: `Bearer ${TOKEN}` },
+    const res = await request(handle.app).get('/api/v2/financial/payable-titles?status=Paid', {
+      token: TOKEN,
     });
-    assert.equal(res.statusCode, 200, res.body);
+    assert.equal(res.status, 200, res.text);
     const body = res.json() as { total: number };
     assert.equal(body.total, 0);
   });
 
   it('exige fiscal-document:read → 403 sem a permissão', async () => {
-    const res = await handle.app.inject({
-      method: 'GET',
-      url: '/api/v2/financial/payable-titles',
+    const res = await request(handle.app).get('/api/v2/financial/payable-titles', {
       headers: { authorization: 'Bearer outra:permissao' },
     });
-    assert.equal(res.statusCode, 403, res.body);
+    assert.equal(res.status, 403, res.text);
   });
 
   it('#229: item expõe issueDate, paymentMethod, version, grossValueCents, netValueCents (dueDate date-only)', async () => {
-    const created = await handle.app.inject({
-      method: 'POST',
-      url: '/api/v2/financial/documents',
-      headers: { authorization: `Bearer ${TOKEN}` },
-      payload: { ...openNfseBody(), documentNumber: 'NFS-229', issueDate: '2026-01-15' },
+    const created = await request(handle.app).post('/api/v2/financial/documents', {
+      token: TOKEN,
+      json: { ...openNfseBody(), documentNumber: 'NFS-229', issueDate: '2026-01-15' },
     });
-    assert.equal(created.statusCode, 201, created.body);
+    assert.equal(created.status, 201, created.text);
 
-    const res = await handle.app.inject({
-      method: 'GET',
-      url: '/api/v2/financial/payable-titles',
-      headers: { authorization: `Bearer ${TOKEN}` },
-    });
-    assert.equal(res.statusCode, 200, res.body);
+    const res = await request(handle.app).get('/api/v2/financial/payable-titles', { token: TOKEN });
+    assert.equal(res.status, 200, res.text);
     const body = res.json() as { items: readonly Record<string, unknown>[] };
     const parent = body.items.find(
       (i) => i['documentNumber'] === 'NFS-229' && i['kind'] === 'Parent',
@@ -158,13 +143,11 @@ const SUP_ISSUED = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc';
 describe('financial/http — GET /payable-titles — filtro por emissão (issuedFrom/issuedTo)', () => {
   before(async () => {
     const post = async (overrides: Record<string, unknown>) => {
-      const res = await handle.app.inject({
-        method: 'POST',
-        url: '/api/v2/financial/documents',
-        headers: { authorization: `Bearer ${TOKEN}` },
-        payload: { ...openNfseBody(), supplierRef: SUP_ISSUED, ...overrides },
+      const res = await request(handle.app).post('/api/v2/financial/documents', {
+        token: TOKEN,
+        json: { ...openNfseBody(), supplierRef: SUP_ISSUED, ...overrides },
       });
-      assert.equal(res.statusCode, 201, res.body);
+      assert.equal(res.status, 201, res.text);
     };
     await post({ documentNumber: 'ISS-EARLY', issueDate: '2026-03-10', dueDate: '2026-07-01' });
     await post({
@@ -177,11 +160,10 @@ describe('financial/http — GET /payable-titles — filtro por emissão (issued
   });
 
   const list = async (query: string) => {
-    const res = await handle.app.inject({
-      method: 'GET',
-      url: `/api/v2/financial/payable-titles?supplierRef=${SUP_ISSUED}${query}`,
-      headers: { authorization: `Bearer ${TOKEN}` },
-    });
+    const res = await request(handle.app).get(
+      `/api/v2/financial/payable-titles?supplierRef=${SUP_ISSUED}${query}`,
+      { token: TOKEN },
+    );
     return res;
   };
   const docs = (body: { items: readonly PayableRow[] }): string[] =>
@@ -189,7 +171,7 @@ describe('financial/http — GET /payable-titles — filtro por emissão (issued
 
   it('sem filtro de emissão: o documento sem issueDate continua na lista', async () => {
     const res = await list('');
-    assert.equal(res.statusCode, 200, res.body);
+    assert.equal(res.status, 200, res.text);
     const body = res.json() as { items: readonly PayableRow[]; total: number };
     assert.equal(body.total, 4);
     assert.deepEqual(docs(body), ['ISS-EARLY', 'ISS-LATE', 'ISS-NONE']);
@@ -197,7 +179,7 @@ describe('financial/http — GET /payable-titles — filtro por emissão (issued
 
   it('só issuedFrom → issue_date >= issuedFrom', async () => {
     const res = await list('&issuedFrom=2026-04-01');
-    assert.equal(res.statusCode, 200, res.body);
+    assert.equal(res.status, 200, res.text);
     const body = res.json() as { items: readonly PayableRow[]; total: number };
     assert.equal(body.total, 1);
     assert.deepEqual(docs(body), ['ISS-LATE']);
@@ -205,7 +187,7 @@ describe('financial/http — GET /payable-titles — filtro por emissão (issued
 
   it('só issuedTo → issue_date <= issuedTo; o filho ISS herda a emissão do documento', async () => {
     const res = await list('&issuedTo=2026-04-01');
-    assert.equal(res.statusCode, 200, res.body);
+    assert.equal(res.status, 200, res.text);
     const body = res.json() as { items: readonly PayableRow[]; total: number };
     assert.equal(body.total, 2);
     assert.deepEqual(docs(body), ['ISS-EARLY']);
@@ -214,7 +196,7 @@ describe('financial/http — GET /payable-titles — filtro por emissão (issued
 
   it('ambos → intervalo inclusivo nos dois extremos; sem emissão fica de fora', async () => {
     const res = await list('&issuedFrom=2026-03-10&issuedTo=2026-05-20');
-    assert.equal(res.statusCode, 200, res.body);
+    assert.equal(res.status, 200, res.text);
     const body = res.json() as { items: readonly PayableRow[]; total: number };
     assert.equal(body.total, 3);
     assert.deepEqual(docs(body), ['ISS-EARLY', 'ISS-LATE']);
@@ -222,25 +204,25 @@ describe('financial/http — GET /payable-titles — filtro por emissão (issued
 
   it('issuedFrom posterior a issuedTo → 200 com lista vazia (borda não valida a ordem, como dueFrom/dueTo)', async () => {
     const res = await list('&issuedFrom=2026-06-01&issuedTo=2026-01-01');
-    assert.equal(res.statusCode, 200, res.body);
+    assert.equal(res.status, 200, res.text);
     const body = res.json() as { total: number };
     assert.equal(body.total, 0);
   });
 
   it('issuedFrom em formato inválido → 400 (mesmo contrato de data de dueFrom)', async () => {
     const res = await list('&issuedFrom=2026-13-45');
-    assert.equal(res.statusCode, 400, res.body);
+    assert.equal(res.status, 400, res.text);
     const resTo = await list('&issuedTo=ontem');
-    assert.equal(resTo.statusCode, 400, resTo.body);
+    assert.equal(resTo.status, 400, resTo.text);
   });
 
   it('combina em AND com dueFrom/dueTo e status', async () => {
     const res = await list('&issuedFrom=2026-04-01&dueFrom=2026-06-01&dueTo=2026-07-15');
-    assert.equal(res.statusCode, 200, res.body);
+    assert.equal(res.status, 200, res.text);
     assert.equal((res.json() as { total: number }).total, 0);
 
     const paid = await list('&issuedTo=2026-04-01&status=Paid');
-    assert.equal(paid.statusCode, 200, paid.body);
+    assert.equal(paid.status, 200, paid.text);
     assert.equal((paid.json() as { total: number }).total, 0);
   });
 });

@@ -25,6 +25,7 @@ import { createInMemoryReconciliationPeriodStore } from '#src/modules/financial/
 import { recordManualEntry } from '#src/modules/financial/application/use-cases/record-manual-entry.ts';
 import { confirmBatch } from '#src/modules/financial/application/use-cases/confirm-batch.ts';
 
+import { request } from '#tests/support/http-client.ts';
 const WRITER = 'reconciliation:write,reconciliation:read';
 const TEST_USER_ID = '99999999-9999-4999-8999-999999999999';
 
@@ -155,11 +156,9 @@ const withClassification = (payload: Record<string, unknown>): Record<string, un
 };
 
 const postManualEntry = (txId: string, payload: Record<string, unknown>) =>
-  handle.app.inject({
-    method: 'POST',
-    url: `/api/v2/financial/statement-transactions/${txId}/manual-entry`,
-    headers: { authorization: `Bearer ${WRITER}` },
-    payload: withClassification(payload),
+  request(handle.app).post(`/api/v2/financial/statement-transactions/${txId}/manual-entry`, {
+    token: WRITER,
+    json: withClassification(payload),
   });
 
 interface ManualEntryDetail {
@@ -177,7 +176,7 @@ describe('FIN-MANUAL-ENTRY-TAXONOMY — carimbo no título manual (#502 · S2)',
       budgetPlanRef: BUDGET,
       subcategoryRef: SUBCATEGORY,
     });
-    assert.equal(res.statusCode, 201, res.body);
+    assert.equal(res.status, 201, res.text);
     const body = res.json() as ManualEntryDetail;
     assert.equal(body.type, 'ManualEntry');
     assert.equal(body.budgetPlanRef, BUDGET);
@@ -190,7 +189,7 @@ describe('FIN-MANUAL-ENTRY-TAXONOMY — carimbo no título manual (#502 · S2)',
       budgetPlanRef: BUDGET,
       subcategoryRef: SUBCATEGORY,
     });
-    assert.equal(res.statusCode, 201, res.body);
+    assert.equal(res.status, 201, res.text);
     const body = res.json() as ManualEntryDetail;
     assert.equal(body.budgetPlanRef, BUDGET);
     assert.equal(body.subcategoryRef, SUBCATEGORY);
@@ -198,7 +197,7 @@ describe('FIN-MANUAL-ENTRY-TAXONOMY — carimbo no título manual (#502 · S2)',
 
   it('CA4: sem os refs novos → 201 e resposta ecoa null (back-compat)', async () => {
     const res = await postManualEntry(String(txIds[2]), { type: 'Payment' });
-    assert.equal(res.statusCode, 201, res.body);
+    assert.equal(res.status, 201, res.text);
     const body = res.json() as ManualEntryDetail;
     assert.equal(body.budgetPlanRef, null);
     assert.equal(body.subcategoryRef, null);
@@ -209,7 +208,7 @@ describe('FIN-MANUAL-ENTRY-TAXONOMY — carimbo no título manual (#502 · S2)',
       type: 'Payment',
       subcategoryRef: 'not-a-uuid',
     });
-    assert.equal(res.statusCode, 400, res.body);
+    assert.equal(res.status, 400, res.text);
   });
 
   it('CA5 (borda): budgetPlanRef malformado → 400', async () => {
@@ -217,6 +216,6 @@ describe('FIN-MANUAL-ENTRY-TAXONOMY — carimbo no título manual (#502 · S2)',
       type: 'Payment',
       budgetPlanRef: 'not-a-uuid',
     });
-    assert.equal(res.statusCode, 400, res.body);
+    assert.equal(res.status, 400, res.text);
   });
 });

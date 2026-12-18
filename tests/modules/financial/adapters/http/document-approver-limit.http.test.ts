@@ -19,6 +19,7 @@ import type {
 } from '#src/modules/auth/public-api/read.ts';
 import { adminDevPermissions } from '#src/modules/auth/adapters/http/dev-seed.ts';
 
+import { request } from '#tests/support/http-client.ts';
 const STRONG = 'Str0ng-Passphrase-2026!';
 const WRITER_EMAIL = 'writer.approverlimit@example.com';
 
@@ -69,12 +70,10 @@ const makeApp = async (
 };
 
 const login = async (app: AppHandle): Promise<string> => {
-  const res = await app.inject({
-    method: 'POST',
-    url: '/api/v2/auth/login',
-    payload: { email: WRITER_EMAIL, password: STRONG },
+  const res = await request(app).post('/api/v2/auth/login', {
+    json: { email: WRITER_EMAIL, password: STRONG },
   });
-  assert.equal(res.statusCode, 200, `login: ${res.statusCode} ${res.body}`);
+  assert.equal(res.status, 200, `login: ${res.status} ${res.text}`);
   return (res.json() as { accessToken: string }).accessToken;
 };
 
@@ -110,17 +109,15 @@ describe('#289 — alçada do aprovador no lançamento de documento (CA6/CA9)', 
 
     it('422, message PT, sem o slug interno no body', async () => {
       const token = await login(app);
-      const res = await app.inject({
-        method: 'POST',
-        url: '/api/v2/financial/documents',
-        headers: { authorization: `Bearer ${token}` },
-        payload: documentBody(),
+      const res = await request(app).post('/api/v2/financial/documents', {
+        token,
+        json: documentBody(),
       });
 
-      assert.equal(res.statusCode, 422, res.body);
+      assert.equal(res.status, 422, res.text);
       const body = res.json() as { error: { code: string; message: string } };
       assert.match(body.error.message, /alçada/i);
-      assert.equal(res.body.includes('approver-limit-exceeded'), false);
+      assert.equal(res.text.includes('approver-limit-exceeded'), false);
     });
   });
 
@@ -138,14 +135,12 @@ describe('#289 — alçada do aprovador no lançamento de documento (CA6/CA9)', 
 
     it('201 — documento criado', async () => {
       const token = await login(app);
-      const res = await app.inject({
-        method: 'POST',
-        url: '/api/v2/financial/documents',
-        headers: { authorization: `Bearer ${token}` },
-        payload: documentBody(),
+      const res = await request(app).post('/api/v2/financial/documents', {
+        token,
+        json: documentBody(),
       });
 
-      assert.equal(res.statusCode, 201, res.body);
+      assert.equal(res.status, 201, res.text);
     });
   });
 });

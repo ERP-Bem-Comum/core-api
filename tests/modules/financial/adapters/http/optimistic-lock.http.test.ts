@@ -10,6 +10,7 @@ import {
   buildFinancialHttpDeps,
 } from '#src/modules/financial/public-api/http.ts';
 
+import { request } from '#tests/support/http-client.ts';
 const WRITER = 'fiscal-document:write,fiscal-document:read,fiscal-document:cancel';
 const APPROVER = `${WRITER},payable:approve`;
 
@@ -69,67 +70,59 @@ after(async () => {
 });
 
 const create = async (): Promise<string> => {
-  const res = await handle.app.inject({
-    method: 'POST',
-    url: '/api/v2/financial/documents',
-    headers: { authorization: `Bearer ${WRITER}` },
-    payload: nfseBody(),
+  const res = await request(handle.app).post('/api/v2/financial/documents', {
+    token: WRITER,
+    json: nfseBody(),
   });
-  assert.equal(res.statusCode, 201, res.body);
+  assert.equal(res.status, 201, res.text);
   return (res.json() as { id: string }).id;
 };
 const patch = (id: string, version: number) =>
-  handle.app.inject({
-    method: 'PATCH',
-    url: `/api/v2/financial/documents/${id}`,
-    headers: { authorization: `Bearer ${WRITER}` },
-    payload: { version, grossValueCents: '200000' },
+  request(handle.app).patch(`/api/v2/financial/documents/${id}`, {
+    token: WRITER,
+    json: { version, grossValueCents: '200000' },
   });
 const approve = (id: string, version: number) =>
-  handle.app.inject({
-    method: 'POST',
-    url: `/api/v2/financial/documents/${id}/approve`,
-    headers: { authorization: `Bearer ${APPROVER}` },
-    payload: { version },
+  request(handle.app).post(`/api/v2/financial/documents/${id}/approve`, {
+    token: APPROVER,
+    json: { version },
   });
 const undo = (id: string, version: number) =>
-  handle.app.inject({
-    method: 'POST',
-    url: `/api/v2/financial/documents/${id}/undo-approval`,
-    headers: { authorization: `Bearer ${APPROVER}` },
-    payload: { version },
+  request(handle.app).post(`/api/v2/financial/documents/${id}/undo-approval`, {
+    token: APPROVER,
+    json: { version },
   });
 
 describe('FIN-LISTAGEM-TIMELINE — optimistic lock (FR-009)', () => {
   it('CT-018: ajustar com versão desatualizada → 409', async () => {
     const id = await create();
     const first = await patch(id, 0);
-    assert.equal(first.statusCode, 200, first.body);
+    assert.equal(first.status, 200, first.text);
     const stale = await patch(id, 0);
-    assert.equal(stale.statusCode, 409, stale.body);
+    assert.equal(stale.status, 409, stale.text);
   });
 
   it('CT-019: aprovar com a versão correta → 200', async () => {
     const id = await create();
     const adjusted = await patch(id, 0);
-    assert.equal(adjusted.statusCode, 200, adjusted.body);
+    assert.equal(adjusted.status, 200, adjusted.text);
     const ok = await approve(id, 1);
-    assert.equal(ok.statusCode, 200, ok.body);
+    assert.equal(ok.status, 200, ok.text);
   });
 
   it('CT-020: desfazer aprovação com versão desatualizada → 409', async () => {
     const id = await create();
     await patch(id, 0);
     const approved = await approve(id, 1);
-    assert.equal(approved.statusCode, 200, approved.body);
+    assert.equal(approved.status, 200, approved.text);
     const stale = await undo(id, 0);
-    assert.equal(stale.statusCode, 409, stale.body);
+    assert.equal(stale.status, 409, stale.text);
   });
 
   it('CT-021: aprovar com versão desatualizada (doc ainda Open) → 409', async () => {
     const id = await create();
     await patch(id, 0);
     const stale = await approve(id, 0);
-    assert.equal(stale.statusCode, 409, stale.body);
+    assert.equal(stale.status, 409, stale.text);
   });
 });

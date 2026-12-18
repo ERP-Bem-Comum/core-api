@@ -25,6 +25,7 @@ import { createInMemoryReconciliationPeriodStore } from '#src/modules/financial/
 import { recordManualEntry } from '#src/modules/financial/application/use-cases/record-manual-entry.ts';
 import { confirmBatch } from '#src/modules/financial/application/use-cases/confirm-batch.ts';
 
+import { request } from '#tests/support/http-client.ts';
 const WRITER = 'reconciliation:write,reconciliation:read';
 const TEST_USER_ID = '99999999-9999-4999-8999-999999999999';
 const TX_VALUE = 990;
@@ -148,11 +149,9 @@ const withClassification = (payload: Record<string, unknown>): Record<string, un
 };
 
 const postManualEntry = (txId: string, payload: Record<string, unknown>) =>
-  handle.app.inject({
-    method: 'POST',
-    url: `/api/v2/financial/statement-transactions/${txId}/manual-entry`,
-    headers: { authorization: `Bearer ${WRITER}` },
-    payload: withClassification(payload),
+  request(handle.app).post(`/api/v2/financial/statement-transactions/${txId}/manual-entry`, {
+    token: WRITER,
+    json: withClassification(payload),
   });
 
 interface ManualEntryDetail {
@@ -172,7 +171,7 @@ describe('FIN-MANUAL-ENTRY-DOC-FIELDS — campos de documento (#370)', () => {
       issueDate: '2024-05-10',
       documentValueCents: '1500',
     });
-    assert.equal(res.statusCode, 201, res.body);
+    assert.equal(res.status, 201, res.text);
     const body = res.json() as ManualEntryDetail;
     assert.equal(body.documentNumber, 'NF 001');
     assert.equal(body.documentType, 'NFS-e');
@@ -187,7 +186,7 @@ describe('FIN-MANUAL-ENTRY-DOC-FIELDS — campos de documento (#370)', () => {
       documentType: 'DANFE',
       issueDate: '2024-05-11',
     });
-    assert.equal(res.statusCode, 201, res.body);
+    assert.equal(res.status, 201, res.text);
     const body = res.json() as ManualEntryDetail;
     assert.equal(body.documentNumber, 'NF 002');
     assert.equal(body.documentValueCents, String(TX_VALUE));
@@ -195,7 +194,7 @@ describe('FIN-MANUAL-ENTRY-DOC-FIELDS — campos de documento (#370)', () => {
 
   it('CA3: sem nenhum campo de documento → nulls; documentValueCents cai no default (back-compat)', async () => {
     const res = await postManualEntry(String(txIds[2]), { type: 'Payment' });
-    assert.equal(res.statusCode, 201, res.body);
+    assert.equal(res.status, 201, res.text);
     const body = res.json() as ManualEntryDetail;
     assert.equal(body.documentNumber, null);
     assert.equal(body.documentType, null);
@@ -208,7 +207,7 @@ describe('FIN-MANUAL-ENTRY-DOC-FIELDS — campos de documento (#370)', () => {
       type: 'Payment',
       documentType: 'INVALIDO',
     });
-    assert.equal(res.statusCode, 400, res.body);
+    assert.equal(res.status, 400, res.text);
   });
 
   it('CA4 (borda): issueDate mal-formada → 400', async () => {
@@ -216,6 +215,6 @@ describe('FIN-MANUAL-ENTRY-DOC-FIELDS — campos de documento (#370)', () => {
       type: 'Payment',
       issueDate: '10/05/2024',
     });
-    assert.equal(res.statusCode, 400, res.body);
+    assert.equal(res.status, 400, res.text);
   });
 });

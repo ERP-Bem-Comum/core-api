@@ -9,6 +9,7 @@ import {
   buildFinancialHttpDeps,
 } from '#src/modules/financial/public-api/http.ts';
 
+import { request } from '#tests/support/http-client.ts';
 const READER = 'reconciliation:read';
 const CLOSER = 'reconciliation:close,reconciliation:read';
 const TEST_USER_ID = '99999999-9999-4999-8999-999999999999';
@@ -48,18 +49,16 @@ before(async () => {
     routes: [financialHttpPlugin(base, { requireAuth, authorize })],
   });
 
-  const closed = await app.inject({
-    method: 'POST',
-    url: '/api/v2/financial/reconciliation-periods/close',
-    headers: { authorization: `Bearer ${CLOSER}` },
-    payload: {
+  const closed = await request(app).post('/api/v2/financial/reconciliation-periods/close', {
+    token: CLOSER,
+    json: {
       debitAccountRef: ACCOUNT,
       periodStart: '2024-06-01',
       periodEnd: '2024-06-30',
     },
   });
-  if (closed.statusCode !== 200) {
-    throw new Error(`setup: close falhou com ${closed.statusCode} — ${closed.body}`);
+  if (closed.status !== 200) {
+    throw new Error(`setup: close falhou com ${closed.status} — ${closed.text}`);
   }
   const body = closed.json() as { periodId: string; status: string };
 
@@ -83,35 +82,32 @@ const NIBO_HEADER =
 describe('financial/http — reconciliation export Nibo CSV (#146)', () => {
   it('#649: GET /reconciliation/export por conta+intervalo, SEM período fechado → 200 + cabeçalho Nibo', async () => {
     const FRESH_ACCOUNT = 'b2222222-2222-4222-8222-222222222222';
-    const res = await handle.app.inject({
-      method: 'GET',
-      url: `/api/v2/financial/reconciliation/export?debitAccountRef=${FRESH_ACCOUNT}&periodStart=2026-03-01&periodEnd=2026-03-31&format=csv-nibo`,
-      headers: { authorization: `Bearer ${READER}` },
-    });
-    assert.equal(res.statusCode, 200, `esperado 200, obtido ${res.statusCode}: ${res.body}`);
+    const res = await request(handle.app).get(
+      `/api/v2/financial/reconciliation/export?debitAccountRef=${FRESH_ACCOUNT}&periodStart=2026-03-01&periodEnd=2026-03-31&format=csv-nibo`,
+      { token: READER },
+    );
+    assert.equal(res.status, 200, `esperado 200, obtido ${res.status}: ${res.text}`);
     assert.match(res.headers['content-type'] ?? '', /text\/csv/);
     assert.ok(
-      res.body.includes('Tipo de transação'),
+      res.text.includes('Tipo de transação'),
       'cabeçalho Nibo presente (export vazio, sem período)',
     );
   });
 
   it('#649: GET /reconciliation/export sem periodEnd → 400 (schema)', async () => {
-    const res = await handle.app.inject({
-      method: 'GET',
-      url: `/api/v2/financial/reconciliation/export?debitAccountRef=${ACCOUNT}&periodStart=2026-03-01&format=csv-nibo`,
-      headers: { authorization: `Bearer ${READER}` },
-    });
-    assert.equal(res.statusCode, 400, `esperado 400, obtido ${res.statusCode}: ${res.body}`);
+    const res = await request(handle.app).get(
+      `/api/v2/financial/reconciliation/export?debitAccountRef=${ACCOUNT}&periodStart=2026-03-01&format=csv-nibo`,
+      { token: READER },
+    );
+    assert.equal(res.status, 400, `esperado 400, obtido ${res.status}: ${res.text}`);
   });
 
   it('CA1: GET export?format=csv-nibo (período vazio) → 200 + text/csv + cabeçalho Nibo 15 colunas', async () => {
-    const res = await handle.app.inject({
-      method: 'GET',
-      url: `/api/v2/financial/reconciliation-periods/${handle.periodId}/export?format=csv-nibo`,
-      headers: { authorization: `Bearer ${READER}` },
-    });
-    assert.equal(res.statusCode, 200, `esperado 200, obtido ${res.statusCode}: ${res.body}`);
+    const res = await request(handle.app).get(
+      `/api/v2/financial/reconciliation-periods/${handle.periodId}/export?format=csv-nibo`,
+      { token: READER },
+    );
+    assert.equal(res.status, 200, `esperado 200, obtido ${res.status}: ${res.text}`);
     assert.match(
       res.headers['content-type'] ?? '',
       /text\/csv/,
@@ -122,7 +118,7 @@ describe('financial/http — reconciliation export Nibo CSV (#146)', () => {
       /charset=utf-8/,
       `content-type deve conter charset=utf-8; obtido: ${String(res.headers['content-type'])}`,
     );
-    const bodyStr = res.body;
+    const bodyStr = res.text;
     const withoutBom = bodyStr.startsWith('﻿') ? bodyStr.slice(1) : bodyStr;
     const firstLine = withoutBom.split(/\r?\n/)[0] ?? '';
     assert.equal(firstLine, NIBO_HEADER, `primeira linha deve ser o cabeçalho Nibo com 15 colunas`);
@@ -130,11 +126,10 @@ describe('financial/http — reconciliation export Nibo CSV (#146)', () => {
   });
 
   it('CA2: GET export?format=xml → 400 (schema rejeita formato inválido)', async () => {
-    const res = await handle.app.inject({
-      method: 'GET',
-      url: `/api/v2/financial/reconciliation-periods/${handle.periodId}/export?format=xml`,
-      headers: { authorization: `Bearer ${READER}` },
-    });
-    assert.equal(res.statusCode, 400, `esperado 400, obtido ${res.statusCode}: ${res.body}`);
+    const res = await request(handle.app).get(
+      `/api/v2/financial/reconciliation-periods/${handle.periodId}/export?format=xml`,
+      { token: READER },
+    );
+    assert.equal(res.status, 400, `esperado 400, obtido ${res.status}: ${res.text}`);
   });
 });

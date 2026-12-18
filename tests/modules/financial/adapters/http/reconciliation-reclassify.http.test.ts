@@ -29,6 +29,7 @@ import { createInMemoryPayableDocumentView } from '#src/modules/financial/adapte
 import { createInMemoryTaxonomyPathRead } from '#src/modules/financial/adapters/persistence/repos/taxonomy-path-read.in-memory.ts';
 import { confirmReconciliation } from '#src/modules/financial/application/use-cases/confirm-reconciliation.ts';
 
+import { request } from '#tests/support/http-client.ts';
 const WRITER = 'reconciliation:write,reconciliation:read';
 const TEST_USER_ID = '99999999-9999-4999-8999-999999999999';
 
@@ -189,12 +190,7 @@ const buildHandle = async () => {
 };
 
 const post = (app: Awaited<ReturnType<typeof buildApp>>, payload: Record<string, unknown>) =>
-  app.inject({
-    method: 'POST',
-    url: '/api/v2/financial/reconciliations',
-    headers: { authorization: `Bearer ${WRITER}` },
-    payload,
-  });
+  request(app).post('/api/v2/financial/reconciliations', { token: WRITER, json: payload });
 
 describe('financial/http — contrato do bloco `taxonomy` no confirm da conciliação (M2)', () => {
   let handle: Awaited<ReturnType<typeof buildHandle>>;
@@ -211,7 +207,7 @@ describe('financial/http — contrato do bloco `taxonomy` no confirm da concilia
       transactionId: handle.txId,
       payableIds: [handle.payableA],
     });
-    assert.equal(res.statusCode, 201, res.body);
+    assert.equal(res.status, 201, res.text);
   });
 
   it('bloco `taxonomy` INCOMPLETO é recusado com 400 pelo schema — antes do use case', async () => {
@@ -220,7 +216,7 @@ describe('financial/http — contrato do bloco `taxonomy` no confirm da concilia
       payableIds: [handle.payableA],
       taxonomy: { subcategoryRef: SUBCATEGORY },
     });
-    assert.equal(res.statusCode, 400, res.body);
+    assert.equal(res.status, 400, res.text);
   });
 
   it('ref que não é UUID é recusado com 400', async () => {
@@ -229,7 +225,7 @@ describe('financial/http — contrato do bloco `taxonomy` no confirm da concilia
       payableIds: [handle.payableA],
       taxonomy: { ...TAXONOMY, categoryRef: 'categoria-x' },
     });
-    assert.equal(res.statusCode, 400, res.body);
+    assert.equal(res.status, 400, res.text);
   });
 
   it('campo extra dentro de `taxonomy` não passa despercebido', async () => {
@@ -238,7 +234,7 @@ describe('financial/http — contrato do bloco `taxonomy` no confirm da concilia
       payableIds: [handle.payableA],
       taxonomy: { ...TAXONOMY, centroDeCusto: COST_CENTER },
     });
-    assert.ok(res.statusCode < 500, res.body);
+    assert.ok(res.status < 500, res.text);
   });
 
   it('bloco completo passa o schema e chega ao domínio (não é mais 400)', async () => {
@@ -247,6 +243,6 @@ describe('financial/http — contrato do bloco `taxonomy` no confirm da concilia
       payableIds: [handle.payableA],
       taxonomy: TAXONOMY,
     });
-    assert.notEqual(res.statusCode, 400, res.body);
+    assert.notEqual(res.status, 400, res.text);
   });
 });

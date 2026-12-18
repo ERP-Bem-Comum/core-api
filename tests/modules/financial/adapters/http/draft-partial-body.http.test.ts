@@ -9,6 +9,7 @@ import {
   buildFinancialHttpDeps,
 } from '#src/modules/financial/public-api/http.ts';
 
+import { request } from '#tests/support/http-client.ts';
 const WRITER = 'fiscal-document:write,fiscal-document:read,fiscal-document:cancel';
 const TEST_USER_ID = '99999999-9999-4999-8999-999999999999';
 
@@ -59,28 +60,23 @@ after(async () => {
 });
 
 const postDocument = (body: Record<string, unknown>) =>
-  handle.app.inject({
-    method: 'POST',
-    url: '/api/v2/financial/documents',
-    headers: { authorization: `Bearer ${WRITER}` },
-    payload: body,
-  });
+  request(handle.app).post('/api/v2/financial/documents', { token: WRITER, json: body });
 
 describe('FIN-DRAFT-PARTIAL-SCHEMA — rascunho parcial (#534)', () => {
   it('CA1 — asDraft:true só com `type` → 201 + status Draft', async () => {
     const res = await postDocument({ asDraft: true, type: 'NFS-e' });
-    assert.equal(res.statusCode, 201, res.body);
+    assert.equal(res.status, 201, res.text);
     assert.equal((res.json() as { status: string }).status, 'Draft');
   });
 
   it('CA2 — asDraft:true só com `documentNumber` → 201 (não é campo-específico)', async () => {
     const res = await postDocument({ asDraft: true, documentNumber: 'RASC-001' });
-    assert.equal(res.statusCode, 201, res.body);
+    assert.equal(res.status, 201, res.text);
     assert.equal((res.json() as { status: string }).status, 'Draft');
   });
 
   it('CA3 — asDraft:false sem os obrigatórios → 400 (inalterado)', async () => {
     const res = await postDocument({ asDraft: false, type: 'NFS-e' });
-    assert.equal(res.statusCode, 400, res.body);
+    assert.equal(res.status, 400, res.text);
   });
 });

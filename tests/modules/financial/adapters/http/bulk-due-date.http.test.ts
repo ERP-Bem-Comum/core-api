@@ -9,6 +9,7 @@ import {
   buildFinancialHttpDeps,
 } from '#src/modules/financial/public-api/http.ts';
 
+import { request } from '#tests/support/http-client.ts';
 const WRITER = 'fiscal-document:write,fiscal-document:read';
 const PLAIN = 'none';
 
@@ -69,29 +70,21 @@ after(async () => {
 });
 
 const post = async (body: Record<string, unknown>): Promise<string> => {
-  const res = await handle.app.inject({
-    method: 'POST',
-    url: '/api/v2/financial/documents',
-    headers: { authorization: `Bearer ${WRITER}` },
-    payload: body,
+  const res = await request(handle.app).post('/api/v2/financial/documents', {
+    token: WRITER,
+    json: body,
   });
-  assert.equal(res.statusCode, 201, res.body);
+  assert.equal(res.status, 201, res.text);
   return (res.json() as { id: string }).id;
 };
 const bulk = (body: unknown, perms = WRITER) =>
-  handle.app.inject({
-    method: 'PATCH',
-    url: '/api/v2/financial/documents/due-date',
-    headers: { authorization: `Bearer ${perms}` },
-    payload: body as Record<string, unknown>,
+  request(handle.app).patch('/api/v2/financial/documents/due-date', {
+    token: perms,
+    json: body as Record<string, unknown>,
   });
 const getDoc = async (id: string): Promise<{ dueDate: string | null }> => {
-  const res = await handle.app.inject({
-    method: 'GET',
-    url: `/api/v2/financial/documents/${id}`,
-    headers: { authorization: `Bearer ${WRITER}` },
-  });
-  assert.equal(res.statusCode, 200, res.body);
+  const res = await request(handle.app).get(`/api/v2/financial/documents/${id}`, { token: WRITER });
+  assert.equal(res.status, 200, res.text);
   return res.json() as { dueDate: string | null };
 };
 
@@ -109,7 +102,7 @@ describe('FIN-DOC-BULK-DUEDATE — PATCH /api/v2/financial/documents/due-date', 
       ),
     ];
     const res = await bulk({ items: ids.map((id) => ({ id, version: 0 })), dueDate: '2027-01-15' });
-    assert.equal(res.statusCode, 200, res.body);
+    assert.equal(res.status, 200, res.text);
     const body = res.json() as { results: { documentId: string; outcome: string }[] };
     assert.equal(body.results.length, 3);
     assert.ok(
@@ -134,7 +127,7 @@ describe('FIN-DOC-BULK-DUEDATE — PATCH /api/v2/financial/documents/due-date', 
       ],
       dueDate: '2027-03-03',
     });
-    assert.equal(res.statusCode, 200, res.body);
+    assert.equal(res.status, 200, res.text);
     const byId = new Map(
       (res.json() as { results: { documentId: string; outcome: string }[] }).results.map((r) => [
         r.documentId,
@@ -159,7 +152,7 @@ describe('FIN-DOC-BULK-DUEDATE — PATCH /api/v2/financial/documents/due-date', 
       ],
       dueDate: '2027-04-04',
     });
-    assert.equal(res.statusCode, 200, res.body);
+    assert.equal(res.status, 200, res.text);
     const byId = new Map(
       (res.json() as { results: { documentId: string; outcome: string }[] }).results.map((r) => [
         r.documentId,
@@ -171,10 +164,9 @@ describe('FIN-DOC-BULK-DUEDATE — PATCH /api/v2/financial/documents/due-date', 
   });
 
   it('CA4: payload inválido → 400 (nada aplicado)', async () => {
-    assert.equal((await bulk({ items: [], dueDate: '2027-01-01' })).statusCode, 400, 'items vazio');
+    assert.equal((await bulk({ items: [], dueDate: '2027-01-01' })).status, 400, 'items vazio');
     assert.equal(
-      (await bulk({ items: [{ id: '00000000-0000-4000-8000-000000000001', version: 0 }] }))
-        .statusCode,
+      (await bulk({ items: [{ id: '00000000-0000-4000-8000-000000000001', version: 0 }] })).status,
       400,
       'sem dueDate',
     );
@@ -184,12 +176,12 @@ describe('FIN-DOC-BULK-DUEDATE — PATCH /api/v2/financial/documents/due-date', 
           items: [{ id: '00000000-0000-4000-8000-000000000001', version: 'x' }],
           dueDate: '2027-01-01',
         })
-      ).statusCode,
+      ).status,
       400,
       'version não-int',
     );
     assert.equal(
-      (await bulk({ items: [{ id: 'nope', version: 0 }], dueDate: '2027-01-01' })).statusCode,
+      (await bulk({ items: [{ id: 'nope', version: 0 }], dueDate: '2027-01-01' })).status,
       400,
       'id malformado',
     );
@@ -203,6 +195,6 @@ describe('FIN-DOC-BULK-DUEDATE — PATCH /api/v2/financial/documents/due-date', 
       },
       PLAIN,
     );
-    assert.equal(res.statusCode, 403);
+    assert.equal(res.status, 403);
   });
 });

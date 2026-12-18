@@ -10,6 +10,7 @@ import {
 } from '#src/modules/financial/public-api/http.ts';
 import { createInMemoryVanReturnQuarantine } from '#src/modules/financial/adapters/persistence/repos/van-return-quarantine-store.in-memory.ts';
 
+import { request } from '#tests/support/http-client.ts';
 const READER = 'remittance:read';
 const PLAIN = 'none';
 const TEST_USER_ID = '99999999-9999-4999-8999-999999999999';
@@ -41,8 +42,6 @@ const authorize =
     }
     return undefined;
   };
-
-const bearer = (perms: string) => ({ authorization: `Bearer ${perms}` });
 
 interface AppHandle {
   app: Awaited<ReturnType<typeof buildApp>>;
@@ -108,26 +107,26 @@ after(async () => {
 });
 
 const get = async (query = '', perms = READER) =>
-  handle.app.inject({ method: 'GET', url: `${URL}${query}`, headers: bearer(perms) });
+  request(handle.app).get(`${URL}${query}`, { token: perms });
 
 describe('financial/http — GET /van-returns/quarantine (#753) · RBAC', () => {
   it('sem Authorization → 401', async () => {
-    const res = await handle.app.inject({ method: 'GET', url: URL });
-    assert.equal(res.statusCode, 401, res.body);
+    const res = await request(handle.app).get(URL);
+    assert.equal(res.status, 401, res.text);
   });
 
   it('token sem remittance:read → 403', async () => {
     const res = await get('', PLAIN);
-    assert.equal(res.statusCode, 403, res.body);
+    assert.equal(res.status, 403, res.text);
   });
 });
 
 describe('financial/http — GET /van-returns/quarantine (#753) · consulta', () => {
   it('por padrão devolve só o que está PRESO — a pergunta operacional é "o que está parado"', async () => {
     const res = await get();
-    assert.equal(res.statusCode, 200, res.body);
+    assert.equal(res.status, 200, res.text);
 
-    const body = res.json<Body>();
+    const body = res.json() as Body;
     assert.equal(body.total, 2);
     assert.deepEqual(
       body.quarantined.map((q) => q.objectKey).sort(),
@@ -141,9 +140,9 @@ describe('financial/http — GET /van-returns/quarantine (#753) · consulta', ()
 
   it('includeReleased=true traz o histórico — liberar não é apagar', async () => {
     const res = await get('?includeReleased=true');
-    assert.equal(res.statusCode, 200, res.body);
+    assert.equal(res.status, 200, res.text);
 
-    const body = res.json<Body>();
+    const body = res.json() as Body;
     assert.equal(body.total, 3);
     const liberada = body.quarantined.find((q) => q.objectKey === KEY_LIBERADA);
     assert.equal(liberada?.releasedAt, '2026-08-19T12:05:00.000Z');
@@ -151,19 +150,19 @@ describe('financial/http — GET /van-returns/quarantine (#753) · consulta', ()
 
   it('includeReleased=false NÃO traz o liberado', async () => {
     const res = await get('?includeReleased=false');
-    assert.equal(res.statusCode, 200, res.body);
+    assert.equal(res.status, 200, res.text);
 
-    const body = res.json<Body>();
+    const body = res.json() as Body;
     assert.equal(body.total, 2, '"false" tem de significar false');
   });
 
   it('includeReleased fora das duas grafias → 400 antes do use case', async () => {
     const res = await get('?includeReleased=talvez');
-    assert.equal(res.statusCode, 400, res.body);
+    assert.equal(res.status, 400, res.text);
   });
 
   it('o hash DECLARADO acompanha o hash-mismatch, e é null quando não houve declaração', async () => {
-    const body = (await get()).json<Body>();
+    const body = (await get()).json() as Body;
 
     const divergente = body.quarantined.find((q) => q.objectKey === KEY_HASH_DIVERGENTE);
     assert.equal(divergente?.reason, 'hash-mismatch');
@@ -179,7 +178,7 @@ describe('financial/http — GET /van-returns/quarantine (#753) · consulta', ()
   });
 
   it('a chave do objeto é o identificador — o nome do arquivo não basta', async () => {
-    const body = (await get()).json<Body>();
+    const body = (await get()).json() as Body;
     assert.ok(body.quarantined.every((q) => q.objectKey.startsWith('retorno/')));
   });
 });

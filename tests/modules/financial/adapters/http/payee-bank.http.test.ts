@@ -15,6 +15,7 @@ import type {
 } from '#src/modules/partners/public-api/index.ts';
 import { ok } from '#src/shared/primitives/result.ts';
 
+import { request } from '#tests/support/http-client.ts';
 const TOKEN = 'fiscal-document:write,fiscal-document:read';
 const TEST_USER_ID = '99999999-9999-4999-8999-999999999999';
 const SUP = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
@@ -100,20 +101,14 @@ const createAndGet = async (
   h: Awaited<ReturnType<typeof buildWithPort>>,
   bodyOver: Record<string, unknown>,
 ) => {
-  const created = await h.app.inject({
-    method: 'POST',
-    url: '/api/v2/financial/documents',
-    headers: { authorization: `Bearer ${TOKEN}` },
-    payload: nfseBody(bodyOver),
+  const created = await request(h.app).post('/api/v2/financial/documents', {
+    token: TOKEN,
+    json: nfseBody(bodyOver),
   });
-  assert.equal(created.statusCode, 201, created.body);
+  assert.equal(created.status, 201, created.text);
   const id = (created.json() as { id: string }).id;
-  const detail = await h.app.inject({
-    method: 'GET',
-    url: `/api/v2/financial/documents/${id}`,
-    headers: { authorization: `Bearer ${TOKEN}` },
-  });
-  assert.equal(detail.statusCode, 200, detail.body);
+  const detail = await request(h.app).get(`/api/v2/financial/documents/${id}`, { token: TOKEN });
+  assert.equal(detail.status, 200, detail.text);
   return detail.json() as {
     payeeBank: {
       bankAccount: {

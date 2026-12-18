@@ -9,6 +9,7 @@ import {
   buildFinancialHttpDeps,
 } from '#src/modules/financial/public-api/http.ts';
 
+import { request } from '#tests/support/http-client.ts';
 const TOKEN = 'bank-account:write,bank-account:read,reconciliation:read';
 const TEST_USER_ID = '99999999-9999-4999-8999-999999999999';
 
@@ -58,11 +59,9 @@ after(async () => {
 
 describe('financial/http — statement read-model (#139)', () => {
   it('cria conta + GET statement → 200, opening refletido, view vazia sem extrato', async () => {
-    const created = await handle.app.inject({
-      method: 'POST',
-      url: '/api/v2/financial/cedente-accounts',
-      headers: { authorization: `Bearer ${TOKEN}` },
-      payload: {
+    const created = await request(handle.app).post('/api/v2/financial/cedente-accounts', {
+      token: TOKEN,
+      json: {
         bankCode: '237',
         bankName: 'Bradesco',
         type: 'corrente',
@@ -75,15 +74,14 @@ describe('financial/http — statement read-model (#139)', () => {
         openingBalanceDate: '2026-01-01',
       },
     });
-    assert.equal(created.statusCode, 201, created.body);
+    assert.equal(created.status, 201, created.text);
     const id = (created.json() as { id: string }).id;
 
-    const res = await handle.app.inject({
-      method: 'GET',
-      url: `/api/v2/financial/cedente-accounts/${id}/statement?from=2026-01-01&to=2026-01-31`,
-      headers: { authorization: `Bearer ${TOKEN}` },
-    });
-    assert.equal(res.statusCode, 200, res.body);
+    const res = await request(handle.app).get(
+      `/api/v2/financial/cedente-accounts/${id}/statement?from=2026-01-01&to=2026-01-31`,
+      { token: TOKEN },
+    );
+    assert.equal(res.status, 200, res.text);
     const view = res.json() as {
       openingBalanceCents: string;
       closingBalanceCents: string;
@@ -96,31 +94,27 @@ describe('financial/http — statement read-model (#139)', () => {
     assert.equal(view.counters.all, 0);
     assert.equal('companyName' in view, false);
 
-    const withInclude = await handle.app.inject({
-      method: 'GET',
-      url: `/api/v2/financial/cedente-accounts/${id}/statement?from=2026-01-01&to=2026-01-31&include=reconciliation`,
-      headers: { authorization: `Bearer ${TOKEN}` },
-    });
-    assert.equal(withInclude.statusCode, 200, withInclude.body);
+    const withInclude = await request(handle.app).get(
+      `/api/v2/financial/cedente-accounts/${id}/statement?from=2026-01-01&to=2026-01-31&include=reconciliation`,
+      { token: TOKEN },
+    );
+    assert.equal(withInclude.status, 200, withInclude.text);
     assert.equal(
       (withInclude.json() as { companyName: string }).companyName,
       'ASSOCIACAO BEM COMUM',
     );
 
-    const invalid = await handle.app.inject({
-      method: 'GET',
-      url: `/api/v2/financial/cedente-accounts/${id}/statement?from=2026-01-01&to=2026-01-31&include=outra`,
-      headers: { authorization: `Bearer ${TOKEN}` },
-    });
-    assert.equal(invalid.statusCode, 400, invalid.body);
+    const invalid = await request(handle.app).get(
+      `/api/v2/financial/cedente-accounts/${id}/statement?from=2026-01-01&to=2026-01-31&include=outra`,
+      { token: TOKEN },
+    );
+    assert.equal(invalid.status, 400, invalid.text);
   });
 
   it('GET statement sem reconciliation:read → 403', async () => {
-    const created = await handle.app.inject({
-      method: 'POST',
-      url: '/api/v2/financial/cedente-accounts',
-      headers: { authorization: `Bearer ${TOKEN}` },
-      payload: {
+    const created = await request(handle.app).post('/api/v2/financial/cedente-accounts', {
+      token: TOKEN,
+      json: {
         bankCode: '341',
         bankName: 'Itau',
         type: 'corrente',
@@ -131,14 +125,13 @@ describe('financial/http — statement read-model (#139)', () => {
         nickname: 'Secundaria',
       },
     });
-    assert.equal(created.statusCode, 201, created.body);
+    assert.equal(created.status, 201, created.text);
     const id = (created.json() as { id: string }).id;
 
-    const res = await handle.app.inject({
-      method: 'GET',
-      url: `/api/v2/financial/cedente-accounts/${id}/statement?from=2026-01-01&to=2026-01-31`,
-      headers: { authorization: 'Bearer bank-account:read' },
-    });
-    assert.equal(res.statusCode, 403, res.body);
+    const res = await request(handle.app).get(
+      `/api/v2/financial/cedente-accounts/${id}/statement?from=2026-01-01&to=2026-01-31`,
+      { headers: { authorization: 'Bearer bank-account:read' } },
+    );
+    assert.equal(res.status, 403, res.text);
   });
 });

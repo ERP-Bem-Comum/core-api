@@ -25,6 +25,7 @@ import { createInMemoryReconciliationPeriodStore } from '#src/modules/financial/
 import { recordManualEntry } from '#src/modules/financial/application/use-cases/record-manual-entry.ts';
 import { confirmBatch } from '#src/modules/financial/application/use-cases/confirm-batch.ts';
 
+import { request } from '#tests/support/http-client.ts';
 const WRITER = 'reconciliation:write,reconciliation:read';
 const READER = 'reconciliation:read';
 const TEST_USER_ID = '99999999-9999-4999-8999-999999999999';
@@ -144,29 +145,28 @@ after(async () => {
 
 describe('financial/http — manual-entry / batch (US5)', () => {
   it('CA5: POST /manual-entry → 201 { reconciliationId, type:ManualEntry, manualEntryId }', async () => {
-    const res = await handle.app.inject({
-      method: 'POST',
-      url: `/api/v2/financial/statement-transactions/${String(txIds[0])}/manual-entry`,
-      headers: { authorization: `Bearer ${WRITER}` },
-      payload: {
-        type: 'FeePenaltyInterest',
-        description: 'tarifa bancária',
-        categoryRef: '11111111-1111-4111-8111-111111111111',
-        costCenterRef: '22222222-2222-4222-8222-222222222222',
+    const res = await request(handle.app).post(
+      `/api/v2/financial/statement-transactions/${String(txIds[0])}/manual-entry`,
+      {
+        token: WRITER,
+        json: {
+          type: 'FeePenaltyInterest',
+          description: 'tarifa bancária',
+          categoryRef: '11111111-1111-4111-8111-111111111111',
+          costCenterRef: '22222222-2222-4222-8222-222222222222',
+        },
       },
-    });
-    assert.equal(res.statusCode, 201, res.body);
+    );
+    assert.equal(res.status, 201, res.text);
     const body = res.json() as { type: string; reconciliationId: string; manualEntryId: string };
     assert.equal(body.type, 'ManualEntry');
     assert.match(body.manualEntryId, /^[0-9a-f-]{36}$/);
   });
 
   it('CA5: POST /reconciliations/batch → 201 { created, reconciliationIds }', async () => {
-    const res = await handle.app.inject({
-      method: 'POST',
-      url: '/api/v2/financial/reconciliations/batch',
-      headers: { authorization: `Bearer ${WRITER}` },
-      payload: {
+    const res = await request(handle.app).post('/api/v2/financial/reconciliations/batch', {
+      token: WRITER,
+      json: {
         transactionIds: [txIds[1], txIds[2]],
         template: {
           type: 'Payment',
@@ -175,7 +175,7 @@ describe('financial/http — manual-entry / batch (US5)', () => {
         },
       },
     });
-    assert.equal(res.statusCode, 201, res.body);
+    assert.equal(res.status, 201, res.text);
     const body = res.json() as {
       created: number;
       reconciliationIds: string[];
@@ -187,12 +187,10 @@ describe('financial/http — manual-entry / batch (US5)', () => {
   });
 
   it('CA5: POST /manual-entry sem permissão write → 403', async () => {
-    const res = await handle.app.inject({
-      method: 'POST',
-      url: `/api/v2/financial/statement-transactions/${String(txIds[0])}/manual-entry`,
-      headers: { authorization: `Bearer ${READER}` },
-      payload: { type: 'Payment' },
-    });
-    assert.equal(res.statusCode, 403, res.body);
+    const res = await request(handle.app).post(
+      `/api/v2/financial/statement-transactions/${String(txIds[0])}/manual-entry`,
+      { token: READER, json: { type: 'Payment' } },
+    );
+    assert.equal(res.status, 403, res.text);
   });
 });

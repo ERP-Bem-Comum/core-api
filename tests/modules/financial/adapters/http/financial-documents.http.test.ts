@@ -10,6 +10,7 @@ import {
   buildFinancialHttpDeps,
 } from '#src/modules/financial/public-api/http.ts';
 
+import { request } from '#tests/support/http-client.ts';
 const WRITER = 'fiscal-document:write,fiscal-document:read,fiscal-document:cancel';
 const APPROVER = `${WRITER},payable:approve`;
 const PLAIN = 'none';
@@ -79,34 +80,23 @@ after(async () => {
   await handle.teardown();
 });
 
-const bearer = (perms: string) => ({ authorization: `Bearer ${perms}` });
-
 const postDocument = (perms: string, body: Record<string, unknown>) =>
-  handle.app.inject({
-    method: 'POST',
-    url: '/api/v2/financial/documents',
-    headers: bearer(perms),
-    payload: body,
-  });
+  request(handle.app).post('/api/v2/financial/documents', { token: perms, json: body });
 
 describe('FIN-DOCUMENTO-TITULOS — /api/v2/financial/documents', () => {
   it('CA12: POST sem Authorization → 401', async () => {
-    const res = await handle.app.inject({
-      method: 'POST',
-      url: '/api/v2/financial/documents',
-      payload: nfseBody(),
-    });
-    assert.equal(res.statusCode, 401);
+    const res = await request(handle.app).post('/api/v2/financial/documents', { json: nfseBody() });
+    assert.equal(res.status, 401);
   });
 
   it('CA13: POST com token sem fiscal-document:write → 403', async () => {
     const res = await postDocument(PLAIN, nfseBody());
-    assert.equal(res.statusCode, 403);
+    assert.equal(res.status, 403);
   });
 
   it('CA1: POST NFS-e com retenção ISS → 201 + status Open + pai e filho', async () => {
     const res = await postDocument(WRITER, nfseBody());
-    assert.equal(res.statusCode, 201, res.body);
+    assert.equal(res.status, 201, res.text);
     const body = res.json() as {
       id: string;
       status: string;
@@ -127,7 +117,7 @@ describe('FIN-DOCUMENTO-TITULOS — /api/v2/financial/documents', () => {
 
   it('CA2: POST com asDraft:true → 201 + status Draft', async () => {
     const res = await postDocument(WRITER, nfseBody({ asDraft: true, dueDate: undefined }));
-    assert.equal(res.statusCode, 201, res.body);
+    assert.equal(res.status, 201, res.text);
     const body = res.json() as { status: string; payables: unknown[] };
     assert.equal(body.status, 'Draft');
     assert.equal(body.payables.length, 0);
@@ -135,16 +125,14 @@ describe('FIN-DOCUMENTO-TITULOS — /api/v2/financial/documents', () => {
 
   it('CA3: PATCH /documents/:id ajusta Open → 200 com novo netValueCents', async () => {
     const createRes = await postDocument(WRITER, nfseBody({ retentions: [] }));
-    assert.equal(createRes.statusCode, 201, createRes.body);
+    assert.equal(createRes.status, 201, createRes.text);
     const docId = (createRes.json() as { id: string }).id;
 
-    const patchRes = await handle.app.inject({
-      method: 'PATCH',
-      url: `/api/v2/financial/documents/${docId}`,
-      headers: bearer(WRITER),
-      payload: { version: 0, grossValueCents: '200000' },
+    const patchRes = await request(handle.app).patch(`/api/v2/financial/documents/${docId}`, {
+      token: WRITER,
+      json: { version: 0, grossValueCents: '200000' },
     });
-    assert.equal(patchRes.statusCode, 200, patchRes.body);
+    assert.equal(patchRes.status, 200, patchRes.text);
     const updated = patchRes.json() as { netValueCents: string; status: string };
     assert.equal(updated.status, 'Open');
     assert.equal(updated.netValueCents, '200000');
@@ -152,16 +140,14 @@ describe('FIN-DOCUMENTO-TITULOS — /api/v2/financial/documents', () => {
 
   it('CA4: POST /approve Aprovador → 200 + status Approved + payables Approved', async () => {
     const createRes = await postDocument(APPROVER, nfseBody({ retentions: [] }));
-    assert.equal(createRes.statusCode, 201, createRes.body);
+    assert.equal(createRes.status, 201, createRes.text);
     const docId = (createRes.json() as { id: string }).id;
 
-    const approveRes = await handle.app.inject({
-      method: 'POST',
-      url: `/api/v2/financial/documents/${docId}/approve`,
-      headers: bearer(APPROVER),
-      payload: { version: 0 },
-    });
-    assert.equal(approveRes.statusCode, 200, approveRes.body);
+    const approveRes = await request(handle.app).post(
+      `/api/v2/financial/documents/${docId}/approve`,
+      { token: APPROVER, json: { version: 0 } },
+    );
+    assert.equal(approveRes.status, 200, approveRes.text);
     const approved = approveRes.json() as { status: string; payables: { status: string }[] };
     assert.equal(approved.status, 'Approved');
     assert.ok(
@@ -172,98 +158,80 @@ describe('FIN-DOCUMENTO-TITULOS — /api/v2/financial/documents', () => {
 
   it('CA5: Operador (sem payable:approve) → 403 no /approve', async () => {
     const createRes = await postDocument(WRITER, nfseBody({ retentions: [] }));
-    assert.equal(createRes.statusCode, 201, createRes.body);
+    assert.equal(createRes.status, 201, createRes.text);
     const docId = (createRes.json() as { id: string }).id;
 
-    const approveRes = await handle.app.inject({
-      method: 'POST',
-      url: `/api/v2/financial/documents/${docId}/approve`,
-      headers: bearer(WRITER),
-      payload: { version: 0 },
-    });
-    assert.equal(approveRes.statusCode, 403);
+    const approveRes = await request(handle.app).post(
+      `/api/v2/financial/documents/${docId}/approve`,
+      { token: WRITER, json: { version: 0 } },
+    );
+    assert.equal(approveRes.status, 403);
   });
 
   it('CA6: POST /undo-approval → 200 + status Open', async () => {
     const createRes = await postDocument(APPROVER, nfseBody({ retentions: [] }));
-    assert.equal(createRes.statusCode, 201);
+    assert.equal(createRes.status, 201);
     const docId = (createRes.json() as { id: string }).id;
 
-    await handle.app.inject({
-      method: 'POST',
-      url: `/api/v2/financial/documents/${docId}/approve`,
-      headers: bearer(APPROVER),
-      payload: { version: 0 },
+    await request(handle.app).post(`/api/v2/financial/documents/${docId}/approve`, {
+      token: APPROVER,
+      json: { version: 0 },
     });
 
-    const undoRes = await handle.app.inject({
-      method: 'POST',
-      url: `/api/v2/financial/documents/${docId}/undo-approval`,
-      headers: bearer(APPROVER),
-      payload: { version: 1 },
-    });
-    assert.equal(undoRes.statusCode, 200, undoRes.body);
+    const undoRes = await request(handle.app).post(
+      `/api/v2/financial/documents/${docId}/undo-approval`,
+      { token: APPROVER, json: { version: 1 } },
+    );
+    assert.equal(undoRes.status, 200, undoRes.text);
     assert.equal((undoRes.json() as { status: string }).status, 'Open');
   });
 
   it('CA7: DELETE /documents/:id sobre Open → 204', async () => {
     const createRes = await postDocument(WRITER, nfseBody({ retentions: [] }));
-    assert.equal(createRes.statusCode, 201);
+    assert.equal(createRes.status, 201);
     const docId = (createRes.json() as { id: string }).id;
 
-    const deleteRes = await handle.app.inject({
-      method: 'DELETE',
-      url: `/api/v2/financial/documents/${docId}`,
-      headers: bearer(WRITER),
-      payload: { version: 0 },
+    const deleteRes = await request(handle.app).delete(`/api/v2/financial/documents/${docId}`, {
+      token: WRITER,
+      json: { version: 0 },
     });
-    assert.equal(deleteRes.statusCode, 204);
+    assert.equal(deleteRes.status, 204);
   });
 
   it('CA8: DELETE sobre Approved → 409 (invalid-state-transition)', async () => {
     const createRes = await postDocument(APPROVER, nfseBody({ retentions: [] }));
-    assert.equal(createRes.statusCode, 201);
+    assert.equal(createRes.status, 201);
     const docId = (createRes.json() as { id: string }).id;
 
-    await handle.app.inject({
-      method: 'POST',
-      url: `/api/v2/financial/documents/${docId}/approve`,
-      headers: bearer(APPROVER),
-      payload: { version: 0 },
+    await request(handle.app).post(`/api/v2/financial/documents/${docId}/approve`, {
+      token: APPROVER,
+      json: { version: 0 },
     });
 
-    const deleteRes = await handle.app.inject({
-      method: 'DELETE',
-      url: `/api/v2/financial/documents/${docId}`,
-      headers: bearer(APPROVER),
-      payload: { version: 1 },
+    const deleteRes = await request(handle.app).delete(`/api/v2/financial/documents/${docId}`, {
+      token: APPROVER,
+      json: { version: 1 },
     });
-    assert.equal(deleteRes.statusCode, 409);
+    assert.equal(deleteRes.status, 409);
   });
 
   it('CA9: GET /documents/:id → 200 detalhe completo', async () => {
     const createRes = await postDocument(WRITER, nfseBody({ retentions: [] }));
-    assert.equal(createRes.statusCode, 201);
+    assert.equal(createRes.status, 201);
     const docId = (createRes.json() as { id: string }).id;
 
-    const getRes = await handle.app.inject({
-      method: 'GET',
-      url: `/api/v2/financial/documents/${docId}`,
-      headers: bearer(WRITER),
+    const getRes = await request(handle.app).get(`/api/v2/financial/documents/${docId}`, {
+      token: WRITER,
     });
-    assert.equal(getRes.statusCode, 200, getRes.body);
+    assert.equal(getRes.status, 200, getRes.text);
     const detail = getRes.json() as { id: string; status: string };
     assert.equal(detail.id, docId);
     assert.equal(detail.status, 'Open');
   });
 
   it('CA10: GET /documents → 200 + shape de lista paginada', async () => {
-    const res = await handle.app.inject({
-      method: 'GET',
-      url: '/api/v2/financial/documents',
-      headers: bearer(WRITER),
-    });
-    assert.equal(res.statusCode, 200, res.body);
+    const res = await request(handle.app).get('/api/v2/financial/documents', { token: WRITER });
+    assert.equal(res.status, 200, res.text);
     const list = res.json() as { items: unknown[]; page: number; pageSize: number; total: number };
     assert.ok(Array.isArray(list.items));
     assert.equal(typeof list.page, 'number');
@@ -271,17 +239,16 @@ describe('FIN-DOCUMENTO-TITULOS — /api/v2/financial/documents', () => {
   });
 
   it('CA11: GET /documents/:id inexistente → 404', async () => {
-    const res = await handle.app.inject({
-      method: 'GET',
-      url: '/api/v2/financial/documents/ffffffff-ffff-4fff-8fff-ffffffffffff',
-      headers: bearer(WRITER),
-    });
-    assert.equal(res.statusCode, 404);
+    const res = await request(handle.app).get(
+      '/api/v2/financial/documents/ffffffff-ffff-4fff-8fff-ffffffffffff',
+      { token: WRITER },
+    );
+    assert.equal(res.status, 404);
   });
 
   it('CA14: POST sem dueDate (não-draft) → 422', async () => {
     const res = await postDocument(WRITER, nfseBody({ dueDate: undefined, asDraft: false }));
-    assert.equal(res.statusCode, 422);
+    assert.equal(res.status, 422);
   });
 
   it('CA15: POST DANFE com retenção ISS → 422 (retention-not-allowed-for-type)', async () => {
@@ -292,12 +259,12 @@ describe('FIN-DOCUMENTO-TITULOS — /api/v2/financial/documents', () => {
         retentions: [{ type: 'ISS', baseCents: '100000', rateBps: 300, valueCents: '3000' }],
       }),
     );
-    assert.equal(res.statusCode, 422);
+    assert.equal(res.status, 422);
   });
 
   it('CA16: POST com grossValueCents de string longa → 400 (não chega ao domínio)', async () => {
     const res = await postDocument(WRITER, nfseBody({ grossValueCents: '9'.repeat(30) }));
-    assert.equal(res.statusCode, 400, res.body);
+    assert.equal(res.status, 400, res.text);
   });
 });
 
@@ -308,11 +275,7 @@ describe('FIN-DOCUMENTO-TITULOS — líquido acima do limite monetário seguro',
       key === 'id' ? ID_PLACEHOLDER : value,
     );
   const listTotal = async (): Promise<number> => {
-    const res = await handle.app.inject({
-      method: 'GET',
-      url: '/api/v2/financial/documents',
-      headers: bearer(WRITER),
-    });
+    const res = await request(handle.app).get('/api/v2/financial/documents', { token: WRITER });
     return (res.json() as { total: number }).total;
   };
   const probeBody = (overrides: Record<string, unknown>) =>
@@ -334,7 +297,7 @@ describe('FIN-DOCUMENTO-TITULOS — líquido acima do limite monetário seguro',
         discountsCents: '50',
       }),
     );
-    assert.equal(res.statusCode, 201, res.body);
+    assert.equal(res.status, 201, res.text);
     assert.deepEqual(withoutIds(res.json()), {
       id: ID_PLACEHOLDER,
       status: 'Open',
@@ -391,7 +354,7 @@ describe('FIN-DOCUMENTO-TITULOS — líquido acima do limite monetário seguro',
     it(`bruto + multa + juros acima de MAX_SAFE (${JSON.stringify(overrides)}) → 422 com mensagem PT-BR, sem gravar`, async () => {
       const totalBefore = await listTotal();
       const res = await postDocument(WRITER, probeBody(overrides));
-      assert.equal(res.statusCode, 422, res.body);
+      assert.equal(res.status, 422, res.text);
       const body = res.json() as { error: { code: string; message: string; requestId: string } };
       assert.equal(body.error.code, 'unprocessable');
       assert.equal(body.error.message, 'Valor monetário excede o limite permitido.');
@@ -405,7 +368,7 @@ describe('FIN-DOCUMENTO-TITULOS — líquido acima do limite monetário seguro',
       WRITER,
       probeBody({ grossValueCents: '9007199254740990', penaltyCents: '1' }),
     );
-    assert.equal(res.statusCode, 201, res.body);
+    assert.equal(res.status, 201, res.text);
     assert.equal((res.json() as { netValueCents: string }).netValueCents, '9007199254740991');
   });
 
@@ -433,7 +396,7 @@ describe('FIN-DOCUMENTO-TITULOS — líquido acima do limite monetário seguro',
   for (const [overrides, expectedNet] of EXACT_NET_ABOVE_INTERMEDIATE) {
     it(`soma intermediária acima de MAX_SAFE com líquido final dentro do limite (${JSON.stringify(overrides)}) → 201 com líquido exato ${expectedNet}`, async () => {
       const res = await postDocument(WRITER, probeBody(overrides));
-      assert.equal(res.statusCode, 201, res.body);
+      assert.equal(res.status, 201, res.text);
       const body = res.json() as { netValueCents: string; payables: { valueCents: string }[] };
       assert.equal(body.netValueCents, expectedNet);
       assert.equal(body.payables[0]?.valueCents, expectedNet);
@@ -445,7 +408,7 @@ describe('FIN-DOCUMENTO-TITULOS — líquido acima do limite monetário seguro',
       WRITER,
       probeBody({ sourceDiscountsCents: '9007199254740991', discountsCents: '1' }),
     );
-    assert.equal(res.statusCode, 422, res.body);
+    assert.equal(res.status, 422, res.text);
     assert.equal(
       (res.json() as { error: { message: string } }).error.message,
       'O valor líquido do documento deve ser positivo.',

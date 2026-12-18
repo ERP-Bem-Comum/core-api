@@ -9,6 +9,7 @@ import {
   buildFinancialHttpDeps,
 } from '#src/modules/financial/public-api/http.ts';
 
+import { request } from '#tests/support/http-client.ts';
 const READER = 'reference:read';
 const TEST_USER_ID = '99999999-9999-4999-8999-999999999999';
 
@@ -65,12 +66,10 @@ type DocumentTypeMetadataDto = Readonly<{
 
 describe('financial/http — GET /document-types/metadata (#292)', () => {
   it('reference:read → 200 com os 7 tipos e os metadados fixos do catálogo', async () => {
-    const res = await handle.app.inject({
-      method: 'GET',
-      url: '/api/v2/financial/document-types/metadata',
-      headers: { authorization: `Bearer ${READER}` },
+    const res = await request(handle.app).get('/api/v2/financial/document-types/metadata', {
+      token: READER,
     });
-    assert.equal(res.statusCode, 200, res.body);
+    assert.equal(res.status, 200, res.text);
     const body = res.json() as readonly DocumentTypeMetadataDto[];
     assert.equal(body.length, 7, 'catálogo deve cobrir os 7 tipos de documento');
 
@@ -89,11 +88,9 @@ describe('financial/http — GET /document-types/metadata (#292)', () => {
   });
 
   it('sem reference:read → 403', async () => {
-    const res = await handle.app.inject({
-      method: 'GET',
-      url: '/api/v2/financial/document-types/metadata',
+    const res = await request(handle.app).get('/api/v2/financial/document-types/metadata', {
       headers: { authorization: 'Bearer fiscal-document:read' },
     });
-    assert.equal(res.statusCode, 403, res.body);
+    assert.equal(res.status, 403, res.text);
   });
 });

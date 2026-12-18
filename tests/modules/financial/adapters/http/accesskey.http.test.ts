@@ -9,6 +9,7 @@ import {
   buildFinancialHttpDeps,
 } from '#src/modules/financial/public-api/http.ts';
 
+import { request } from '#tests/support/http-client.ts';
 const TOKEN = 'fiscal-document:write,fiscal-document:read';
 const TEST_USER_ID = '99999999-9999-4999-8999-999999999999';
 const SUP = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
@@ -76,42 +77,34 @@ after(async () => {
 
 describe('financial/http — chave de acesso DANFE (#115)', () => {
   it('CA: DANFE sem accessKey → 422', async () => {
-    const res = await handle.app.inject({
-      method: 'POST',
-      url: '/api/v2/financial/documents',
-      headers: { authorization: `Bearer ${TOKEN}` },
-      payload: danfeBody(),
+    const res = await request(handle.app).post('/api/v2/financial/documents', {
+      token: TOKEN,
+      json: danfeBody(),
     });
-    assert.equal(res.statusCode, 422, res.body);
+    assert.equal(res.status, 422, res.text);
   });
 
   it('CA: accessKey com formato inválido (≠ 44 dígitos) → 422', async () => {
-    const res = await handle.app.inject({
-      method: 'POST',
-      url: '/api/v2/financial/documents',
-      headers: { authorization: `Bearer ${TOKEN}` },
-      payload: danfeBody({ accessKey: '123' }),
+    const res = await request(handle.app).post('/api/v2/financial/documents', {
+      token: TOKEN,
+      json: danfeBody({ accessKey: '123' }),
     });
-    assert.equal(res.statusCode, 422, res.body);
+    assert.equal(res.status, 422, res.text);
   });
 
   it('CA: DANFE com accessKey de 44 dígitos → 201 e GET /:id expõe', async () => {
     const key = '1'.repeat(44);
-    const created = await handle.app.inject({
-      method: 'POST',
-      url: '/api/v2/financial/documents',
-      headers: { authorization: `Bearer ${TOKEN}` },
-      payload: danfeBody({ accessKey: key }),
+    const created = await request(handle.app).post('/api/v2/financial/documents', {
+      token: TOKEN,
+      json: danfeBody({ accessKey: key }),
     });
-    assert.equal(created.statusCode, 201, created.body);
+    assert.equal(created.status, 201, created.text);
     const id = (created.json() as { id: string }).id;
 
-    const detail = await handle.app.inject({
-      method: 'GET',
-      url: `/api/v2/financial/documents/${id}`,
-      headers: { authorization: `Bearer ${TOKEN}` },
+    const detail = await request(handle.app).get(`/api/v2/financial/documents/${id}`, {
+      token: TOKEN,
     });
-    assert.equal(detail.statusCode, 200, detail.body);
+    assert.equal(detail.status, 200, detail.text);
     assert.equal((detail.json() as { accessKey: string | null }).accessKey, key);
   });
 });

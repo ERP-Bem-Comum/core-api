@@ -10,6 +10,7 @@ import {
   buildFinancialHttpDeps,
 } from '#src/modules/financial/public-api/http.ts';
 
+import { request } from '#tests/support/http-client.ts';
 const WRITER = 'fiscal-document:write,fiscal-document:read';
 const READER = 'fiscal-document:read';
 const TEST_USER_ID = '99999999-9999-4999-8999-999999999999';
@@ -75,43 +76,33 @@ after(async () => {
 });
 
 const createDraft = async (): Promise<string> => {
-  const res = await handle.app.inject({
-    method: 'POST',
-    url: '/api/v2/financial/documents',
-    headers: { authorization: `Bearer ${WRITER}` },
-    payload: draftBody(),
+  const res = await request(handle.app).post('/api/v2/financial/documents', {
+    token: WRITER,
+    json: draftBody(),
   });
-  assert.equal(res.statusCode, 201, res.body);
+  assert.equal(res.status, 201, res.text);
   return (res.json() as { id: string }).id;
 };
 
 const sendWithoutVersion = async (method: 'POST' | 'PUT', id: string, path: string) =>
-  handle.app.inject({
-    method,
-    url: `/api/v2/financial/documents/${id}/${path}`,
-    headers: { authorization: `Bearer ${WRITER}` },
-    payload: { description: 'sem versão' },
+  request(handle.app).send(method, `/api/v2/financial/documents/${id}/${path}`, {
+    token: WRITER,
+    json: { description: 'sem versão' },
   });
 
 const readDocument = async (id: string) => {
-  const res = await handle.app.inject({
-    method: 'GET',
-    url: `/api/v2/financial/documents/${id}`,
-    headers: { authorization: `Bearer ${WRITER}` },
-  });
+  const res = await request(handle.app).get(`/api/v2/financial/documents/${id}`, { token: WRITER });
   return res.json() as { status: string; version: number; description: unknown };
 };
 
 describe('financial/http — submitDraft (#91) — W0 RED', () => {
   it('POST /documents/:id/submit → 200 e o documento vira Open', async () => {
     const id = await createDraft();
-    const res = await handle.app.inject({
-      method: 'POST',
-      url: `/api/v2/financial/documents/${id}/submit`,
-      headers: { authorization: `Bearer ${WRITER}` },
-      payload: { version: 0 },
+    const res = await request(handle.app).post(`/api/v2/financial/documents/${id}/submit`, {
+      token: WRITER,
+      json: { version: 0 },
     });
-    assert.equal(res.statusCode, 200, res.body);
+    assert.equal(res.status, 200, res.text);
     assert.equal((res.json() as { status: string }).status, 'Open');
   });
 
@@ -124,7 +115,7 @@ describe('financial/http — submitDraft (#91) — W0 RED', () => {
 
       const res = await sendWithoutVersion(method, id, path);
 
-      assert.equal(res.statusCode, 400, res.body);
+      assert.equal(res.status, 400, res.text);
       const body = await readDocument(id);
       assert.equal(body.status, 'Draft');
       assert.equal(body.version, 0);
@@ -134,23 +125,19 @@ describe('financial/http — submitDraft (#91) — W0 RED', () => {
 
   it('PUT draft sem permissão write → 403', async () => {
     const id = await createDraft();
-    const res = await handle.app.inject({
-      method: 'PUT',
-      url: `/api/v2/financial/documents/${id}/draft`,
-      headers: { authorization: `Bearer ${READER}` },
-      payload: { version: 0 },
+    const res = await request(handle.app).put(`/api/v2/financial/documents/${id}/draft`, {
+      token: READER,
+      json: { version: 0 },
     });
-    assert.equal(res.statusCode, 403, res.body);
+    assert.equal(res.status, 403, res.text);
   });
 
   it('POST submit sem permissão write → 403', async () => {
     const id = await createDraft();
-    const res = await handle.app.inject({
-      method: 'POST',
-      url: `/api/v2/financial/documents/${id}/submit`,
-      headers: { authorization: `Bearer ${READER}` },
-      payload: { version: 0 },
+    const res = await request(handle.app).post(`/api/v2/financial/documents/${id}/submit`, {
+      token: READER,
+      json: { version: 0 },
     });
-    assert.equal(res.statusCode, 403, res.body);
+    assert.equal(res.status, 403, res.text);
   });
 });

@@ -1,6 +1,6 @@
 import { describe, it, before, after } from 'node:test';
 import { strict as assert } from 'node:assert';
-import type { preHandlerAsyncHookHandler, LightMyRequestResponse } from 'fastify';
+import type { preHandlerAsyncHookHandler } from 'fastify';
 
 import { buildApp } from '#src/shared/http/app.ts';
 import { readHttpConfig } from '#src/shared/http/config.ts';
@@ -30,6 +30,7 @@ import { createInMemoryReconciliationPeriodStore } from '#src/modules/financial/
 import { suggestCounterpartMatches } from '#src/modules/financial/application/use-cases/suggest-counterpart-matches.ts';
 import { confirmCounterpartMatch } from '#src/modules/financial/application/use-cases/confirm-counterpart-match.ts';
 
+import { request, type HttpTestResponse } from '#tests/support/http-client.ts';
 const WRITER = 'reconciliation:write,reconciliation:read';
 const TEST_USER_ID = '99999999-9999-4999-8999-999999999999';
 
@@ -163,26 +164,17 @@ after(async () => {
 });
 
 const BASE = '/api/v2/financial';
-const get = (url: string): Promise<LightMyRequestResponse> =>
-  handle.app.inject({
-    method: 'GET',
-    url: `${BASE}${url}`,
-    headers: { authorization: `Bearer ${WRITER}` },
-  });
-const post = (url: string, payload: Record<string, unknown>): Promise<LightMyRequestResponse> =>
-  handle.app.inject({
-    method: 'POST',
-    url: `${BASE}${url}`,
-    headers: { authorization: `Bearer ${WRITER}` },
-    payload,
-  });
+const get = (url: string): Promise<HttpTestResponse> =>
+  request(handle.app).get(`${BASE}${url}`, { token: WRITER });
+const post = (url: string, payload: Record<string, unknown>): Promise<HttpTestResponse> =>
+  request(handle.app).post(`${BASE}${url}`, { token: WRITER, json: payload });
 
 describe('financial/http — contrapartida de transferência (US2 · #269)', () => {
   it('fluxo E2E: sugestão → confirm bogus (422) → confirm real (201) → sugestão vazia', async () => {
     const url = `/statement-transactions/${txId}/counterpart-suggestions`;
 
     const sug = await get(url);
-    assert.equal(sug.statusCode, 200, sug.body);
+    assert.equal(sug.status, 200, sug.text);
     const sugBody = sug.json() as { suggestions: { counterpartId: string; valueCents: string }[] };
     assert.equal(sugBody.suggestions.length, 1);
     assert.equal(sugBody.suggestions[0]!.counterpartId, counterpartId);
@@ -192,18 +184,18 @@ describe('financial/http — contrapartida de transferência (US2 · #269)', () 
       transactionId: txId,
       counterpartId: newUuid(),
     });
-    assert.equal(bogus.statusCode, 422, bogus.body);
+    assert.equal(bogus.status, 422, bogus.text);
 
     const ok = await post('/reconciliations/counterpart', {
       transactionId: txId,
       counterpartId,
     });
-    assert.equal(ok.statusCode, 201, ok.body);
+    assert.equal(ok.status, 201, ok.text);
     const okBody = ok.json() as { counterpartId: string; reconciliationId: string };
     assert.equal(okBody.counterpartId, counterpartId);
 
     const after2 = await get(url);
-    assert.equal(after2.statusCode, 200);
+    assert.equal(after2.status, 200);
     assert.equal((after2.json() as { suggestions: unknown[] }).suggestions.length, 0);
   });
 });

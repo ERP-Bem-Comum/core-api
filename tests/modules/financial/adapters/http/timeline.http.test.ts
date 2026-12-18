@@ -10,6 +10,7 @@ import {
   buildFinancialHttpDeps,
 } from '#src/modules/financial/public-api/http.ts';
 
+import { request } from '#tests/support/http-client.ts';
 const WRITER = 'fiscal-document:write,fiscal-document:read,fiscal-document:cancel';
 const APPROVER = `${WRITER},payable:approve`;
 const PLAIN = 'none';
@@ -71,18 +72,9 @@ after(async () => {
 });
 
 const post = (body: Record<string, unknown>) =>
-  handle.app.inject({
-    method: 'POST',
-    url: '/api/v2/financial/documents',
-    headers: { authorization: `Bearer ${WRITER}` },
-    payload: body,
-  });
+  request(handle.app).post('/api/v2/financial/documents', { token: WRITER, json: body });
 const timeline = (id: string, perms = WRITER) =>
-  handle.app.inject({
-    method: 'GET',
-    url: `/api/v2/financial/documents/${id}/timeline`,
-    headers: { authorization: `Bearer ${perms}` },
-  });
+  request(handle.app).get(`/api/v2/financial/documents/${id}/timeline`, { token: perms });
 
 interface TimelineBody {
   entries: {
@@ -97,27 +89,23 @@ interface TimelineBody {
 describe('FIN-LISTAGEM-TIMELINE — GET /documents/:id/timeline (Time Travel)', () => {
   it('CT-014: trilha reflete criação→ajuste→aprovação com changes, em ordem cronológica', async () => {
     const created = await post(nfseBody());
-    assert.equal(created.statusCode, 201, created.body);
+    assert.equal(created.status, 201, created.text);
     const id = (created.json() as { id: string }).id;
 
-    const patch = await handle.app.inject({
-      method: 'PATCH',
-      url: `/api/v2/financial/documents/${id}`,
-      headers: { authorization: `Bearer ${WRITER}` },
-      payload: { version: 0, grossValueCents: '200000' },
+    const patch = await request(handle.app).patch(`/api/v2/financial/documents/${id}`, {
+      token: WRITER,
+      json: { version: 0, grossValueCents: '200000' },
     });
-    assert.equal(patch.statusCode, 200, patch.body);
+    assert.equal(patch.status, 200, patch.text);
 
-    const approve = await handle.app.inject({
-      method: 'POST',
-      url: `/api/v2/financial/documents/${id}/approve`,
-      headers: { authorization: `Bearer ${APPROVER}` },
-      payload: { version: 1 },
+    const approve = await request(handle.app).post(`/api/v2/financial/documents/${id}/approve`, {
+      token: APPROVER,
+      json: { version: 1 },
     });
-    assert.equal(approve.statusCode, 200, approve.body);
+    assert.equal(approve.status, 200, approve.text);
 
     const res = await timeline(id);
-    assert.equal(res.statusCode, 200, res.body);
+    assert.equal(res.status, 200, res.text);
     const body = res.json() as TimelineBody;
     assert.ok(body.entries.length >= 3, 'criação + ajuste + aprovação geram ao menos 3 marcos');
 
@@ -141,13 +129,13 @@ describe('FIN-LISTAGEM-TIMELINE — GET /documents/:id/timeline (Time Travel)', 
 
   it('CT-015: timeline de documento inexistente → 404', async () => {
     const res = await timeline('ffffffff-ffff-4fff-8fff-ffffffffffff');
-    assert.equal(res.statusCode, 404);
+    assert.equal(res.status, 404);
   });
 
   it('CT-016: sem fiscal-document:read → 403', async () => {
     const created = await post(nfseBody());
     const id = (created.json() as { id: string }).id;
     const res = await timeline(id, PLAIN);
-    assert.equal(res.statusCode, 403);
+    assert.equal(res.status, 403);
   });
 });

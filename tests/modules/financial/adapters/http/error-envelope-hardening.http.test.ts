@@ -10,6 +10,7 @@ import {
   buildFinancialHttpDeps,
 } from '#src/modules/financial/public-api/http.ts';
 
+import { request } from '#tests/support/http-client.ts';
 const WRITER = 'fiscal-document:write,fiscal-document:read,fiscal-document:cancel';
 const APPROVER = `${WRITER},payable:approve`;
 
@@ -69,28 +70,22 @@ after(async () => {
 });
 
 const create = async (): Promise<string> => {
-  const res = await handle.app.inject({
-    method: 'POST',
-    url: '/api/v2/financial/documents',
-    headers: { authorization: `Bearer ${WRITER}` },
-    payload: nfseBody(),
+  const res = await request(handle.app).post('/api/v2/financial/documents', {
+    token: WRITER,
+    json: nfseBody(),
   });
-  assert.equal(res.statusCode, 201, res.body);
+  assert.equal(res.status, 201, res.text);
   return (res.json() as { id: string }).id;
 };
 const patch = (id: string, version: number) =>
-  handle.app.inject({
-    method: 'PATCH',
-    url: `/api/v2/financial/documents/${id}`,
-    headers: { authorization: `Bearer ${WRITER}` },
-    payload: { version, grossValueCents: '200000' },
+  request(handle.app).patch(`/api/v2/financial/documents/${id}`, {
+    token: WRITER,
+    json: { version, grossValueCents: '200000' },
   });
 const approve = (id: string, version: number) =>
-  handle.app.inject({
-    method: 'POST',
-    url: `/api/v2/financial/documents/${id}/approve`,
-    headers: { authorization: `Bearer ${APPROVER}` },
-    payload: { version },
+  request(handle.app).post(`/api/v2/financial/documents/${id}/approve`, {
+    token: APPROVER,
+    json: { version },
   });
 
 interface ErrorBody {
@@ -100,9 +95,9 @@ interface ErrorBody {
 describe('FIN-HTTP-ERROR-PUBLIC-CODE — mascaramento 4xx (#52)', () => {
   it('CA1: PATCH version stale → 409 code:"conflict" sem slug, message PT-BR', async () => {
     const id = await create();
-    assert.equal((await patch(id, 0)).statusCode, 200);
+    assert.equal((await patch(id, 0)).status, 200);
     const stale = await patch(id, 0);
-    assert.equal(stale.statusCode, 409, stale.body);
+    assert.equal(stale.status, 409, stale.text);
     const { error } = stale.json() as ErrorBody;
     assert.equal(error.code, 'conflict');
     assert.notEqual(error.code, 'document-version-conflict');
@@ -112,22 +107,21 @@ describe('FIN-HTTP-ERROR-PUBLIC-CODE — mascaramento 4xx (#52)', () => {
 
   it('CA2: approve sobre Approved → 409 conflict, slug invalid-state-transition oculto', async () => {
     const id = await create();
-    assert.equal((await patch(id, 0)).statusCode, 200);
-    assert.equal((await approve(id, 1)).statusCode, 200);
+    assert.equal((await patch(id, 0)).status, 200);
+    assert.equal((await approve(id, 1)).status, 200);
     const again = await approve(id, 2);
-    assert.equal(again.statusCode, 409, again.body);
+    assert.equal(again.status, 409, again.text);
     const { error } = again.json() as ErrorBody;
     assert.equal(error.code, 'conflict');
     assert.notEqual(error.message, 'invalid-state-transition');
   });
 
   it('CA3: GET documento inexistente → 404 not-found sem slug', async () => {
-    const res = await handle.app.inject({
-      method: 'GET',
-      url: '/api/v2/financial/documents/bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
-      headers: { authorization: `Bearer ${WRITER}` },
-    });
-    assert.equal(res.statusCode, 404, res.body);
+    const res = await request(handle.app).get(
+      '/api/v2/financial/documents/bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
+      { token: WRITER },
+    );
+    assert.equal(res.status, 404, res.text);
     const { error } = res.json() as ErrorBody;
     assert.equal(error.code, 'not-found');
     assert.notEqual(error.message, 'document-not-found');
@@ -135,13 +129,11 @@ describe('FIN-HTTP-ERROR-PUBLIC-CODE — mascaramento 4xx (#52)', () => {
 
   it('CA4: POST sem dueDate (não-draft) → 422 unprocessable sem slug', async () => {
     const { dueDate: _omit, ...noDue } = nfseBody();
-    const res = await handle.app.inject({
-      method: 'POST',
-      url: '/api/v2/financial/documents',
-      headers: { authorization: `Bearer ${WRITER}` },
-      payload: noDue,
+    const res = await request(handle.app).post('/api/v2/financial/documents', {
+      token: WRITER,
+      json: noDue,
     });
-    assert.equal(res.statusCode, 422, res.body);
+    assert.equal(res.status, 422, res.text);
     const { error } = res.json() as ErrorBody;
     assert.equal(error.code, 'unprocessable');
     assert.notEqual(error.message, 'document-incomplete');

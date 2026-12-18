@@ -9,6 +9,7 @@ import {
   buildFinancialHttpDeps,
 } from '#src/modules/financial/public-api/http.ts';
 
+import { request } from '#tests/support/http-client.ts';
 const WRITER = 'bank-account:write,bank-account:read';
 const READER = 'bank-account:read';
 const TEST_USER_ID = '99999999-9999-4999-8999-999999999999';
@@ -72,45 +73,37 @@ const body = (over: Record<string, unknown> = {}) => ({
 
 describe('financial/http — cedente-accounts (019) — W0 RED', () => {
   it('CA-US1: POST /cedente-accounts → 201', async () => {
-    const res = await handle.app.inject({
-      method: 'POST',
-      url: '/api/v2/financial/cedente-accounts',
-      headers: { authorization: `Bearer ${WRITER}` },
-      payload: body(),
+    const res = await request(handle.app).post('/api/v2/financial/cedente-accounts', {
+      token: WRITER,
+      json: body(),
     });
-    assert.equal(res.statusCode, 201, res.body);
+    assert.equal(res.status, 201, res.text);
   });
 
   it('CA-US1: GET /cedente-accounts → 200 (lista)', async () => {
-    const res = await handle.app.inject({
-      method: 'GET',
-      url: '/api/v2/financial/cedente-accounts',
-      headers: { authorization: `Bearer ${READER}` },
+    const res = await request(handle.app).get('/api/v2/financial/cedente-accounts', {
+      token: READER,
     });
-    assert.equal(res.statusCode, 200, res.body);
+    assert.equal(res.status, 200, res.text);
   });
 
   it('#89c F1: GET lista expõe currentBalanceCents (= abertura quando sem extratos)', async () => {
-    const created = await handle.app.inject({
-      method: 'POST',
-      url: '/api/v2/financial/cedente-accounts',
-      headers: { authorization: `Bearer ${WRITER}` },
-      payload: body({
+    const created = await request(handle.app).post('/api/v2/financial/cedente-accounts', {
+      token: WRITER,
+      json: body({
         accountNumber: '778899',
         nickname: 'Conta com saldo',
         openingBalanceCents: '50000',
         openingBalanceDate: '2026-01-01',
       }),
     });
-    assert.equal(created.statusCode, 201, created.body);
+    assert.equal(created.status, 201, created.text);
     const id = (created.json() as { id: string }).id;
 
-    const res = await handle.app.inject({
-      method: 'GET',
-      url: '/api/v2/financial/cedente-accounts',
-      headers: { authorization: `Bearer ${READER}` },
+    const res = await request(handle.app).get('/api/v2/financial/cedente-accounts', {
+      token: READER,
     });
-    assert.equal(res.statusCode, 200, res.body);
+    assert.equal(res.status, 200, res.text);
     const items = res.json() as readonly { id: string; currentBalanceCents: string | null }[];
     const item = items.find((a) => a.id === id);
     assert.ok(item, 'conta criada deve aparecer na lista');
@@ -118,111 +111,87 @@ describe('financial/http — cedente-accounts (019) — W0 RED', () => {
   });
 
   it('#856: o DV da agência entra no POST e volta na leitura', async () => {
-    const created = await handle.app.inject({
-      method: 'POST',
-      url: '/api/v2/financial/cedente-accounts',
-      headers: { authorization: `Bearer ${WRITER}` },
-      payload: body({ accountNumber: '445566', agencyDigit: '5', nickname: 'Conta com DV' }),
+    const created = await request(handle.app).post('/api/v2/financial/cedente-accounts', {
+      token: WRITER,
+      json: body({ accountNumber: '445566', agencyDigit: '5', nickname: 'Conta com DV' }),
     });
-    assert.equal(created.statusCode, 201, created.body);
+    assert.equal(created.status, 201, created.text);
     assert.equal((created.json() as { agencyDigit: string | null }).agencyDigit, '5');
 
     const id = (created.json() as { id: string }).id;
-    const read = await handle.app.inject({
-      method: 'GET',
-      url: `/api/v2/financial/cedente-accounts/${id}`,
-      headers: { authorization: `Bearer ${READER}` },
+    const read = await request(handle.app).get(`/api/v2/financial/cedente-accounts/${id}`, {
+      token: READER,
     });
-    assert.equal(read.statusCode, 200, read.body);
+    assert.equal(read.status, 200, read.text);
     assert.equal((read.json() as { agencyDigit: string | null }).agencyDigit, '5');
   });
 
   it('#856: conta sem DV é criada, e a leitura devolve null', async () => {
-    const created = await handle.app.inject({
-      method: 'POST',
-      url: '/api/v2/financial/cedente-accounts',
-      headers: { authorization: `Bearer ${WRITER}` },
-      payload: body({ accountNumber: '556677', nickname: 'Conta sem DV' }),
+    const created = await request(handle.app).post('/api/v2/financial/cedente-accounts', {
+      token: WRITER,
+      json: body({ accountNumber: '556677', nickname: 'Conta sem DV' }),
     });
-    assert.equal(created.statusCode, 201, created.body);
+    assert.equal(created.status, 201, created.text);
     assert.equal((created.json() as { agencyDigit: string | null }).agencyDigit, null);
   });
 
   it('#856: o PATCH preenche o DV de uma conta que nasceu sem ele', async () => {
-    const created = await handle.app.inject({
-      method: 'POST',
-      url: '/api/v2/financial/cedente-accounts',
-      headers: { authorization: `Bearer ${WRITER}` },
-      payload: body({ accountNumber: '667788', nickname: 'Conta a completar' }),
+    const created = await request(handle.app).post('/api/v2/financial/cedente-accounts', {
+      token: WRITER,
+      json: body({ accountNumber: '667788', nickname: 'Conta a completar' }),
     });
-    assert.equal(created.statusCode, 201, created.body);
+    assert.equal(created.status, 201, created.text);
     const id = (created.json() as { id: string }).id;
 
-    const patched = await handle.app.inject({
-      method: 'PATCH',
-      url: `/api/v2/financial/cedente-accounts/${id}`,
-      headers: { authorization: `Bearer ${WRITER}` },
-      payload: { agencyDigit: '7' },
+    const patched = await request(handle.app).patch(`/api/v2/financial/cedente-accounts/${id}`, {
+      token: WRITER,
+      json: { agencyDigit: '7' },
     });
-    assert.equal(patched.statusCode, 200, patched.body);
+    assert.equal(patched.status, 200, patched.text);
     assert.equal((patched.json() as { agencyDigit: string | null }).agencyDigit, '7');
   });
 
   it('#995 B8.2: o PATCH aceita convênio VAZIO — 400 aqui significa o `min(1)` de volta', async () => {
-    const created = await handle.app.inject({
-      method: 'POST',
-      url: '/api/v2/financial/cedente-accounts',
-      headers: { authorization: `Bearer ${WRITER}` },
-      payload: body({ accountNumber: '991122', nickname: 'Conta a desativar' }),
+    const created = await request(handle.app).post('/api/v2/financial/cedente-accounts', {
+      token: WRITER,
+      json: body({ accountNumber: '991122', nickname: 'Conta a desativar' }),
     });
-    assert.equal(created.statusCode, 201, created.body);
+    assert.equal(created.status, 201, created.text);
     const id = (created.json() as { id: string }).id;
 
-    const patched = await handle.app.inject({
-      method: 'PATCH',
-      url: `/api/v2/financial/cedente-accounts/${id}`,
-      headers: { authorization: `Bearer ${WRITER}` },
-      payload: { convenio: '' },
+    const patched = await request(handle.app).patch(`/api/v2/financial/cedente-accounts/${id}`, {
+      token: WRITER,
+      json: { convenio: '' },
     });
 
     assert.notEqual(
-      patched.statusCode,
+      patched.status,
       400,
       'o schema recusou a string vazia — o `min(1)` voltou ao `editCedenteAccountBodySchema`',
     );
   });
 
   const createAccount = async (over: Record<string, unknown>) => {
-    const res = await handle.app.inject({
-      method: 'POST',
-      url: '/api/v2/financial/cedente-accounts',
-      headers: { authorization: `Bearer ${WRITER}` },
-      payload: body(over),
+    const res = await request(handle.app).post('/api/v2/financial/cedente-accounts', {
+      token: WRITER,
+      json: body(over),
     });
-    assert.equal(res.statusCode, 201, res.body);
+    assert.equal(res.status, 201, res.text);
     return (res.json() as { id: string }).id;
   };
 
   const transition = async (id: string, path: 'close' | 'reopen') =>
-    handle.app.inject({
-      method: 'POST',
-      url: `/api/v2/financial/cedente-accounts/${id}/${path}`,
-      headers: { authorization: `Bearer ${WRITER}` },
-    });
+    request(handle.app).post(`/api/v2/financial/cedente-accounts/${id}/${path}`, { token: WRITER });
 
   const remove = async (id: string) =>
-    handle.app.inject({
-      method: 'DELETE',
-      url: `/api/v2/financial/cedente-accounts/${id}`,
-      headers: { authorization: `Bearer ${WRITER}` },
-    });
+    request(handle.app).delete(`/api/v2/financial/cedente-accounts/${id}`, { token: WRITER });
 
   it('#995 B1: encerrar e REABRIR devolve a conta ao ativo', async () => {
     const id = await createAccount({ accountNumber: '770011', nickname: 'Conta a reabrir' });
-    assert.equal((await transition(id, 'close')).statusCode, 200);
+    assert.equal((await transition(id, 'close')).status, 200);
 
     const reopened = await transition(id, 'reopen');
-    assert.equal(reopened.statusCode, 200, reopened.body);
+    assert.equal(reopened.status, 200, reopened.text);
     assert.equal((reopened.json() as { status: string }).status, 'Active');
   });
 
@@ -230,75 +199,65 @@ describe('financial/http — cedente-accounts (019) — W0 RED', () => {
     const id = await createAccount({ accountNumber: '770022', nickname: 'Conta ativa' });
 
     const res = await transition(id, 'reopen');
-    assert.equal(res.statusCode, 409, res.body);
+    assert.equal(res.status, 409, res.text);
   });
 
   it('#995 B3: excluir conta ATIVA → 409 (encerre antes)', async () => {
     const id = await createAccount({ accountNumber: '770033', nickname: 'Conta ativa' });
 
     const res = await remove(id);
-    assert.equal(res.statusCode, 409, res.body);
+    assert.equal(res.status, 409, res.text);
   });
 
   it('#995 B4/B5: a conta excluída sai da lista, LIBERA a chave, e segue legível por id', async () => {
     const naturalKey = { accountNumber: '770044', nickname: 'Conta a excluir' };
     const id = await createAccount(naturalKey);
-    assert.equal((await transition(id, 'close')).statusCode, 200);
+    assert.equal((await transition(id, 'close')).status, 200);
 
     const deleted = await remove(id);
-    assert.equal(deleted.statusCode, 200, deleted.body);
+    assert.equal(deleted.status, 200, deleted.text);
     assert.equal((deleted.json() as { status: string }).status, 'Deleted');
 
-    const list = await handle.app.inject({
-      method: 'GET',
-      url: '/api/v2/financial/cedente-accounts',
-      headers: { authorization: `Bearer ${READER}` },
+    const list = await request(handle.app).get('/api/v2/financial/cedente-accounts', {
+      token: READER,
     });
-    assert.equal(list.statusCode, 200);
+    assert.equal(list.status, 200);
     const ids = (list.json() as readonly { id: string }[]).map((a) => a.id);
     assert.ok(!ids.includes(id), 'a conta excluída continua aparecendo na listagem');
 
-    const recreated = await handle.app.inject({
-      method: 'POST',
-      url: '/api/v2/financial/cedente-accounts',
-      headers: { authorization: `Bearer ${WRITER}` },
-      payload: body(naturalKey),
+    const recreated = await request(handle.app).post('/api/v2/financial/cedente-accounts', {
+      token: WRITER,
+      json: body(naturalKey),
     });
     assert.equal(
-      recreated.statusCode,
+      recreated.status,
       201,
-      `a chave natural continua presa pela conta excluída: ${recreated.body}`,
+      `a chave natural continua presa pela conta excluída: ${recreated.text}`,
     );
 
-    const read = await handle.app.inject({
-      method: 'GET',
-      url: `/api/v2/financial/cedente-accounts/${id}`,
-      headers: { authorization: `Bearer ${READER}` },
+    const read = await request(handle.app).get(`/api/v2/financial/cedente-accounts/${id}`, {
+      token: READER,
     });
-    assert.equal(read.statusCode, 200, 'a conta excluída deixou de ser legível por id');
+    assert.equal(read.status, 200, 'a conta excluída deixou de ser legível por id');
     assert.equal((read.json() as { status: string }).status, 'Deleted');
   });
 
   it('#995 B7: conta ENCERRADA continua ocupando a chave — o caminho é reabrir ou excluir', async () => {
     const naturalKey = { accountNumber: '770055', nickname: 'Conta encerrada' };
     const id = await createAccount(naturalKey);
-    assert.equal((await transition(id, 'close')).statusCode, 200);
+    assert.equal((await transition(id, 'close')).status, 200);
 
-    const recreated = await handle.app.inject({
-      method: 'POST',
-      url: '/api/v2/financial/cedente-accounts',
-      headers: { authorization: `Bearer ${WRITER}` },
-      payload: body(naturalKey),
+    const recreated = await request(handle.app).post('/api/v2/financial/cedente-accounts', {
+      token: WRITER,
+      json: body(naturalKey),
     });
-    assert.equal(recreated.statusCode, 409, recreated.body);
+    assert.equal(recreated.status, 409, recreated.text);
   });
 
   it('#995 CA2: a mesma conta escrita de outro jeito é RECUSADA como duplicata', async () => {
-    const legacy = await handle.app.inject({
-      method: 'POST',
-      url: '/api/v2/financial/cedente-accounts',
-      headers: { authorization: `Bearer ${WRITER}` },
-      payload: body({
+    const legacy = await request(handle.app).post('/api/v2/financial/cedente-accounts', {
+      token: WRITER,
+      json: body({
         bankCode: '7',
         agency: '1234-1',
         accountNumber: '0088123',
@@ -306,13 +265,11 @@ describe('financial/http — cedente-accounts (019) — W0 RED', () => {
         nickname: 'Conta migrada',
       }),
     });
-    assert.equal(legacy.statusCode, 201, legacy.body);
+    assert.equal(legacy.status, 201, legacy.text);
 
-    const typed = await handle.app.inject({
-      method: 'POST',
-      url: '/api/v2/financial/cedente-accounts',
-      headers: { authorization: `Bearer ${WRITER}` },
-      payload: body({
+    const typed = await request(handle.app).post('/api/v2/financial/cedente-accounts', {
+      token: WRITER,
+      json: body({
         bankCode: '007',
         agency: '1234',
         accountNumber: '88123',
@@ -322,47 +279,39 @@ describe('financial/http — cedente-accounts (019) — W0 RED', () => {
     });
 
     assert.equal(
-      typed.statusCode,
+      typed.status,
       409,
-      `a duplicata entrou de novo — a chave natural voltou a comparar string crua: ${typed.body}`,
+      `a duplicata entrou de novo — a chave natural voltou a comparar string crua: ${typed.text}`,
     );
   });
 
   it('#995 CA2: conta de OUTRA agência não é lida como duplicata', async () => {
-    const first = await handle.app.inject({
-      method: 'POST',
-      url: '/api/v2/financial/cedente-accounts',
-      headers: { authorization: `Bearer ${WRITER}` },
-      payload: body({ agency: '5001', accountNumber: '660011', nickname: 'Agência A' }),
+    const first = await request(handle.app).post('/api/v2/financial/cedente-accounts', {
+      token: WRITER,
+      json: body({ agency: '5001', accountNumber: '660011', nickname: 'Agência A' }),
     });
-    assert.equal(first.statusCode, 201, first.body);
+    assert.equal(first.status, 201, first.text);
 
-    const second = await handle.app.inject({
-      method: 'POST',
-      url: '/api/v2/financial/cedente-accounts',
-      headers: { authorization: `Bearer ${WRITER}` },
-      payload: body({ agency: '5002', accountNumber: '660011', nickname: 'Agência B' }),
+    const second = await request(handle.app).post('/api/v2/financial/cedente-accounts', {
+      token: WRITER,
+      json: body({ agency: '5002', accountNumber: '660011', nickname: 'Agência B' }),
     });
-    assert.equal(second.statusCode, 201, second.body);
+    assert.equal(second.status, 201, second.text);
   });
 
   it('CA-US2: POST /cedente-accounts/:id/close → rota existe (≠ 404)', async () => {
     const id = '11111111-1111-4111-8111-111111111111';
-    const res = await handle.app.inject({
-      method: 'POST',
-      url: `/api/v2/financial/cedente-accounts/${id}/close`,
-      headers: { authorization: `Bearer ${WRITER}` },
+    const res = await request(handle.app).post(`/api/v2/financial/cedente-accounts/${id}/close`, {
+      token: WRITER,
     });
-    assert.notEqual(res.statusCode, 404, `rota close deve existir (status=${res.statusCode})`);
+    assert.notEqual(res.status, 404, `rota close deve existir (status=${res.status})`);
   });
 
   it('CA-US1: POST sem permissão write → 403', async () => {
-    const res = await handle.app.inject({
-      method: 'POST',
-      url: '/api/v2/financial/cedente-accounts',
-      headers: { authorization: `Bearer ${READER}` },
-      payload: body(),
+    const res = await request(handle.app).post('/api/v2/financial/cedente-accounts', {
+      token: READER,
+      json: body(),
     });
-    assert.equal(res.statusCode, 403, res.body);
+    assert.equal(res.status, 403, res.text);
   });
 });

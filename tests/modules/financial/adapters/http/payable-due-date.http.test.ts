@@ -10,6 +10,7 @@ import {
   buildFinancialHttpDeps,
 } from '#src/modules/financial/public-api/http.ts';
 
+import { request } from '#tests/support/http-client.ts';
 const WRITER = 'fiscal-document:write,fiscal-document:read';
 const READER = 'fiscal-document:read';
 const TEST_USER_ID = '99999999-9999-4999-8999-999999999999';
@@ -61,8 +62,6 @@ interface AppHandle {
 }
 let handle: AppHandle;
 
-const bearer = (perms: string) => ({ authorization: `Bearer ${perms}` });
-
 before(async () => {
   const financialDeps = await buildFinancialHttpDeps({ driver: 'memory' });
   const config = readHttpConfig({ RATE_LIMIT_MAX: '10000' });
@@ -91,24 +90,18 @@ interface TitleRow {
 }
 
 const titlesOf = async (documentId: string): Promise<TitleRow[]> => {
-  const res = await handle.app.inject({
-    method: 'GET',
-    url: '/api/v2/financial/payable-titles',
-    headers: bearer(READER),
-  });
-  assert.equal(res.statusCode, 200, res.body);
+  const res = await request(handle.app).get('/api/v2/financial/payable-titles', { token: READER });
+  assert.equal(res.status, 200, res.text);
   const items = (res.json() as { items: TitleRow[] }).items;
   return items.filter((i) => i.documentId === documentId);
 };
 
 const seedDoc = async (): Promise<{ id: string; parent: TitleRow; children: TitleRow[] }> => {
-  const created = await handle.app.inject({
-    method: 'POST',
-    url: '/api/v2/financial/documents',
-    headers: bearer(WRITER),
-    payload: openNfseBody(),
+  const created = await request(handle.app).post('/api/v2/financial/documents', {
+    token: WRITER,
+    json: openNfseBody(),
   });
-  assert.equal(created.statusCode, 201, created.body);
+  assert.equal(created.status, 201, created.text);
   const id = (created.json() as { id: string }).id;
   const rows = await titlesOf(id);
   const parent = rows.find((r) => r.kind === 'Parent');
@@ -124,11 +117,9 @@ const patchDue = (
   payload: Record<string, unknown>,
   perms: string | null = WRITER,
 ) =>
-  handle.app.inject({
-    method: 'PATCH',
-    url: `/api/v2/financial/documents/${documentId}/payables/${payableId}`,
-    ...(perms !== null ? { headers: bearer(perms) } : {}),
-    payload,
+  request(handle.app).patch(`/api/v2/financial/documents/${documentId}/payables/${payableId}`, {
+    json: payload,
+    ...(perms !== null ? { token: perms } : {}),
   });
 
 describe('financial/http — PATCH due-date isolado (#270)', () => {
@@ -142,7 +133,7 @@ describe('financial/http — PATCH due-date isolado (#270)', () => {
       version: 0,
       expectedDueDate: ORIGINAL_DUE,
     });
-    assert.equal(res.statusCode, 200, res.body);
+    assert.equal(res.status, 200, res.text);
 
     const rows = await titlesOf(id);
     const reTarget = rows.find((r) => r.payableId === target.payableId)!;
@@ -152,12 +143,10 @@ describe('financial/http — PATCH due-date isolado (#270)', () => {
     assert.equal(reSibling.dueDate, ORIGINAL_DUE, 'irmão inalterado');
     assert.equal(reParent.dueDate, ORIGINAL_DUE, 'título-pai inalterado');
 
-    const doc = await handle.app.inject({
-      method: 'GET',
-      url: `/api/v2/financial/documents/${id}`,
-      headers: bearer(READER),
+    const doc = await request(handle.app).get(`/api/v2/financial/documents/${id}`, {
+      token: READER,
     });
-    assert.equal(doc.statusCode, 200, doc.body);
+    assert.equal(doc.status, 200, doc.text);
     assert.equal((doc.json() as { dueDate: string }).dueDate, ORIGINAL_DUE, 'documento inalterado');
   });
 
@@ -169,7 +158,7 @@ describe('financial/http — PATCH due-date isolado (#270)', () => {
       { dueDate: NEW_DUE, version: 0, expectedDueDate: ORIGINAL_DUE },
       null,
     );
-    assert.equal(res.statusCode, 401, res.body);
+    assert.equal(res.status, 401, res.text);
   });
 
   it('CA-RBAC: token sem fiscal-document:write → 403', async () => {
@@ -180,7 +169,7 @@ describe('financial/http — PATCH due-date isolado (#270)', () => {
       { dueDate: NEW_DUE, version: 0, expectedDueDate: ORIGINAL_DUE },
       READER,
     );
-    assert.equal(res.statusCode, 403, res.body);
+    assert.equal(res.status, 403, res.text);
   });
 
   it('CA2: dueDate mal-formado → 400', async () => {
@@ -190,13 +179,13 @@ describe('financial/http — PATCH due-date isolado (#270)', () => {
       version: 0,
       expectedDueDate: ORIGINAL_DUE,
     });
-    assert.equal(res.statusCode, 400, res.body);
+    assert.equal(res.status, 400, res.text);
   });
 
   it('CA4: `expectedDueDate` ausente → 400 (o campo é obrigatório, e de propósito)', async () => {
     const { id, children } = await seedDoc();
     const res = await patchDue(id, children[0]!.payableId, { dueDate: NEW_DUE, version: 0 });
-    assert.equal(res.statusCode, 400, res.body);
+    assert.equal(res.status, 400, res.text);
   });
 
   it('CA5: `expectedDueDate` desatualizado → 409 (outro operador reagendou antes)', async () => {
@@ -208,14 +197,14 @@ describe('financial/http — PATCH due-date isolado (#270)', () => {
       version: 0,
       expectedDueDate: ORIGINAL_DUE,
     });
-    assert.equal(first.statusCode, 200, first.body);
+    assert.equal(first.status, 200, first.text);
 
     const second = await patchDue(id, target, {
       dueDate: '2028-01-20',
       version: 0,
       expectedDueDate: ORIGINAL_DUE,
     });
-    assert.equal(second.statusCode, 409, second.body);
+    assert.equal(second.status, 409, second.text);
     const body = second.json() as { error?: { code?: string } };
     assert.equal(body.error?.code, 'conflict');
 
@@ -229,7 +218,7 @@ describe('financial/http — PATCH due-date isolado (#270)', () => {
       version: 0,
       expectedDueDate: ORIGINAL_DUE,
     });
-    assert.equal(res.statusCode, 404, res.body);
+    assert.equal(res.status, 404, res.text);
     const body = res.json() as { error?: { code?: string; message?: string } };
     assert.equal(body.error?.code, 'not-found');
     assert.equal(body.error?.message, 'Documento não encontrado.');
@@ -242,7 +231,7 @@ describe('financial/http — PATCH due-date isolado (#270)', () => {
       version: 0,
       expectedDueDate: ORIGINAL_DUE,
     });
-    assert.equal(res.statusCode, 404, res.body);
+    assert.equal(res.status, 404, res.text);
     const body = res.json() as { error?: { code?: string; message?: string } };
     assert.equal(body.error?.code, 'not-found');
     assert.equal(body.error?.message, 'Um ou mais títulos informados não foram encontrados.');

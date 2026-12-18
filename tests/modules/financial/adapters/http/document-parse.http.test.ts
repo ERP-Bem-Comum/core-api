@@ -9,6 +9,7 @@ import {
   buildFinancialHttpDeps,
 } from '#src/modules/financial/public-api/http.ts';
 
+import { request } from '#tests/support/http-client.ts';
 const WRITER = 'fiscal-document:write,fiscal-document:read';
 const TEST_USER_ID = '99999999-9999-4999-8999-999999999999';
 
@@ -59,17 +60,15 @@ after(async () => {
 });
 
 const parse = (mimeType: string, payload: Buffer) =>
-  handle.app.inject({
-    method: 'POST',
-    url: `/api/v2/financial/documents/parse?mimeType=${encodeURIComponent(mimeType)}`,
-    headers: { authorization: `Bearer ${WRITER}`, 'content-type': 'application/octet-stream' },
-    payload,
-  });
+  request(handle.app).post(
+    `/api/v2/financial/documents/parse?mimeType=${encodeURIComponent(mimeType)}`,
+    { token: WRITER, headers: { 'content-type': 'application/octet-stream' }, body: payload },
+  );
 
 describe('FIN-DOC-PARSE-ONLY — POST /documents/parse (#580)', () => {
   it('CA1 — XML → 200 com o contrato de campos (memory: supplierRef null, sem persistir)', async () => {
     const res = await parse('text/xml', Buffer.from('<nfse><n>1</n></nfse>', 'utf8'));
-    assert.equal(res.statusCode, 200, res.body);
+    assert.equal(res.status, 200, res.text);
     const body = res.json() as Record<string, unknown>;
     assert.equal('supplierRef' in body, true);
     assert.equal('type' in body, true);
@@ -81,6 +80,6 @@ describe('FIN-DOC-PARSE-ONLY — POST /documents/parse (#580)', () => {
 
   it('CA2 — magic-bytes não batem (mimeType pdf, bytes xml) → 400', async () => {
     const res = await parse('application/pdf', Buffer.from('<nfse/>', 'utf8'));
-    assert.equal(res.statusCode, 400, res.body);
+    assert.equal(res.status, 400, res.text);
   });
 });

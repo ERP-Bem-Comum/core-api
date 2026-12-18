@@ -37,6 +37,7 @@ import type {
 } from '#src/modules/auth/public-api/read.ts';
 import { m2DepsStub } from '../../../../support/reconciliation-m2-deps.ts';
 
+import { request } from '#tests/support/http-client.ts';
 const WRITER = 'reconciliation:write,reconciliation:read';
 const READER = 'reconciliation:read';
 const CLOSER = 'reconciliation:close,reconciliation:read';
@@ -190,13 +191,11 @@ const buildHandle = async (
     routes: [financialHttpPlugin(deps, { requireAuth, authorize })],
   });
 
-  const created = await app.inject({
-    method: 'POST',
-    url: '/api/v2/financial/reconciliations',
-    headers: { authorization: `Bearer ${WRITER}` },
-    payload: { transactionId: txId, payableIds: [String(payableA)] },
+  const created = await request(app).post('/api/v2/financial/reconciliations', {
+    token: WRITER,
+    json: { transactionId: txId, payableIds: [String(payableA)] },
   });
-  if (created.statusCode !== 201) throw new Error(`setup: criar conciliação (${created.body})`);
+  if (created.status !== 201) throw new Error(`setup: criar conciliação (${created.text})`);
 
   return {
     handle: {
@@ -215,12 +214,11 @@ describe('financial/http — reconciledByName no lookup #175 (CA1/CA2/CA4)', () 
   it('CA1: reconciledBy resolve a um nome → body inclui reconciledByName + reconciledBy UUID', async () => {
     const { handle, txId } = await buildHandle(fakeAuthUserReadPort(TEST_USER_NAME));
     try {
-      const res = await handle.app.inject({
-        method: 'GET',
-        url: `/api/v2/financial/statement-transactions/${txId}/reconciliation`,
-        headers: { authorization: `Bearer ${READER}` },
-      });
-      assert.equal(res.statusCode, 200, res.body);
+      const res = await request(handle.app).get(
+        `/api/v2/financial/statement-transactions/${txId}/reconciliation`,
+        { token: READER },
+      );
+      assert.equal(res.status, 200, res.text);
       const body = res.json() as { reconciledBy: string; reconciledByName: string | null };
       assert.equal(body.reconciledBy, TEST_USER_ID);
       assert.equal(body.reconciledByName, TEST_USER_NAME);
@@ -232,12 +230,11 @@ describe('financial/http — reconciledByName no lookup #175 (CA1/CA2/CA4)', () 
   it('CA2a: nome nulo (usuário existe sem nome) → reconciledByName = null, sem 5xx', async () => {
     const { handle, txId } = await buildHandle(fakeAuthUserReadPort(null));
     try {
-      const res = await handle.app.inject({
-        method: 'GET',
-        url: `/api/v2/financial/statement-transactions/${txId}/reconciliation`,
-        headers: { authorization: `Bearer ${READER}` },
-      });
-      assert.equal(res.statusCode, 200, res.body);
+      const res = await request(handle.app).get(
+        `/api/v2/financial/statement-transactions/${txId}/reconciliation`,
+        { token: READER },
+      );
+      assert.equal(res.status, 200, res.text);
       const body = res.json() as { reconciledByName: string | null };
       assert.equal(body.reconciledByName, null);
     } finally {
@@ -248,12 +245,11 @@ describe('financial/http — reconciledByName no lookup #175 (CA1/CA2/CA4)', () 
   it('CA2b: port ausente (não injetado) → reconciledByName = null (degradação graciosa)', async () => {
     const { handle, txId } = await buildHandle(undefined);
     try {
-      const res = await handle.app.inject({
-        method: 'GET',
-        url: `/api/v2/financial/statement-transactions/${txId}/reconciliation`,
-        headers: { authorization: `Bearer ${READER}` },
-      });
-      assert.equal(res.statusCode, 200, res.body);
+      const res = await request(handle.app).get(
+        `/api/v2/financial/statement-transactions/${txId}/reconciliation`,
+        { token: READER },
+      );
+      assert.equal(res.status, 200, res.text);
       const body = res.json() as { reconciledByName: string | null };
       assert.equal(body.reconciledByName, null);
     } finally {
@@ -264,12 +260,11 @@ describe('financial/http — reconciledByName no lookup #175 (CA1/CA2/CA4)', () 
   it('CA4: operador com reconciliation:read (sem user:read) recebe o nome (200, server-side)', async () => {
     const { handle, txId } = await buildHandle(fakeAuthUserReadPort(TEST_USER_NAME));
     try {
-      const res = await handle.app.inject({
-        method: 'GET',
-        url: `/api/v2/financial/statement-transactions/${txId}/reconciliation`,
-        headers: { authorization: `Bearer ${READER}` },
-      });
-      assert.equal(res.statusCode, 200, res.body);
+      const res = await request(handle.app).get(
+        `/api/v2/financial/statement-transactions/${txId}/reconciliation`,
+        { token: READER },
+      );
+      assert.equal(res.status, 200, res.text);
       const body = res.json() as { reconciledByName: string | null };
       assert.equal(body.reconciledByName, TEST_USER_NAME);
     } finally {
@@ -282,24 +277,24 @@ describe('financial/http — closedByName nos períodos #173 (CA3)', () => {
   it('CA3: período fechado com closedBy → lista inclui closedByName resolvido', async () => {
     const { handle, debitAccountRef } = await buildHandle(fakeAuthUserReadPort(TEST_USER_NAME));
     try {
-      const closed = await handle.app.inject({
-        method: 'POST',
-        url: '/api/v2/financial/reconciliation-periods/close',
-        headers: { authorization: `Bearer ${CLOSER}` },
-        payload: {
-          debitAccountRef,
-          periodStart: '2024-05-01',
-          periodEnd: '2024-05-31',
+      const closed = await request(handle.app).post(
+        '/api/v2/financial/reconciliation-periods/close',
+        {
+          token: CLOSER,
+          json: {
+            debitAccountRef,
+            periodStart: '2024-05-01',
+            periodEnd: '2024-05-31',
+          },
         },
-      });
-      assert.equal(closed.statusCode, 200, closed.body);
+      );
+      assert.equal(closed.status, 200, closed.text);
 
-      const res = await handle.app.inject({
-        method: 'GET',
-        url: `/api/v2/financial/reconciliation-periods?debitAccountRef=${debitAccountRef}`,
-        headers: { authorization: `Bearer ${READER}` },
-      });
-      assert.equal(res.statusCode, 200, res.body);
+      const res = await request(handle.app).get(
+        `/api/v2/financial/reconciliation-periods?debitAccountRef=${debitAccountRef}`,
+        { token: READER },
+      );
+      assert.equal(res.status, 200, res.text);
       const body = res.json() as { closedBy: string | null; closedByName: string | null }[];
       const closedPeriod = body.find((p) => p.closedBy === TEST_USER_ID);
       assert.ok(closedPeriod !== undefined, 'período fechado presente');

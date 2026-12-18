@@ -32,6 +32,7 @@ import { undoReconciliation } from '#src/modules/financial/application/use-cases
 import { searchPaidPayables } from '#src/modules/financial/application/use-cases/search-paid-payables.ts';
 import { m2DepsStub } from '../../../../support/reconciliation-m2-deps.ts';
 
+import { request } from '#tests/support/http-client.ts';
 const WRITER = 'reconciliation:write,reconciliation:read';
 const READER = 'reconciliation:read';
 const TEST_USER_ID = '99999999-9999-4999-8999-999999999999';
@@ -196,58 +197,48 @@ after(async () => {
 
 describe('financial/http — reconciliations (US2/3/4)', () => {
   it('CA10: GET /payables?status=Paid → 200 lista títulos Paid', async () => {
-    const res = await handle.app.inject({
-      method: 'GET',
-      url: '/api/v2/financial/payables?status=Paid',
-      headers: { authorization: `Bearer ${READER}` },
+    const res = await request(handle.app).get('/api/v2/financial/payables?status=Paid', {
+      token: READER,
     });
-    assert.equal(res.statusCode, 200, res.body);
+    assert.equal(res.status, 200, res.text);
     const body = res.json() as { items: { id: string }[] };
     assert.ok(body.items.some((p) => p.id === String(PAYABLE_B)));
   });
 
   it('CA10: POST /reconciliations → 201 e POST /:id/undo → 200', async () => {
-    const created = await handle.app.inject({
-      method: 'POST',
-      url: '/api/v2/financial/reconciliations',
-      headers: { authorization: `Bearer ${WRITER}` },
-      payload: { transactionId: TX_ID, payableIds: [String(PAYABLE_A)] },
+    const created = await request(handle.app).post('/api/v2/financial/reconciliations', {
+      token: WRITER,
+      json: { transactionId: TX_ID, payableIds: [String(PAYABLE_A)] },
     });
-    assert.equal(created.statusCode, 201, created.body);
+    assert.equal(created.status, 201, created.text);
     const body = created.json() as { reconciliationId: string; type: string; itemCount: number };
     assert.equal(body.type, 'Individual');
     assert.equal(body.itemCount, 1);
 
-    const undone = await handle.app.inject({
-      method: 'POST',
-      url: `/api/v2/financial/reconciliations/${body.reconciliationId}/undo`,
-      headers: { authorization: `Bearer ${WRITER}` },
-      payload: { reason: 'erro' },
-    });
-    assert.equal(undone.statusCode, 200, undone.body);
+    const undone = await request(handle.app).post(
+      `/api/v2/financial/reconciliations/${body.reconciliationId}/undo`,
+      { token: WRITER, json: { reason: 'erro' } },
+    );
+    assert.equal(undone.status, 200, undone.text);
     assert.equal((undone.json() as { status: string }).status, 'Undone');
   });
 
   it('CA10: POST /reconciliations sem permissão write → 403', async () => {
-    const res = await handle.app.inject({
-      method: 'POST',
-      url: '/api/v2/financial/reconciliations',
-      headers: { authorization: `Bearer ${READER}` },
-      payload: { transactionId: TX_ID, payableIds: [String(PAYABLE_A)] },
+    const res = await request(handle.app).post('/api/v2/financial/reconciliations', {
+      token: READER,
+      json: { transactionId: TX_ID, payableIds: [String(PAYABLE_A)] },
     });
-    assert.equal(res.statusCode, 403, res.body);
+    assert.equal(res.status, 403, res.text);
   });
 
   it('CA10: POST com transação inexistente → 404', async () => {
-    const res = await handle.app.inject({
-      method: 'POST',
-      url: '/api/v2/financial/reconciliations',
-      headers: { authorization: `Bearer ${WRITER}` },
-      payload: {
+    const res = await request(handle.app).post('/api/v2/financial/reconciliations', {
+      token: WRITER,
+      json: {
         transactionId: 'dddddddd-dddd-4ddd-8ddd-dddddddddddd',
         payableIds: [String(PAYABLE_A)],
       },
     });
-    assert.equal(res.statusCode, 404, res.body);
+    assert.equal(res.status, 404, res.text);
   });
 });

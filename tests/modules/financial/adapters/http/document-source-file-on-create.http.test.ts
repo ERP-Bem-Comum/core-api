@@ -9,6 +9,7 @@ import {
   buildFinancialHttpDeps,
 } from '#src/modules/financial/public-api/http.ts';
 
+import { request } from '#tests/support/http-client.ts';
 const WRITER = 'fiscal-document:write,fiscal-document:read,fiscal-document:cancel';
 const TEST_USER_ID = '99999999-9999-4999-8999-999999999999';
 
@@ -62,26 +63,16 @@ after(async () => {
 });
 
 const createWithFile = (body: Record<string, unknown>) =>
-  handle.app.inject({
-    method: 'POST',
-    url: '/api/v2/financial/documents/with-source-file',
-    headers: { authorization: `Bearer ${WRITER}` },
-    payload: body,
+  request(handle.app).post('/api/v2/financial/documents/with-source-file', {
+    token: WRITER,
+    json: body,
   });
 
 const getDocument = (id: string) =>
-  handle.app.inject({
-    method: 'GET',
-    url: `/api/v2/financial/documents/${id}`,
-    headers: { authorization: `Bearer ${WRITER}` },
-  });
+  request(handle.app).get(`/api/v2/financial/documents/${id}`, { token: WRITER });
 
 const getSourceFile = (id: string) =>
-  handle.app.inject({
-    method: 'GET',
-    url: `/api/v2/financial/documents/${id}/source-file`,
-    headers: { authorization: `Bearer ${WRITER}` },
-  });
+  request(handle.app).get(`/api/v2/financial/documents/${id}/source-file`, { token: WRITER });
 
 const openBody = (overrides: Record<string, unknown> = {}) => ({
   type: 'NFS-e',
@@ -105,7 +96,7 @@ const SOURCE_FILE = { fileName: 'nota.xml', mimeType: 'text/xml', base64: XML_B6
 describe('FIN-DOC-SOURCEFILE-CREATE — anexar comprovante no create (#577)', () => {
   it('CA1 — asDraft:true + sourceFile → rascunho com attachment + bytes servidos', async () => {
     const res = await createWithFile({ asDraft: true, type: 'NFS-e', sourceFile: SOURCE_FILE });
-    assert.equal(res.statusCode, 201, res.body);
+    assert.equal(res.status, 201, res.text);
     const id = (res.json() as { id: string }).id;
 
     const detail = await getDocument(id);
@@ -116,25 +107,25 @@ describe('FIN-DOC-SOURCEFILE-CREATE — anexar comprovante no create (#577)', ()
     assert.equal(att?.mimeType, 'text/xml');
 
     const sf = await getSourceFile(id);
-    assert.equal(sf.statusCode, 200, sf.body);
-    assert.equal(sf.rawPayload.toString('utf8'), XML);
+    assert.equal(sf.status, 200, sf.text);
+    assert.equal(sf.text, XML);
   });
 
   it('CA2 — asDraft:false + sourceFile → documento Open com attachment', async () => {
     const res = await createWithFile(openBody({ sourceFile: SOURCE_FILE }));
-    assert.equal(res.statusCode, 201, res.body);
+    assert.equal(res.status, 201, res.text);
     const body = res.json() as { id: string; status: string; attachment: unknown };
     assert.equal(body.status, 'Open');
     assert.notEqual(body.attachment, null);
 
     const sf = await getSourceFile(body.id);
-    assert.equal(sf.statusCode, 200, sf.body);
-    assert.equal(sf.rawPayload.toString('utf8'), XML);
+    assert.equal(sf.status, 200, sf.text);
+    assert.equal(sf.text, XML);
   });
 
   it('CA3 — sem sourceFile → cria normal, attachment null, sem erro', async () => {
     const res = await createWithFile({ asDraft: true, type: 'NFS-e' });
-    assert.equal(res.statusCode, 201, res.body);
+    assert.equal(res.status, 201, res.text);
     const id = (res.json() as { id: string }).id;
     const detail = await getDocument(id);
     assert.equal((detail.json() as { attachment: unknown }).attachment, null);
@@ -146,6 +137,6 @@ describe('FIN-DOC-SOURCEFILE-CREATE — anexar comprovante no create (#577)', ()
       type: 'NFS-e',
       sourceFile: { fileName: 'falso.pdf', mimeType: 'application/pdf', base64: XML_B64 },
     });
-    assert.equal(res.statusCode >= 400 && res.statusCode < 500, true, res.body);
+    assert.equal(res.status >= 400 && res.status < 500, true, res.text);
   });
 });

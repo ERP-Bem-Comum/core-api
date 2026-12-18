@@ -24,6 +24,7 @@ import { createInMemoryRejectedSuggestionRepository } from '#src/modules/financi
 import { suggestMatches } from '#src/modules/financial/application/use-cases/suggest-matches.ts';
 import { rejectSuggestion } from '#src/modules/financial/application/use-cases/reject-suggestion.ts';
 
+import { request } from '#tests/support/http-client.ts';
 const WRITER = 'reconciliation:write,reconciliation:read';
 const READER = 'reconciliation:read';
 const TEST_USER_ID = '99999999-9999-4999-8999-999999999999';
@@ -147,16 +148,14 @@ after(async () => {
 });
 
 const getSuggestions = (token: string) =>
-  handle.app.inject({
-    method: 'GET',
-    url: `/api/v2/financial/statement-transactions/${TX_ID}/suggestions`,
-    headers: { authorization: `Bearer ${token}` },
+  request(handle.app).get(`/api/v2/financial/statement-transactions/${TX_ID}/suggestions`, {
+    token,
   });
 
 describe('financial/http — match (US2)', () => {
   it('CA6: GET suggestions → 200 ordenado (alta primeiro)', async () => {
     const res = await getSuggestions(READER);
-    assert.equal(res.statusCode, 200, res.body);
+    assert.equal(res.status, 200, res.text);
     const body = res.json() as {
       suggestions: {
         payableId: string;
@@ -178,13 +177,11 @@ describe('financial/http — match (US2)', () => {
   });
 
   it('CA6: POST reject-suggestion → 200 e a sugestão some do GET', async () => {
-    const rej = await handle.app.inject({
-      method: 'POST',
-      url: `/api/v2/financial/statement-transactions/${TX_ID}/reject-suggestion`,
-      headers: { authorization: `Bearer ${WRITER}` },
-      payload: { payableId: String(A) },
-    });
-    assert.equal(rej.statusCode, 200, rej.body);
+    const rej = await request(handle.app).post(
+      `/api/v2/financial/statement-transactions/${TX_ID}/reject-suggestion`,
+      { token: WRITER, json: { payableId: String(A) } },
+    );
+    assert.equal(rej.status, 200, rej.text);
 
     const res = await getSuggestions(READER);
     const body = res.json() as { suggestions: { payableId: string }[] };
@@ -193,12 +190,10 @@ describe('financial/http — match (US2)', () => {
   });
 
   it('CA6: POST reject sem permissão write → 403', async () => {
-    const res = await handle.app.inject({
-      method: 'POST',
-      url: `/api/v2/financial/statement-transactions/${TX_ID}/reject-suggestion`,
-      headers: { authorization: `Bearer ${READER}` },
-      payload: { payableId: String(B) },
-    });
-    assert.equal(res.statusCode, 403, res.body);
+    const res = await request(handle.app).post(
+      `/api/v2/financial/statement-transactions/${TX_ID}/reject-suggestion`,
+      { token: READER, json: { payableId: String(B) } },
+    );
+    assert.equal(res.status, 403, res.text);
   });
 });

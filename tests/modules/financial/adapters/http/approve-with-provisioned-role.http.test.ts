@@ -23,6 +23,7 @@ import { adminDevPermissions } from '#src/modules/auth/adapters/http/dev-seed.ts
 import { mysqlTestUrl } from '#tests/support/mysql-conn.ts';
 import { sql } from 'drizzle-orm';
 
+import { request } from '#tests/support/http-client.ts';
 const CONN = mysqlTestUrl();
 const integrationEnabled = (): boolean => process.env['MYSQL_INTEGRATION'] === '1';
 
@@ -160,12 +161,8 @@ if (!integrationEnabled()) {
   });
 
   const login = async (email: string, password: string): Promise<string> => {
-    const res = await app.inject({
-      method: 'POST',
-      url: '/api/v2/auth/login',
-      payload: { email, password },
-    });
-    assert.equal(res.statusCode, 200, `login ${email}: ${res.statusCode} ${res.body}`);
+    const res = await request(app).post('/api/v2/auth/login', { json: { email, password } });
+    assert.equal(res.status, 200, `login ${email}: ${res.status} ${res.text}`);
     return (res.json() as { accessToken: string }).accessToken;
   };
 
@@ -194,62 +191,48 @@ if (!integrationEnabled()) {
     it('o caminho inteiro: criar papel, criar conta, atribuir, ativar, logar e APROVAR', async () => {
       const adminToken = await login(ADMIN_EMAIL, ADMIN_PASSWORD);
 
-      const roleRes = await app.inject({
-        method: 'POST',
-        url: '/api/v1/roles',
-        headers: { authorization: `Bearer ${adminToken}` },
-        payload: {
+      const roleRes = await request(app).post('/api/v1/roles', {
+        token: adminToken,
+        json: {
           name: 'Aprovador Financeiro',
           permissions: ['payable:approve', 'contract:mass-approve'],
         },
       });
-      assert.equal(roleRes.statusCode, 201, `criar papel: ${roleRes.statusCode} ${roleRes.body}`);
+      assert.equal(roleRes.status, 201, `criar papel: ${roleRes.status} ${roleRes.text}`);
       const roleId = (roleRes.json() as { id: string }).id;
 
-      const userRes = await app.inject({
-        method: 'POST',
-        url: '/api/v1/users',
-        headers: { authorization: `Bearer ${adminToken}` },
-        payload: {
+      const userRes = await request(app).post('/api/v1/users', {
+        token: adminToken,
+        json: {
           name: 'Aprovadora Nova',
           cpf: NOVA_CPF,
           email: NOVA_EMAIL,
           telephone: '15997133502',
         },
       });
-      assert.equal(userRes.statusCode, 201, `criar usuario: ${userRes.statusCode} ${userRes.body}`);
+      assert.equal(userRes.status, 201, `criar usuario: ${userRes.status} ${userRes.text}`);
       const novaUserId = (userRes.json() as { id: string }).id;
 
-      const assignRes = await app.inject({
-        method: 'POST',
-        url: `/api/v1/users/${novaUserId}/roles`,
-        headers: { authorization: `Bearer ${adminToken}` },
-        payload: { roleId },
+      const assignRes = await request(app).post(`/api/v1/users/${novaUserId}/roles`, {
+        token: adminToken,
+        json: { roleId },
       });
       assert.ok(
-        assignRes.statusCode === 200 || assignRes.statusCode === 204,
-        `atribuir papel: ${assignRes.statusCode} ${assignRes.body}`,
+        assignRes.status === 200 || assignRes.status === 204,
+        `atribuir papel: ${assignRes.status} ${assignRes.text}`,
       );
 
       const activationToken = await activationTokenOf(novaUserId);
-      const resetRes = await app.inject({
-        method: 'POST',
-        url: '/api/v2/auth/reset-password',
-        payload: { token: activationToken, newPassword: NOVA_PASSWORD },
+      const resetRes = await request(app).post('/api/v2/auth/reset-password', {
+        json: { token: activationToken, newPassword: NOVA_PASSWORD },
       });
-      assert.equal(
-        resetRes.statusCode,
-        204,
-        `ativar senha: ${resetRes.statusCode} ${resetRes.body}`,
-      );
+      assert.equal(resetRes.status, 204, `ativar senha: ${resetRes.status} ${resetRes.text}`);
 
       const novaToken = await login(NOVA_EMAIL, NOVA_PASSWORD);
 
-      const docRes = await app.inject({
-        method: 'POST',
-        url: '/api/v2/financial/documents',
-        headers: { authorization: `Bearer ${adminToken}` },
-        payload: {
+      const docRes = await request(app).post('/api/v2/financial/documents', {
+        token: adminToken,
+        json: {
           type: 'Boleto',
           documentNumber: 'BOL-PROVISION-881',
           supplierRef: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
@@ -265,55 +248,43 @@ if (!integrationEnabled()) {
           asDraft: false,
         },
       });
-      assert.equal(docRes.statusCode, 201, `criar documento: ${docRes.statusCode} ${docRes.body}`);
+      assert.equal(docRes.status, 201, `criar documento: ${docRes.status} ${docRes.text}`);
       const doc = docRes.json() as { id: string; version: number };
 
-      const approveRes = await app.inject({
-        method: 'POST',
-        url: `/api/v2/financial/documents/${doc.id}/approve`,
-        headers: { authorization: `Bearer ${novaToken}` },
-        payload: { version: doc.version },
+      const approveRes = await request(app).post(`/api/v2/financial/documents/${doc.id}/approve`, {
+        token: novaToken,
+        json: { version: doc.version },
       });
 
-      assert.equal(
-        approveRes.statusCode,
-        200,
-        `APROVAR: ${approveRes.statusCode} ${approveRes.body}`,
-      );
+      assert.equal(approveRes.status, 200, `APROVAR: ${approveRes.status} ${approveRes.text}`);
       assert.equal((approveRes.json() as { status: string }).status, 'Approved');
     });
 
     it('controle: conta SEM o papel aprovador e recusada no mesmo caminho', async () => {
       const adminToken = await login(ADMIN_EMAIL, ADMIN_PASSWORD);
 
-      const userRes = await app.inject({
-        method: 'POST',
-        url: '/api/v1/users',
-        headers: { authorization: `Bearer ${adminToken}` },
-        payload: {
+      const userRes = await request(app).post('/api/v1/users', {
+        token: adminToken,
+        json: {
           name: 'Sem Papel',
           cpf: '71428793860',
           email: 'sem.papel@example.com',
           telephone: '15997133503',
         },
       });
-      assert.equal(userRes.statusCode, 201, `criar usuario: ${userRes.statusCode} ${userRes.body}`);
+      assert.equal(userRes.status, 201, `criar usuario: ${userRes.status} ${userRes.text}`);
       const semPapelId = (userRes.json() as { id: string }).id;
 
       const activationToken = await activationTokenOf(semPapelId);
-      const resetRes = await app.inject({
-        method: 'POST',
-        url: '/api/v2/auth/reset-password',
-        payload: { token: activationToken, newPassword: NOVA_PASSWORD },
+      const resetRes = await request(app).post('/api/v2/auth/reset-password', {
+        json: { token: activationToken, newPassword: NOVA_PASSWORD },
       });
-      assert.equal(resetRes.statusCode, 204, `ativar senha: ${resetRes.statusCode}`);
+      assert.equal(resetRes.status, 204, `ativar senha: ${resetRes.status}`);
       const semPapelToken = await login('sem.papel@example.com', NOVA_PASSWORD);
 
-      const docRes = await app.inject({
-        method: 'POST',
-        url: '/api/v2/financial/documents',
-        headers: { authorization: `Bearer ${adminToken}` },
-        payload: {
+      const docRes = await request(app).post('/api/v2/financial/documents', {
+        token: adminToken,
+        json: {
           type: 'Boleto',
           documentNumber: 'BOL-PROVISION-881-CTRL',
           supplierRef: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
@@ -329,28 +300,24 @@ if (!integrationEnabled()) {
           asDraft: false,
         },
       });
-      assert.equal(docRes.statusCode, 201, `criar documento: ${docRes.statusCode} ${docRes.body}`);
+      assert.equal(docRes.status, 201, `criar documento: ${docRes.status} ${docRes.text}`);
       const doc = docRes.json() as { id: string; version: number };
 
-      const approveRes = await app.inject({
-        method: 'POST',
-        url: `/api/v2/financial/documents/${doc.id}/approve`,
-        headers: { authorization: `Bearer ${semPapelToken}` },
-        payload: { version: doc.version },
+      const approveRes = await request(app).post(`/api/v2/financial/documents/${doc.id}/approve`, {
+        token: semPapelToken,
+        json: { version: doc.version },
       });
 
       assert.equal(
-        approveRes.statusCode,
+        approveRes.status,
         403,
-        `esperado 403 do guard: ${approveRes.statusCode} ${approveRes.body}`,
+        `esperado 403 do guard: ${approveRes.status} ${approveRes.text}`,
       );
 
-      const releitura = await app.inject({
-        method: 'GET',
-        url: `/api/v2/financial/documents/${doc.id}`,
-        headers: { authorization: `Bearer ${adminToken}` },
+      const releitura = await request(app).get(`/api/v2/financial/documents/${doc.id}`, {
+        token: adminToken,
       });
-      assert.equal(releitura.statusCode, 200);
+      assert.equal(releitura.status, 200);
       assert.equal((releitura.json() as { status: string }).status, 'Open');
     });
   });

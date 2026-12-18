@@ -9,6 +9,7 @@ import {
   buildFinancialHttpDeps,
 } from '#src/modules/financial/public-api/http.ts';
 
+import { request } from '#tests/support/http-client.ts';
 const WRITER = 'fiscal-document:write,fiscal-document:read,fiscal-document:cancel';
 const PLAIN = 'none';
 const TEST_USER_ID = '99999999-9999-4999-8999-999999999999';
@@ -71,12 +72,7 @@ before(async () => {
   };
 
   const post = (body: Record<string, unknown>) =>
-    handle.app.inject({
-      method: 'POST',
-      url: '/api/v2/financial/documents',
-      headers: { authorization: `Bearer ${WRITER}` },
-      payload: body,
-    });
+    request(handle.app).post('/api/v2/financial/documents', { token: WRITER, json: body });
   await post(openBody({ documentNumber: 'OPEN-A', supplierRef: SUP_A }));
   await post(openBody({ documentNumber: 'OPEN-B', supplierRef: SUP_B }));
   await post(
@@ -95,16 +91,12 @@ interface Counts {
 }
 
 const getCounts = (query: string, perms = WRITER) =>
-  handle.app.inject({
-    method: 'GET',
-    url: `/api/v2/financial/payable-titles/counts${query}`,
-    headers: { authorization: `Bearer ${perms}` },
-  });
+  request(handle.app).get(`/api/v2/financial/payable-titles/counts${query}`, { token: perms });
 
 describe('FIN-PAYABLE-COUNTS — GET /payable-titles/counts (#536)', () => {
   it('CA1 — sem filtro: total = nº de títulos; byStatus soma para total', async () => {
     const res = await getCounts('');
-    assert.equal(res.statusCode, 200, res.body);
+    assert.equal(res.status, 200, res.text);
     const c = res.json() as Counts;
     assert.equal(c.total, 2);
     assert.equal(c.byStatus['Open'], 2);
@@ -125,13 +117,10 @@ describe('FIN-PAYABLE-COUNTS — GET /payable-titles/counts (#536)', () => {
   });
 
   it('CA4 — gate: 401 sem token, 403 sem fiscal-document:read', async () => {
-    const noToken = await handle.app.inject({
-      method: 'GET',
-      url: '/api/v2/financial/payable-titles/counts',
-    });
-    assert.equal(noToken.statusCode, 401);
+    const noToken = await request(handle.app).get('/api/v2/financial/payable-titles/counts');
+    assert.equal(noToken.status, 401);
     const noPerm = await getCounts('', PLAIN);
-    assert.equal(noPerm.statusCode, 403);
+    assert.equal(noPerm.status, 403);
   });
 });
 
@@ -140,13 +129,11 @@ const SUP_C = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc';
 describe('FIN-PAYABLE-COUNTS — filtro por emissão (issuedFrom/issuedTo)', () => {
   it('counts.total == total da lista com o mesmo filtro; sem emissão (NULL) excluído', async () => {
     const post = async (body: Record<string, unknown>) => {
-      const res = await handle.app.inject({
-        method: 'POST',
-        url: '/api/v2/financial/documents',
-        headers: { authorization: `Bearer ${WRITER}` },
-        payload: body,
+      const res = await request(handle.app).post('/api/v2/financial/documents', {
+        token: WRITER,
+        json: body,
       });
-      assert.equal(res.statusCode, 201, res.body);
+      assert.equal(res.status, 201, res.text);
     };
     await post(
       openBody({
@@ -161,12 +148,10 @@ describe('FIN-PAYABLE-COUNTS — filtro por emissão (issuedFrom/issuedTo)', () 
     await post(openBody({ documentNumber: 'C-NONE', supplierRef: SUP_C }));
 
     const listTotal = async (query: string): Promise<number> => {
-      const res = await handle.app.inject({
-        method: 'GET',
-        url: `/api/v2/financial/payable-titles${query}`,
-        headers: { authorization: `Bearer ${WRITER}` },
+      const res = await request(handle.app).get(`/api/v2/financial/payable-titles${query}`, {
+        token: WRITER,
       });
-      assert.equal(res.statusCode, 200, res.body);
+      assert.equal(res.status, 200, res.text);
       return (res.json() as { total: number }).total;
     };
 
@@ -179,7 +164,7 @@ describe('FIN-PAYABLE-COUNTS — filtro por emissão (issuedFrom/issuedTo)', () 
     ];
     for (const [query, expected] of cases) {
       const res = await getCounts(query);
-      assert.equal(res.statusCode, 200, res.body);
+      assert.equal(res.status, 200, res.text);
       const c = res.json() as Counts;
       assert.equal(c.total, expected, `counts.total para ${query}`);
       assert.equal(c.total, await listTotal(query), `counts.total == lista.total para ${query}`);
@@ -191,11 +176,9 @@ describe('FIN-PAYABLE-COUNTS — filtro por emissão (issuedFrom/issuedTo)', () 
   it('draft respeita issuedFrom/issuedTo; rascunho sem emissão excluído com o filtro ativo', async () => {
     const SUP_D = 'dddddddd-dddd-4ddd-8ddd-dddddddddddd';
     const postDraft = async (documentNumber: string, issueDate?: string) => {
-      const res = await handle.app.inject({
-        method: 'POST',
-        url: '/api/v2/financial/documents',
-        headers: { authorization: `Bearer ${WRITER}` },
-        payload: openBody({
+      const res = await request(handle.app).post('/api/v2/financial/documents', {
+        token: WRITER,
+        json: openBody({
           documentNumber,
           supplierRef: SUP_D,
           asDraft: true,
@@ -203,7 +186,7 @@ describe('FIN-PAYABLE-COUNTS — filtro por emissão (issuedFrom/issuedTo)', () 
           ...(issueDate !== undefined ? { issueDate } : {}),
         }),
       });
-      assert.equal(res.statusCode, 201, res.body);
+      assert.equal(res.status, 201, res.text);
     };
     await postDraft('D-MAR', '2026-03-10');
     await postDraft('D-MAY', '2026-05-20');
@@ -211,7 +194,7 @@ describe('FIN-PAYABLE-COUNTS — filtro por emissão (issuedFrom/issuedTo)', () 
 
     const draftFor = async (query: string): Promise<number> => {
       const res = await getCounts(`?supplierRef=${SUP_D}${query}`);
-      assert.equal(res.statusCode, 200, res.body);
+      assert.equal(res.status, 200, res.text);
       return (res.json() as Counts).draft;
     };
     assert.equal(await draftFor(''), 3, 'sem filtro de emissão: todos os rascunhos');
@@ -221,7 +204,7 @@ describe('FIN-PAYABLE-COUNTS — filtro por emissão (issuedFrom/issuedTo)', () 
   });
 
   it('issuedFrom/issuedTo em formato inválido → 400', async () => {
-    assert.equal((await getCounts('?issuedFrom=2026-13-45')).statusCode, 400);
-    assert.equal((await getCounts('?issuedTo=ontem')).statusCode, 400);
+    assert.equal((await getCounts('?issuedFrom=2026-13-45')).status, 400);
+    assert.equal((await getCounts('?issuedTo=ontem')).status, 400);
   });
 });

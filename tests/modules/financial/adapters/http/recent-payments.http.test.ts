@@ -11,6 +11,7 @@ import {
 import { applyPayableEvent } from '#src/modules/financial/application/use-cases/apply-payable-event.ts';
 import { createInMemoryPayableViewStore } from '#src/modules/financial/adapters/persistence/repos/payable-view-store.in-memory.ts';
 
+import { request } from '#tests/support/http-client.ts';
 const OCCURRED_AT = new Date('2026-01-01T00:00:00.000Z');
 
 const READER = 'reference:read';
@@ -125,12 +126,10 @@ after(async () => {
 
 describe('financial/http — GET /dashboard/recent-payments (#239)', () => {
   it('reference:read → 200 com Top-5 pagos, ordenados por paidAt desc', async () => {
-    const res = await handle.app.inject({
-      method: 'GET',
-      url: '/api/v2/financial/dashboard/recent-payments',
-      headers: { authorization: `Bearer ${READER}` },
+    const res = await request(handle.app).get('/api/v2/financial/dashboard/recent-payments', {
+      token: READER,
     });
-    assert.equal(res.statusCode, 200, res.body);
+    assert.equal(res.status, 200, res.text);
     const body = res.json() as readonly {
       payableId: string;
       documentId: string;
@@ -158,12 +157,10 @@ describe('financial/http — GET /dashboard/recent-payments (#239)', () => {
   });
 
   it('sem reference:read → 403', async () => {
-    const res = await handle.app.inject({
-      method: 'GET',
-      url: '/api/v2/financial/dashboard/recent-payments',
+    const res = await request(handle.app).get('/api/v2/financial/dashboard/recent-payments', {
       headers: { authorization: 'Bearer fiscal-document:read' },
     });
-    assert.equal(res.statusCode, 403, res.body);
+    assert.equal(res.status, 403, res.text);
   });
 
   it('read-model sem pagos → 200 com array vazio (primeira renderização)', async () => {
@@ -175,12 +172,10 @@ describe('financial/http — GET /dashboard/recent-payments (#239)', () => {
       routes: [financialHttpPlugin(base, { requireAuth, authorize })],
     });
     try {
-      const res = await app.inject({
-        method: 'GET',
-        url: '/api/v2/financial/dashboard/recent-payments',
-        headers: { authorization: `Bearer ${READER}` },
+      const res = await request(app).get('/api/v2/financial/dashboard/recent-payments', {
+        token: READER,
       });
-      assert.equal(res.statusCode, 200, res.body);
+      assert.equal(res.status, 200, res.text);
       assert.deepEqual(res.json(), []);
     } finally {
       await app.close();

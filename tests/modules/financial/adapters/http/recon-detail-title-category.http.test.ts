@@ -31,6 +31,7 @@ import { confirmReconciliation } from '#src/modules/financial/application/use-ca
 import { getTransactionReconciliation } from '#src/modules/financial/application/use-cases/get-transaction-reconciliation.ts';
 import { m2DepsStub } from '../../../../support/reconciliation-m2-deps.ts';
 
+import { request } from '#tests/support/http-client.ts';
 const WRITER = 'reconciliation:write,reconciliation:read';
 const READER = 'reconciliation:read';
 const TEST_USER_ID = '99999999-9999-4999-8999-999999999999';
@@ -183,13 +184,11 @@ const buildHandle = async (
     config,
     routes: [financialHttpPlugin(deps, { requireAuth, authorize })],
   });
-  const created = await app.inject({
-    method: 'POST',
-    url: '/api/v2/financial/reconciliations',
-    headers: { authorization: `Bearer ${WRITER}` },
-    payload: { transactionId: txId, payableIds: [payableA] },
+  const created = await request(app).post('/api/v2/financial/reconciliations', {
+    token: WRITER,
+    json: { transactionId: txId, payableIds: [payableA] },
   });
-  if (created.statusCode !== 201) throw new Error(`setup: conciliação (${created.body})`);
+  if (created.status !== 201) throw new Error(`setup: conciliação (${created.text})`);
 
   return {
     handle: {
@@ -216,10 +215,8 @@ after(async () => {
 });
 
 const getDetail = (h: AppHandle, txId: string) =>
-  h.app.inject({
-    method: 'GET',
-    url: `/api/v2/financial/statement-transactions/${txId}/reconciliation`,
-    headers: { authorization: `Bearer ${READER}` },
+  request(h.app).get(`/api/v2/financial/statement-transactions/${txId}/reconciliation`, {
+    token: READER,
   });
 
 interface DetailDto {
@@ -230,7 +227,7 @@ interface DetailDto {
 describe('FIN-RECON-DETAIL-TITLE-CATEGORY — categoria do título (#fatia 2)', () => {
   it('CA1: conciliação de título cujo documento tem categoryRef → category = nome resolvido', async () => {
     const res = await getDetail(withCat.handle, withCat.txId);
-    assert.equal(res.statusCode, 200, res.body);
+    assert.equal(res.status, 200, res.text);
     const body = res.json() as DetailDto;
     assert.equal(body.type, 'Individual');
     assert.equal(body.category, 'Tarifas bancárias');
@@ -238,7 +235,7 @@ describe('FIN-RECON-DETAIL-TITLE-CATEGORY — categoria do título (#fatia 2)', 
 
   it('CA2: título sem categoryRef → category null', async () => {
     const res = await getDetail(noCat.handle, noCat.txId);
-    assert.equal(res.statusCode, 200, res.body);
+    assert.equal(res.status, 200, res.text);
     const body = res.json() as DetailDto;
     assert.equal(body.category, null);
   });

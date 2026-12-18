@@ -10,6 +10,7 @@ import {
   buildFinancialHttpDeps,
 } from '#src/modules/financial/public-api/http.ts';
 
+import { request } from '#tests/support/http-client.ts';
 const WRITER = 'fiscal-document:write,fiscal-document:read';
 const READER = 'fiscal-document:read';
 const TEST_USER_ID = '99999999-9999-4999-8999-999999999999';
@@ -89,41 +90,31 @@ after(async () => {
 });
 
 const post = (payload: Record<string, unknown>) =>
-  app.inject({
-    method: 'POST',
-    url: '/api/v2/financial/documents',
-    headers: { authorization: `Bearer ${WRITER}` },
-    payload,
-  });
+  request(app).post('/api/v2/financial/documents', { token: WRITER, json: payload });
 
 const totalDocuments = async (): Promise<number> => {
-  const res = await app.inject({
-    method: 'GET',
-    url: '/api/v2/financial/documents?pageSize=100',
-    headers: { authorization: `Bearer ${WRITER}` },
-  });
+  const res = await request(app).get('/api/v2/financial/documents?pageSize=100', { token: WRITER });
   return (res.json() as { total: number }).total;
 };
 
 const duplicateCheck = (query: Record<string, string>, token = READER) =>
-  app.inject({
-    method: 'GET',
-    url: `/api/v2/financial/documents/duplicate-check?${new URLSearchParams(query).toString()}`,
-    headers: { authorization: `Bearer ${token}` },
-  });
+  request(app).get(
+    `/api/v2/financial/documents/duplicate-check?${new URLSearchParams(query).toString()}`,
+    { token },
+  );
 
 describe('financial/http — documento duplicado', () => {
   it('DANFE com chave já lançada → 409 com mensagem e o id do documento existente', async () => {
     const supplier = randomUUID();
     const key = freshAccessKey();
     const first = await post(danfeBody(supplier, key));
-    assert.equal(first.statusCode, 201, first.body);
+    assert.equal(first.status, 201, first.text);
     const existingId = (first.json() as { id: string }).id;
     const totalBefore = await totalDocuments();
 
     const second = await post(danfeBody(supplier, key));
 
-    assert.equal(second.statusCode, 409, second.body);
+    assert.equal(second.status, 409, second.text);
     const body = second.json() as ErrorBody;
     assert.equal(body.error.code, 'conflict');
     assert.equal(body.error.message, 'Já existe um documento lançado com esta chave de acesso.');
@@ -137,14 +128,12 @@ describe('financial/http — documento duplicado', () => {
     const first = await post(nfseBody(randomUUID()));
     const id = (first.json() as { id: string }).id;
 
-    const res = await app.inject({
-      method: 'PATCH',
-      url: `/api/v2/financial/documents/${id}`,
-      headers: { authorization: `Bearer ${WRITER}` },
-      payload: { version: 99, description: 'defasado' },
+    const res = await request(app).patch(`/api/v2/financial/documents/${id}`, {
+      token: WRITER,
+      json: { version: 99, description: 'defasado' },
     });
 
-    assert.equal(res.statusCode, 409, res.body);
+    assert.equal(res.status, 409, res.text);
     const body = res.json() as ErrorBody;
     assert.equal(body.error.code, 'conflict');
     assert.equal(body.error.duplicateReason, undefined);
@@ -154,19 +143,17 @@ describe('financial/http — documento duplicado', () => {
   it('finalizar rascunho com os campos de documento já lançado → 409 com o id dele', async () => {
     const supplier = randomUUID();
     const first = await post(nfseBody(supplier));
-    assert.equal(first.statusCode, 201, first.body);
+    assert.equal(first.status, 201, first.text);
     const draft = await post({ type: 'NFS-e', documentNumber: '14', asDraft: true });
-    assert.equal(draft.statusCode, 201, draft.body);
+    assert.equal(draft.status, 201, draft.text);
     const draftId = (draft.json() as { id: string }).id;
 
-    const res = await app.inject({
-      method: 'POST',
-      url: `/api/v2/financial/documents/${draftId}/submit`,
-      headers: { authorization: `Bearer ${WRITER}` },
-      payload: { ...nfseBody(supplier), version: 0 },
+    const res = await request(app).post(`/api/v2/financial/documents/${draftId}/submit`, {
+      token: WRITER,
+      json: { ...nfseBody(supplier), version: 0 },
     });
 
-    assert.equal(res.statusCode, 409, res.body);
+    assert.equal(res.status, 409, res.text);
     const body = res.json() as ErrorBody;
     assert.equal(body.error.duplicateReason, 'number');
     assert.equal(body.error.existingDocumentId, (first.json() as { id: string }).id);
@@ -176,21 +163,21 @@ describe('financial/http — documento duplicado', () => {
     const supplier = randomUUID();
     const key = freshAccessKey();
     const first = await post(danfeBody(supplier, key));
-    assert.equal(first.statusCode, 201, first.body);
+    assert.equal(first.status, 201, first.text);
 
     const second = await post(danfeBody(supplier, mask(key)));
 
-    assert.equal(second.statusCode, 409, second.body);
+    assert.equal(second.status, 409, second.text);
   });
 
   it('NFS-e com mesmo fornecedor, tipo, número e série → 409, mesmo mudando a forma de pagamento', async () => {
     const supplier = randomUUID();
     const first = await post(nfseBody(supplier));
-    assert.equal(first.statusCode, 201, first.body);
+    assert.equal(first.status, 201, first.text);
 
     const second = await post(nfseBody(supplier, { paymentMethod: 'TED' }));
 
-    assert.equal(second.statusCode, 409, second.body);
+    assert.equal(second.status, 409, second.text);
     const body = second.json() as ErrorBody;
     assert.equal(
       body.error.message,
@@ -202,26 +189,24 @@ describe('financial/http — documento duplicado', () => {
 
   it('NFS-e com série diferente → 201', async () => {
     const supplier = randomUUID();
-    assert.equal((await post(nfseBody(supplier))).statusCode, 201);
+    assert.equal((await post(nfseBody(supplier))).status, 201);
 
     const second = await post(nfseBody(supplier, { series: '70001' }));
 
-    assert.equal(second.statusCode, 201, second.body);
+    assert.equal(second.status, 201, second.text);
   });
 
   it('lançar direto com comprovante também informa o motivo e o documento existente', async () => {
     const supplier = randomUUID();
     const first = await post(nfseBody(supplier));
-    assert.equal(first.statusCode, 201, first.body);
+    assert.equal(first.status, 201, first.text);
 
-    const second = await app.inject({
-      method: 'POST',
-      url: '/api/v2/financial/documents/with-source-file',
-      headers: { authorization: `Bearer ${WRITER}` },
-      payload: nfseBody(supplier),
+    const second = await request(app).post('/api/v2/financial/documents/with-source-file', {
+      token: WRITER,
+      json: nfseBody(supplier),
     });
 
-    assert.equal(second.statusCode, 409, second.body);
+    assert.equal(second.status, 409, second.text);
     const body = second.json() as ErrorBody;
     assert.equal(body.error.conflictReason, 'duplicate');
     assert.equal(body.error.existingDocumentId, (first.json() as { id: string }).id);
@@ -237,7 +222,7 @@ describe('financial/http — GET /documents/duplicate-check', () => {
 
     const res = await duplicateCheck({ type: 'DANFE', accessKey: mask(key) });
 
-    assert.equal(res.statusCode, 200, res.body);
+    assert.equal(res.status, 200, res.text);
     assert.deepEqual(res.json(), {
       duplicate: true,
       reason: 'access-key',
@@ -254,7 +239,7 @@ describe('financial/http — GET /documents/duplicate-check', () => {
 
     const res = await duplicateCheck({ type: 'DANFE', accessKey: key, documentId: existingId });
 
-    assert.equal(res.statusCode, 200, res.body);
+    assert.equal(res.status, 200, res.text);
     assert.equal((res.json() as { duplicate: boolean }).duplicate, false);
   });
 
@@ -265,7 +250,7 @@ describe('financial/http — GET /documents/duplicate-check', () => {
       documentNumber: '1',
     });
 
-    assert.equal(res.statusCode, 200, res.body);
+    assert.equal(res.status, 200, res.text);
     assert.deepEqual(res.json(), {
       duplicate: false,
       reason: null,
@@ -277,12 +262,12 @@ describe('financial/http — GET /documents/duplicate-check', () => {
   it('sem permissão de leitura → 403', async () => {
     const res = await duplicateCheck({ type: 'DANFE', accessKey: freshAccessKey() }, 'outra');
 
-    assert.equal(res.statusCode, 403, res.body);
+    assert.equal(res.status, 403, res.text);
   });
 
   it('tipo inválido → 400', async () => {
     const res = await duplicateCheck({ type: 'XPTO' });
 
-    assert.equal(res.statusCode, 400, res.body);
+    assert.equal(res.status, 400, res.text);
   });
 });

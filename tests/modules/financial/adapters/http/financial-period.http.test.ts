@@ -21,6 +21,7 @@ import { closeReconciliationPeriod } from '#src/modules/financial/application/us
 import { reopenReconciliationPeriod } from '#src/modules/financial/application/use-cases/reopen-reconciliation-period.ts';
 import { exportReconciliation } from '#src/modules/financial/application/use-cases/export-reconciliation.ts';
 
+import { request } from '#tests/support/http-client.ts';
 const CLOSER = 'reconciliation:close,reconciliation:read';
 const READER = 'reconciliation:read';
 const TEST_USER_ID = '99999999-9999-4999-8999-999999999999';
@@ -125,66 +126,59 @@ after(async () => {
 
 describe('financial/http — reconciliation-periods (US6)', () => {
   it('CA6: POST close com pendências (maio) → 422', async () => {
-    const res = await handle.app.inject({
-      method: 'POST',
-      url: '/api/v2/financial/reconciliation-periods/close',
-      headers: { authorization: `Bearer ${CLOSER}` },
-      payload: { debitAccountRef: ACCOUNT, periodStart: '2024-05-01', periodEnd: '2024-05-31' },
+    const res = await request(handle.app).post('/api/v2/financial/reconciliation-periods/close', {
+      token: CLOSER,
+      json: { debitAccountRef: ACCOUNT, periodStart: '2024-05-01', periodEnd: '2024-05-31' },
     });
-    assert.equal(res.statusCode, 422, res.body);
+    assert.equal(res.status, 422, res.text);
   });
 
   it('CA6: POST close período vazio (junho) → 200 e GET export → 200 (CSV)', async () => {
-    const closed = await handle.app.inject({
-      method: 'POST',
-      url: '/api/v2/financial/reconciliation-periods/close',
-      headers: { authorization: `Bearer ${CLOSER}` },
-      payload: { debitAccountRef: ACCOUNT, periodStart: '2024-06-01', periodEnd: '2024-06-30' },
-    });
-    assert.equal(closed.statusCode, 200, closed.body);
+    const closed = await request(handle.app).post(
+      '/api/v2/financial/reconciliation-periods/close',
+      {
+        token: CLOSER,
+        json: { debitAccountRef: ACCOUNT, periodStart: '2024-06-01', periodEnd: '2024-06-30' },
+      },
+    );
+    assert.equal(closed.status, 200, closed.text);
     const body = closed.json() as { periodId: string; status: string };
     assert.equal(body.status, 'Closed');
 
-    const exported = await handle.app.inject({
-      method: 'GET',
-      url: `/api/v2/financial/reconciliation-periods/${body.periodId}/export?format=csv`,
-      headers: { authorization: `Bearer ${READER}` },
-    });
-    assert.equal(exported.statusCode, 200, exported.body);
+    const exported = await request(handle.app).get(
+      `/api/v2/financial/reconciliation-periods/${body.periodId}/export?format=csv`,
+      { token: READER },
+    );
+    assert.equal(exported.status, 200, exported.text);
     assert.match(exported.headers['content-type'] ?? '', /text\/csv/);
   });
 
   it('CA6: POST close sem permissão reconciliation:close → 403', async () => {
-    const res = await handle.app.inject({
-      method: 'POST',
-      url: '/api/v2/financial/reconciliation-periods/close',
-      headers: { authorization: `Bearer ${READER}` },
-      payload: { debitAccountRef: ACCOUNT, periodStart: '2024-07-01', periodEnd: '2024-07-31' },
+    const res = await request(handle.app).post('/api/v2/financial/reconciliation-periods/close', {
+      token: READER,
+      json: { debitAccountRef: ACCOUNT, periodStart: '2024-07-01', periodEnd: '2024-07-31' },
     });
-    assert.equal(res.statusCode, 403, res.body);
+    assert.equal(res.status, 403, res.text);
   });
 });
 
 const closeAugust = async (): Promise<string> => {
-  const closed = await handle.app.inject({
-    method: 'POST',
-    url: '/api/v2/financial/reconciliation-periods/close',
-    headers: { authorization: `Bearer ${CLOSER}` },
-    payload: { debitAccountRef: ACCOUNT, periodStart: '2024-08-01', periodEnd: '2024-08-31' },
+  const closed = await request(handle.app).post('/api/v2/financial/reconciliation-periods/close', {
+    token: CLOSER,
+    json: { debitAccountRef: ACCOUNT, periodStart: '2024-08-01', periodEnd: '2024-08-31' },
   });
-  assert.equal(closed.statusCode, 200, closed.body);
+  assert.equal(closed.status, 200, closed.text);
   return (closed.json() as { periodId: string }).periodId;
 };
 
 describe('financial/http — reconciliation-periods reopen (#203)', () => {
   it('CA1: período Closed → POST :id/reopen com reconciliation:close → 200 e status Open', async () => {
     const periodId = await closeAugust();
-    const res = await handle.app.inject({
-      method: 'POST',
-      url: `/api/v2/financial/reconciliation-periods/${periodId}/reopen`,
-      headers: { authorization: `Bearer ${CLOSER}` },
-    });
-    assert.equal(res.statusCode, 200, res.body);
+    const res = await request(handle.app).post(
+      `/api/v2/financial/reconciliation-periods/${periodId}/reopen`,
+      { token: CLOSER },
+    );
+    assert.equal(res.status, 200, res.text);
     const body = res.json() as { periodId: string; status: string };
     assert.equal(body.periodId, periodId);
     assert.equal(body.status, 'Open');
@@ -192,36 +186,32 @@ describe('financial/http — reconciliation-periods reopen (#203)', () => {
 
   it('CA2: período já Open → reopen → 4xx slug period-not-closed', async () => {
     const periodId = await closeAugust();
-    const first = await handle.app.inject({
-      method: 'POST',
-      url: `/api/v2/financial/reconciliation-periods/${periodId}/reopen`,
-      headers: { authorization: `Bearer ${CLOSER}` },
-    });
-    assert.equal(first.statusCode, 200, first.body);
-    const second = await handle.app.inject({
-      method: 'POST',
-      url: `/api/v2/financial/reconciliation-periods/${periodId}/reopen`,
-      headers: { authorization: `Bearer ${CLOSER}` },
-    });
-    assert.equal(second.statusCode >= 400 && second.statusCode < 500, true, second.body);
-    assert.equal(second.statusCode, 409, second.body);
+    const first = await request(handle.app).post(
+      `/api/v2/financial/reconciliation-periods/${periodId}/reopen`,
+      { token: CLOSER },
+    );
+    assert.equal(first.status, 200, first.text);
+    const second = await request(handle.app).post(
+      `/api/v2/financial/reconciliation-periods/${periodId}/reopen`,
+      { token: CLOSER },
+    );
+    assert.equal(second.status >= 400 && second.status < 500, true, second.text);
+    assert.equal(second.status, 409, second.text);
   });
 
   it('CA3: :id inexistente → reopen → 404', async () => {
-    const res = await handle.app.inject({
-      method: 'POST',
-      url: '/api/v2/financial/reconciliation-periods/00000000-0000-4000-8000-000000000000/reopen',
-      headers: { authorization: `Bearer ${CLOSER}` },
-    });
-    assert.equal(res.statusCode, 404, res.body);
+    const res = await request(handle.app).post(
+      '/api/v2/financial/reconciliation-periods/00000000-0000-4000-8000-000000000000/reopen',
+      { token: CLOSER },
+    );
+    assert.equal(res.status, 404, res.text);
   });
 
   it('CA4: sem permissão reconciliation:close → reopen → 403', async () => {
-    const res = await handle.app.inject({
-      method: 'POST',
-      url: '/api/v2/financial/reconciliation-periods/00000000-0000-4000-8000-000000000000/reopen',
-      headers: { authorization: `Bearer ${READER}` },
-    });
-    assert.equal(res.statusCode, 403, res.body);
+    const res = await request(handle.app).post(
+      '/api/v2/financial/reconciliation-periods/00000000-0000-4000-8000-000000000000/reopen',
+      { token: READER },
+    );
+    assert.equal(res.status, 403, res.text);
   });
 });

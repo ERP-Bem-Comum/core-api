@@ -10,6 +10,7 @@ import {
   buildFinancialHttpDeps,
 } from '#src/modules/financial/public-api/http.ts';
 
+import { request } from '#tests/support/http-client.ts';
 const WRITER = 'fiscal-document:write,fiscal-document:read,fiscal-document:cancel';
 const TEST_USER_ID = '99999999-9999-4999-8999-999999999999';
 
@@ -62,27 +63,16 @@ after(async () => {
 });
 
 const post = (url: string, body: Record<string, unknown>) =>
-  handle.app.inject({
-    method: 'POST',
-    url: `/api/v2/financial${url}`,
-    headers: { authorization: `Bearer ${WRITER}` },
-    payload: body,
-  });
+  request(handle.app).post(`/api/v2/financial${url}`, { token: WRITER, json: body });
 
 const submit = (id: string, body: Record<string, unknown> = {}) =>
-  handle.app.inject({
-    method: 'POST',
-    url: `/api/v2/financial/documents/${id}/submit`,
-    headers: { authorization: `Bearer ${WRITER}` },
-    payload: { version: 0, ...body },
+  request(handle.app).post(`/api/v2/financial/documents/${id}/submit`, {
+    token: WRITER,
+    json: { version: 0, ...body },
   });
 
 const getDoc = (id: string) =>
-  handle.app.inject({
-    method: 'GET',
-    url: `/api/v2/financial/documents/${id}`,
-    headers: { authorization: `Bearer ${WRITER}` },
-  });
+  request(handle.app).get(`/api/v2/financial/documents/${id}`, { token: WRITER });
 
 const reviewedOpenFields = () => ({
   type: 'NFS-e',
@@ -96,12 +86,12 @@ const reviewedOpenFields = () => ({
 describe('FIN-FINALIZE-DRAFT-IN-PLACE — submit promove no lugar (#579)', () => {
   it('CA1 — rascunho parcial + submit com campos revisados → MESMO id vira Open (sem duplicata)', async () => {
     const created = await post('/documents', { asDraft: true, type: 'NFS-e' });
-    assert.equal(created.statusCode, 201, created.body);
+    assert.equal(created.status, 201, created.text);
     const draftId = (created.json() as { id: string; status: string }).id;
     assert.equal((created.json() as { status: string }).status, 'Draft');
 
     const res = await submit(draftId, reviewedOpenFields());
-    assert.equal(res.statusCode, 200, res.body);
+    assert.equal(res.status, 200, res.text);
     const body = res.json() as { id: string; status: string; supplierRef: string | null };
     assert.equal(body.id, draftId);
     assert.equal(body.status, 'Open');
@@ -114,11 +104,11 @@ describe('FIN-FINALIZE-DRAFT-IN-PLACE — submit promove no lugar (#579)', () =>
       type: 'NFS-e',
       sourceFile: { fileName: 'nota.xml', mimeType: 'text/xml', base64: XML_B64 },
     });
-    assert.equal(created.statusCode, 201, created.body);
+    assert.equal(created.status, 201, created.text);
     const draftId = (created.json() as { id: string }).id;
 
     const res = await submit(draftId, reviewedOpenFields());
-    assert.equal(res.statusCode, 200, res.body);
+    assert.equal(res.status, 200, res.text);
     assert.equal((res.json() as { status: string }).status, 'Open');
 
     const detail = await getDoc(draftId);
@@ -127,11 +117,11 @@ describe('FIN-FINALIZE-DRAFT-IN-PLACE — submit promove no lugar (#579)', () =>
 
   it('CA3 — submit só com a versão (rascunho já completo) → promove como está', async () => {
     const created = await post('/documents', { asDraft: true, ...reviewedOpenFields() });
-    assert.equal(created.statusCode, 201, created.body);
+    assert.equal(created.status, 201, created.text);
     const draftId = (created.json() as { id: string }).id;
 
     const res = await submit(draftId);
-    assert.equal(res.statusCode, 200, res.body);
+    assert.equal(res.status, 200, res.text);
     const body = res.json() as { id: string; status: string };
     assert.equal(body.id, draftId);
     assert.equal(body.status, 'Open');

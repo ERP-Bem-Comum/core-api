@@ -19,6 +19,7 @@ import type {
 } from '#src/modules/auth/public-api/read.ts';
 import { adminDevPermissions } from '#src/modules/auth/adapters/http/dev-seed.ts';
 
+import { request } from '#tests/support/http-client.ts';
 const STRONG = 'Str0ng-Passphrase-2026!';
 const APPROVER_EMAIL = 'approver.authority@example.com';
 
@@ -71,12 +72,10 @@ const makeApp = async (
 };
 
 const login = async (app: AppHandle): Promise<string> => {
-  const res = await app.inject({
-    method: 'POST',
-    url: '/api/v2/auth/login',
-    payload: { email: APPROVER_EMAIL, password: STRONG },
+  const res = await request(app).post('/api/v2/auth/login', {
+    json: { email: APPROVER_EMAIL, password: STRONG },
   });
-  assert.equal(res.statusCode, 200, `login: ${res.statusCode} ${res.body}`);
+  assert.equal(res.status, 200, `login: ${res.status} ${res.text}`);
   return (res.json() as { accessToken: string }).accessToken;
 };
 
@@ -86,11 +85,9 @@ const createOpenDocument = async (
   token: string,
   numero: string,
 ): Promise<{ id: string; version: number }> => {
-  const res = await app.inject({
-    method: 'POST',
-    url: '/api/v2/financial/documents',
-    headers: { authorization: `Bearer ${token}` },
-    payload: {
+  const res = await request(app).post('/api/v2/financial/documents', {
+    token,
+    json: {
       type: 'Boleto',
       documentNumber: numero,
       supplierRef: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
@@ -106,18 +103,13 @@ const createOpenDocument = async (
       asDraft: false,
     },
   });
-  assert.equal(res.statusCode, 201, `create: ${res.statusCode} ${res.body}`);
+  assert.equal(res.status, 201, `create: ${res.status} ${res.text}`);
   const body = res.json() as { id: string; version: number };
   return { id: body.id, version: body.version };
 };
 
 const approve = (app: AppHandle, token: string, id: string, version: number) =>
-  app.inject({
-    method: 'POST',
-    url: `/api/v2/financial/documents/${id}/approve`,
-    headers: { authorization: `Bearer ${token}` },
-    payload: { version },
-  });
+  request(app).post(`/api/v2/financial/documents/${id}/approve`, { token, json: { version } });
 
 describe('#609 — alçada do CHAMADOR no ato de aprovar (borda HTTP)', () => {
   describe('alçada insuficiente do chamador', () => {
@@ -137,13 +129,13 @@ describe('#609 — alçada do CHAMADOR no ato de aprovar (borda HTTP)', () => {
 
       const res = await approve(app, token, id, version);
 
-      assert.equal(res.statusCode, 422, `approve: ${res.statusCode} ${res.body}`);
+      assert.equal(res.status, 422, `approve: ${res.status} ${res.text}`);
       assert.equal(
-        res.body.includes('approver-limit-exceeded'),
+        res.text.includes('approver-limit-exceeded'),
         false,
         'o slug interno vazou no body',
       );
-      assert.match(res.body, /alçada/i);
+      assert.match(res.text, /alçada/i);
     });
 
     it('o documento permanece Open apos a recusa', async () => {
@@ -152,12 +144,8 @@ describe('#609 — alçada do CHAMADOR no ato de aprovar (borda HTTP)', () => {
 
       await approve(app, token, id, version);
 
-      const res = await app.inject({
-        method: 'GET',
-        url: `/api/v2/financial/documents/${id}`,
-        headers: { authorization: `Bearer ${token}` },
-      });
-      assert.equal(res.statusCode, 200);
+      const res = await request(app).get(`/api/v2/financial/documents/${id}`, { token });
+      assert.equal(res.status, 200);
       assert.equal((res.json() as { status: string }).status, 'Open');
     });
   });
@@ -179,7 +167,7 @@ describe('#609 — alçada do CHAMADOR no ato de aprovar (borda HTTP)', () => {
 
       const res = await approve(app, token, id, version);
 
-      assert.equal(res.statusCode, 200, `approve: ${res.statusCode} ${res.body}`);
+      assert.equal(res.status, 200, `approve: ${res.status} ${res.text}`);
       assert.equal((res.json() as { status: string }).status, 'Approved');
     });
   });
@@ -201,7 +189,7 @@ describe('#609 — alçada do CHAMADOR no ato de aprovar (borda HTTP)', () => {
 
       const res = await approve(app, token, id, version);
 
-      assert.equal(res.statusCode, 200, `approve: ${res.statusCode} ${res.body}`);
+      assert.equal(res.status, 200, `approve: ${res.status} ${res.text}`);
       assert.equal((res.json() as { status: string }).status, 'Approved');
     });
   });

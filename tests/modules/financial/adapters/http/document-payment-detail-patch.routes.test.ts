@@ -9,6 +9,7 @@ import {
   buildFinancialHttpDeps,
 } from '#src/modules/financial/public-api/http.ts';
 
+import { request } from '#tests/support/http-client.ts';
 const TOKEN = 'fiscal-document:write,fiscal-document:read';
 const TEST_USER_ID = '99999999-9999-4999-8999-999999999999';
 const SUP = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
@@ -75,38 +76,20 @@ after(async () => {
 });
 
 const post = (body: Record<string, unknown>) =>
-  handle.app.inject({
-    method: 'POST',
-    url: '/api/v2/financial/documents',
-    headers: { authorization: `Bearer ${TOKEN}` },
-    payload: body,
-  });
+  request(handle.app).post('/api/v2/financial/documents', { token: TOKEN, json: body });
 
 const patch = (id: string, body: Record<string, unknown>) =>
-  handle.app.inject({
-    method: 'PATCH',
-    url: `/api/v2/financial/documents/${id}`,
-    headers: { authorization: `Bearer ${TOKEN}` },
-    payload: body,
-  });
+  request(handle.app).patch(`/api/v2/financial/documents/${id}`, { token: TOKEN, json: body });
 
 const getDetail = (id: string) =>
-  handle.app.inject({
-    method: 'GET',
-    url: `/api/v2/financial/documents/${id}`,
-    headers: { authorization: `Bearer ${TOKEN}` },
-  });
+  request(handle.app).get(`/api/v2/financial/documents/${id}`, { token: TOKEN });
 
 const getTimeline = (id: string) =>
-  handle.app.inject({
-    method: 'GET',
-    url: `/api/v2/financial/documents/${id}/timeline`,
-    headers: { authorization: `Bearer ${TOKEN}` },
-  });
+  request(handle.app).get(`/api/v2/financial/documents/${id}/timeline`, { token: TOKEN });
 
 const createWithDetail = async (detail: string, docNumber = 'NFS-PATCH-273') => {
   const res = await post(nfseBody({ documentNumber: docNumber, paymentDetail: detail }));
-  assert.equal(res.statusCode, 201, `create falhou: ${res.body}`);
+  assert.equal(res.status, 201, `create falhou: ${res.text}`);
   const body = res.json() as { id: string; version: number };
   return { id: body.id, version: body.version };
 };
@@ -118,10 +101,10 @@ describe('financial/http — PATCH paymentDetail (CA6 / #273 / feature 027)', ()
 
     const { id, version } = await createWithDetail(original, 'NFS-CA61');
     const patchRes = await patch(id, { version, paymentDetail: updated });
-    assert.equal(patchRes.statusCode, 200, `PATCH falhou: ${patchRes.body}`);
+    assert.equal(patchRes.status, 200, `PATCH falhou: ${patchRes.text}`);
 
     const detailRes = await getDetail(id);
-    assert.equal(detailRes.statusCode, 200, detailRes.body);
+    assert.equal(detailRes.status, 200, detailRes.text);
     assert.equal((detailRes.json() as { paymentDetail: string | null }).paymentDetail, updated);
   });
 
@@ -130,10 +113,10 @@ describe('financial/http — PATCH paymentDetail (CA6 / #273 / feature 027)', ()
 
     const { id, version } = await createWithDetail(original, 'NFS-CA62');
     const patchRes = await patch(id, { version, paymentDetail: null });
-    assert.equal(patchRes.statusCode, 200, `PATCH falhou: ${patchRes.body}`);
+    assert.equal(patchRes.status, 200, `PATCH falhou: ${patchRes.text}`);
 
     const detailRes = await getDetail(id);
-    assert.equal(detailRes.statusCode, 200, detailRes.body);
+    assert.equal(detailRes.status, 200, detailRes.text);
     assert.equal((detailRes.json() as { paymentDetail: string | null }).paymentDetail, null);
   });
 
@@ -142,10 +125,10 @@ describe('financial/http — PATCH paymentDetail (CA6 / #273 / feature 027)', ()
 
     const { id, version } = await createWithDetail(original, 'NFS-CA63');
     const patchRes = await patch(id, { version, description: 'nova descrição' });
-    assert.equal(patchRes.statusCode, 200, `PATCH falhou: ${patchRes.body}`);
+    assert.equal(patchRes.status, 200, `PATCH falhou: ${patchRes.text}`);
 
     const detailRes = await getDetail(id);
-    assert.equal(detailRes.statusCode, 200, detailRes.body);
+    assert.equal(detailRes.status, 200, detailRes.text);
     assert.equal((detailRes.json() as { paymentDetail: string | null }).paymentDetail, original);
   });
 
@@ -161,11 +144,11 @@ describe('financial/http — PATCH paymentDetail (CA6 / #273 / feature 027)', ()
   for (const [label, value] of invalidCases) {
     it(`CA6.4: paymentDetail inválido (${label}) no PATCH → 400`, async () => {
       const created = await post(nfseBody({ documentNumber: `NFS-CA64-${label.slice(0, 8)}` }));
-      assert.equal(created.statusCode, 201, created.body);
+      assert.equal(created.status, 201, created.text);
       const { id, version } = created.json() as { id: string; version: number };
 
       const res = await patch(id, { version, description: 'ancora', paymentDetail: value });
-      assert.equal(res.statusCode, 400, `esperava 400 para "${label}", recebeu: ${res.body}`);
+      assert.equal(res.status, 400, `esperava 400 para "${label}", recebeu: ${res.text}`);
     });
   }
 
@@ -175,10 +158,10 @@ describe('financial/http — PATCH paymentDetail (CA6 / #273 / feature 027)', ()
 
     const { id, version } = await createWithDetail(beforeVal, 'NFS-CA65');
     const patchRes = await patch(id, { version, paymentDetail: afterVal });
-    assert.equal(patchRes.statusCode, 200, `PATCH falhou: ${patchRes.body}`);
+    assert.equal(patchRes.status, 200, `PATCH falhou: ${patchRes.text}`);
 
     const timelineRes = await getTimeline(id);
-    assert.equal(timelineRes.statusCode, 200, timelineRes.body);
+    assert.equal(timelineRes.status, 200, timelineRes.text);
 
     interface Change {
       field: string;
