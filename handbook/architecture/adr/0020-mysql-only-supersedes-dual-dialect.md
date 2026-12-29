@@ -2,7 +2,7 @@
 
 # ADR-0020: MySQL como Único Dialeto de Persistência (supersedes ADR-0018)
 
-- **Status:** Accepted
+- **Status:** Accepted ("1 adapter Drizzle" superseded por [ADR-0087](./0087-bun-sql-database-kit-supersedes-0083-partial.md) em 2026-12-29; o MySQL como único dialeto segue vigente)
 - **Date:** 2026-05-15
 - **Deciders:** Arquiteto técnico + Gabriel Aderaldo
 - **Supersedes:** [ADR-0018](./0018-persistence-dual-dialect-drizzle.md)

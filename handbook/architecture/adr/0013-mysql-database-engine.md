@@ -2,7 +2,7 @@
 
 # ADR-0013: Engine de Banco de Dados — MySQL 8 (correção de assunção)
 
-- **Status:** Accepted
+- **Status:** Accepted (driver, ORM e ferramenta de migration superseded por [ADR-0087](./0087-bun-sql-database-kit-supersedes-0083-partial.md) em 2026-12-29; o MySQL 8 segue vigente)
 - **Date:** 2026-04-28
 - **Deciders:** Arquiteto técnico + Gabriel Aderaldo
 - **Supersedes engine choice in:** ADR-0003, ADR-0004 (referências indiretas em ADR-0008 também são corrigidas por este)

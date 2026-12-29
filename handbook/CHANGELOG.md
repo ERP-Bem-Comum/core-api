@@ -4,9 +4,9 @@ Mudanças relevantes na documentação do projeto. Formato baseado em [Keep a Ch
 
 ---
 
-## 2026-12-29 — 🗄️ ADR-0087 (Proposed): `Bun.SQL` com kit próprio no lugar de Drizzle e `mysql2`
+## 2026-12-29 — 🗄️ ADR-0087 (Accepted): `Bun.SQL` com kit próprio no lugar de Drizzle e `mysql2`
 
-O [ADR-0087](./architecture/adr/0087-bun-sql-database-kit-supersedes-0083-partial.md) propõe trocar Drizzle e `mysql2` pelo cliente MySQL do Bun, usado só por dentro de um `database-kit` próprio. A migração é por módulo, sem mudar ports, schema nem migrations existentes. Se aceito, substitui a §4 do ADR-0083 nesse ponto. TLS, failover e carga longa no RDS ficam como critérios de aceite antes de produção.
+O [ADR-0087](./architecture/adr/0087-bun-sql-database-kit-supersedes-0083-partial.md) troca Drizzle e `mysql2` pelo cliente MySQL do Bun, usado só por dentro de um `database-kit` próprio. A migração é por módulo, sem mudar ports, schema nem migrations existentes. Substitui em parte os ADRs 0083 (§4), 0013 e 0020. TLS, failover e carga longa no RDS ficam como critérios de aceite antes de produção.
 
 ---
 

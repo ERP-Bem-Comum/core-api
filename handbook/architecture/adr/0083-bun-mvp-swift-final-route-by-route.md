@@ -2,7 +2,7 @@
 
 # ADR-0083: Bun como MVP em produção, Swift como versão definitiva, migração rota a rota
 
-- **Status:** Accepted
+- **Status:** Accepted (§4 superseded em parte por [ADR-0087](./0087-bun-sql-database-kit-supersedes-0083-partial.md) em 2026-12-29: Drizzle e `mysql2` deixam de ficar)
 - **Date:** 2026-12-29
 - **Deciders:** Gabriel Aderaldo
 - **Relacionado:** [ADR-0001](./0001-strangler-fig-over-rewrite.md) (Strangler Fig) · [ADR-0049](./0049-core-api-bff-boundary.md) e [ADR-0059](./0059-bff-aggregates-without-business-rules.md) (fronteira com o BFF) · [ADR-0084](./0084-bun-runtime-supersedes-0002.md) · [ADR-0085](./0085-bun-package-manager-supersedes-0076.md)

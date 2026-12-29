@@ -2,10 +2,10 @@
 
 # ADR-0087: `Bun.SQL` com kit próprio no lugar de Drizzle e `mysql2` — supersedes ADR-0083 §4 (parcial)
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-12-29
 - **Deciders:** Gabriel Aderaldo
-- **Supersedes (quando aceito):** [ADR-0083](./0083-bun-mvp-swift-final-route-by-route.md) só na §4, no trecho que mantém Drizzle e `mysql2`; [ADR-0013](./0013-mysql-database-engine.md) só na escolha de driver, ORM e ferramenta de migration; [ADR-0020](./0020-mysql-only-supersedes-dual-dialect.md) só em "1 adapter Drizzle". MySQL 8.4 continua sendo o único banco, e a lista de recursos SQL do ADR-0020 continua valendo.
+- **Supersedes:** [ADR-0083](./0083-bun-mvp-swift-final-route-by-route.md) só na §4, no trecho que mantém Drizzle e `mysql2`; [ADR-0013](./0013-mysql-database-engine.md) só na escolha de driver, ORM e ferramenta de migration; [ADR-0020](./0020-mysql-only-supersedes-dual-dialect.md) só em "1 adapter Drizzle". MySQL 8.4 continua sendo o único banco, e a lista de recursos SQL do ADR-0020 continua valendo.
 - **Relacionado:** [ADR-0084](./0084-bun-runtime-supersedes-0002.md) §5 (a troca de biblioteca exige este ADR) · [ADR-0015](./0015-mysql-outbox-pattern.md) e [ADR-0064](./0064-outbox-fanout-per-consumer-progress.md) (outbox) · [ADR-0011](./0011-supply-chain-hardening.md)
 
 ---
