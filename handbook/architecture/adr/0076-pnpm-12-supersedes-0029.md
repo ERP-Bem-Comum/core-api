@@ -2,7 +2,7 @@
 
 # ADR-0076: pnpm 12.x, sem corepack — supersedes ADR-0029
 
-- **Status:** Accepted
+- **Status:** Superseded by [ADR-0085](./0085-bun-package-manager-supersedes-0076.md) em 2026-12-29 (o pnpm segue em uso até as proteções próprias do 0085 estarem ativas)
 - **Date:** 2026-11-23
 - **Deciders:** Gabriel Aderaldo (Tech Lead)
 - **Supersedes:** [ADR-0029](./0029-pnpm-11-supply-chain-defaults.md) — só a **versão maior** fixada e o mecanismo de ativação (corepack). As quatro settings de supply-chain e tudo o que o 0029 herdou do [ADR-0012](./0012-pnpm-package-manager.md) seguem vigentes e inalterados.

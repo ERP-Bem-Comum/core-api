@@ -2,7 +2,7 @@
 
 # ADR-0002: Manter Node.js como Runtime Nesta Fase
 
-- **Status:** Accepted
+- **Status:** Superseded by [ADR-0084](./0084-bun-runtime-supersedes-0002.md) em 2026-12-29
 - **Date:** 2026-04-27
 - **Deciders:** Arquiteto
 

@@ -11,10 +11,10 @@
 
 <!-- BEGIN:generated -->
 
-- **Inquiries cobertas:** 6 de 41 — [0032](./0032-titulo-remetido-fronteira-do-agregado.md) · [0035](./0035-norma-de-migration-e-proibicao-de-odku.md) · [0036](./0036-onde-a-documentacao-deve-viver.md) · [0038](./0038-fim-do-compose-como-modelo-de-execucao.md) · [0039](./0039-postgresql-no-lugar-do-mysql.md) · [0041](./0041-bibliotecas-e-runtime-atras-de-abstracao.md)
+- **Inquiries cobertas:** 6 de 42 — [0032](./0032-titulo-remetido-fronteira-do-agregado.md) · [0035](./0035-norma-de-migration-e-proibicao-de-odku.md) · [0036](./0036-onde-a-documentacao-deve-viver.md) · [0038](./0038-fim-do-compose-como-modelo-de-execucao.md) · [0039](./0039-postgresql-no-lugar-do-mysql.md) · [0041](./0041-bibliotecas-e-runtime-atras-de-abstracao.md)
 - **Total de perguntas em aberto:** **15**
 
-As demais 35 estão `decided` (26), `deferred` (6, com gatilho declarado) ou `superseded` (3) — nenhuma
+As demais 36 estão `decided` (27), `deferred` (6, com gatilho declarado) ou `superseded` (3) — nenhuma
 espera resposta de alguém. Ver [`INDEX.md`](./INDEX.md).
 
 <!-- END:generated -->

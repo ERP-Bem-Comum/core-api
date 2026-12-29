@@ -4,6 +4,16 @@ Mudanças relevantes na documentação do projeto. Formato baseado em [Keep a Ch
 
 ---
 
+## 2026-12-29 — 🥟 ADR-0083, 0084 e 0085 (Accepted): Bun como MVP, Swift como destino
+
+A [Inquiry-0042](./inquiries/0042-bun-como-runtime-e-gerenciador-de-pacotes.md) mediu o código atual no Bun: os testes dos módulos de negócio passam sem alteração, e as falhas ficaram em ferramentas do repositório. Dela saíram três decisões, aceitas no mesmo dia pelo dono do repositório:
+
+- [ADR-0083](./architecture/adr/0083-bun-mvp-swift-final-route-by-route.md): o Bun é o MVP em produção, e a versão definitiva será em Swift, com migração rota a rota.
+- [ADR-0084](./architecture/adr/0084-bun-runtime-supersedes-0002.md): o Bun substitui o Node como runtime.
+- [ADR-0085](./architecture/adr/0085-bun-package-manager-supersedes-0076.md): o Bun substitui o pnpm, depois que existirem as duas proteções de supply chain que ele não oferece.
+
+---
+
 ## 2026-12-10 — 🚦 ADR-0082 (Proposed): todo código de erro tem status HTTP declarado
 
 O `sendResult` mandava para 500, sem aviso, o código de erro que ficava fora do mapa da rota, e 26 chamadas de `auth` e `contracts` deixavam códigos de fora. O [ADR-0082](./architecture/adr/0082-send-result-exhaustive-error-status.md) torna o mapa exaustivo e dá a cada módulo uma tabela de status, que a rota sobrescreve onde o contexto muda. As escritas do `contracts` deixam de responder 422 para falha de outbox.

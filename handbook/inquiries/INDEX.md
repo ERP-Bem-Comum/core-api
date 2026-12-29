@@ -10,11 +10,11 @@
 | Estado | Quantas | Quem destrava |
 | :--- | ---: | :--- |
 | `open` | 6 | quem trabalha nela |
-| `decided` | 26 | ninguém — fechada |
+| `decided` | 27 | ninguém — fechada |
 | `deferred` | 6 | o gatilho declarado |
 | `superseded` | 3 | — |
 
-Total: **41**.
+Total: **42**.
 
 ---
 
@@ -61,6 +61,7 @@ Total: **41**.
 | [0034](./0034-in-memory-fora-de-local-custo-na-piramide.md) | Eliminar o in-memory fora de LOCAL — o custo na pirâmide de testes, e por que a estimativa de 179 arquivos estava errada | 2026-08-31 |  |
 | [0037](./0037-laudo-multipag-pix-e-validador-cego.md) | O laudo do Multipag Pix — os 6 pontos confirmados, e a descoberta de que o Validador Universal é cego para a modalidade | 2026-09-02 |  |
 | [0040](./0040-save-que-trava-o-vao-antes-de-inserir.md) | O `save` que trava o vão antes de inserir — deadlock 1213 na criação concorrente, e o idioma que o repete | 2026-12-04 | 2026-12-07 |
+| [0042](./0042-bun-como-runtime-e-gerenciador-de-pacotes.md) | Bun no lugar de Node e pnpm — o que roda hoje, o que falta e o que se perde | 2026-12-29 | 2026-12-29 |
 
 ---
 
