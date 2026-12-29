@@ -15,7 +15,7 @@ verify:
     expect: ['scripts/handbook/link-scan.ts']
 ---
 
-Runner: o test runner nativo do Node, executando `.ts` direto, sem flag de type stripping (`tests/cleanup/node-flags-not-redundant.test.ts` impede a volta de flag redundante). **`--enable-source-maps` fica em todo ponto de invocação**: sem ele, um erro dentro de dependência que publica source map aponta para o `.js` empacotado. O glob de descoberta é um só, `tests/**/*.test.ts`, e `tests/cleanup/test-discovery.test.ts` garante que nada de teste caia fora dele. O lint relaxado de `tests/` está no override de `tests/**/*.ts` do `.oxlintrc.json`; o casing de `tests/` fica fora do gate `tests/cleanup/lint-gaps.test.ts`.
+Runner do gate: `bun test`, com os testes escritos em `node:test` (o Bun implementa o módulo). A integração (`test:integration:*`) ainda roda no Node, sem flag de type stripping (`tests/cleanup/node-flags-not-redundant.test.ts` impede a volta de flag redundante). **`--enable-source-maps` fica em todo ponto que invoca o Node**: sem ele, um erro dentro de dependência que publica source map aponta para o `.js` empacotado. O glob de descoberta é um só, `tests/**/*.test.ts`, e `tests/cleanup/test-discovery.test.ts` garante que nada de teste caia fora dele. O lint relaxado de `tests/` está no override de `tests/**/*.ts` do `.oxlintrc.json`; o casing de `tests/` fica fora do gate `tests/cleanup/lint-gaps.test.ts`.
 
 ## Quatro naturezas de arquivo, e só uma roda no gate
 

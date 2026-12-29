@@ -8,7 +8,7 @@ const SCRIPT = fileURLToPath(new URL('../../scripts/ci/only-allow-pnpm.ts', impo
 const CWD = resolve(fileURLToPath(new URL('../../', import.meta.url)));
 
 const runWith = (userAgent: string, execPath = '') =>
-  spawnSync('node', ['--enable-source-maps', SCRIPT], {
+  spawnSync(process.execPath, [SCRIPT], {
     cwd: CWD,
     encoding: 'utf-8',
     timeout: 30_000,

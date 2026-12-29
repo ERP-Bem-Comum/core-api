@@ -52,20 +52,20 @@ unless (@changed) {
 
 log_line('arquivos alterados: ' . scalar @changed);
 
-# ── pré-condição: o gate precisa do pnpm no PATH do HOOK ─────────────────────
-# O hook roda em processo não-interativo: um pnpm que só existe no PATH montado por um gerenciador
-# de versão (nvm, fnm…) ou por outro init de shell interativo não está aqui. Sem esta checagem, o
+# ── pré-condição: o gate precisa do bun no PATH do HOOK ──────────────────────
+# O hook roda em processo não-interativo: um bun que só existe no PATH montado pelo init de shell
+# interativo não está aqui. Sem esta checagem, o
 # "comando não encontrado" saía como QUATRO vermelhos — o gate classificando falta de ferramenta
 # como regressão de código. Continua bloqueando (nada foi verificado), mas diz a causa verdadeira.
 # A mensagem manda ESCALAR, não consertar: o PATH é ambiente da máquina do humano, fora do repo, e
 # o agente que lê isto não deve sair alterando a home de ninguém. O PATH completo vai só ao log.
-unless (which('pnpm')) {
-  log_line("veredito: NÃO RODOU — `pnpm` não está no PATH do hook (PATH=" . ($ENV{PATH} // '') . ').');
+unless (which('bun')) {
+  log_line("veredito: NÃO RODOU — `bun` não está no PATH do hook (PATH=" . ($ENV{PATH} // '') . ').');
   print STDERR <<"EOF";
-🟠 GATE DE QUALIDADE NÃO RODOU — `pnpm` não encontrado no PATH do hook.
+🟠 GATE DE QUALIDADE NÃO RODOU — `bun` não encontrado no PATH do hook.
 
 Não é vermelho de código: nada foi verificado. O hook roda em processo não-interativo, que não
-carrega o gerenciador de versão do Node (nvm, fnm…). É ambiente da máquina, fora do repo:
+carrega o PATH do shell. É ambiente da máquina, fora do repo:
 ESCALE ao humano (saída 3 da regressão zero) — não altere a home/PATH por conta própria.
 Detalhe em ${logfile}.
 EOF
@@ -96,10 +96,7 @@ sub run_step {
   }
 }
 
-run_step('typecheck',    'pnpm', 'run', 'typecheck');
-run_step('format:check', 'pnpm', 'run', 'format:check');
-run_step('lint',         'pnpm', 'run', 'lint');
-run_step('test',         'pnpm', 'test');
+run_step($_, 'bun', '--bun', 'run', $_) for qw(typecheck format:check lint test);
 
 unless (@failed) {
   log_line('', 'veredito: VERDE — todos os comandos do gate passaram.');

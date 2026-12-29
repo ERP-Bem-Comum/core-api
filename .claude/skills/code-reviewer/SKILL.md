@@ -42,7 +42,7 @@ Vermelho em qualquer gate é `REJECTED`, seja ou não do diff (política de regr
 
 - Nome que não diz o que a coisa é; função que faz mais de uma coisa; duplicação que já tem lugar em `src/shared/`; parâmetro booleano que bifurca a função. Achado de princípio (refatoração, smell, padrão de projeto) se sustenta com citação literal — pesquise pela skill `biblioteca` e cite autor, obra e capítulo; sem citação, rebaixe para sugestão.
 - Refatoração sugerida mostra antes e depois e não renomeia símbolo exportado.
-- Não revise estilo: o Prettier decide.
+- Não revise estilo: o `bun fmt` decide.
 
 ## Provar antes de reportar
 

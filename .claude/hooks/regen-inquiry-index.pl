@@ -23,6 +23,6 @@ exit 0 if $file =~ m{/handbook/inquiries/(?:INDEX|PERGUNTAS-EM-ABERTO)\.md$};
 exit 0 unless $file =~ m{/handbook/inquiries/[0-9]{4}-[^/]*\.md$};
 
 chdir($ENV{CLAUDE_PROJECT_DIR} || '.') or exit 0;
-quiet_ok('node', 'scripts/handbook/inquiry-index.ts');
+quiet_ok('bun', 'scripts/handbook/inquiry-index.ts');
 
 exit 0;

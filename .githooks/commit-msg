@@ -28,6 +28,11 @@ my $GATE = "${REPO_ROOT}/scripts/ci/check-commit-message.ts";
 # sinal de que a árvore não tem o gate — travar o commit não o traria de volta.
 exit 0 unless -f $GATE;
 
+# O Bun primeiro (ADR-0084 §1); sem ele, o Node, que lê o mesmo script.
+for my $dir (split /:/, ($ENV{PATH} // '')) {
+  exec { "$dir/bun" } "$dir/bun", $GATE, $msg_file if length $dir && -f "$dir/bun" && -x _;
+}
+
 # Node via fnm não está no PATH de processo não-interativo; procura também na instalação do fnm.
 my $node = '';
 for my $dir (split /:/, ($ENV{PATH} // '')) {

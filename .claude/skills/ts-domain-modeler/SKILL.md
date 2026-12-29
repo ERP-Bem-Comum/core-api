@@ -120,7 +120,7 @@ Abra `src/modules/contracts/domain/contract/types.ts` para o tipo inteiro e `exp
 
 ### Switch exaustivo sem `throw`
 
-O `tsconfig.json` liga `noFallthroughCasesInSwitch` e `noImplicitReturns`, e o oxlint cobra `switch-exhaustiveness-check`. Duas formas aceitas:
+O `tsconfig.json` liga `noFallthroughCasesInSwitch` e `noImplicitReturns`, e o lint cobra `switch-exhaustiveness-check`. Duas formas aceitas:
 
 - **Sem `default`**, quando todo `case` retorna (`applyHomologatedAdjustment` em `src/modules/contracts/domain/contract/contract.ts`).
 - **`default` com `never`**, quando há código depois do `switch` ou o compilador precisa da prova:
@@ -152,7 +152,7 @@ Aninhamento de eixos, dupla taxonomia, invariantes em tipo: [`references/unions-
 - Mudança por cópia: `immutable({ ...prev, status: 'Expired' as const, endedAt: at })`. Nunca `push`, `splice`, `sort` ou reatribuição de campo; use spread, `toSorted`, `toSpliced`, `with`.
 - Congelar passa pela fachada `immutable` / `deepImmutable` de `src/shared/primitives/immutable.ts`; `Object.freeze` direto é recusado por `tests/cleanup/immutable-facade-single-source.test.ts`.
 - Atualização dentro do mesmo estado usa o helper genérico do agregado, que preserva o subtipo: `updateContract<T extends Contract>(prev: T, patch: ContractUpdate): T` em `src/modules/contracts/domain/contract/types.ts`.
-- Parâmetro de tipo nosso é `Readonly<...>`; o oxlint cobra `prefer-readonly-parameter-types` (a exceção para tipo de terceiro está na rule `comments.md`, R4).
+- Parâmetro de tipo nosso é `Readonly<...>`; o lint cobra `prefer-readonly-parameter-types` (a exceção para tipo de terceiro está na rule `comments.md`, R4).
 
 Detalhes: [`references/immutability.md`](./references/immutability.md).
 

@@ -25,7 +25,7 @@ versão do TypeScript e do lint vem de `estado-do-repo`.
 
 1. **O código é a verdade sobre o que existe** — `tsconfig.json` (opções estritas ligadas),
    `.oxlintrc.json` (regras type-aware) e as primitivas em `src/shared/primitives/`.
-2. **ADR aceito é a verdade sobre o que foi decidido.** Os de compilador e lint (0009, 0067, 0072)
+2. **ADR aceito é a verdade sobre o que foi decidido.** Os de compilador e lint (0009, 0067, 0072, 0086)
    substituem uns aos outros em parte — confira em `estado-do-repo` antes de citar.
 3. `CLAUDE.md` e `.claude/rules/` (`domain.md`, `shared-primitives.md`, `comments.md`).
 4. `handbook/reference/typescript/` — o Handbook oficial; abra a página antes de propor recurso

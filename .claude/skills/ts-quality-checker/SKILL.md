@@ -38,22 +38,21 @@ gera.
 Para investigar um teste específico:
 
 ```bash
-node --enable-source-maps --test --test-name-pattern="<regex>" tests/caminho/do/arquivo.test.ts
+bun test --test-name-pattern="<regex>" ./tests/caminho/do/arquivo.test.ts
 ```
 
 ---
 
 ## ⚠️ Ler o SUMÁRIO, nunca o `tail`
 
-O runner do Node imprime testes marcados `todo` **sob o cabeçalho `✖ failing tests:`**, mesmo com
-`fail 0`. Quem lê as últimas linhas conclui vermelho onde há verde. A única leitura válida é o
-sumário:
+O `bun test` mistura a saída dos testes com a do código testado (os logs de erro simulado, por
+exemplo). A única leitura válida é o sumário e as linhas `(fail)`:
 
 ```bash
-pnpm test 2>&1 | grep -E '^ℹ (tests|suites|pass|fail|skipped|todo)'
+pnpm test 2>&1 | grep -E '^\(fail\)|^ *[0-9]+ (pass|fail|skip|todo|errors?)$'
 ```
 
-`fail 0` é verde, com quantos `todo` houver. Um `todo` que ainda aparece é dívida **registrada**,
+`0 fail`, sem linha `error`, é verde, com quantos `todo` houver. Um `todo` que ainda aparece é dívida **registrada**,
 não regressão.
 
 ---
@@ -81,7 +80,7 @@ que muda entre a máquina de quem escreve e o runner não verifica nada.
 | `typecheck` | ✅ / ❌ | erros `TSxxxx` com `arquivo:linha` |
 | `format:check` | ✅ / ❌ | arquivos fora do padrão |
 | `lint` | ✅ / ❌ | regra + `arquivo:linha` |
-| `test` | ✅ / ❌ | linha `ℹ fail N` do sumário |
+| `test` | ✅ / ❌ | linha `N fail` do sumário |
 
 Vermelho: cole a saída **literal**, sem resumir. Verde: uma linha por comando basta.
 
@@ -113,7 +112,7 @@ aqui**. Vermelho não fecha turno; as saídas aceitáveis e seus limites estão 
 | ❌ Errado | ✅ Certo |
 | :--- | :--- |
 | `npm run` / `npx` em qualquer lugar | `pnpm run` / `pnpm exec` |
-| Ler o `tail` da saída de teste | Ler a linha `ℹ fail N` do sumário |
+| Ler o `tail` da saída de teste | Ler a linha `N fail` do sumário |
 | "Está tudo OK" sem evidência | Saída literal de cada comando |
 | Modificar código para "consertar" o vermelho durante o gate | Reportar; a correção é passo separado |
 | Tratar `format:check` como cosmético | Faz parte do gate |

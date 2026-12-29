@@ -28,7 +28,7 @@
       "Backend do ERP Bem Comum: repositório único TypeScript/Node com harness próprio em `.claude/`. O gerenciador de pacotes é **pnpm** — `npm` é recusado por hook.",
       "Os repositórios `core-api` e `ERP-INFRA` são PÚBLICOS no GitHub: issue, PR, comentário e mensagem de commit são leitura pública e, na prática, irreversíveis.",
       "`dev` e `main` são protegidas (PR obrigatório + required checks). `dev` é a integração; `main` é a PRODUÇÃO. Merge em `dev` publica imagem, não deploya ambiente.",
-      "As rules de `.claude/rules/` entram em contexto quando um arquivo do glob é lido (`path_glob_match`). Escrever código do repositório por Bash (`sed -i`, `>`) fura o Prettier do PostToolUse, e ler ou escrever código por shell é recusado pelo hook `block-bash-file-io.pl`: use Read/Edit/Write.",
+      "As rules de `.claude/rules/` entram em contexto quando um arquivo do glob é lido (`path_glob_match`). Escrever código do repositório por Bash (`sed -i`, `>`) fura o formatador do PostToolUse, e ler ou escrever código por shell é recusado pelo hook `block-bash-file-io.pl`: use Read/Edit/Write.",
       "Hooks `PreToolUse(Bash)` recusam: `npm`, interpretador inline (python/perl), I/O de arquivo de código por shell, e docker cruzando para o projeto legado. O hook `Stop` roda o gate: typecheck, format, lint e test.",
       "Arquivo temporário vai no scratchpad da sessão — nunca no repositório.",
       "Máquina de 8 GB de RAM: build ou container em paralelo derrubam o ambiente. O host remoto de validação é o x99 (homelab, via Tailscale); a homologação roda na Codebit e não é acessível daqui.",
@@ -38,10 +38,10 @@
     "allow": [
       "$defaults",
       "Ler, buscar e navegar o repositório com Read/Grep/Glob, inclusive `handbook/`, `.claude/` e os logs de `.claude/*.log`.",
-      "Rodar gate e diagnóstico read-only: `pnpm run typecheck`, `lint`, `format:check`, `test`, `logbook`, `docs:*`, `audit`.",
+      "Rodar gate e diagnóstico read-only: `bun run typecheck`, `lint`, `format:check`, `test`, `logbook`, `docs:*`, `audit`.",
       "Git de leitura (`status`, `log`, `diff`, `show`, `branch`, `rev-parse`, `check-ignore`) e `gh` de leitura (`pr view/list`, `issue view/list`, `run view/list`, `api` em GET).",
       "Inspecionar container já de pé: `docker ps`, `docker logs`, `docker compose ps`.",
-      "Criar e editar código, teste, script e documentação do repositório por Edit/Write — é o caminho que carrega as rules e passa pelo Prettier.",
+      "Criar e editar código, teste, script e documentação do repositório por Edit/Write — é o caminho que carrega as rules e passa pelo formatador.",
       "Escrever, mover e apagar arquivo dentro do scratchpad da sessão.",
       "Consultar documentação de fornecedor e MCP de referência (acdg-skills, aws-docs, docker-docs) para ancorar decisão em fonte primária."
     ],
@@ -144,9 +144,9 @@
         "hooks": [
           {
             "type": "command",
-            "command": "\"${CLAUDE_PROJECT_DIR}\"/.claude/hooks/prettier-write.pl",
+            "command": "\"${CLAUDE_PROJECT_DIR}\"/.claude/hooks/format-write.pl",
             "timeout": 30,
-            "statusMessage": "Aplicando Prettier no arquivo tocado..."
+            "statusMessage": "Formatando o arquivo tocado..."
           },
           {
             "type": "command",

@@ -84,7 +84,7 @@ llms.txt                                 Mapa do acervo em markdown plano, para 
 ├── skills/                              Técnicas e disciplinas aplicadas
 ├── rules/                               Regras path-scoped (carregam quando o path casa)
 ├── agent-memory/                        Memória entre sessões
-└── hooks/                               pre-commit-typecheck.pl, block-npm.pl, prettier-write.pl, …
+└── hooks/                               pre-commit-typecheck.pl, block-npm.pl, format-write.pl, …
 ```
 
 ### Imports cross-pasta
@@ -131,11 +131,11 @@ Características da borda:
 pnpm install                           # respeita pnpm-lock.yaml
 pnpm install --frozen-lockfile         # em CI
 
-# Gate de qualidade — os quatro, nesta ordem
-pnpm run typecheck                     # tsc --noEmit (TypeScript 7, strict completo)
-pnpm run format:check                  # prettier --check .
-pnpm run lint                          # oxlint (.oxlintrc.json, type-aware via oxlint-tsgolint)
-pnpm test                              # tests/**/*.test.ts via node:test (executa .ts direto)
+# Gate de qualidade — os quatro, nesta ordem; exige o Bun do .bun-version no PATH
+pnpm run typecheck                     # bun check (strict completo)
+pnpm run format:check                  # bun fmt --check
+pnpm run lint                          # bun lint (.oxlintrc.json, com regras que leem tipos)
+pnpm test                              # bun test sobre tests/**/*.test.ts
 
 # Servidor + processos de background
 pnpm run serve                         # sobe a borda HTTP (node src/server.ts); config via env

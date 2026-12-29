@@ -1,18 +1,17 @@
 #!/usr/bin/env perl
-# Claude Code hook — PostToolUse(Edit|Write) — aplica Prettier no arquivo tocado.
+# Claude Code hook — PostToolUse(Edit|Write) — formata o arquivo tocado com `bun fmt`.
 #
-# Por quê: formatar logo após o Edit/Write elimina o drift de Prettier no momento
+# Por quê: formatar logo após o Edit/Write elimina o drift de formatação no momento
 # em que nasce, em vez de o `format:check` reprovar depois, longe da causa.
 #
 # Stdin: JSON com `tool_input.file_path=<absolute path>`
 # Estratégia:
 #   1. Extrai file_path.
-#   2. Filtra: só roda em arquivos que o Prettier reconhece (`.ts`, `.tsx`,
-#      `.js`, `.json`, `.md`, `.yaml`, etc). `.pl` fica de fora: o Prettier não
-#      formata Perl sem plugin.
+#   2. Filtra: só roda em arquivos que o formatador reconhece (`.ts`, `.tsx`,
+#      `.js`, `.json`, `.md`, `.yaml`, etc).
 #   3. Skip silencioso se arquivo está em `node_modules/`, `.git/`, `dist/`, `build/` ou
 #      `handbook/reference/` (cópia offline da doc — não auto-formatar).
-#   4. Roda `pnpm exec prettier --write --ignore-unknown <file>`.
+#   4. Roda `bun fmt --no-script <file>`.
 #   5. Sucesso → exit 0 (Claude não vê nada). Falha → exit 0 mas printa stderr
 #      (não bloqueia o turno; só sinaliza).
 
@@ -34,18 +33,15 @@ exit 0 unless -f $file;
 # Pasta-blocklist: não auto-formatar nesses paths.
 exit 0 if $file =~ m{/(?:node_modules|\.git|dist|build)/} || $file =~ m{/handbook/reference/};
 
-# Extensão-allowlist: Prettier conhece bem essas.
+# Extensão-allowlist: as que o formatador conhece.
 exit 0 unless $file =~ /\.(?:ts|tsx|js|jsx|mjs|cjs|json|jsonc|md|mdx|yaml|yml|html|css|scss)$/;
 
-# Roda Prettier via pnpm (NUNCA npx: npm aborta com EBADDEVENGINES quando a versão
-# de Node diverge de package.json#devEngines.runtime — ADR-0076, pnpm é canônico).
+# `--no-script` garante o formatador embutido, e não um script `fmt` do package.json (ADR-0086 §5).
 # Ignora código de saída pra não bloquear o turno (apenas log).
 #
-# Roda da raiz do projeto: o Prettier procura o `.prettierignore` no cwd, e o cwd do hook é o
+# Roda da raiz do projeto: o formatador procura o `.prettierignore` no cwd, e o cwd do hook é o
 # da sessão. Com a sessão num subdiretório (ex.: `handbook/inquiries/`), o ignore não era
 # achado e o hook reformatava o `handbook/` — que o `.prettierignore` exclui de propósito.
-# Medido em 2026-11-23: `prettier --check` de dentro de `handbook/inquiries/` acusa o INDEX.md;
-# da raiz, o mesmo arquivo é ignorado.
 #
 # A raiz é a do checkout DO ARQUIVO, não a da sessão: numa worktree (`.claude/worktrees/<x>/`),
 # o `CLAUDE_PROJECT_DIR` aponta o checkout principal, cujo `.prettierignore` exclui
@@ -73,7 +69,7 @@ chdir $root or exit 0;
 my $pid = open(my $fh, '-|') // exit 0;
 if ($pid == 0) {
   open STDERR, '>&', \*STDOUT;
-  exec { 'pnpm' } 'pnpm', 'exec', 'prettier', '--write', '--ignore-unknown', '--log-level', 'warn', $file
+  exec { 'bun' } 'bun', 'fmt', '--no-script', $file
     or POSIX::_exit(127);
 }
 while (my $line = <$fh>) {

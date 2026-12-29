@@ -16,21 +16,22 @@ use POSIX ();
 binmode STDERR, ':encoding(UTF-8)';
 
 my $FAILED   = 0;
-my $HAVE_PNPM = 0;
+my $HAVE_BUN = 0;
 my $CORE_API_DIR;
 
-# Roda `pnpm --dir=<projeto> --silent <script>`, indentando a saída no stderr.
+# Roda `bun --bun run --silent <script>` na raiz do projeto, indentando a saída no stderr. O
+# `--bun` faz o script que chama `node` rodar no Bun, haja ou não Node na máquina (ADR-0084 §1).
 #
 # Lista de argumentos, sem shell: a versão em bash já tinha caído uma vez num clone com espaço no
-# caminho ("Área de trabalho"), quando o `--dir` partia em dois e os quatro gates morriam com
-# `ENOENT ... lstat '/home/.../Área'`.
-sub run_pnpm_script {
+# caminho ("Área de trabalho"), quando o diretório partia em dois.
+sub run_bun_script {
   my ($script, $label) = @_;
-  if ($HAVE_PNPM) {
+  if ($HAVE_BUN) {
     my $pid = open(my $fh, '-|') // die "fork: $!";
     if ($pid == 0) {
       open STDERR, '>&', \*STDOUT;
-      exec { 'pnpm' } 'pnpm', "--dir=${CORE_API_DIR}", '--silent', $script
+      chdir $CORE_API_DIR or POSIX::_exit(126);
+      exec { 'bun' } 'bun', '--bun', 'run', '--silent', $script
         or POSIX::_exit(127);
     }
     binmode $fh;
@@ -49,10 +50,10 @@ sub run_pnpm_script {
   } else {
     # Fail-closed: um gate que não conseguiu rodar NÃO é um gate que aprovou.
     # Git hooks rodam em shell não-interativo e não-login, que não carrega os rc
-    # onde o fnm injeta o PATH do Node/pnpm — então "pnpm ausente" é cenário real
+    # onde o instalador do Bun ajusta o PATH — então "bun ausente" é cenário real
     # (cliente GUI de git, editor com integração, processo com PATH mínimo), não
     # hipotético. Liberar o commit aqui seria aprovar sem verificar.
-    print STDERR "❌ pnpm não encontrado no PATH — o gate não pôde rodar (${label})\n";
+    print STDERR "❌ bun não encontrado no PATH — o gate não pôde rodar (${label})\n";
     $FAILED = 1;
   }
 }
@@ -88,24 +89,24 @@ exit 0 unless @staged_ts;
 
 print STDERR "\n🧪 Pre-commit checks (core-api) — format → typecheck → lint → tests\n\n";
 
-# Resolver pnpm — sem fallback: ausente, o gate falha fechado (ver o else de run_pnpm_script).
+# Resolver o bun — sem fallback: ausente, o gate falha fechado (ver o else de run_bun_script).
 for my $dir (split /:/, ($ENV{PATH} // '')) {
-  if (length $dir && -f "$dir/pnpm" && -x _) { $HAVE_PNPM = 1; last }
+  if (length $dir && -f "$dir/bun" && -x _) { $HAVE_BUN = 1; last }
 }
 
-# Check 1 — Format check (Prettier, mais rápido). Dev resolve com `pnpm format`.
-print STDERR "▶ [1/4] Format check (prettier --check)...\n";
-run_pnpm_script('format:check', 'format');
+# Check 1 — Format check. Dev resolve com `bun run format`.
+print STDERR "▶ [1/4] Format check (bun fmt --check)...\n";
+run_bun_script('format:check', 'format');
 
-# Check 2 — Type check (mais rápido a falhar dos type-aware).
-print STDERR "\n▶ [2/4] Type check (tsc --noEmit)...\n";
-run_pnpm_script('typecheck', 'typecheck');
+# Check 2 — Type check.
+print STDERR "\n▶ [2/4] Type check (bun check)...\n";
+run_bun_script('typecheck', 'typecheck');
 
-# Check 3 — Lint (oxlint, type-aware via oxlint-tsgolint).
-print STDERR "\n▶ [3/4] Lint (oxlint)...\n";
-run_pnpm_script('lint', 'lint');
+# Check 3 — Lint, com regras que leem tipos.
+print STDERR "\n▶ [3/4] Lint (bun lint)...\n";
+run_bun_script('lint', 'lint');
 
-# Check 4 — Tests (node:test executa .ts direto, sem flag de type stripping).
+# Check 4 — Tests.
 my $has_tests = 0;
 if (-d "${CORE_API_DIR}/tests") {
   require File::Find;
@@ -115,8 +116,8 @@ if (-d "${CORE_API_DIR}/tests") {
   };
 }
 if ($has_tests) {
-  print STDERR "\n▶ [4/4] Test run (node --test)...\n";
-  run_pnpm_script('test', 'tests');
+  print STDERR "\n▶ [4/4] Test run (bun test)...\n";
+  run_bun_script('test', 'tests');
 }
 else {
   print STDERR "\nℹ  [4/4] Nenhum arquivo *.test.ts encontrado em tests/ — pulando\n";

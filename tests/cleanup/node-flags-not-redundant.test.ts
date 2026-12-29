@@ -27,7 +27,7 @@ const INVOCATION_POINTS: readonly string[] = [
   '.claude/hooks/regen-inquiry-index.pl',
   '.claude/hooks/pre-commit-typecheck.pl',
   '.claude/hooks/stop-quality-gate.pl',
-  '.claude/hooks/prettier-write.pl',
+  '.claude/hooks/format-write.pl',
 ];
 
 const scripts = (): Readonly<Record<string, string>> =>

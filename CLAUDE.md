@@ -25,7 +25,7 @@ Fonte única. Não replicar esta tabela em outro arquivo.
 | Eventos de domínio                        | **EN passado** — `ContractCreated`                          |
 | Commit                                    | **PT-BR** com escopo — `feat(contracts): adiciona VO Money` |
 
-Casing é enforced por `tests/cleanup/lint-gaps.test.ts` (o `naming-convention`, que o oxlint não tem) — fora de `tests/**`.
+Casing é enforced por `tests/cleanup/lint-gaps.test.ts` (a regra `naming-convention` do `bun lint`) — fora de `tests/**`.
 
 ## Política de regressão zero — invariante
 
@@ -45,7 +45,7 @@ Todo commit gerado por IA leva o trailer `Assisted-by: AGENT_NAME:MODEL_VERSION`
 
 ## Anti-padrões — os que exigem julgamento
 
-Os mecânicos (`npm`, sintaxe TS, casing, `class` no domínio, JSON/ENUM no MySQL) já são barrados por hook, `tsconfig`, oxlint, gate de AST (`tests/cleanup/lint-gaps.test.ts`) e semgrep.
+Os mecânicos (`npm`, sintaxe TS, casing, `class` no domínio, JSON/ENUM no MySQL) já são barrados por hook, `tsconfig`, `bun lint` (as regras de casing e `class` são conferidas por `tests/cleanup/lint-gaps.test.ts`) e semgrep.
 
 1. **Escrever `npm` em doc, PR, script ou comentário** — sempre `pnpm`. O hook barra a execução, não o texto.
 2. **Misturar módulos numa sessão** (`ctr_*` e `fin_*` ao mesmo tempo) — quebra o isolamento por prefixo.
@@ -73,7 +73,7 @@ Sem isso não há hook de commit instalado. Escape de emergência: `git commit -
 
 **[`handbook/guidelines/`](./handbook/guidelines/) está no `.gitignore`** — documentação Bradesco com restrição de redistribuição. Leitura autorizada localmente; **não copiar trechos para arquivo commitável**. É a fonte primária para qualquer coisa de CNAB.
 
-**Código do repositório se lê e se escreve pelas ferramentas dedicadas** (Read/Edit/Write). Escrita por `sed -i` ou `> arquivo.ts` fura o `PostToolUse(Edit|Write)`, então o Prettier não roda e o `format:check` reprova longe da causa. `block-bash-file-io.pl` barra leitura e escrita de código por shell; pipeline (`cat x.ts | grep`), `git show`, `.log` e caminho fora do repositório seguem liberados. As rules de [`.claude/rules/`](./.claude/rules/) entram em contexto quando um arquivo do glob é lido (`load_reason: path_glob_match`).
+**Código do repositório se lê e se escreve pelas ferramentas dedicadas** (Read/Edit/Write). Escrita por `sed -i` ou `> arquivo.ts` fura o `PostToolUse(Edit|Write)`, então o formatador não roda e o `format:check` reprova longe da causa. `block-bash-file-io.pl` barra leitura e escrita de código por shell; pipeline (`cat x.ts | grep`), `git show`, `.log` e caminho fora do repositório seguem liberados. As rules de [`.claude/rules/`](./.claude/rules/) entram em contexto quando um arquivo do glob é lido (`load_reason: path_glob_match`).
 
 **A compactação pode derrubar as rules.** O hook `post-compact-rules-reminder.pl` lista, depois da compactação, as que caíram; recarregar é tocar um arquivo do glob com `Read`. Sessão curta é a profilaxia.
 

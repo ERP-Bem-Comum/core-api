@@ -1,0 +1,4 @@
+# O Bun lê o `.env` do diretório sozinho. Aqui isso fica desligado: um `.env` esquecido satisfaria
+# em silêncio a validação de ambiente (ADR-0068, ADR-0084 §4).
+# Cobrado por tests/cleanup/bun-version-single-source.test.ts.
+env = false

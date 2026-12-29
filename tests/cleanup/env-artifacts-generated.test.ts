@@ -11,7 +11,7 @@ const GENERATOR = 'scripts/deploy/generate-env-artifacts.ts';
 /** Roda o gerador e devolve a saída combinada mais o código de saída. */
 const runGenerator = (args: readonly string[]): { readonly out: string; readonly code: number } => {
   try {
-    const out = run('node', [GENERATOR, ...args], {
+    const out = run(process.execPath, [GENERATOR, ...args], {
       cwd: PROJECT_ROOT,
       encoding: 'utf-8',
       stdio: ['ignore', 'pipe', 'pipe'],

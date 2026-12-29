@@ -4,7 +4,7 @@
 # ─── Por que ────────────────────────────────────────────────────────────────────────────────────
 #
 # Escrita: o `PostToolUse` casa `Edit|Write`. Escrita por `sed -i` ou `> arquivo.ts` escapa do
-# `prettier-write.pl`, e o `format:check` reprova depois, no Stop — longe da causa.
+# `format-write.pl`, e o `format:check` reprova depois, no Stop — longe da causa.
 #
 # Leitura: o Edit só aceita arquivo que o Read registrou, e o Read entrega trecho com número de
 # linha e carrega a rule do glob de forma garantida. Ler por shell e editar depois é o caminho onde

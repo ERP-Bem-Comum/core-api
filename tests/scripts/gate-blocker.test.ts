@@ -21,7 +21,6 @@ import { gitFixtureEnv } from '../support/git-fixture.ts';
 const REPO_ROOT = resolve(fileURLToPath(new URL('../../', import.meta.url)));
 const PRE_COMMIT_SCRIPT = join(REPO_ROOT, '.claude/hooks/pre-commit-typecheck.pl');
 const GITHOOKS_PRE_COMMIT = join(REPO_ROOT, '.githooks/pre-commit');
-const TSC_BIN = join(REPO_ROOT, 'node_modules/.bin/tsc');
 
 const tryRead = (path: string): string => {
   try {
@@ -131,17 +130,17 @@ describe('CA-4 — o gate roda também quando o commit só apaga ou renomeia um 
 });
 
 describe('CA-4 — gate que não pôde rodar não aprova (fail-closed)', () => {
-  it('o ramo "pnpm ausente" marca falha em vez de seguir', () => {
+  it('o ramo "bun ausente" marca falha em vez de seguir', () => {
     const content = readFileSync(PRE_COMMIT_SCRIPT, 'utf-8');
     const start = content.indexOf('} else {');
     const end = content.indexOf('\n}', start);
-    assert.ok(start >= 0 && end > start, 'o ramo "pnpm ausente" de run_pnpm_script não foi achado');
+    assert.ok(start >= 0 && end > start, 'o ramo "bun ausente" de run_bun_script não foi achado');
     const elseBranch = content.slice(start, end);
     assert.match(
       elseBranch,
       /\$FAILED = 1;/,
-      'sem pnpm no PATH o script precisa setar $FAILED = 1 — git hooks rodam em shell ' +
-        'não-login, que não carrega o rc onde o fnm injeta o PATH do pnpm',
+      'sem bun no PATH o script precisa setar $FAILED = 1 — git hooks rodam em shell ' +
+        'não-login, que não carrega o rc onde o instalador do Bun ajusta o PATH',
     );
   });
 });
@@ -178,7 +177,7 @@ describe('CA-4 — git commit é recusado com o gate vermelho e aceito com o gat
             'format:check': noop,
             lint: noop,
             test: noop,
-            typecheck: `"${TSC_BIN}" --noEmit`,
+            typecheck: 'bun check --no-script',
             ...scriptOverrides,
           },
         },
@@ -248,6 +247,21 @@ describe('CA-4 — git commit é recusado com o gate vermelho e aceito com o gat
         `commit deveria ter passado; status=${String(r.status)} stdout=${r.stdout} stderr=${r.stderr}`,
       );
       assert.notEqual(commitCount(dir), '', 'deveria existir 1 commit após o gate verde');
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('sem bun no PATH, o commit é recusado', () => {
+    const dir = buildFixtureRepo();
+    try {
+      writeFileSync(join(dir, 'fixture.ts'), tsFixtureContent(true));
+      const env = { ...gitFixtureEnv(), PATH: '/usr/bin:/bin' };
+      spawnSync('git', ['add', '-A'], { cwd: dir, env });
+      const r = spawnSync('git', ['commit', '-m', 'sem bun'], { cwd: dir, env, encoding: 'utf-8' });
+      assert.notEqual(r.status, 0);
+      assert.match(r.stderr, /bun não encontrado no PATH/);
+      assert.equal(commitCount(dir), '');
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
