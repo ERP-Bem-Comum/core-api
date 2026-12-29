@@ -4,6 +4,12 @@ Mudanças relevantes na documentação do projeto. Formato baseado em [Keep a Ch
 
 ---
 
+## 2026-12-29 — 🧰 ADR-0086 (Accepted): lint, tipos e formatação pelo Bun
+
+A [Inquiry-0043](./inquiries/0043-lint-tipos-e-formatador-do-bun.md) mediu as ferramentas embutidas no Bun, e o [ADR-0086](./architecture/adr/0086-bun-dev-tools-supersedes-0072.md) as adota no lugar de `oxlint`, `tsc` e Prettier. Ele substitui o ADR-0072 e muda os critérios de aceite do ADR-0084: eles valem antes de produção, em QA, e a comparação com o Node deixa de ser exigida.
+
+---
+
 ## 2026-12-29 — 🥟 ADR-0083, 0084 e 0085 (Accepted): Bun como MVP, Swift como destino
 
 A [Inquiry-0042](./inquiries/0042-bun-como-runtime-e-gerenciador-de-pacotes.md) mediu o código atual no Bun: os testes dos módulos de negócio passam sem alteração, e as falhas ficaram em ferramentas do repositório. Dela saíram três decisões, aceitas no mesmo dia pelo dono do repositório:

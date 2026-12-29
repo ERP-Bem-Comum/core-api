@@ -2,7 +2,7 @@
 
 # ADR-0072: O lint passa ao `oxlint` type-aware e o TypeScript 7 entra sem side-by-side — supersede a decisão de linter da Inquiry-0029 e o D2 do ADR-0067
 
-- **Status:** Accepted
+- **Status:** Superseded by [ADR-0086](./0086-bun-dev-tools-supersedes-0072.md) em 2026-12-29 (que reafirma D2 e D6)
 - **Date:** 2026-10-05 (aceito no mesmo dia pelo Tech Lead)
 - **Deciders:** Gabriel Aderaldo (Tech Lead) — as quatro decisões de escopo abaixo (paridade 1:1, gates de AST, API `unstable/` do TS 7, fatiamento em PRs) · agente assistente — medição e redação
 - **Supersedes (parcial):** [ADR-0067](./0067-typescript-7-side-by-side-supersedes-0009-language.md) — **só o D2** (o TS 6 retido por alias para o `typescript-eslint`). D1 (TS 7 é o compilador do gate), D3 (`@typescript/native-preview` sai), D4 (um checker só), D5 (risco do template literal com emoji) e D6 (quarentena sem exceção) **seguem vigentes**, e este ADR é o que finalmente os implementa.
