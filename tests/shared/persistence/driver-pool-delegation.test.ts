@@ -36,8 +36,7 @@ describe('CA-7: os 7 drivers delegam ao builder compartilhado (Result)', () => {
 
     it(`CA-7: ${name} → config inválida (poolLimit 0) propaga err(pool-config-connection-limit-invalid)`, () => {
       const r = build({ connectionString: CONN, poolLimit: 0 }) as
-        | { ok: true; value: unknown }
-        | { ok: false; error: string };
+        { ok: true; value: unknown } | { ok: false; error: string };
       assert.equal(r.ok, false);
       if (r.ok) return;
       assert.equal(r.error, 'pool-config-connection-limit-invalid');

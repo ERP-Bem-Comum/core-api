@@ -18,13 +18,7 @@ import type {
 } from '../ports/remittance-preview-reader.ts';
 
 export type PreviewLineStatus =
-  | 'ready'
-  | 'blocked'
-  | 'no-issuer'
-  | 'out-of-van'
-  | 'not-found'
-  | 'not-approved'
-  | 'transmitted';
+  'ready' | 'blocked' | 'no-issuer' | 'out-of-van' | 'not-found' | 'not-approved' | 'transmitted';
 
 export type RemittancePreviewLine = Readonly<{
   payableId: string;

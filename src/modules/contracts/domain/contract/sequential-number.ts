@@ -52,8 +52,7 @@ export const deriveNumberYear = (originalPeriodStart: Date): number =>
   originalPeriodStart.getUTCFullYear();
 
 export type SequentialNumberResolution =
-  | Readonly<{ kind: 'preserve'; sequentialNumber: string }>
-  | Readonly<{ kind: 'reassign' }>;
+  Readonly<{ kind: 'preserve'; sequentialNumber: string }> | Readonly<{ kind: 'reassign' }>;
 
 /**
  * Política de resolução de número: preserva a sequência `legacySeq`

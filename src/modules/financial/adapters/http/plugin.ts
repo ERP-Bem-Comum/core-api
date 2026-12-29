@@ -1751,12 +1751,10 @@ const financialRoutes =
         ];
         const names = new Map<string, string | null>(
           await Promise.all(
-            closerIds.map(
-              async (id): Promise<readonly [string, string | null]> => [
-                id,
-                await deps.resolveUserName(id),
-              ],
-            ),
+            closerIds.map(async (id): Promise<readonly [string, string | null]> => [
+              id,
+              await deps.resolveUserName(id),
+            ]),
           ),
         );
         return sendResult(reply, ok(reconciliationPeriodsToDto(result.value, names)), { ok: 200 });

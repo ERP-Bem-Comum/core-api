@@ -4,9 +4,7 @@ import type { CollaboratorId } from './collaborator-id.ts';
 import type { Collaborator } from './types.ts';
 
 export type CollaboratorRepositoryError =
-  | 'collaborator-repo-unavailable'
-  | 'collaborator-cpf-duplicate'
-  | 'collaborator-email-duplicate';
+  'collaborator-repo-unavailable' | 'collaborator-cpf-duplicate' | 'collaborator-email-duplicate';
 
 export type CollaboratorRepository = Readonly<{
   findById: (

@@ -10,12 +10,7 @@ export type ReconciliationStatus = 'Active' | 'Undone';
 export type DifferenceTreatment = 'Interest' | 'Penalty' | 'Discount' | 'Fee' | 'Partial';
 
 export type ManualEntryType =
-  | 'Payment'
-  | 'Receipt'
-  | 'Transfer'
-  | 'FeePenaltyInterest'
-  | 'Investment'
-  | 'Redemption';
+  'Payment' | 'Receipt' | 'Transfer' | 'FeePenaltyInterest' | 'Investment' | 'Redemption';
 
 export type ManualEntry = Readonly<{
   id: ManualEntryId;

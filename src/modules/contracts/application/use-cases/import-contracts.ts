@@ -26,9 +26,7 @@ export type ImportContractRow = Readonly<{
 }>;
 
 export type ImportRowError =
-  | BuildContractError
-  | 'contract-sequential-number-duplicated'
-  | 'import-cnpj-invalid';
+  BuildContractError | 'contract-sequential-number-duplicated' | 'import-cnpj-invalid';
 
 export type ImportContractFailure = Readonly<{
   index: number;

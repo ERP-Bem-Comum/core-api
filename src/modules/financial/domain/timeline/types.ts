@@ -10,8 +10,7 @@ export type FieldChange = Readonly<{
 }>;
 
 export type TimelineTarget =
-  | Readonly<{ kind: 'Document'; id: DocumentId }>
-  | Readonly<{ kind: 'Payable'; id: PayableId }>;
+  Readonly<{ kind: 'Document'; id: DocumentId }> | Readonly<{ kind: 'Payable'; id: PayableId }>;
 
 export type FinancialTimelineEntry = Readonly<{
   eventId: string;

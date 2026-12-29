@@ -22,8 +22,7 @@ type ParseError = Readonly<{ error: string }>;
 type ParsedArgs = Args | ParseError;
 
 type WriteResult =
-  | Readonly<{ ok: true; action: 'created' | 'skipped' }>
-  | Readonly<{ ok: false; error: string }>;
+  Readonly<{ ok: true; action: 'created' | 'skipped' }> | Readonly<{ ok: false; error: string }>;
 
 type SecretSpec = Readonly<{ name: string; label: string }>;
 
@@ -146,8 +145,7 @@ const resolveEffectiveMode = (requested: Mode): EffectiveMode => {
 };
 
 type PasswordResult =
-  | Readonly<{ ok: true; password: string }>
-  | Readonly<{ ok: false; error: string }>;
+  Readonly<{ ok: true; password: string }> | Readonly<{ ok: false; error: string }>;
 
 /** Encapsula a obtenção da senha (random ou prompt) num único Result. */
 const tryGetPassword = async (
@@ -211,8 +209,7 @@ const writeDatabaseUrlSecret = async (
 };
 
 type ConnectionUrlResult =
-  | Readonly<{ ok: true; url: string }>
-  | Readonly<{ ok: false; error: string }>;
+  Readonly<{ ok: true; url: string }> | Readonly<{ ok: false; error: string }>;
 
 /** Compõe a connection string a partir de `mysql_app_password.txt` (já gravado). */
 const tryComposeConnectionUrl = async (): Promise<ConnectionUrlResult> => {

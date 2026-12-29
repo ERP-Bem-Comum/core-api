@@ -4,8 +4,7 @@ import type { Cpf } from '#src/shared/kernel/cpf.ts';
 import type { UserProfile } from './types.ts';
 
 export type UserProfileRepositoryError =
-  | 'user-profile-repo-unavailable'
-  | 'user-profile-cpf-duplicate';
+  'user-profile-repo-unavailable' | 'user-profile-cpf-duplicate';
 
 export type UserProfileRepository = Readonly<{
   findByUserRef: (

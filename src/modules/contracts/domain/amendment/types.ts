@@ -56,9 +56,7 @@ export type HomologatedAmendment = AmendmentCore &
 
 /** Union discriminada do agregado `Amendment` (tipo público). */
 export type Amendment =
-  | PendingWithoutDocumentAmendment
-  | PendingWithDocumentAmendment
-  | HomologatedAmendment;
+  PendingWithoutDocumentAmendment | PendingWithDocumentAmendment | HomologatedAmendment;
 
 /** Status público — derivado da union (não declarado manualmente). */
 export type AmendmentStatus = Amendment['status'];

@@ -4,10 +4,7 @@ import * as Role from '../../domain/authorization/role.ts';
 import type { RoleRepository } from '../../domain/authorization/role-repository.ts';
 
 export type ArchiveRoleError =
-  | 'role-id-invalid'
-  | 'role-not-found'
-  | 'role-in-use'
-  | 'role-repo-unavailable';
+  'role-id-invalid' | 'role-not-found' | 'role-in-use' | 'role-repo-unavailable';
 
 type Deps = Readonly<{ roleRepository: RoleRepository }>;
 

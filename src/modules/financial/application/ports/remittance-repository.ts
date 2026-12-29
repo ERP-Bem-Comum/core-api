@@ -11,9 +11,7 @@ import type { FinancialTimelineEntry } from '../../domain/timeline/types.ts';
 export type RemittanceRepositoryError = 'remittance-repository-unavailable';
 
 export type RemittanceSaveEvent =
-  | RemittanceEvent
-  | PayableTransmitted
-  | PayableTransmissionDiscarded;
+  RemittanceEvent | PayableTransmitted | PayableTransmissionDiscarded;
 
 export type HeldPayable = Readonly<{
   payableId: string;

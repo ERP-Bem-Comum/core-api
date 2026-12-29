@@ -385,11 +385,7 @@ describe('COMMENTS — só TSDoc colado em declaração, em todo .ts de src/, sc
   });
 
   it('todo arquivo sob SANITIZED_ROOTS é entregue pelo linter', () => {
-    assert.deepEqual(
-      unparsed,
-      [],
-      `Arquivo que o linter não entregou:\n${unparsed.join('\n')}`,
-    );
+    assert.deepEqual(unparsed, [], `Arquivo que o linter não entregou:\n${unparsed.join('\n')}`);
   });
 
   it('nenhum arquivo sob SANITIZED_ROOTS tem violação da regra de comentários', () => {

@@ -21,9 +21,7 @@ export type SyncPermissionCatalogOutcome = Readonly<{
 }>;
 
 export type SyncPermissionCatalogError =
-  | AuthMysqlDriverError
-  | RoleRepositoryError
-  | Role.RoleError;
+  AuthMysqlDriverError | RoleRepositoryError | Role.RoleError;
 
 export const syncPermissionCatalog = async (
   connectionString: string,

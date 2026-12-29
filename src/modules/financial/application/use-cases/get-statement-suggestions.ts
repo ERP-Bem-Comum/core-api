@@ -19,9 +19,7 @@ export type GetStatementSuggestionsOutput = Readonly<{
 }>;
 
 export type GetStatementSuggestionsError =
-  | 'bank-statement-not-found'
-  | BankStatementRepositoryError
-  | SuggestMatchesError;
+  'bank-statement-not-found' | BankStatementRepositoryError | SuggestMatchesError;
 
 type Deps = Readonly<{
   listStatementTransactions: BankStatementRepository['listTransactions'];

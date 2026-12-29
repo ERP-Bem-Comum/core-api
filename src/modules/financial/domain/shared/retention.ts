@@ -12,9 +12,7 @@ export type Retention = Readonly<{
 }>;
 
 export type RetentionError =
-  | 'retention-type-invalid'
-  | 'retention-rate-invalid'
-  | 'retention-money-invalid';
+  'retention-type-invalid' | 'retention-rate-invalid' | 'retention-money-invalid';
 
 export type RetentionInput = Readonly<{
   type: string;

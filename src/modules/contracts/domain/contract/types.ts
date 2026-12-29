@@ -62,11 +62,7 @@ export type CancelledContract = ContractRegistration &
 
 /** Union discriminada do agregado `Contract` (o tipo público). */
 export type Contract =
-  | PendingContract
-  | ActiveContract
-  | ExpiredContract
-  | TerminatedContract
-  | CancelledContract;
+  PendingContract | ActiveContract | ExpiredContract | TerminatedContract | CancelledContract;
 
 /** Estados COM vigência efetiva — todos exceto `Pending`. */
 export type EffectiveContract = ActiveContract | ExpiredContract | TerminatedContract;
@@ -79,12 +75,7 @@ export type ContractStatus = Contract['status'];
 
 /** Campos imutáveis após a criação do contrato. */
 type ContractImmutableField =
-  | 'id'
-  | 'sequentialNumber'
-  | 'signedAt'
-  | 'originalValue'
-  | 'originalPeriod'
-  | 'contractor';
+  'id' | 'sequentialNumber' | 'signedAt' | 'originalValue' | 'originalPeriod' | 'contractor';
 
 /** Patch parcial aceito por `updateContract`. */
 export type ContractUpdate = Partial<Omit<EffectiveContractCore, ContractImmutableField>>;

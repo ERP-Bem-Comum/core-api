@@ -9,9 +9,7 @@ export type ContractorId = Brand<string, 'ContractorId'>;
 export type ContractorRef = Readonly<{ type: ContractorType; id: ContractorId }>;
 
 export type ContractorRefError =
-  | 'contractor-type-unknown'
-  | 'contractor-id-empty'
-  | 'contractor-id-invalid';
+  'contractor-type-unknown' | 'contractor-id-empty' | 'contractor-id-invalid';
 
 const CONTRACTOR_TYPES: readonly ContractorType[] = [
   'supplier',

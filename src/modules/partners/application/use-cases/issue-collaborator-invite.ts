@@ -19,8 +19,7 @@ export type IssueCollaboratorInviteCommand = Readonly<{
 }>;
 
 export type IssueCollaboratorInviteError =
-  | InviteToken.CollaboratorInviteTokenError
-  | CollaboratorInviteTokenRepositoryError;
+  InviteToken.CollaboratorInviteTokenError | CollaboratorInviteTokenRepositoryError;
 
 type Deps = Readonly<{
   inviteRepo: CollaboratorInviteTokenRepository;

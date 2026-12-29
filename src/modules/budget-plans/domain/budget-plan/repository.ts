@@ -8,9 +8,7 @@ import type { BudgetPlansModuleEvent } from '../../public-api/events.ts';
 import type { OutboxAppendError } from '../../application/ports/outbox.ts';
 
 export type BudgetPlanRepositoryError =
-  | 'budget-plan-repo-unavailable'
-  | 'budget-plan-already-exists'
-  | OutboxAppendError;
+  'budget-plan-repo-unavailable' | 'budget-plan-already-exists' | OutboxAppendError;
 
 /** Erros de `save` e `removeBudget`: os do repositório, mais a ausência do plano a atualizar. */
 export type BudgetPlanSaveError = BudgetPlanRepositoryError | 'budget-plan-not-found';

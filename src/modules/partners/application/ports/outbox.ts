@@ -32,9 +32,7 @@ export type OutboxAppendDuplicateEventId = Readonly<{
 }>;
 
 export type OutboxAppendError =
-  | OutboxAppendUnavailable
-  | OutboxAppendSerializationFailed
-  | OutboxAppendDuplicateEventId;
+  OutboxAppendUnavailable | OutboxAppendSerializationFailed | OutboxAppendDuplicateEventId;
 
 export const outboxAppendUnavailable = (): OutboxAppendUnavailable => ({
   tag: 'OutboxAppendUnavailable',

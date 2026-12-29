@@ -11,8 +11,7 @@ import type {
 } from '#src/modules/financial/adapters/persistence/schemas/mysql.ts';
 
 export type ReconciliationPeriodMapperError =
-  | 'invalid-reconciliation-period-id'
-  | 'invalid-reconciliation-period-status';
+  'invalid-reconciliation-period-id' | 'invalid-reconciliation-period-status';
 
 const toStatus = (raw: string): ReconciliationPeriodStatus | null =>
   raw === 'Open' || raw === 'Closed' ? raw : null;

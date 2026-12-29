@@ -21,10 +21,7 @@ export type UpdateProgramCommand = Readonly<{
 }>;
 
 export type UpdateProgramError =
-  | ProgramError
-  | 'program-not-found'
-  | 'program-sigla-duplicated'
-  | ProgramRepositoryError;
+  ProgramError | 'program-not-found' | 'program-sigla-duplicated' | ProgramRepositoryError;
 
 export type UpdateProgramOutput = Readonly<{ program: ProgramAggregate; event: ProgramEvent }>;
 

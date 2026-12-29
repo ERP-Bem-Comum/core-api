@@ -10,9 +10,7 @@ import type {
 export type GetTransactionReconciliationInput = Readonly<{ transactionId: string }>;
 
 export type GetTransactionReconciliationError =
-  | 'reconciliation-not-found'
-  | StatementTransactionIdError
-  | ReconciliationRepositoryError;
+  'reconciliation-not-found' | StatementTransactionIdError | ReconciliationRepositoryError;
 
 type Deps = Readonly<{
   reconciliationRepo: Pick<ReconciliationRepository, 'findActiveByTransaction'>;

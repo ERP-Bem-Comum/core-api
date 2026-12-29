@@ -2,18 +2,13 @@ import { type Result, ok, err } from '../../../../shared/primitives/result.ts';
 import { isCnabEmittableInscription, normalizeInscription } from '../payout/inscription.ts';
 
 export type CedenteConvenioGap =
-  | 'cedente-convenio-missing'
-  | 'cedente-convenio-malformed'
-  | 'cedente-convenio-too-long';
+  'cedente-convenio-missing' | 'cedente-convenio-malformed' | 'cedente-convenio-too-long';
 
 export type CedenteAgencyGap =
-  | 'cedente-agency-missing'
-  | 'cedente-agency-malformed'
-  | 'cedente-agency-digit-malformed';
+  'cedente-agency-missing' | 'cedente-agency-malformed' | 'cedente-agency-digit-malformed';
 
 export type CedenteInscriptionGap =
-  | 'cedente-inscription-missing'
-  | 'cedente-inscription-alphanumeric';
+  'cedente-inscription-missing' | 'cedente-inscription-alphanumeric';
 
 export type CedenteRemittanceGap = CedenteConvenioGap | CedenteAgencyGap | CedenteInscriptionGap;
 

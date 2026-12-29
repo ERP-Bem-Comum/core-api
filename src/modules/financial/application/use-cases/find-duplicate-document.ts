@@ -56,9 +56,7 @@ export const duplicateQueryOf = (
       };
 
 export type FindDuplicateDocumentError =
-  | PartnerRefError
-  | DocumentId.DocumentIdError
-  | DocumentIdentityReadError;
+  PartnerRefError | DocumentId.DocumentIdError | DocumentIdentityReadError;
 
 /**
  * Diz se os dados informados já pertencem a um documento lançado, e qual.

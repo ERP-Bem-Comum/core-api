@@ -17,9 +17,7 @@ export type AddSubcategoryCommand = Readonly<{
 }>;
 
 export type AddSubcategoryError =
-  | BudgetPlanId.BudgetPlanIdError
-  | CategoryId.CategoryIdError
-  | CostStructureMutateError;
+  BudgetPlanId.BudgetPlanIdError | CategoryId.CategoryIdError | CostStructureMutateError;
 
 export type AddSubcategoryDeps = Readonly<{
   costStructureRepo: CostStructureRepository;

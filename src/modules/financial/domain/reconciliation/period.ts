@@ -4,9 +4,7 @@ import type { ReconciliationPeriodId } from './reconciliation-period-id.ts';
 
 export type ReconciliationPeriodStatus = 'Open' | 'Closed';
 export type PeriodError =
-  | 'invalid-period-range'
-  | 'period-has-pending-transactions'
-  | 'period-not-closed';
+  'invalid-period-range' | 'period-has-pending-transactions' | 'period-not-closed';
 
 export type ReconciliationPeriod = Readonly<{
   id: ReconciliationPeriodId;

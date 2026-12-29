@@ -6,9 +6,7 @@ import type { ProgramsModuleEvent } from '../../public-api/events.ts';
 import type { OutboxAppendError } from '../../application/ports/outbox.ts';
 
 export type ProgramRepositoryError =
-  | 'program-repo-unavailable'
-  | 'program-repo-conflict'
-  | OutboxAppendError;
+  'program-repo-unavailable' | 'program-repo-conflict' | OutboxAppendError;
 
 /** Erros de `save`: os do repositório, mais a ausência do programa a atualizar. */
 export type ProgramSaveError = ProgramRepositoryError | 'program-not-found';

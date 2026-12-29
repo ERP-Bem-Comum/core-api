@@ -47,6 +47,4 @@ export type ContractDocumentSupersededEvent = Readonly<{
 }>;
 
 export type DocumentEvent =
-  | ContractDocumentAttachedEvent
-  | ContractDocumentDeletedEvent
-  | ContractDocumentSupersededEvent;
+  ContractDocumentAttachedEvent | ContractDocumentDeletedEvent | ContractDocumentSupersededEvent;

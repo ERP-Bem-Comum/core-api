@@ -14,10 +14,7 @@ import type {
 export type CancelContractCommand = Readonly<{ contractId: string }>;
 
 export type CancelContractError =
-  | ContractIdError
-  | 'contract-not-found'
-  | ContractError
-  | ContractRepositoryError;
+  ContractIdError | 'contract-not-found' | ContractError | ContractRepositoryError;
 
 export type CancelContractOutput = Readonly<{
   contract: CancelledContract;

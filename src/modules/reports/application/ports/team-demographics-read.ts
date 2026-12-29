@@ -14,8 +14,7 @@ export type TeamDemographics = Readonly<{
 }>;
 
 export type TeamDemographicsReadError =
-  | 'team-demographics-read-unavailable'
-  | 'team-demographics-invalid-reference-date';
+  'team-demographics-read-unavailable' | 'team-demographics-invalid-reference-date';
 
 export type TeamDemographicsReadPort = Readonly<{
   list: () => Promise<Result<TeamDemographics, TeamDemographicsReadError>>;

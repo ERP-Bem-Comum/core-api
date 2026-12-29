@@ -171,7 +171,7 @@ if (!process.env['MYSQL_INTEGRATION']) {
           );
         } catch (caught) {
           rejected = true;
-          for (let e: unknown = caught; e !== null && e !== undefined; ) {
+          for (let e: unknown = caught; e !== null && e !== undefined;) {
             const node = e as { code?: string; errno?: number; message?: string; cause?: unknown };
             if (
               node.code === 'ER_CHECK_CONSTRAINT_VIOLATED' ||

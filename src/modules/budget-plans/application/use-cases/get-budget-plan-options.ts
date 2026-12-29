@@ -24,9 +24,7 @@ export type BudgetPlanOptions = Readonly<{
 }>;
 
 export type GetBudgetPlanOptionsError =
-  | ProgramCatalogError
-  | PartnerNetworkError
-  | BudgetPlanRepositoryError;
+  ProgramCatalogError | PartnerNetworkError | BudgetPlanRepositoryError;
 
 export type GetBudgetPlanOptionsDeps = Readonly<{
   planRepo: BudgetPlanRepository;

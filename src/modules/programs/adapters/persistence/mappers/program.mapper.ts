@@ -6,9 +6,7 @@ import type { ProgramStatus } from '#src/modules/programs/domain/program/status.
 import type * as schema from '../schemas/mysql.ts';
 
 export type ProgramMapperError =
-  | 'program-mapper-invalid-id'
-  | 'program-mapper-invalid-sigla'
-  | 'program-mapper-invalid-status';
+  'program-mapper-invalid-id' | 'program-mapper-invalid-sigla' | 'program-mapper-invalid-status';
 
 type ProgramRow = typeof schema.programs.$inferSelect;
 type NewProgramRow = typeof schema.programs.$inferInsert;

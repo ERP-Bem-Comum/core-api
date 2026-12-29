@@ -19,8 +19,7 @@ type UserRow = Readonly<{
 }>;
 
 type MapResult =
-  | { ok: true; item: UserListItem }
-  | { ok: false; invalidStatus: string; userId: string };
+  { ok: true; item: UserListItem } | { ok: false; invalidStatus: string; userId: string };
 
 const LOG_SCOPE = 'user-query';
 

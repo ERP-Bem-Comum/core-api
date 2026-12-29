@@ -25,9 +25,7 @@ export type UpdateContractMetadataCommand = Readonly<{
 }>;
 
 export type UpdateContractMetadataError =
-  | ContractIdError
-  | ContractRepositoryError
-  | 'contract-not-found';
+  ContractIdError | ContractRepositoryError | 'contract-not-found';
 
 export type UpdateContractMetadataOutput = Readonly<{ contract: Contract }>;
 

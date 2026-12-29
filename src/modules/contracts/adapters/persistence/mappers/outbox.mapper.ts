@@ -47,9 +47,7 @@ export type OutboxMapperSchemaVersionMismatch = Readonly<{
 }>;
 
 export type OutboxMapperError =
-  | OutboxMapperInvalidPayload
-  | OutboxMapperUnknownEventType
-  | OutboxMapperSchemaVersionMismatch;
+  OutboxMapperInvalidPayload | OutboxMapperUnknownEventType | OutboxMapperSchemaVersionMismatch;
 
 export const outboxMapperInvalidPayload = (reason: string): OutboxMapperInvalidPayload => ({
   tag: 'OutboxMapperInvalidPayload',

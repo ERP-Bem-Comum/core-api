@@ -32,9 +32,7 @@ export type ScanVanReturnsOutput = Readonly<{
 }>;
 
 export type ScanVanReturnsError =
-  | 'van-returns-unavailable'
-  | 'van-status-unavailable'
-  | 'van-quarantine-persist-failed';
+  'van-returns-unavailable' | 'van-status-unavailable' | 'van-quarantine-persist-failed';
 
 type QuarantineWrites = Readonly<{
   record: readonly QuarantineObservation[];
@@ -47,15 +45,13 @@ const planQuarantineWrites = (
   observed: ReadonlyMap<string, string>,
   at: string,
 ): QuarantineWrites => {
-  const record = triage.quarantined.map(
-    (q): QuarantineObservation => ({
-      key: q.key,
-      reason: q.reason,
-      observedSha256: observed.get(q.key) ?? '',
-      ...(q.expectedSha256 !== undefined ? { expectedSha256: q.expectedSha256 } : {}),
-      seenAt: at,
-    }),
-  );
+  const record = triage.quarantined.map((q): QuarantineObservation => ({
+    key: q.key,
+    reason: q.reason,
+    observedSha256: observed.get(q.key) ?? '',
+    ...(q.expectedSha256 !== undefined ? { expectedSha256: q.expectedSha256 } : {}),
+    seenAt: at,
+  }));
 
   const release = triage.processable.map((p) => p.key);
 

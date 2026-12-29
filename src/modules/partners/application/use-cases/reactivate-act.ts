@@ -12,10 +12,7 @@ import type {
 export type ReactivateActCommand = Readonly<{ actId: string }>;
 
 export type ReactivateActError =
-  | 'reactivate-act-invalid-id'
-  | 'reactivate-act-not-found'
-  | ActError
-  | ActRepositoryError;
+  'reactivate-act-invalid-id' | 'reactivate-act-not-found' | ActError | ActRepositoryError;
 
 export type ReactivateActOutput = Readonly<{ act: ActiveAct }>;
 

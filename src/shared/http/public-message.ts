@@ -4,11 +4,7 @@ import type { UserRefError } from '../kernel/user-ref.ts';
 
 /** Classe pública de um erro, derivada do status HTTP por {@link publicErrorClassOf}. */
 export type PublicErrorClass =
-  | 'not-found'
-  | 'conflict'
-  | 'bad-request'
-  | 'unprocessable'
-  | 'internal';
+  'not-found' | 'conflict' | 'bad-request' | 'unprocessable' | 'internal';
 
 /** Frase PT-BR genérica de cada {@link PublicErrorClass}. */
 export const GENERIC_PUBLIC_MESSAGES: Readonly<Record<PublicErrorClass, string>> = {

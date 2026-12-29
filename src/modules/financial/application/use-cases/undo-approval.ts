@@ -18,9 +18,7 @@ export type UndoApprovalCommand = Readonly<{
   expectedVersion: number;
 }>;
 export type UndoApprovalError =
-  | DocumentError
-  | DocumentRepositoryError
-  | DocumentId.DocumentIdError;
+  DocumentError | DocumentRepositoryError | DocumentId.DocumentIdError;
 
 export const undoApproval =
   (deps: UndoApprovalDeps) =>

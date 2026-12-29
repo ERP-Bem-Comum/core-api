@@ -8,9 +8,7 @@ import type {
 
 /** Por que a conta-débito indicada não pode pagar o documento. */
 export type DebitAccountError =
-  | 'cedente-account-not-found'
-  | 'cedente-account-closed'
-  | CedenteAccountStoreError;
+  'cedente-account-not-found' | 'cedente-account-closed' | CedenteAccountStoreError;
 
 /**
  * Confere que a conta-débito do lançamento existe e está ativa.

@@ -60,9 +60,7 @@ export type SupersededContractDocument = ContractDocumentCore &
  * Union discriminado do agregado ContractDocument.
  */
 export type ContractDocument =
-  | ActiveContractDocument
-  | LogicallyDeletedContractDocument
-  | SupersededContractDocument;
+  ActiveContractDocument | LogicallyDeletedContractDocument | SupersededContractDocument;
 
 export type ContractDocumentStatus = ContractDocument['status'];
 

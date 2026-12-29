@@ -5,9 +5,7 @@ import { isCommon } from './password-blocklist.ts';
 export type Password = Brand<string, 'Password'>;
 
 export type PasswordPolicyError =
-  | 'password-too-short'
-  | 'password-too-long'
-  | 'password-too-common';
+  'password-too-short' | 'password-too-long' | 'password-too-common';
 
 export const minLength = 12;
 export const maxLength = 128;

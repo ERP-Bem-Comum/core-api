@@ -59,9 +59,7 @@ export type DecoderInvalidPayload = Readonly<{
 
 /** Union de todos os erros possíveis do decoder versionado. */
 export type DecoderError =
-  | DecoderInvalidShape
-  | DecoderSchemaVersionMismatch
-  | DecoderInvalidPayload;
+  DecoderInvalidShape | DecoderSchemaVersionMismatch | DecoderInvalidPayload;
 
 export const decoderInvalidShape = (reason: string): DecoderInvalidShape => ({
   tag: 'DecoderInvalidShape',

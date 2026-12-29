@@ -81,10 +81,7 @@ export const setProfilePhoto =
 export type RemoveProfilePhotoCommand = Readonly<{ targetId: string }>;
 
 export type RemoveProfilePhotoError =
-  | 'user-id-invalid'
-  | 'user-not-found'
-  | ProfilePhotoStorageError
-  | UserRepositoryError;
+  'user-id-invalid' | 'user-not-found' | ProfilePhotoStorageError | UserRepositoryError;
 
 export type RemoveProfilePhotoOutput = Readonly<{ user: UserType; event: UserProfileUpdated }>;
 

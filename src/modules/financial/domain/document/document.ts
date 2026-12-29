@@ -273,15 +273,13 @@ export const approve = (
     approvedBy: input.by,
   });
 
-  const events: readonly DocumentEvent[] = [parent, ...children].map(
-    (p): DocumentEvent => ({
-      type: 'PayableApproved',
-      documentId: input.document.id,
-      payableId: p.id,
-      approvedBy: input.by,
-      approvedAt: input.at,
-    }),
-  );
+  const events: readonly DocumentEvent[] = [parent, ...children].map((p): DocumentEvent => ({
+    type: 'PayableApproved',
+    documentId: input.document.id,
+    payableId: p.id,
+    approvedBy: input.by,
+    approvedAt: input.at,
+  }));
 
   return ok(
     immutable<ApproveDocumentOutput>({

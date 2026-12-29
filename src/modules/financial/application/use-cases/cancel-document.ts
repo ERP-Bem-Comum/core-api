@@ -13,10 +13,7 @@ import { explainLostRace } from '../draft-write-conflict.ts';
 export type CancelDocumentDeps = Readonly<{ repo: DocumentRepository }>;
 export type CancelDocumentCommand = Readonly<{ documentId: string; expectedVersion: number }>;
 export type CancelDocumentError =
-  | DocumentError
-  | DocumentRepositoryError
-  | DocumentId.DocumentIdError
-  | StaleDraftError;
+  DocumentError | DocumentRepositoryError | DocumentId.DocumentIdError | StaleDraftError;
 
 const cancelStored = (
   stored: LoadedDocument,

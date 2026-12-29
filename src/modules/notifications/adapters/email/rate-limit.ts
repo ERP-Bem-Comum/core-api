@@ -63,8 +63,7 @@ export const withRateLimit = (
 
 /** Estado da config de rate-limit a partir do ambiente (SEMPRE ligado; `invalid` faz o boot falhar). */
 export type RateLimitConfig =
-  | Readonly<{ kind: 'on'; policy: RateLimitPolicy }>
-  | Readonly<{ kind: 'invalid'; reason: string }>;
+  Readonly<{ kind: 'on'; policy: RateLimitPolicy }> | Readonly<{ kind: 'invalid'; reason: string }>;
 
 const DEFAULT_MAX_PER_WINDOW = 10;
 const DEFAULT_WINDOW_MS = 3_600_000;

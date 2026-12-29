@@ -3,13 +3,7 @@ import type { DraftDocument } from './types.ts';
 
 /** Um campo do rascunho exigido para concluí-lo. */
 export type DraftRequiredField =
-  | 'type'
-  | 'documentNumber'
-  | 'supplier'
-  | 'paymentMethod'
-  | 'grossValue'
-  | 'dueDate'
-  | 'accessKey';
+  'type' | 'documentNumber' | 'supplier' | 'paymentMethod' | 'grossValue' | 'dueDate' | 'accessKey';
 
 const ALWAYS_REQUIRED = [
   'type',

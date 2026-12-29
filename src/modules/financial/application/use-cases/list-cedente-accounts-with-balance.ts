@@ -18,8 +18,7 @@ export type CedenteAccountWithBalance = Readonly<{
 }>;
 
 export type ListCedenteAccountsWithBalanceError =
-  | CedenteAccountStoreError
-  | BankStatementRepositoryError;
+  CedenteAccountStoreError | BankStatementRepositoryError;
 
 type Deps = Readonly<{
   cedenteStore: Pick<CedenteAccountStore, 'list'>;

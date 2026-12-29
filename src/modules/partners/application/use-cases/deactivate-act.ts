@@ -12,10 +12,7 @@ import type {
 export type DeactivateActCommand = Readonly<{ actId: string }>;
 
 export type DeactivateActError =
-  | 'deactivate-act-invalid-id'
-  | 'deactivate-act-not-found'
-  | ActError
-  | ActRepositoryError;
+  'deactivate-act-invalid-id' | 'deactivate-act-not-found' | ActError | ActRepositoryError;
 
 export type DeactivateActOutput = Readonly<{ act: ActAggregate }>;
 

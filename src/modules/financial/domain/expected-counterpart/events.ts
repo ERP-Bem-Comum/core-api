@@ -28,6 +28,4 @@ export type TransferCounterpartDiscarded = Readonly<{
 }>;
 
 export type ExpectedCounterpartEvent =
-  | TransferCounterpartCreated
-  | TransferCounterpartMatched
-  | TransferCounterpartDiscarded;
+  TransferCounterpartCreated | TransferCounterpartMatched | TransferCounterpartDiscarded;

@@ -15,8 +15,7 @@ export type PasswordResetMapperInvalidUserId = Readonly<{
 }>;
 
 export type PasswordResetTokenMapperError =
-  | PasswordResetMapperInvalidId
-  | PasswordResetMapperInvalidUserId;
+  PasswordResetMapperInvalidId | PasswordResetMapperInvalidUserId;
 
 const invalidId = (attemptedValue: string): PasswordResetMapperInvalidId => ({
   tag: 'PasswordResetMapperInvalidId',

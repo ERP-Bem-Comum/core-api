@@ -37,8 +37,7 @@ export type BudgetPlansReadPort = PlannedAmountsReadPort &
 export type BuildBudgetPlansReadPortOptions = Readonly<{ connectionString: string }>;
 
 export type BuildBudgetPlansReadPortError =
-  | BudgetPlansMysqlDriverError
-  | BuildProgramsReadPortError;
+  BudgetPlansMysqlDriverError | BuildProgramsReadPortError;
 
 export const buildBudgetPlansReadPort = async (
   opts: BuildBudgetPlansReadPortOptions,

@@ -1,12 +1,7 @@
 import { type Result, ok, err } from '#src/shared/primitives/result.ts';
 
 export type FoodCategory =
-  | 'ONIVORO'
-  | 'VEGANO'
-  | 'VEGETARIANO'
-  | 'PESCETARIANO'
-  | 'OUTRO'
-  | 'PREFIRO_NAO_RESPONDER';
+  'ONIVORO' | 'VEGANO' | 'VEGETARIANO' | 'PESCETARIANO' | 'OUTRO' | 'PREFIRO_NAO_RESPONDER';
 export type FoodCategoryError = 'invalid-food-category';
 
 const VALUES: ReadonlySet<string> = new Set<FoodCategory>([

@@ -16,11 +16,7 @@ export type BulkUpdateDueDateCommand = Readonly<{
 }>;
 
 export type BulkDueDateOutcome =
-  | 'ok'
-  | 'not-found'
-  | 'version-conflict'
-  | 'invalid-state'
-  | 'error';
+  'ok' | 'not-found' | 'version-conflict' | 'invalid-state' | 'error';
 
 export type BulkDueDateResult = Readonly<{
   documentId: string;

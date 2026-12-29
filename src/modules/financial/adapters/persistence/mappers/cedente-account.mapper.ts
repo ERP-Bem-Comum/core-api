@@ -13,9 +13,7 @@ import type {
 } from '#src/modules/financial/adapters/persistence/schemas/mysql.ts';
 
 export type CedenteAccountMapperError =
-  | 'invalid-cedente-account-id'
-  | 'invalid-cedente-account-status'
-  | 'invalid-cedente-account-type';
+  'invalid-cedente-account-id' | 'invalid-cedente-account-status' | 'invalid-cedente-account-type';
 
 const toStatus = (raw: string): CedenteAccountStatus | null =>
   raw === 'Active' || raw === 'Closed' || raw === 'Deleted' ? raw : null;

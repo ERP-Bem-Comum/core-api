@@ -14,9 +14,7 @@ import {
 } from './positional.ts';
 
 export type CnabSegmentError =
-  | PositionalFieldError
-  | 'billet-party-unidentified'
-  | 'pix-key-unrepresentable';
+  PositionalFieldError | 'billet-party-unidentified' | 'pix-key-unrepresentable';
 
 const DETAIL_RECORD_TYPE = 3;
 const MOVEMENT_INCLUSION = '0';

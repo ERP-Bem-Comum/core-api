@@ -40,8 +40,7 @@ type EnvError =
 
 /** Valida e coleta as env vars obrigatorias. */
 export const readEnvConfig = ():
-  | { ok: true; value: EnvConfig }
-  | { ok: false; errors: readonly EnvError[] } => {
+  { ok: true; value: EnvConfig } | { ok: false; errors: readonly EnvError[] } => {
   const databaseUrl = process.env['AUTH_DATABASE_URL'];
   const adminEmail = process.env['ADMIN_EMAIL'];
   const adminPassword = process.env['ADMIN_PASSWORD'];

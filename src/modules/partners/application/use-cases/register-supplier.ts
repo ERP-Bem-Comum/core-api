@@ -28,9 +28,7 @@ export type RegisterSupplierCommand = Readonly<{
 }>;
 
 export type RegisterSupplierError =
-  | 'register-supplier-document-duplicate'
-  | SupplierError
-  | SupplierRepositoryError;
+  'register-supplier-document-duplicate' | SupplierError | SupplierRepositoryError;
 
 export type RegisterSupplierOutput = Readonly<{
   supplier: ActiveSupplier;

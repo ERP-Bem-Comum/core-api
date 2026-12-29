@@ -4,13 +4,7 @@ import { blankToNull } from './personal-data.ts';
 export type PwdAnswer = 'SIM' | 'NAO' | 'PREFIRO_NAO_RESPONDER';
 
 export type PwdType =
-  | 'FISICA'
-  | 'VISUAL'
-  | 'AUDITIVA'
-  | 'INTELECTUAL_MENTAL'
-  | 'TEA'
-  | 'MULTIPLA'
-  | 'OUTRA';
+  'FISICA' | 'VISUAL' | 'AUDITIVA' | 'INTELECTUAL_MENTAL' | 'TEA' | 'MULTIPLA' | 'OUTRA';
 
 /** Ordem do formulário do cliente — também a ordem canônica de gravação e de comparação. */
 export const PWD_TYPES: readonly PwdType[] = [

@@ -3,13 +3,7 @@ import { immutable } from '../../../../shared/primitives/immutable.ts';
 import * as Money from '../../../../shared/kernel/money.ts';
 
 export type RegisteredTaxType =
-  | 'ICMS'
-  | 'IPI'
-  | 'PIS'
-  | 'COFINS'
-  | 'CBS'
-  | 'IBS_Municipal'
-  | 'IBS_Estadual';
+  'ICMS' | 'IPI' | 'PIS' | 'COFINS' | 'CBS' | 'IBS_Municipal' | 'IBS_Estadual';
 
 export type RegisteredTax = Readonly<{
   type: RegisteredTaxType;
@@ -19,9 +13,7 @@ export type RegisteredTax = Readonly<{
 }>;
 
 export type RegisteredTaxError =
-  | 'registered-tax-type-invalid'
-  | 'registered-tax-rate-invalid'
-  | 'registered-tax-money-invalid';
+  'registered-tax-type-invalid' | 'registered-tax-rate-invalid' | 'registered-tax-money-invalid';
 
 export type RegisteredTaxInput = Readonly<{
   type: string;

@@ -26,9 +26,7 @@ export type RegisterFinancierCommand = Readonly<{
 }>;
 
 export type RegisterFinancierError =
-  | 'register-financier-cnpj-duplicate'
-  | FinancierError
-  | FinancierRepositoryError;
+  'register-financier-cnpj-duplicate' | FinancierError | FinancierRepositoryError;
 
 export type RegisterFinancierOutput = Readonly<{
   financier: ActiveFinancier;

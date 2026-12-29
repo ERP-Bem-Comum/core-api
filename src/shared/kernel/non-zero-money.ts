@@ -13,8 +13,7 @@ export type NonZeroMoney = Money & { readonly __nonZeroMoney: true };
  * `'money-negative-value'` ou `'money-exceeds-safe-integer'`.
  */
 export type NonZeroMoneyError =
-  | 'money-must-be-non-zero'
-  | Exclude<MoneyError, 'money-negative-result'>;
+  'money-must-be-non-zero' | Exclude<MoneyError, 'money-negative-result'>;
 
 /**
  * Refina um `Money` em `NonZeroMoney`.

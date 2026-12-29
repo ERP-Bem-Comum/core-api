@@ -8,8 +8,7 @@ import type { FinancialTimelineEntry } from '../../domain/timeline/types.ts';
 import type { FinancialAppendableEvent } from './outbox.ts';
 
 export type ReconciliationRepositoryError =
-  | 'reconciliation-repository-failure'
-  | 'document-version-conflict';
+  'reconciliation-repository-failure' | 'document-version-conflict';
 
 export type ReconciliationReclassification = Readonly<{
   documentId: string;

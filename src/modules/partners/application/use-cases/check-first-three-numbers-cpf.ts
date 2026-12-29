@@ -13,10 +13,7 @@ export type CheckFirstThreeNumbersCpfCommand = Readonly<{
 }>;
 
 export type CheckFirstThreeNumbersCpfError =
-  | 'check-cpf-invalid-id'
-  | 'check-cpf-not-found'
-  | CpfPrefixError
-  | CollaboratorRepositoryError;
+  'check-cpf-invalid-id' | 'check-cpf-not-found' | CpfPrefixError | CollaboratorRepositoryError;
 
 type Deps = Readonly<{ collaboratorRepo: CollaboratorRepository }>;
 

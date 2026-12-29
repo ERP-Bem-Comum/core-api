@@ -12,9 +12,7 @@ export type CostStructureMutation = (
 ) => Result<CostStructure, CostStructureError>;
 
 export type CostStructureMutateError =
-  | CostStructureRepositoryError
-  | CostStructureError
-  | 'budget-plan-not-found';
+  CostStructureRepositoryError | CostStructureError | 'budget-plan-not-found';
 
 export type CostStructureRepository = Readonly<{
   findByBudgetPlanId: (

@@ -5,9 +5,7 @@ import {
 } from '../../domain/payout/inscription.ts';
 
 export type PositionalFieldError =
-  | 'numeric-field-overflow'
-  | 'numeric-field-invalid'
-  | 'inscription-alphanumeric-unsupported';
+  'numeric-field-overflow' | 'numeric-field-invalid' | 'inscription-alphanumeric-unsupported';
 
 const DIGITS_ONLY = /^\d+$/;
 

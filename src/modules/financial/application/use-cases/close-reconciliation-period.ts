@@ -32,9 +32,7 @@ export type CloseReconciliationPeriodOutput = Readonly<{
 }>;
 
 export type CloseReconciliationPeriodError =
-  | PeriodError
-  | ReconciliationPeriodStoreError
-  | BankStatementRepositoryError;
+  PeriodError | ReconciliationPeriodStoreError | BankStatementRepositoryError;
 
 export const closeReconciliationPeriod =
   (deps: CloseReconciliationPeriodDeps) =>

@@ -28,9 +28,7 @@ export type CreateCedenteAccountInput = Readonly<{
 }>;
 
 export type CreateCedenteAccountError =
-  | 'cedente-account-duplicate'
-  | CedenteAccountError
-  | CedenteAccountStoreError;
+  'cedente-account-duplicate' | CedenteAccountError | CedenteAccountStoreError;
 
 type Deps = Readonly<{ cedenteStore: CedenteAccountStore }>;
 

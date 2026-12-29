@@ -16,9 +16,7 @@ export type AddCategoryCommand = Readonly<{
 }>;
 
 export type AddCategoryError =
-  | BudgetPlanId.BudgetPlanIdError
-  | CostCenterId.CostCenterIdError
-  | CostStructureMutateError;
+  BudgetPlanId.BudgetPlanIdError | CostCenterId.CostCenterIdError | CostStructureMutateError;
 
 export type AddCategoryDeps = Readonly<{
   costStructureRepo: CostStructureRepository;

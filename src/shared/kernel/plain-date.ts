@@ -25,9 +25,7 @@ export type PlainDate = Brand<
  * dia não existem no calendário.
  */
 export type PlainDateError =
-  | 'plain-date-malformed'
-  | 'plain-date-out-of-range'
-  | 'plain-date-year-out-of-range';
+  'plain-date-malformed' | 'plain-date-out-of-range' | 'plain-date-year-out-of-range';
 
 /** Menor ano aceito por {@link from}: `0001-01-01` e `1999-12-31` são recusados. */
 const MIN_YEAR = 2000;

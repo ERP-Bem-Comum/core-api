@@ -1,10 +1,6 @@
 /** As cinco tabelas de outbox do repositório. */
 export type OutboxName =
-  | 'ctr_outbox'
-  | 'par_outbox'
-  | 'fin_outbox'
-  | 'auth_outbox'
-  | 'par_email_outbox';
+  'ctr_outbox' | 'par_outbox' | 'fin_outbox' | 'auth_outbox' | 'par_email_outbox';
 
 const loggerConsumerId = (
   env: Readonly<Record<string, string | undefined>>,

@@ -3,16 +3,13 @@ import type { UserId } from '../identity/user-id.ts';
 import type { PasswordResetToken } from './password-reset-token.ts';
 
 export type PasswordResetTokenCreateError =
-  | 'password-reset-token-repo-unavailable'
-  | 'password-reset-token-already-exists';
+  'password-reset-token-repo-unavailable' | 'password-reset-token-already-exists';
 
 export type PasswordResetTokenSaveError =
-  | 'password-reset-token-repo-unavailable'
-  | 'password-reset-token-not-found';
+  'password-reset-token-repo-unavailable' | 'password-reset-token-not-found';
 
 export type PasswordResetTokenRepositoryError =
-  | PasswordResetTokenCreateError
-  | PasswordResetTokenSaveError;
+  PasswordResetTokenCreateError | PasswordResetTokenSaveError;
 
 /**
  * Mensagem de outbox ja montada (payload opaco serializado), gravada na MESMA tx do save

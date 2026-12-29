@@ -4,8 +4,7 @@ import type { RefreshTokenId } from './refresh-token-id.ts';
 import type { RefreshToken } from './refresh-token.ts';
 
 export type RefreshTokenCreateError =
-  | 'refresh-token-repo-unavailable'
-  | 'refresh-token-already-exists';
+  'refresh-token-repo-unavailable' | 'refresh-token-already-exists';
 
 export type RefreshTokenSaveError = 'refresh-token-repo-unavailable' | 'refresh-token-not-found';
 

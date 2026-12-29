@@ -23,10 +23,7 @@ export type DeactivateUserCommand = Readonly<{
 }>;
 
 export type DeactivateUserError =
-  | 'user-id-invalid'
-  | 'user-not-found'
-  | 'cannot-deactivate-self'
-  | UserRepositoryError;
+  'user-id-invalid' | 'user-not-found' | 'cannot-deactivate-self' | UserRepositoryError;
 
 export type DeactivateUserOutput = Readonly<{ user: UserType; event: UserDisabled | null }>;
 

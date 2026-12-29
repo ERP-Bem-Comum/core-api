@@ -4,9 +4,7 @@ import type { DraftDocument } from './types.ts';
 
 /** Por que o documento gravado não é o rascunho que o usuário abriu. */
 export type StaleDraftError =
-  | 'document-already-submitted'
-  | 'document-version-conflict'
-  | 'invalid-state-transition';
+  'document-already-submitted' | 'document-version-conflict' | 'invalid-state-transition';
 
 /**
  * Confere que o documento gravado ainda é o rascunho que o usuário abriu.

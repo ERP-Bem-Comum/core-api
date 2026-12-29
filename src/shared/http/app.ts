@@ -39,8 +39,7 @@ export type FastifyAppWithZod = FastifyInstance<
  * prefixo explícito (`/api/v1` espelha o legado).
  */
 export type RouteRegistration =
-  | FastifyPluginAsync
-  | Readonly<{ plugin: FastifyPluginAsync; prefix?: string }>;
+  FastifyPluginAsync | Readonly<{ plugin: FastifyPluginAsync; prefix?: string }>;
 
 export type BuildAppOptions = Readonly<{
   /** Plugins de rotas de negocio. */

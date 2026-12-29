@@ -139,11 +139,12 @@ criar-aditivo --tipo Suppression --valor-centavos 0
 ```
 
 **Saídas:**
-| Caso | Resultado real | Esperado pela spec |
-|---|---|---|
-| (a) positivo | ✅ "Aditivo criado em status Pendente." (Valor de impacto R$ 5.000,00) | ❌ rejeitar |
-| (b) negativo | ❌ "Valor monetário não pode ser negativo." (`money-negative-value`) | ❌ rejeitar (ok) |
-| (c) zero | ❌ "Valor de impacto não pode ser zero." (`amendment-impact-value-zero`) | — (não coberto pela spec) |
+
+| Caso         | Resultado real                                                           | Esperado pela spec        |
+| ------------ | ------------------------------------------------------------------------ | ------------------------- |
+| (a) positivo | ✅ "Aditivo criado em status Pendente." (Valor de impacto R$ 5.000,00)   | ❌ rejeitar               |
+| (b) negativo | ❌ "Valor monetário não pode ser negativo." (`money-negative-value`)     | ❌ rejeitar (ok)          |
+| (c) zero     | ❌ "Valor de impacto não pode ser zero." (`amendment-impact-value-zero`) | — (não coberto pela spec) |
 
 **Análise:** a implementação modela Supressão como **(kind=Suppression, magnitude ≥ 0)** — o sinal é inferido do `kind`. O efeito final após homologação está correto (vide teste de regressão: 125k → 120k subtraindo 5k da Supressão), mas o contrato externo diverge da spec, que pressupõe delta assinado.
 

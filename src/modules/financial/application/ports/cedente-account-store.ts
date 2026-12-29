@@ -20,9 +20,7 @@ export type CedenteAccountNaturalKey = Readonly<{
 }>;
 
 export type NsaAllocationError =
-  | CedenteAccountStoreError
-  | 'cedente-account-not-found'
-  | AllocateNsaError;
+  CedenteAccountStoreError | 'cedente-account-not-found' | AllocateNsaError;
 
 export type CedenteAccountStore = Readonly<{
   findById: (

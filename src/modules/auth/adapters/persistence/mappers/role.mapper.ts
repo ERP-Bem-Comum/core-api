@@ -22,9 +22,7 @@ export type RoleMapperInvalidRole = Readonly<{
 }>;
 
 export type RoleMapperError =
-  | RoleMapperInvalidRoleId
-  | RoleMapperInvalidPermission
-  | RoleMapperInvalidRole;
+  RoleMapperInvalidRoleId | RoleMapperInvalidPermission | RoleMapperInvalidRole;
 
 const invalidRoleId = (attemptedValue: string): RoleMapperInvalidRoleId => ({
   tag: 'RoleMapperInvalidRoleId',

@@ -4,8 +4,7 @@ import type { BudgetId } from '../shared/budget-id.ts';
 import type { BudgetResult } from './budget-result.ts';
 
 export type BudgetResultRepositoryError =
-  | 'budget-result-repo-unavailable'
-  | 'budget-result-corrupt';
+  'budget-result-repo-unavailable' | 'budget-result-corrupt';
 
 /**
  * Erros de {@link BudgetResultRepository.sumByBudgetIds}: os do repositório mais
@@ -13,8 +12,7 @@ export type BudgetResultRepositoryError =
  * `Number.MAX_SAFE_INTEGER`.
  */
 export type BudgetResultSumError =
-  | BudgetResultRepositoryError
-  | 'budget-result-sum-exceeds-safe-integer';
+  BudgetResultRepositoryError | 'budget-result-sum-exceeds-safe-integer';
 
 export type BudgetResultRepository = Readonly<{
   save: (result: BudgetResult) => Promise<Result<BudgetResult, BudgetResultRepositoryError>>;

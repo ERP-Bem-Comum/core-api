@@ -13,9 +13,7 @@ import {
 export type GetConsolidatedExportQuery = Readonly<{ year: number; programRef?: string }>;
 
 export type GetConsolidatedExportError =
-  | BudgetPlanRefError
-  | BudgetPlanRepositoryError
-  | PlanExportLoadError;
+  BudgetPlanRefError | BudgetPlanRepositoryError | PlanExportLoadError;
 
 export const getConsolidatedExport =
   (deps: PlanExportDeps) =>

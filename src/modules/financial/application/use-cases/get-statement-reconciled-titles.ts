@@ -23,8 +23,7 @@ export type TransactionReconciledTitles = Readonly<{
 }>;
 
 export type GetStatementReconciledTitlesError =
-  | ReconciliationRepositoryError
-  | PayableSummaryByIdsViewError;
+  ReconciliationRepositoryError | PayableSummaryByIdsViewError;
 
 type Deps = Readonly<{
   reconciliationRepo: Pick<ReconciliationRepository, 'findActiveItemsByTransactions'>;

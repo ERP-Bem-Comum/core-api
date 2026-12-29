@@ -104,16 +104,14 @@ export const confirm = (input: ConfirmInput): Result<ConfirmOutput, Reconciliati
     },
   });
 
-  const events: readonly ReconciliationEvent[] = items.map(
-    (item): PayableReconciled => ({
-      type: 'PayableReconciled',
-      payableId: item.payableId,
-      reconciliationId: input.reconciliationId,
-      transactionId: input.transactionId,
-      reconciledValueCents: item.reconciledValueCents,
-      occurredAt: input.occurredAt,
-    }),
-  );
+  const events: readonly ReconciliationEvent[] = items.map((item): PayableReconciled => ({
+    type: 'PayableReconciled',
+    payableId: item.payableId,
+    reconciliationId: input.reconciliationId,
+    transactionId: input.transactionId,
+    reconciledValueCents: item.reconciledValueCents,
+    occurredAt: input.occurredAt,
+  }));
 
   return ok(immutable<ConfirmOutput>({ reconciliation, events }));
 };

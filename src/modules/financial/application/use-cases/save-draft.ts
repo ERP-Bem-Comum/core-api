@@ -20,9 +20,7 @@ export type SaveDraftCommand = DraftFields &
 export type SaveDraftOutput = Readonly<{ documentId: DocumentId.DocumentId }>;
 
 export type SaveDraftError =
-  | SourceFileRef.SourceFileRefError
-  | DraftFieldsError
-  | DocumentCreateError;
+  SourceFileRef.SourceFileRefError | DraftFieldsError | DocumentCreateError;
 
 export const saveDraft =
   (deps: SaveDraftDeps) =>
