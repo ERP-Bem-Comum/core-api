@@ -4,6 +4,12 @@ Mudanças relevantes na documentação do projeto. Formato baseado em [Keep a Ch
 
 ---
 
+## 2026-12-29 — 🗄️ ADR-0087 (Proposed): `Bun.SQL` com kit próprio no lugar de Drizzle e `mysql2`
+
+O [ADR-0087](./architecture/adr/0087-bun-sql-database-kit-supersedes-0083-partial.md) propõe trocar Drizzle e `mysql2` pelo cliente MySQL do Bun, usado só por dentro de um `database-kit` próprio. A migração é por módulo, sem mudar ports, schema nem migrations existentes. Se aceito, substitui a §4 do ADR-0083 nesse ponto. TLS, failover e carga longa no RDS ficam como critérios de aceite antes de produção.
+
+---
+
 ## 2026-12-29 — 🧰 ADR-0086 (Accepted): lint, tipos e formatação pelo Bun
 
 A [Inquiry-0043](./inquiries/0043-lint-tipos-e-formatador-do-bun.md) mediu as ferramentas embutidas no Bun, e o [ADR-0086](./architecture/adr/0086-bun-dev-tools-supersedes-0072.md) as adota no lugar de `oxlint`, `tsc` e Prettier. Ele substitui o ADR-0072 e muda os critérios de aceite do ADR-0084: eles valem antes de produção, em QA, e a comparação com o Node deixa de ser exigida.
