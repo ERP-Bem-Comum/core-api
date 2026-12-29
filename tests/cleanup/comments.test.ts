@@ -384,11 +384,11 @@ describe('COMMENTS — só TSDoc colado em declaração, em todo .ts de src/, sc
     assert.deepEqual(empty, [], `Entrada sem arquivo .ts versionado:\n${empty.join('\n')}`);
   });
 
-  it('todo arquivo sob SANITIZED_ROOTS é entregue pelo compilador', () => {
+  it('todo arquivo sob SANITIZED_ROOTS é entregue pelo linter', () => {
     assert.deepEqual(
       unparsed,
       [],
-      `Arquivo que o compilador não entregou:\n${unparsed.join('\n')}`,
+      `Arquivo que o linter não entregou:\n${unparsed.join('\n')}`,
     );
   });
 
@@ -469,7 +469,7 @@ const missingCitationsIn = (root: string): readonly string[] => {
   const citing = versioned.filter((f) => readFileSync(join(root, f), 'utf8').includes('@see'));
   const { citations, unparsed } = scanTestCitations(root, citing);
   return [
-    ...unparsed.map((file) => `${file}: não entregue pelo compilador`),
+    ...unparsed.map((file) => `${file}: não entregue pelo linter`),
     ...citations
       .filter((c) => !isCitableTestPath(c.target) || !known.has(c.target))
       .map((c) => `${c.file}: @see ${c.target}`),
@@ -598,7 +598,7 @@ describe('@see tests/... cita um arquivo de teste versionado', () => {
     ]);
   });
 
-  it('scanTestCitations devolve em unparsed o caminho que o compilador não entregou', () => {
+  it('scanTestCitations devolve em unparsed o caminho que o linter não entregou', () => {
     const { citations, unparsed } = scanTestCitations(PROJECT_ROOT, [
       'tests/support/nao-existe.ts',
     ]);
@@ -624,7 +624,7 @@ describe('@see tests/... cita um arquivo de teste versionado', () => {
 });
 
 describe('scanPaths, scopeOf e formatFinding', () => {
-  it('scanPaths devolve em unparsed o caminho que o compilador não entregou', () => {
+  it('scanPaths devolve em unparsed o caminho que o linter não entregou', () => {
     const { findings, unparsed } = scanPaths(PROJECT_ROOT, ['tests/support/nao-existe.ts']);
     assert.deepEqual(unparsed, ['tests/support/nao-existe.ts']);
     assert.deepEqual(findings, []);

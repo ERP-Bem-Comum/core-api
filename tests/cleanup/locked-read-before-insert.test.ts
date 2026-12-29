@@ -1,11 +1,10 @@
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 import { execFileSync } from 'node:child_process';
-import { join } from 'node:path';
 
-import { findInsertsAfterLockedRead } from '../support/locked-read-scan.ts';
+import { collectFacts } from '../support/lint-facts.ts';
+import type { InsertAfterLockedRead } from '../support/locked-read-scan.ts';
 import { PROJECT_ROOT, readSource } from '../support/source-scan.ts';
-import { withSourceFiles } from '../support/ts-ast.ts';
 
 const LOCKED_READ = ".for('update')";
 
@@ -22,19 +21,20 @@ describe('leitura travada antes de INSERT — o idioma que trava o vão do índi
   });
 
   it('nenhuma transação de src/ insere numa tabela depois de travar a leitura dela', () => {
-    const absolute = candidates.map((path) => join(PROJECT_ROOT, path));
-    const offenders = withSourceFiles(absolute, (files) =>
-      candidates.flatMap((path) => {
-        const sf = files.get(join(PROJECT_ROOT, path));
-        if (sf === undefined) throw new Error(`a API do TypeScript não abriu ${path}`);
-        return findInsertsAfterLockedRead(sf).map(
-          (f) =>
-            `${path}:${String(f.lockedReadLine)} trava a leitura de ${f.table} e a linha ` +
-            `${String(f.insertLine)} insere na mesma tabela`,
-        );
-      }),
+    const { facts, unparsed } = collectFacts<readonly InsertAfterLockedRead[]>(
+      PROJECT_ROOT,
+      candidates,
+      'locked-reads',
+    );
+    const offenders = [...facts].flatMap(([path, found]) =>
+      found.map(
+        (f) =>
+          `${path}:${String(f.lockedReadLine)} trava a leitura de ${f.table} e a linha ` +
+          `${String(f.insertLine)} insere na mesma tabela`,
+      ),
     );
 
+    assert.deepEqual(unparsed, []);
     assert.deepEqual(
       offenders,
       [],

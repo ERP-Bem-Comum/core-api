@@ -1,5 +1,4 @@
 {
-  "$schema": "./node_modules/oxlint/configuration_schema.json",
   "plugins": ["typescript"],
   "categories": {
     "correctness": "off",
@@ -413,9 +412,49 @@
           }
         ]
       }
+    ],
+    "eslint/no-restricted-syntax": [
+      "error",
+      {
+        "selector": "ClassDeclaration, ClassExpression",
+        "message": "Classes são proibidas no projeto. Use `type Readonly<{}>` e funções standalone."
+      }
+    ],
+    "typescript/member-ordering": "error",
+    "typescript/naming-convention": [
+      "error",
+      {
+        "selector": "default",
+        "format": ["camelCase"],
+        "leadingUnderscore": "allow",
+        "trailingUnderscore": "forbid"
+      },
+      {
+        "selector": "variable",
+        "format": ["camelCase", "UPPER_CASE", "PascalCase"],
+        "leadingUnderscore": "allow"
+      },
+      { "selector": "function", "format": ["camelCase", "PascalCase"] },
+      { "selector": "parameter", "format": ["camelCase"], "leadingUnderscore": "allow" },
+      { "selector": "typeLike", "format": ["PascalCase"] },
+      {
+        "selector": "typeProperty",
+        "format": ["camelCase"],
+        "leadingUnderscore": "allow",
+        "filter": { "regex": "[- ]", "match": false }
+      },
+      { "selector": "objectLiteralProperty", "format": null },
+      { "selector": "enumMember", "format": ["PascalCase"] },
+      { "selector": "import", "format": ["camelCase", "PascalCase"] }
     ]
   },
   "overrides": [
+    {
+      "files": ["src/shared/kernel/non-zero-money.ts", "src/shared/primitives/brand.ts"],
+      "rules": {
+        "typescript/naming-convention": "off"
+      }
+    },
     {
       "files": ["src/modules/*/adapters/**/*.ts", "src/shared/adapters/**/*.ts"],
       "rules": {
@@ -433,6 +472,7 @@
     {
       "files": ["tests/**/*.ts"],
       "rules": {
+        "typescript/naming-convention": "off",
         "typescript/no-floating-promises": "off",
         "typescript/no-non-null-assertion": "off",
         "typescript/no-unnecessary-condition": "off",

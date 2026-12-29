@@ -1,7 +1,15 @@
-import { join } from 'node:path';
-
-import { SyntaxKind, createScanner, getTokenPosOfNode, withSourceFiles } from './ts-ast.ts';
-import type { Node, SourceFile } from './ts-ast.ts';
+import {
+  childOf,
+  childrenOf,
+  exportWrapperOf,
+  lineAt,
+  nameOf,
+  parameterTarget,
+  unwrapExport,
+  walk,
+} from './estree.ts';
+import type { EsComment, EsNode, EsSource } from './estree.ts';
+import { collectFacts } from './lint-facts.ts';
 
 /** Identificador kebab-case de cada violação que o scanner acusa. */
 export type CommentRule =
@@ -32,28 +40,9 @@ export type LocatedCommentFinding = CommentFinding & Readonly<{ file: string }>;
 /** `'tests'` aceita `// @ts-expect-error`; `'source'` não aceita. */
 export type CommentScope = 'source' | 'tests';
 
-type NodeView = Node &
-  Readonly<{
-    name?: Node;
-    text?: string;
-    parameters?: readonly Node[];
-    typeParameters?: readonly Node[];
-    body?: Node;
-    type?: Node;
-    initializer?: Node;
-    expression?: Node;
-    declarationList?: Node;
-    declarations?: readonly Node[];
-    modifiers?: readonly Node[];
-  }>;
-
-const view = (node: Node): NodeView => node as NodeView;
-
-type Lexeme = Readonly<{ kind: SyntaxKind; pos: number; end: number }>;
-
 type DocumentedName = Readonly<{ name: string; line: number }>;
 
-type Signature = Readonly<{ params: readonly Node[]; typeParams: readonly Node[] }>;
+type Signature = Readonly<{ params: readonly EsNode[]; typeParams: readonly EsNode[] }>;
 
 const ALLOWED_TAGS: ReadonlySet<string> = new Set([
   'param',
@@ -97,123 +86,62 @@ const ALLOWED_DIRECTIVE_RULE =
 
 const TRIPLE_SLASH_REFERENCE = /^\/\/\/\s*<reference\s[^>]*\/>\s*$/;
 
-const COMMENT_KINDS: ReadonlySet<SyntaxKind> = new Set([
-  SyntaxKind.SingleLineCommentTrivia,
-  SyntaxKind.MultiLineCommentTrivia,
+const TOP_LEVEL_DECLARATIONS: ReadonlySet<string> = new Set([
+  'FunctionDeclaration',
+  'TSDeclareFunction',
+  'VariableDeclaration',
+  'TSTypeAliasDeclaration',
+  'TSInterfaceDeclaration',
 ]);
 
-const TOP_LEVEL_DECLARATIONS: ReadonlySet<SyntaxKind> = new Set([
-  SyntaxKind.FunctionDeclaration,
-  SyntaxKind.VariableStatement,
-  SyntaxKind.TypeAliasDeclaration,
-  SyntaxKind.InterfaceDeclaration,
+const TYPE_MEMBERS: ReadonlySet<string> = new Set([
+  'TSPropertySignature',
+  'TSMethodSignature',
+  'TSCallSignatureDeclaration',
+  'TSConstructSignatureDeclaration',
+  'TSIndexSignature',
 ]);
 
-const TYPE_MEMBERS: ReadonlySet<SyntaxKind> = new Set([
-  SyntaxKind.PropertySignature,
-  SyntaxKind.MethodSignature,
-  SyntaxKind.CallSignature,
-  SyntaxKind.ConstructSignature,
-  SyntaxKind.IndexSignature,
+const PATH_FROM_OBJECT_TO_DECLARATION: ReadonlySet<string> = new Set([
+  'ObjectExpression',
+  'Property',
+  'ArrayExpression',
+  'TSAsExpression',
+  'TSSatisfiesExpression',
+  'CallExpression',
 ]);
 
-const OBJECT_MEMBERS: ReadonlySet<SyntaxKind> = new Set([
-  SyntaxKind.PropertyAssignment,
-  SyntaxKind.ShorthandPropertyAssignment,
-  SyntaxKind.MethodDeclaration,
-  SyntaxKind.GetAccessor,
-  SyntaxKind.SetAccessor,
+const FUNCTION_LIKE: ReadonlySet<string> = new Set([
+  'FunctionDeclaration',
+  'FunctionExpression',
+  'ArrowFunctionExpression',
 ]);
 
-const PATH_FROM_OBJECT_TO_DECLARATION: ReadonlySet<SyntaxKind> = new Set([
-  SyntaxKind.ObjectLiteralExpression,
-  SyntaxKind.PropertyAssignment,
-  SyntaxKind.ArrayLiteralExpression,
-  SyntaxKind.ParenthesizedExpression,
-  SyntaxKind.AsExpression,
-  SyntaxKind.SatisfiesExpression,
-  SyntaxKind.CallExpression,
-]);
-
-const FUNCTION_LIKE: ReadonlySet<SyntaxKind> = new Set([
-  SyntaxKind.FunctionDeclaration,
-  SyntaxKind.FunctionExpression,
-  SyntaxKind.ArrowFunction,
-  SyntaxKind.MethodDeclaration,
-  SyntaxKind.GetAccessor,
-  SyntaxKind.SetAccessor,
-  SyntaxKind.Constructor,
-]);
-
-const SIGNATURE_OWNERS: ReadonlySet<SyntaxKind> = new Set([
+const SIGNATURE_OWNERS: ReadonlySet<string> = new Set([
   ...FUNCTION_LIKE,
-  SyntaxKind.MethodSignature,
-  SyntaxKind.CallSignature,
-  SyntaxKind.ConstructSignature,
-  SyntaxKind.IndexSignature,
-  SyntaxKind.FunctionType,
-  SyntaxKind.ConstructorType,
+  'TSDeclareFunction',
+  'TSMethodSignature',
+  'TSCallSignatureDeclaration',
+  'TSConstructSignatureDeclaration',
+  'TSIndexSignature',
+  'TSFunctionType',
+  'TSConstructorType',
 ]);
 
-const VALUE_WRAPPERS: ReadonlySet<SyntaxKind> = new Set([
-  SyntaxKind.ParenthesizedExpression,
-  SyntaxKind.AsExpression,
-  SyntaxKind.SatisfiesExpression,
-]);
+const VALUE_WRAPPERS: ReadonlySet<string> = new Set(['TSAsExpression', 'TSSatisfiesExpression']);
 
 const NO_SIGNATURE: Signature = { params: [], typeParams: [] };
 
-const walk = (node: Node, visit: (n: Node) => void): void => {
-  visit(node);
-  node.forEachChild((child) => {
-    walk(child, visit);
-    return undefined;
-  });
-};
+const startsItsLine = (source: EsSource, pos: number): boolean =>
+  source.text.slice(source.text.lastIndexOf('\n', pos - 1) + 1, pos).trim() === '';
 
-const kindName = (kind: SyntaxKind): string => SyntaxKind[kind];
+const commentsOf = (source: EsSource): readonly EsComment[] =>
+  source.comments.filter((c) => c.type === 'Line' || c.type === 'Block');
 
-const lineAt = (sf: SourceFile, pos: number): number =>
-  sf.getLineAndCharacterOfPosition(pos).line + 1;
-
-const startsItsLine = (sf: SourceFile, pos: number): boolean => {
-  const { character } = sf.getLineAndCharacterOfPosition(pos);
-  return sf.text.slice(pos - character, pos).trim() === '';
-};
-
-const lexemesOf = (sf: SourceFile): readonly Lexeme[] => {
-  const regexStarts = new Set<number>();
-  const templateContinuationStarts = new Set<number>();
-  walk(sf, (n) => {
-    if (n.kind === SyntaxKind.RegularExpressionLiteral) {
-      regexStarts.add(getTokenPosOfNode(n, sf));
-    } else if (n.kind === SyntaxKind.TemplateMiddle || n.kind === SyntaxKind.TemplateTail) {
-      templateContinuationStarts.add(getTokenPosOfNode(n, sf));
-    }
-  });
-  const scanner = createScanner(false, sf.languageVariant, sf.text);
-  const out: Lexeme[] = [];
-  const rescanned = (kind: SyntaxKind, start: number): SyntaxKind => {
-    const isSlash = kind === SyntaxKind.SlashToken || kind === SyntaxKind.SlashEqualsToken;
-    if (isSlash && regexStarts.has(start)) return scanner.reScanSlashToken();
-    if (kind === SyntaxKind.CloseBraceToken && templateContinuationStarts.has(start)) {
-      return scanner.reScanTemplateToken(false);
-    }
-    return kind;
-  };
-  for (let kind = scanner.scan(); kind !== SyntaxKind.EndOfFile; kind = scanner.scan()) {
-    const start = scanner.getTokenStart();
-    out.push({ kind: rescanned(kind, start), pos: start, end: scanner.getTokenEnd() });
-  }
-  return out;
-};
-
-const outermostNodeByTokenStart = (sf: SourceFile): ReadonlyMap<number, Node> => {
-  const out = new Map<number, Node>();
-  walk(sf, (n) => {
-    if (n.kind === SyntaxKind.SourceFile) return;
-    const start = getTokenPosOfNode(n, sf);
-    if (!out.has(start)) out.set(start, n);
+const outermostNodeByStart = (source: EsSource): ReadonlyMap<number, EsNode> => {
+  const out = new Map<number, EsNode>();
+  walk(source, source.program, (n) => {
+    if (n.type !== 'Program' && !out.has(n.start)) out.set(n.start, unwrapExport(n));
   });
   return out;
 };
@@ -262,101 +190,102 @@ const looseFinding = (line: number, reason: string): CommentFinding => ({
   detail: `TSDoc solto: ${reason}`,
 });
 
-const isModuleLevel = (node: Node): boolean =>
-  node.parent?.kind === SyntaxKind.SourceFile || node.parent?.kind === SyntaxKind.ModuleBlock;
+const isModuleLevel = (node: EsNode): boolean => {
+  const container = (exportWrapperOf(node) ?? node).parent?.type;
+  return container === 'Program' || container === 'TSModuleBlock';
+};
 
-const isExported = (node: Node): boolean =>
-  (view(node).modifiers ?? []).some((m) => m.kind === SyntaxKind.ExportKeyword);
-
-const isInsideFunctionBody = (node: Node, tokenStart: number): boolean => {
-  for (let cur = node.parent as Node | undefined; cur !== undefined; cur = cur.parent) {
-    const body = FUNCTION_LIKE.has(cur.kind) ? view(cur).body : undefined;
-    if (body !== undefined && tokenStart >= body.pos && tokenStart < body.end) return true;
+const isInsideFunctionBody = (node: EsNode, start: number): boolean => {
+  for (let cur = node.parent ?? undefined; cur !== undefined; cur = cur.parent ?? undefined) {
+    const body = FUNCTION_LIKE.has(cur.type) ? childOf(cur, 'body') : undefined;
+    if (body !== undefined && start >= body.start && start < body.end) return true;
   }
   return false;
 };
 
-const isExportedObjectMember = (node: Node): boolean => {
-  for (let cur = node.parent as Node | undefined; cur !== undefined; cur = cur.parent) {
-    if (cur.kind === SyntaxKind.VariableDeclaration) {
-      const statement = cur.parent?.parent;
+const isObjectMember = (node: EsNode): boolean =>
+  node.type === 'Property' && node.parent?.type === 'ObjectExpression';
+
+const isExportedObjectMember = (node: EsNode): boolean => {
+  for (let cur = node.parent ?? undefined; cur !== undefined; cur = cur.parent ?? undefined) {
+    if (cur.type === 'VariableDeclarator') {
+      const statement = cur.parent ?? undefined;
       return (
-        statement?.kind === SyntaxKind.VariableStatement &&
-        isModuleLevel(statement) &&
-        isExported(statement)
+        statement !== undefined &&
+        exportWrapperOf(statement) !== undefined &&
+        isModuleLevel(statement)
       );
     }
-    if (!PATH_FROM_OBJECT_TO_DECLARATION.has(cur.kind)) return false;
+    if (!PATH_FROM_OBJECT_TO_DECLARATION.has(cur.type)) return false;
   }
   return false;
 };
 
-const placementProblem = (node: Node, tokenStart: number): string | null => {
-  if (isInsideFunctionBody(node, tokenStart)) return 'está dentro do corpo de uma função';
-  if (TOP_LEVEL_DECLARATIONS.has(node.kind)) {
-    return isModuleLevel(node)
-      ? null
-      : `precede \`${kindName(node.kind)}\` fora do nível do módulo`;
+const placementProblem = (node: EsNode, start: number): string | null => {
+  if (isInsideFunctionBody(node, start)) return 'está dentro do corpo de uma função';
+  if (TOP_LEVEL_DECLARATIONS.has(node.type)) {
+    return isModuleLevel(node) ? null : `precede \`${node.type}\` fora do nível do módulo`;
   }
-  if (TYPE_MEMBERS.has(node.kind)) return null;
-  if (OBJECT_MEMBERS.has(node.kind)) {
+  if (TYPE_MEMBERS.has(node.type)) return null;
+  if (isObjectMember(node)) {
     return isExportedObjectMember(node)
       ? null
       : 'precede propriedade de objeto que não é o valor de um `const`/`let` exportado';
   }
-  return `precede \`${kindName(node.kind)}\`, que não é declaração documentável`;
+  return `precede \`${node.type}\`, que não é declaração documentável`;
 };
 
-const unwrapValue = (node: Node | undefined): Node | undefined => {
+const unwrapValue = (node: EsNode | undefined): EsNode | undefined => {
   let cur = node;
-  while (cur !== undefined && VALUE_WRAPPERS.has(cur.kind)) cur = view(cur).expression;
+  while (cur !== undefined && VALUE_WRAPPERS.has(cur.type)) cur = childOf(cur, 'expression');
   return cur;
 };
 
-const unwrapType = (node: Node | undefined): Node | undefined => {
-  let cur = node;
-  while (cur?.kind === SyntaxKind.ParenthesizedType) cur = view(cur).type;
-  return cur;
+const typeParametersOf = (node: EsNode): readonly EsNode[] =>
+  childrenOf(childOf(node, 'typeParameters'), 'params');
+
+const ownSignature = (node: EsNode | undefined): Signature =>
+  node !== undefined && SIGNATURE_OWNERS.has(node.type)
+    ? {
+        params: childrenOf(node, node.type === 'TSIndexSignature' ? 'parameters' : 'params'),
+        typeParams: typeParametersOf(node),
+      }
+    : NO_SIGNATURE;
+
+const singleDeclarationInitializer = (statement: EsNode): EsNode | undefined => {
+  const [only, ...rest] = childrenOf(statement, 'declarations');
+  return rest.length === 0 ? childOf(only, 'init') : undefined;
 };
 
-const ownSignature = (node: Node | undefined): Signature | null =>
-  node !== undefined && SIGNATURE_OWNERS.has(node.kind)
-    ? { params: view(node).parameters ?? [], typeParams: view(node).typeParameters ?? [] }
-    : null;
-
-const singleDeclarationInitializer = (statement: Node): Node | undefined => {
-  const list = view(statement).declarationList;
-  const declarations = list === undefined ? [] : (view(list).declarations ?? []);
-  const [only, ...rest] = declarations;
-  return only !== undefined && rest.length === 0 ? view(only).initializer : undefined;
+const signatureOf = (node: EsNode): Signature => {
+  switch (node.type) {
+    case 'VariableDeclaration':
+      return ownSignature(unwrapValue(singleDeclarationInitializer(node)));
+    case 'Property':
+      return ownSignature(unwrapValue(childOf(node, 'value')));
+    case 'TSPropertySignature':
+      return ownSignature(childOf(childOf(node, 'typeAnnotation'), 'typeAnnotation'));
+    case 'TSTypeAliasDeclaration':
+    case 'TSInterfaceDeclaration': {
+      const inner = ownSignature(childOf(node, 'typeAnnotation'));
+      return {
+        params: inner.params,
+        typeParams: [...typeParametersOf(node), ...inner.typeParams],
+      };
+    }
+    default:
+      return ownSignature(node);
+  }
 };
 
-const signatureOf = (node: Node): Signature => {
-  const v = view(node);
-  if (node.kind === SyntaxKind.VariableStatement) {
-    return ownSignature(unwrapValue(singleDeclarationInitializer(node))) ?? NO_SIGNATURE;
-  }
-  if (node.kind === SyntaxKind.PropertyAssignment) {
-    return ownSignature(unwrapValue(v.initializer)) ?? NO_SIGNATURE;
-  }
-  if (node.kind === SyntaxKind.PropertySignature) {
-    return ownSignature(unwrapType(v.type)) ?? NO_SIGNATURE;
-  }
-  if (
-    node.kind === SyntaxKind.TypeAliasDeclaration ||
-    node.kind === SyntaxKind.InterfaceDeclaration
-  ) {
-    const inner = ownSignature(unwrapType(v.type)) ?? NO_SIGNATURE;
-    return { params: inner.params, typeParams: [...(v.typeParameters ?? []), ...inner.typeParams] };
-  }
-  return ownSignature(node) ?? NO_SIGNATURE;
-};
+const parameterSlots = (params: readonly EsNode[]): readonly (string | null)[] =>
+  params
+    .map(parameterTarget)
+    .filter((target) => nameOf(target) !== 'this')
+    .map((target) => (target.type === 'Identifier' ? nameOf(target) : null));
 
-const identifierSlots = (nodes: readonly Node[]): readonly (string | null)[] =>
-  nodes
-    .map((n) => view(n).name)
-    .filter((name) => !(name?.kind === SyntaxKind.Identifier && view(name).text === 'this'))
-    .map((name) => (name?.kind === SyntaxKind.Identifier ? (view(name).text ?? null) : null));
+const typeParameterSlots = (params: readonly EsNode[]): readonly string[] =>
+  params.map((param) => nameOf(childOf(param, 'name')));
 
 const tsdocBodyLines = (text: string): readonly string[] =>
   text
@@ -571,7 +500,7 @@ const nameFindings = (
 const tagFindings = (
   text: string,
   docLine: number,
-  declaration: Node,
+  declaration: EsNode,
 ): readonly CommentFinding[] => {
   const out: CommentFinding[] = [];
   const params: DocumentedName[] = [];
@@ -613,13 +542,13 @@ const tagFindings = (
     ...out,
     ...nameFindings(
       params,
-      identifierSlots(signature.params),
+      parameterSlots(signature.params),
       { unknown: 'param-unknown', missing: 'param-missing', tag: 'param' },
       docLine,
     ),
     ...nameFindings(
       typeParams,
-      identifierSlots(signature.typeParams),
+      typeParameterSlots(signature.typeParams),
       { unknown: 'type-param-unknown', missing: 'type-param-missing', tag: 'typeParam' },
       docLine,
     ),
@@ -627,45 +556,54 @@ const tagFindings = (
 };
 
 const followingCodeStart = (
-  lexemes: readonly Lexeme[],
-  from: number,
-  text: string,
+  source: EsSource,
+  comments: readonly EsComment[],
+  index: number,
   scope: CommentScope,
 ): Readonly<{ start: number } | { problem: string }> => {
-  let newlines = 0;
-  for (let i = from; i < lexemes.length; i += 1) {
-    const lexeme = lexemes[i];
-    if (lexeme === undefined) break;
-    if (lexeme.kind === SyntaxKind.NewLineTrivia) {
-      newlines += 1;
-      if (newlines > 1) return { problem: 'há linha em branco entre ele e a declaração' };
-    } else if (COMMENT_KINDS.has(lexeme.kind)) {
-      const commentText = text.slice(lexeme.pos, lexeme.end);
-      const transparent =
-        lexeme.kind === SyntaxKind.SingleLineCommentTrivia &&
-        isAllowedLineComment(commentText, scope);
-      if (isTsdoc(commentText)) return { problem: 'há outro TSDoc entre ele e a declaração' };
-      if (!transparent) return { problem: 'há outro comentário entre ele e a declaração' };
-      newlines = 0;
-    } else if (lexeme.kind !== SyntaxKind.WhitespaceTrivia) {
-      return { start: lexeme.pos };
+  let pos = comments[index]?.end ?? source.text.length;
+  for (const next of [...comments.slice(index + 1), undefined]) {
+    const gap = /^\s*/.exec(source.text.slice(pos))?.[0] ?? '';
+    const start = pos + gap.length;
+    if (gap.split('\n').length > 2) {
+      return { problem: 'há linha em branco entre ele e a declaração' };
     }
+    if (start >= source.text.length) break;
+    if (next === undefined || next.start !== start) return { start };
+    const text = source.text.slice(next.start, next.end);
+    if (isTsdoc(text)) return { problem: 'há outro TSDoc entre ele e a declaração' };
+    if (next.type !== 'Line' || !isAllowedLineComment(text, scope)) {
+      return { problem: 'há outro comentário entre ele e a declaração' };
+    }
+    pos = next.end;
   }
   return { problem: 'não há declaração depois dele' };
 };
 
+type ScanContext = Readonly<{
+  scope: CommentScope;
+  comments: readonly EsComment[];
+  nodes: ReadonlyMap<number, EsNode>;
+}>;
+
+const scanContextOf = (source: EsSource, scope: CommentScope): ScanContext => ({
+  scope,
+  comments: commentsOf(source),
+  nodes: outermostNodeByStart(source),
+});
+
 const tsdocFindings = (
-  sf: SourceFile,
-  lexemes: readonly Lexeme[],
+  source: EsSource,
+  comment: EsComment,
   index: number,
-  context: Readonly<{ scope: CommentScope; nodes: ReadonlyMap<number, Node> }>,
+  context: ScanContext,
 ): readonly CommentFinding[] => {
-  const comment = lexemes[index];
-  if (comment === undefined) return [];
-  const text = sf.text.slice(comment.pos, comment.end);
-  const line = lineAt(sf, comment.pos);
-  if (!startsItsLine(sf, comment.pos)) return [looseFinding(line, 'está no fim de uma linha')];
-  const next = followingCodeStart(lexemes, index + 1, sf.text, context.scope);
+  const text = source.text.slice(comment.start, comment.end);
+  const line = lineAt(source, comment.start);
+  if (!startsItsLine(source, comment.start)) {
+    return [looseFinding(line, 'está no fim de uma linha')];
+  }
+  const next = followingCodeStart(source, context.comments, index, context.scope);
   if ('problem' in next) return [looseFinding(line, next.problem)];
   const declaration = context.nodes.get(next.start);
   if (declaration === undefined) return [looseFinding(line, 'não precede nenhum nó')];
@@ -675,35 +613,32 @@ const tsdocFindings = (
 };
 
 const commentFindings = (
-  sf: SourceFile,
-  lexemes: readonly Lexeme[],
+  source: EsSource,
+  comment: EsComment,
   index: number,
-  context: Readonly<{ scope: CommentScope; nodes: ReadonlyMap<number, Node> }>,
+  context: ScanContext,
 ): readonly CommentFinding[] => {
-  const lexeme = lexemes[index];
-  if (lexeme === undefined || !COMMENT_KINDS.has(lexeme.kind)) return [];
-  const text = sf.text.slice(lexeme.pos, lexeme.end);
-  const line = lineAt(sf, lexeme.pos);
-  if (lexeme.kind === SyntaxKind.SingleLineCommentTrivia) {
+  const text = source.text.slice(comment.start, comment.end);
+  const line = lineAt(source, comment.start);
+  if (comment.type === 'Line') {
     if (isAllowedLineComment(text, context.scope)) return [];
     if (looksLikeDirective(text)) return [directiveFinding(text, line)];
     return [plainCommentFinding('line-comment', line)];
   }
-  if (isTsdoc(text)) return tsdocFindings(sf, lexemes, index, context);
+  if (isTsdoc(text)) return tsdocFindings(source, comment, index, context);
   if (looksLikeDirective(text)) return [directiveFinding(text, line)];
   return [plainCommentFinding('block-comment', line)];
 };
 
 /**
  * Violações da regra de comentários num arquivo, na ordem em que aparecem.
- * @param sf - Arquivo entregue pelo compilador.
+ * @param source - Arquivo entregue pelo `bun lint`.
  * @param scope - Escopo do arquivo, que decide se `// @ts-expect-error` é aceito.
  * @returns Lista vazia quando o arquivo segue a regra.
  */
-export const scanComments = (sf: SourceFile, scope: CommentScope): readonly CommentFinding[] => {
-  const lexemes = lexemesOf(sf);
-  const context = { scope, nodes: outermostNodeByTokenStart(sf) };
-  return lexemes.flatMap((_, index) => commentFindings(sf, lexemes, index, context));
+export const findingsOf = (source: EsSource, scope: CommentScope): readonly CommentFinding[] => {
+  const context = scanContextOf(source, scope);
+  return context.comments.flatMap((c, index) => commentFindings(source, c, index, context));
 };
 
 /**
@@ -811,30 +746,33 @@ const reshapedTsdoc = (text: string, indent: string): string | null => {
 };
 
 const editFor = (
-  sf: SourceFile,
-  lexeme: Lexeme,
+  source: EsSource,
+  comment: EsComment,
   findings: readonly CommentFinding[],
   scope: CommentScope,
 ): TextEdit | null => {
-  const text = sf.text.slice(lexeme.pos, lexeme.end);
+  const text = source.text.slice(comment.start, comment.end);
   const removable = findings.some(
     (f) =>
       REMOVED_RULES.has(f.rule) &&
       !(f.rule === 'loose-tsdoc' && f.detail.includes(LOOSE_BEHIND_ANOTHER_COMMENT)),
   );
-  if (removable) return removalOf(sf.text, lexeme.pos, lexeme.end);
+  if (removable) return removalOf(source.text, comment.start, comment.end);
   if (findings.some((f) => RESHAPED_RULES.has(f.rule))) {
-    const kept = reshapedTsdoc(text, sf.text.slice(lineStartOf(sf.text, lexeme.pos), lexeme.pos));
+    const kept = reshapedTsdoc(
+      text,
+      source.text.slice(lineStartOf(source.text, comment.start), comment.start),
+    );
     return kept === null
-      ? removalOf(sf.text, lexeme.pos, lexeme.end)
-      : { start: lexeme.pos, end: lexeme.end, text: kept };
+      ? removalOf(source.text, comment.start, comment.end)
+      : { start: comment.start, end: comment.end, text: kept };
   }
   const describedExpectError =
     scope === 'tests' &&
     findings.some((f) => f.rule === 'directive-not-allowed') &&
     EXPECT_ERROR_WITH_DESCRIPTION.test(text);
   return describedExpectError
-    ? { start: lexeme.pos, end: lexeme.end, text: PURE_EXPECT_ERROR }
+    ? { start: comment.start, end: comment.end, text: PURE_EXPECT_ERROR }
     : null;
 };
 
@@ -906,15 +844,21 @@ const applyEditsCollapsingBlanks = (text: string, edits: readonly TextEdit[]): s
   }, applied);
 };
 
-const strippedText = (sf: SourceFile, scope: CommentScope): string => {
-  const lexemes = lexemesOf(sf);
-  const context = { scope, nodes: outermostNodeByTokenStart(sf) };
-  const edits = lexemes.flatMap((lexeme, index) => {
-    const findings = commentFindings(sf, lexemes, index, context);
-    const edit = findings.length === 0 ? null : editFor(sf, lexeme, findings, scope);
+/**
+ * Texto do arquivo sem os comentários que a regra proíbe.
+ * @param source - Arquivo entregue pelo `bun lint`.
+ * @param scope - Escopo do arquivo.
+ * @returns O texto novo, ou `null` quando nada muda.
+ */
+export const strippedText = (source: EsSource, scope: CommentScope): string | null => {
+  const context = scanContextOf(source, scope);
+  const edits = context.comments.flatMap((comment, index) => {
+    const findings = commentFindings(source, comment, index, context);
+    const edit = findings.length === 0 ? null : editFor(source, comment, findings, scope);
     return edit === null ? [] : [edit];
   });
-  return applyEditsCollapsingBlanks(sf.text, edits);
+  const next = applyEditsCollapsingBlanks(source.text, edits);
+  return next === source.text ? null : next;
 };
 
 /**
@@ -922,101 +866,81 @@ const strippedText = (sf: SourceFile, scope: CommentScope): string => {
  * @param root - Diretório absoluto ao qual os caminhos são relativos.
  * @param relPaths - Caminhos dos arquivos a limpar.
  * @returns Em `stripped`, o texto novo por caminho, só para arquivo que mudou; em `unparsed`, os
- * caminhos que o compilador não entregou.
+ * caminhos que o linter não abriu.
  * @see tests/cleanup/comments-fix.test.ts
  */
 export const stripPaths = (
   root: string,
   relPaths: readonly string[],
-): Readonly<{ stripped: ReadonlyMap<string, string>; unparsed: readonly string[] }> =>
-  withSourceFiles(
-    relPaths.map((p) => join(root, p)),
-    (files) => {
-      const stripped = new Map<string, string>();
-      const unparsed: string[] = [];
-      for (const file of relPaths) {
-        const sf = files.get(join(root, file));
-        if (sf === undefined) {
-          unparsed.push(file);
-          continue;
-        }
-        const next = strippedText(sf, scopeOf(file));
-        if (next !== sf.text) stripped.set(file, next);
-      }
-      return { stripped, unparsed };
-    },
-  );
+): Readonly<{ stripped: ReadonlyMap<string, string>; unparsed: readonly string[] }> => {
+  const { facts, unparsed } = collectFacts<string | null>(root, relPaths, 'comment-stripped');
+  const changed = [...facts].filter((entry): entry is [string, string] => entry[1] !== null);
+  return { stripped: new Map(changed), unparsed };
+};
 
 /**
  * Varre arquivos dados por caminho relativo a `root`.
  * @param root - Diretório absoluto ao qual os caminhos são relativos.
  * @param relPaths - Caminhos dos arquivos a varrer.
  * @returns As violações, cada uma com o caminho relativo; e, em `unparsed`, os caminhos que o
- * compilador não entregou.
+ * linter não abriu.
  */
 export const scanPaths = (
   root: string,
   relPaths: readonly string[],
-): Readonly<{ findings: readonly LocatedCommentFinding[]; unparsed: readonly string[] }> =>
-  withSourceFiles(
-    relPaths.map((p) => join(root, p)),
-    (files) => {
-      const findings: LocatedCommentFinding[] = [];
-      const unparsed: string[] = [];
-      for (const file of relPaths) {
-        const sf = files.get(join(root, file));
-        if (sf === undefined) {
-          unparsed.push(file);
-          continue;
-        }
-        for (const f of scanComments(sf, scopeOf(file))) findings.push({ ...f, file });
-      }
-      return { findings, unparsed };
-    },
+): Readonly<{ findings: readonly LocatedCommentFinding[]; unparsed: readonly string[] }> => {
+  const { facts, unparsed } = collectFacts<readonly CommentFinding[]>(
+    root,
+    relPaths,
+    'comment-findings',
   );
+  return {
+    findings: [...facts].flatMap(([file, found]) => found.map((f) => ({ ...f, file }))),
+    unparsed,
+  };
+};
 
 /** Um `@see` de TSDoc cujo alvo começa por `tests/`, com o arquivo e a linha da tag. */
 export type TestCitation = Readonly<{ file: string; line: number; target: string }>;
 
-const testCitationsOf = (sf: SourceFile): readonly Omit<TestCitation, 'file'>[] =>
-  lexemesOf(sf)
-    .filter((l) => l.kind === SyntaxKind.MultiLineCommentTrivia)
-    .flatMap((l) => {
-      const text = sf.text.slice(l.pos, l.end);
-      if (!isTsdoc(text)) return [];
-      const docLine = lineAt(sf, l.pos);
-      return tsdocTags(text)
-        .filter((t) => t.tag === 'see' && t.content.startsWith('tests/'))
-        .map((t) => ({ line: docLine + t.offset, target: t.content }));
-    });
+type LocalCitation = Omit<TestCitation, 'file'>;
+
+/**
+ * Os `@see` de um arquivo cujo alvo começa por `tests/`.
+ * @param source - Arquivo entregue pelo `bun lint`.
+ * @returns As citações, na ordem do texto.
+ */
+export const citationsOf = (source: EsSource): readonly LocalCitation[] =>
+  commentsOf(source).flatMap((comment) => {
+    const text = source.text.slice(comment.start, comment.end);
+    if (comment.type !== 'Block' || !isTsdoc(text)) return [];
+    const docLine = lineAt(source, comment.start);
+    return tsdocTags(text)
+      .filter((t) => t.tag === 'see' && t.content.startsWith('tests/'))
+      .map((t) => ({ line: docLine + t.offset, target: t.content }));
+  });
 
 /**
  * Lê, dos blocos TSDoc dos arquivos dados, os `@see` cujo alvo começa por `tests/`.
  * @param root - Diretório absoluto ao qual os caminhos são relativos.
  * @param relPaths - Caminhos dos arquivos a ler.
  * @returns As citações na ordem dos arquivos e, dentro de cada um, na ordem do texto; e, em
- *   `unparsed`, os caminhos que o compilador não entregou.
+ *   `unparsed`, os caminhos que o linter não abriu.
  */
 export const scanTestCitations = (
   root: string,
   relPaths: readonly string[],
-): Readonly<{ citations: readonly TestCitation[]; unparsed: readonly string[] }> =>
-  withSourceFiles(
-    relPaths.map((p) => join(root, p)),
-    (files) => {
-      const citations: TestCitation[] = [];
-      const unparsed: string[] = [];
-      for (const file of relPaths) {
-        const sf = files.get(join(root, file));
-        if (sf === undefined) {
-          unparsed.push(file);
-          continue;
-        }
-        for (const c of testCitationsOf(sf)) citations.push({ ...c, file });
-      }
-      return { citations, unparsed };
-    },
+): Readonly<{ citations: readonly TestCitation[]; unparsed: readonly string[] }> => {
+  const { facts, unparsed } = collectFacts<readonly LocalCitation[]>(
+    root,
+    relPaths,
+    'test-citations',
   );
+  return {
+    citations: [...facts].flatMap(([file, found]) => found.map((c) => ({ ...c, file }))),
+    unparsed,
+  };
+};
 
 /**
  * Linha de relatório de uma violação.

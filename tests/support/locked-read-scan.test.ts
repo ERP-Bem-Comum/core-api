@@ -4,20 +4,21 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { findInsertsAfterLockedRead } from './locked-read-scan.ts';
+import { collectFacts } from './lint-facts.ts';
 import type { InsertAfterLockedRead } from './locked-read-scan.ts';
-import { withSourceFiles } from './ts-ast.ts';
 
 const scan = (source: string): readonly InsertAfterLockedRead[] => {
   const dir = mkdtempSync(join(tmpdir(), 'locked-read-scan-'));
-  const file = join(dir, 'fixture.ts');
   try {
-    writeFileSync(file, source);
-    return withSourceFiles([file], (files) => {
-      const sf = files.get(file);
-      if (sf === undefined) throw new Error('fixture não abriu');
-      return findInsertsAfterLockedRead(sf);
-    });
+    writeFileSync(join(dir, 'fixture.ts'), source);
+    const { facts } = collectFacts<readonly InsertAfterLockedRead[]>(
+      dir,
+      ['fixture.ts'],
+      'locked-reads',
+    );
+    const found = facts.get('fixture.ts');
+    if (found === undefined) throw new Error('fixture não abriu');
+    return found;
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

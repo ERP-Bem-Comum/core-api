@@ -1,11 +1,9 @@
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { resolve } from 'node:path';
+import process from 'node:process';
 
-import { isExportDeclaration, isNamedExports } from 'typescript/unstable/ast';
-
-import { withSourceFiles } from '#tests/support/ts-ast.ts';
+import { collectFacts } from '#tests/support/lint-facts.ts';
 
 import * as Kernel from '#src/shared/kernel/index.ts';
 import type { Money, MoneyError } from '#src/shared/kernel/index.ts';
@@ -29,8 +27,8 @@ type Equals<A, B> = [A] extends [B] ? ([B] extends [A] ? true : false) : false;
  */
 const assertType = <T extends true>(proof: T): T => proof;
 
-/** Caminho absoluto do barrel do Shared Kernel. */
-const BARREL_PATH = resolve('src/shared/kernel/index.ts');
+/** Caminho do barrel do Shared Kernel a partir da raiz do repositório. */
+const BARREL_PATH = 'src/shared/kernel/index.ts';
 
 /** UUID v4 válido usado como identidade de usuário de referência. */
 const VALID_USER_ID = '3f1c2a4e-8b7d-4c6a-9e5f-1a2b3c4d5e6f';
@@ -54,19 +52,16 @@ const modulesImporting = (kernelFile: string): readonly string[] => {
  *
  * @returns os nomes exportados, em ordem alfabética.
  */
-const barrelExportedNames = (): readonly string[] =>
-  withSourceFiles([BARREL_PATH], (files) => {
-    const sf = files.get(BARREL_PATH);
-    assert.ok(sf !== undefined);
-    const names: string[] = [];
-    for (const statement of sf.statements) {
-      if (!isExportDeclaration(statement)) continue;
-      const clause = statement.exportClause;
-      if (clause === undefined || !isNamedExports(clause)) continue;
-      for (const element of clause.elements) names.push(element.name.text);
-    }
-    return names.sort();
-  });
+const barrelExportedNames = (): readonly string[] => {
+  const { facts } = collectFacts<readonly string[]>(
+    process.cwd(),
+    [BARREL_PATH],
+    'reexported-names',
+  );
+  const names = facts.get(BARREL_PATH);
+  assert.ok(names !== undefined);
+  return [...names].sort();
+};
 
 describe('Shared Kernel — barrel `index.ts` em runtime', () => {
   it('importado com `import * as`, não expõe nenhum valor em runtime', () => {

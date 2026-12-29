@@ -1,12 +1,12 @@
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 
-import * as prettier from 'prettier';
-
 import { stripPaths } from '../support/comment-scan.ts';
+import { PROJECT_ROOT } from '../support/source-scan.ts';
 
 const strip = (
   files: Readonly<Record<string, string>>,
@@ -18,6 +18,25 @@ const strip = (
       writeFileSync(join(root, file), code);
     }
     return stripPaths(root, Object.keys(files));
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+};
+
+/** Índices dos textos que o formatador, com a config do repositório, mudaria. */
+const unformatted = (texts: readonly string[]): ReadonlySet<number> => {
+  const root = mkdtempSync(join(tmpdir(), 'comments-fmt-'));
+  try {
+    cpSync(join(PROJECT_ROOT, '.prettierrc.json'), join(root, '.prettierrc.json'));
+    texts.forEach((text, i) => {
+      writeFileSync(join(root, `${String(i)}.ts`), text);
+    });
+    const r = spawnSync(process.execPath, ['fmt', '--no-script', '--list-different', '.'], {
+      cwd: root,
+      encoding: 'utf8',
+    });
+    assert.equal(r.status === 0 || r.status === 1, true, r.stderr);
+    return new Set([...r.stdout.matchAll(/(\d+)\.ts$/gm)].map((m) => Number(m[1])));
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
@@ -235,7 +254,7 @@ describe('stripPaths — remove o que a regra de comentários proíbe', () => {
     assert.deepEqual([...stripped.keys()], ['src/sujo.ts']);
   });
 
-  it('põe em `unparsed` o caminho que o compilador não entrega', () => {
+  it('põe em `unparsed` o caminho que o linter não entrega', () => {
     const root = mkdtempSync(join(tmpdir(), 'comments-fix-'));
     try {
       assert.deepEqual(stripPaths(root, ['src/nao-existe.ts']).unparsed, ['src/nao-existe.ts']);
@@ -284,16 +303,14 @@ describe('stripPaths — propriedades do que o fix devolve', () => {
     }
   });
 
-  it('devolve texto que o Prettier da config do repositório aprova, quando a entrada já era aprovada', async () => {
-    const config =
-      (await prettier.resolveConfig(join(import.meta.dirname, '../../src/x.ts'))) ?? {};
-    const options = { ...config, parser: 'typescript' };
-    let checked = 0;
-    for (const [source, out] of fixed) {
-      if (!(await prettier.check(source, options))) continue;
-      checked += 1;
-      assert.equal(await prettier.check(out, options), true, JSON.stringify({ source, out }));
-    }
-    assert.ok(checked > 100, `só ${String(checked)} entradas aprovadas pelo Prettier`);
+  it('devolve texto que o formatador da config do repositório aprova, quando a entrada já era aprovada', () => {
+    const pairs = [...fixed];
+    const badSources = unformatted(pairs.map(([source]) => source));
+    const badOutputs = unformatted(pairs.map(([, out]) => out));
+    const checked = pairs.filter((_, i) => !badSources.has(i));
+    const broken = pairs.filter((_, i) => !badSources.has(i) && badOutputs.has(i));
+    assert.deepEqual(broken, []);
+    assert.ok(checked.length > 100, `só ${String(checked.length)} entradas aprovadas`);
+    assert.ok(badSources.size > 0, 'nenhuma entrada recusada: o formatador não acusou nada');
   });
 });

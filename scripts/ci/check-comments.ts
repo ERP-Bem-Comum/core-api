@@ -38,7 +38,7 @@ const paths = files.map(toProjectPath);
 if (fix) process.stdout.write(`--fix: ${String(fixUntilStable(paths))} arquivo(s) alterado(s)\n`);
 const { findings, unparsed } = scanPaths(PROJECT_ROOT, paths);
 for (const file of unparsed) {
-  process.stdout.write(`${file}:0: [unparsed] o compilador não entregou este arquivo\n`);
+  process.stdout.write(`${file}:0: [unparsed] o linter não entregou este arquivo\n`);
 }
 for (const finding of findings) process.stdout.write(`${formatFinding(finding)}\n`);
 process.exit(findings.length > 0 || unparsed.length > 0 ? 1 : 0);

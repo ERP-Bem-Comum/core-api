@@ -1,5 +1,5 @@
-import { SyntaxKind, getTokenPosOfNode, lineOf } from './ts-ast.ts';
-import type { Node, SourceFile } from './ts-ast.ts';
+import { childOf, childrenOf, field, lineAt, nameOf, parameterTarget, walk } from './estree.ts';
+import type { EsNode, EsSource } from './estree.ts';
 
 export type InsertAfterLockedRead = Readonly<{
   table: string;
@@ -7,117 +7,94 @@ export type InsertAfterLockedRead = Readonly<{
   insertLine: number;
 }>;
 
-type NodeView = Node &
-  Readonly<{
-    expression?: Node;
-    name?: Node;
-    text?: string;
-    arguments?: readonly Node[];
-    parameters?: readonly Node[];
-  }>;
-
-const view = (node: Node): NodeView => node as NodeView;
-
-const FUNCTION_KINDS: ReadonlySet<SyntaxKind> = new Set([
-  SyntaxKind.ArrowFunction,
-  SyntaxKind.FunctionExpression,
-  SyntaxKind.FunctionDeclaration,
+const FUNCTION_TYPES: ReadonlySet<string> = new Set([
+  'ArrowFunctionExpression',
+  'FunctionExpression',
+  'FunctionDeclaration',
 ]);
 
-const walk = (node: Node, visit: (n: Node) => void): void => {
-  visit(node);
-  node.forEachChild((child) => {
-    walk(child, visit);
-    return undefined;
-  });
-};
-
-const methodNameOf = (node: Node): string | undefined => {
-  if (node.kind !== SyntaxKind.CallExpression) return undefined;
-  const callee = view(node).expression;
-  if (callee?.kind !== SyntaxKind.PropertyAccessExpression) return undefined;
-  const name = view(callee).name;
-  return name === undefined ? undefined : view(name).text;
-};
-
-const receiverOf = (call: Node): Node | undefined => {
-  const callee = view(call).expression;
-  return callee === undefined ? undefined : view(callee).expression;
-};
-
-const tableNameOf = (sf: SourceFile, arg: Node): string => {
-  const text = sf.text.slice(getTokenPosOfNode(arg, sf), arg.end);
-  return text.slice(text.lastIndexOf('.') + 1);
-};
-
-const isBlockingLockedRead = (call: Node): boolean => {
-  if (methodNameOf(call) !== 'for') return false;
-  const args = view(call).arguments ?? [];
-  const mode = args[0];
+const isMethodBody = (fn: EsNode): boolean => {
+  const owner = fn.parent ?? undefined;
   return (
-    args.length === 1 &&
-    mode !== undefined &&
-    mode.kind === SyntaxKind.StringLiteral &&
-    view(mode).text === 'update'
+    owner?.type === 'MethodDefinition' ||
+    (owner?.type === 'Property' &&
+      (field(owner, 'method') === true || field(owner, 'kind') !== 'init'))
   );
 };
 
-const lockedTableOf = (sf: SourceFile, lockedRead: Node): string | undefined => {
+const methodNameOf = (node: EsNode): string | undefined => {
+  if (node.type !== 'CallExpression') return undefined;
+  const callee = childOf(node, 'callee');
+  if (callee?.type !== 'MemberExpression' || field(callee, 'computed') === true) return undefined;
+  return nameOf(childOf(callee, 'property'));
+};
+
+const receiverOf = (call: EsNode): EsNode | undefined => childOf(childOf(call, 'callee'), 'object');
+
+const tableNameOf = (source: EsSource, arg: EsNode): string => {
+  const text = source.text.slice(arg.start, arg.end);
+  return text.slice(text.lastIndexOf('.') + 1);
+};
+
+const isBlockingLockedRead = (call: EsNode): boolean => {
+  if (methodNameOf(call) !== 'for') return false;
+  const [mode, ...rest] = childrenOf(call, 'arguments');
+  return rest.length === 0 && mode?.type === 'Literal' && nameOf(mode) === 'update';
+};
+
+const lockedTableOf = (source: EsSource, lockedRead: EsNode): string | undefined => {
   let current = receiverOf(lockedRead);
-  while (current !== undefined && current.kind === SyntaxKind.CallExpression) {
+  while (current?.type === 'CallExpression') {
     if (methodNameOf(current) === 'from') {
-      const table = view(current).arguments?.[0];
-      return table === undefined ? undefined : tableNameOf(sf, table);
+      const table = childrenOf(current, 'arguments')[0];
+      return table === undefined ? undefined : tableNameOf(source, table);
     }
     current = receiverOf(current);
   }
   return undefined;
 };
 
-const takesTransactionHandle = (fn: Node): boolean =>
-  (view(fn).parameters ?? []).some((parameter) => {
-    const name = view(parameter).name;
-    return name !== undefined && view(name).text === 'tx';
-  });
+const takesTransactionHandle = (fn: EsNode): boolean =>
+  childrenOf(fn, 'params').some((param) => nameOf(parameterTarget(param)) === 'tx');
 
-const transactionScopeOf = (sf: SourceFile, lockedRead: Node): Node => {
-  let innermostFunction: Node | undefined;
-  let current = lockedRead.parent;
+const transactionScopeOf = (source: EsSource, lockedRead: EsNode): EsNode => {
+  let innermostFunction: EsNode | undefined;
+  let current = lockedRead.parent ?? undefined;
   while (current !== undefined) {
-    if (FUNCTION_KINDS.has(current.kind)) {
+    if (FUNCTION_TYPES.has(current.type) && !isMethodBody(current)) {
       innermostFunction ??= current;
-      const parent = current.parent;
+      const parent = current.parent ?? undefined;
       if (parent !== undefined && methodNameOf(parent) === 'transaction') return current;
       if (takesTransactionHandle(current)) return current;
     }
-    current = current.parent;
+    current = current.parent ?? undefined;
   }
-  return innermostFunction ?? sf;
+  return innermostFunction ?? source.program;
 };
 
 /**
  * Acha todo `INSERT` numa tabela que vem depois de uma leitura travada da mesma tabela.
  *
- * @param sf - o arquivo a varrer.
+ * @param source - o arquivo a varrer.
  * @returns um achado por par de leitura travada e `INSERT` posterior na mesma transação.
  * @see tests/support/locked-read-scan.test.ts
  */
-export const findInsertsAfterLockedRead = (sf: SourceFile): readonly InsertAfterLockedRead[] => {
+export const findInsertsAfterLockedRead = (source: EsSource): readonly InsertAfterLockedRead[] => {
   const findings: InsertAfterLockedRead[] = [];
-  walk(sf, (node) => {
+  walk(source, source.program, (node) => {
     if (!isBlockingLockedRead(node)) return;
-    const table = lockedTableOf(sf, node);
+    const table = lockedTableOf(source, node);
     if (table === undefined) return;
 
-    walk(transactionScopeOf(sf, node), (candidate) => {
+    walk(source, transactionScopeOf(source, node), (candidate) => {
       if (methodNameOf(candidate) !== 'insert') return;
-      const target = view(candidate).arguments?.[0];
-      if (target === undefined || tableNameOf(sf, target) !== table) return;
+      const target = childrenOf(candidate, 'arguments')[0];
+      if (target === undefined || tableNameOf(source, target) !== table) return;
       if (candidate.end <= node.end) return;
       findings.push({
         table,
-        lockedReadLine: lineOf(sf, node),
-        insertLine: lineOf(sf, candidate),
+        lockedReadLine: lineAt(source, node.start),
+        insertLine: lineAt(source, candidate.start),
       });
     });
   });

@@ -5,262 +5,26 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 
+import { INLINE_BRAND, INLINE_MARKER } from '../support/brand-cast-scan.ts';
+import type { BrandFacts } from '../support/brand-cast-scan.ts';
+import { collectFacts } from '../support/lint-facts.ts';
 import { PROJECT_ROOT } from '../support/source-scan.ts';
-import { SyntaxKind, lineOf, withSourceFiles } from '../support/ts-ast.ts';
-import type { Node, SourceFile } from '../support/ts-ast.ts';
-
-/** Visão estrutural mínima dos nós que o detector lê. */
-type NodeView = Node &
-  Readonly<{
-    text?: string;
-    name?: Node;
-    propertyName?: Node;
-    type?: Node;
-    typeName?: Node;
-    types?: readonly Node[];
-    typeArguments?: readonly Node[];
-    members?: readonly Node[];
-    modifiers?: readonly Node[];
-    right?: Node;
-  }>;
 
 /** Nome de tipo brandado mapeado para o conjunto de arquivos que o declaram. */
 type BrandOwners = ReadonlyMap<string, ReadonlySet<string>>;
 
-/** Cast para tipo brandado: arquivo, linha e nome do tipo-alvo. */
-type BrandCast = Readonly<{ file: string; line: number; brand: string }>;
+const INLINE_TARGETS: ReadonlySet<string> = new Set([INLINE_BRAND, INLINE_MARKER]);
 
-/** Nome dado ao alvo `Brand<…>` escrito direto no cast, que não tem arquivo dono. */
-const INLINE_BRAND = 'Brand<…>';
-
-/** Nome dado ao alvo que é interseção com membro-marcador escrita direto no cast. */
-const INLINE_MARKER = '& { readonly __… }';
-
-const view = (node: Node): NodeView => node as NodeView;
-
-const textOf = (node: Node | undefined): string =>
-  node === undefined ? '' : (view(node).text ?? '');
-
-const walk = (node: Node, visit: (n: Node) => void): void => {
-  visit(node);
-  node.forEachChild((child) => {
-    walk(child, visit);
-    return undefined;
-  });
-};
-
-const topLevel = (sf: SourceFile): readonly Node[] => {
-  const nodes: Node[] = [];
-  sf.forEachChild((child) => {
-    nodes.push(child);
-    return undefined;
-  });
-  return nodes;
-};
-
-const unwrapParens = (node: Node): Node => {
-  let cur = node;
-  while (cur.kind === SyntaxKind.ParenthesizedType) {
-    const inner = view(cur).type;
-    if (inner === undefined) break;
-    cur = inner;
-  }
-  return cur;
-};
-
-const referencedName = (ref: NodeView): string => {
-  const typeName = ref.typeName;
-  if (typeName === undefined) return '';
-  return typeName.kind === SyntaxKind.QualifiedName
-    ? textOf(view(typeName).right)
-    : textOf(typeName);
-};
-
-const isBrandReference = (node: Node): boolean =>
-  node.kind === SyntaxKind.TypeReference && referencedName(view(node)) === 'Brand';
-
-const isReadonlyMarker = (member: Node): boolean =>
-  member.kind === SyntaxKind.PropertySignature &&
-  (view(member).modifiers ?? []).some((m) => m.kind === SyntaxKind.ReadonlyKeyword) &&
-  textOf(view(member).name).startsWith('__');
-
-const isMarkerLiteral = (node: Node): boolean =>
-  node.kind === SyntaxKind.TypeLiteral && (view(node).members ?? []).some(isReadonlyMarker);
-
-/**
- * Diz se a definição de um type alias é brandada: `Brand<…>`, ou interseção que contém `Brand<…>`
- * ou um type literal com membro `readonly` de nome iniciado por `__`.
- *
- * @param type - Nó do tipo à direita do `=` no type alias.
- * @returns `true` quando a definição é brandada; `false` caso contrário.
- */
-const isBrandDefinition = (type: Node): boolean => {
-  const t = unwrapParens(type);
-  if (isBrandReference(t)) return true;
-  if (t.kind !== SyntaxKind.IntersectionType) return false;
-  return (view(t).types ?? []).some((m) => {
-    const member = unwrapParens(m);
-    return isBrandReference(member) || isMarkerLiteral(member);
-  });
-};
-
-/**
- * Mapeia cada tipo brandado declarado no nível do módulo para o conjunto de arquivos que o
- * declaram; um nome declarado em dois arquivos fica com os dois.
- *
- * @param files - Arquivo relativo e sua `SourceFile`.
- * @returns O mapa nome → arquivos donos.
- */
-const collectBrandOwners = (files: ReadonlyMap<string, SourceFile>): BrandOwners => {
+const brandOwnersOf = (facts: ReadonlyMap<string, BrandFacts>): BrandOwners => {
   const owners = new Map<string, Set<string>>();
-  for (const [file, sf] of files) {
-    for (const node of topLevel(sf)) {
-      const v = view(node);
-      if (node.kind !== SyntaxKind.TypeAliasDeclaration || v.type === undefined) continue;
-      if (!isBrandDefinition(v.type)) continue;
-      const name = textOf(v.name);
+  for (const [file, { declared }] of facts) {
+    for (const name of declared) {
       const set = owners.get(name) ?? new Set<string>();
       set.add(file);
       owners.set(name, set);
     }
   }
   return owners;
-};
-
-/** Declarações de tipo locais de um arquivo e os nomes que ele importa, já desfeito o alias. */
-type LocalScope = Readonly<{
-  aliases: ReadonlyMap<string, Node>;
-  shadowed: ReadonlySet<string>;
-  imports: ReadonlyMap<string, string>;
-}>;
-
-const localScope = (sf: SourceFile): LocalScope => {
-  const aliases = new Map<string, Node>();
-  const shadowed = new Set<string>();
-  const imports = new Map<string, string>();
-  for (const node of topLevel(sf)) {
-    const v = view(node);
-    if (node.kind === SyntaxKind.TypeAliasDeclaration && v.type !== undefined) {
-      if (!isBrandDefinition(v.type)) aliases.set(textOf(v.name), v.type);
-    } else if (node.kind === SyntaxKind.InterfaceDeclaration) {
-      shadowed.add(textOf(v.name));
-    }
-  }
-  walk(sf, (n) => {
-    if (n.kind !== SyntaxKind.ImportSpecifier) return;
-    const v = view(n);
-    imports.set(textOf(v.name), textOf(v.propertyName ?? v.name));
-  });
-  return { aliases, shadowed, imports };
-};
-
-/** Nós de tipo que embrulham outros tipos e cujos filhos o detector percorre. */
-const WRAPPER_KINDS: ReadonlySet<SyntaxKind> = new Set([
-  SyntaxKind.ArrayType,
-  SyntaxKind.TypeOperator,
-  SyntaxKind.TupleType,
-  SyntaxKind.NamedTupleMember,
-  SyntaxKind.RestType,
-  SyntaxKind.OptionalType,
-]);
-
-const childrenOf = (node: Node): readonly Node[] => {
-  const children: Node[] = [];
-  node.forEachChild((child) => {
-    children.push(child);
-    return undefined;
-  });
-  return children;
-};
-
-const brandsDenoted = (
-  type: Node,
-  scope: LocalScope,
-  owners: BrandOwners,
-  seen: ReadonlySet<string>,
-): readonly string[] => {
-  const t = unwrapParens(type);
-  const v = view(t);
-  const recurse = (nodes: readonly Node[]): readonly string[] =>
-    nodes.flatMap((m) => brandsDenoted(m, scope, owners, seen));
-  if (t.kind === SyntaxKind.UnionType || t.kind === SyntaxKind.IntersectionType) {
-    const inner = recurse(v.types ?? []);
-    const marker =
-      t.kind === SyntaxKind.IntersectionType &&
-      (v.types ?? []).some((m) => isMarkerLiteral(unwrapParens(m)));
-    return marker ? [...inner, INLINE_MARKER] : inner;
-  }
-  if (WRAPPER_KINDS.has(t.kind)) return recurse(childrenOf(t));
-  if (t.kind !== SyntaxKind.TypeReference || v.typeName === undefined) return [];
-  if (isBrandReference(t)) return [INLINE_BRAND];
-  const fromArguments = recurse(v.typeArguments ?? []);
-  const name = referencedName(v);
-  if (v.typeName.kind === SyntaxKind.QualifiedName) {
-    return owners.has(name) ? [name, ...fromArguments] : fromArguments;
-  }
-  if (scope.shadowed.has(name)) return fromArguments;
-  const alias = scope.aliases.get(name);
-  if (alias !== undefined) {
-    if (seen.has(name)) return fromArguments;
-    return [...brandsDenoted(alias, scope, owners, new Set([...seen, name])), ...fromArguments];
-  }
-  const original = scope.imports.get(name) ?? name;
-  return owners.has(original) ? [original, ...fromArguments] : fromArguments;
-};
-
-/**
- * Casts (`expr as T`, `<T>expr`, inclusive `as unknown as T`) cujo alvo é tipo brandado e cujo
- * arquivo não está entre os donos desse tipo.
- * @param file - Caminho relativo do arquivo.
- * @param sf - A `SourceFile` do arquivo.
- * @param owners - Mapa de {@link collectBrandOwners}.
- * @returns Os casts achados, em ordem de linha.
- */
-const findForeignBrandCasts = (
-  file: string,
-  sf: SourceFile,
-  owners: BrandOwners,
-): readonly BrandCast[] => {
-  const scope = localScope(sf);
-  const found: BrandCast[] = [];
-  walk(sf, (n) => {
-    if (n.kind !== SyntaxKind.AsExpression && n.kind !== SyntaxKind.TypeAssertionExpression) return;
-    const target = view(n).type;
-    if (target === undefined) return;
-    for (const brand of brandsDenoted(target, scope, owners, new Set())) {
-      if (owners.get(brand)?.has(file) === true) continue;
-      found.push({ file, line: lineOf(sf, n), brand });
-    }
-  });
-  return found;
-};
-
-/**
- * Casts para tipo brandado feitos no próprio arquivo que declara o tipo.
- *
- * @param file - Caminho relativo do arquivo.
- * @param sf - A `SourceFile` do arquivo.
- * @param owners - Mapa de {@link collectBrandOwners}.
- * @returns `arquivo:linha` de cada cast permitido.
- */
-const findOwnBrandCasts = (
-  file: string,
-  sf: SourceFile,
-  owners: BrandOwners,
-): readonly string[] => {
-  const scope = localScope(sf);
-  const found: string[] = [];
-  walk(sf, (n) => {
-    if (n.kind !== SyntaxKind.AsExpression && n.kind !== SyntaxKind.TypeAssertionExpression) return;
-    const target = view(n).type;
-    if (target === undefined) return;
-    if (
-      brandsDenoted(target, scope, owners, new Set()).some((b) => owners.get(b)?.has(file) === true)
-    ) {
-      found.push(`${file}:${String(lineOf(sf, n))}`);
-    }
-  });
-  return found;
 };
 
 /** Resultado da varredura de um conjunto de arquivos. */
@@ -271,29 +35,22 @@ type Scan = Readonly<{
   unparsed: readonly string[];
 }>;
 
-const formatCast = (c: BrandCast): string => `${c.file}:${String(c.line)} (${c.brand})`;
-
-const scan = (root: string, relPaths: readonly string[]): Scan =>
-  withSourceFiles(
-    relPaths.map((p) => join(root, p)),
-    (byAbs) => {
-      const files = new Map<string, SourceFile>();
-      const unparsed: string[] = [];
-      for (const rel of relPaths) {
-        const sf = byAbs.get(join(root, rel));
-        if (sf === undefined) unparsed.push(rel);
-        else files.set(rel, sf);
-      }
-      const owners = collectBrandOwners(files);
-      const foreign: string[] = [];
-      const own: string[] = [];
-      for (const [rel, sf] of files) {
-        foreign.push(...findForeignBrandCasts(rel, sf, owners).map(formatCast));
-        own.push(...findOwnBrandCasts(rel, sf, owners));
-      }
-      return { owners, foreign, own, unparsed };
-    },
-  );
+const scan = (root: string, relPaths: readonly string[]): Scan => {
+  const { facts, unparsed } = collectFacts<BrandFacts>(root, relPaths, 'brand-casts');
+  const owners = brandOwnersOf(facts);
+  const foreign: string[] = [];
+  const own: string[] = [];
+  for (const [file, { casts }] of facts) {
+    for (const { line, targets } of casts) {
+      const brands = targets.filter((t) => INLINE_TARGETS.has(t) || owners.has(t));
+      const isOwned = (brand: string): boolean => owners.get(brand)?.has(file) === true;
+      const at = `${file}:${String(line)}`;
+      foreign.push(...brands.filter((b) => !isOwned(b)).map((b) => `${at} (${b})`));
+      if (brands.some(isOwned)) own.push(at);
+    }
+  }
+  return { owners, foreign, own, unparsed };
+};
 
 /** Um arquivo de fixture e os achados `arquivo:linha (tipo)` que o detector deve devolver nele. */
 type CastFixture = Readonly<{ file: string; code: string; expected: readonly string[] }>;
@@ -536,7 +293,7 @@ const ownersOf = (owners: BrandOwners, name: string): readonly string[] =>
 describe('BRAND-CAST-OWNERSHIP — o detector, sobre fixtures', () => {
   const fixtures = scanFixtures();
 
-  it('todo fixture é entregue pelo compilador', () => {
+  it('todo fixture é aberto pelo linter', () => {
     assert.deepEqual(fixtures.unparsed, []);
   });
 
@@ -572,7 +329,7 @@ describe('BRAND-CAST-OWNERSHIP — cast para tipo brandado só no arquivo que de
   const files = trackedSrc();
   const src = scan(PROJECT_ROOT, files);
 
-  it('o git devolve .ts de src/ e o compilador entrega todos', () => {
+  it('o git devolve .ts de src/ e o linter abre todos', () => {
     assert.ok(files.length > 0, 'git ls-files não devolveu .ts algum em src/');
     assert.deepEqual(src.unparsed, []);
   });

@@ -6,7 +6,7 @@ paths:
 verify:
   - claim: 'o scanner da regra de comentários vive num único arquivo de suporte'
     root: 'tests/support'
-    pattern: 'export const scanComments'
+    pattern: 'export const findingsOf'
     expect:
       - 'tests/support/comment-scan.ts'
 ---
