@@ -7,7 +7,7 @@ import { PROJECT_ROOT, walkFiles } from '../support/source-scan.ts';
 
 describe('TEST-DISCOVERY — nenhum teste fica fora do alcance do runner', () => {
   it('nenhum arquivo *.test.ts vive fora de tests/', () => {
-    const offenders = ['src', 'scripts']
+    const offenders = ['src', 'external', 'scripts']
       .flatMap((root) => walkFiles(join(PROJECT_ROOT, root), { ext: '.test.ts' }))
       .sort();
     assert.deepEqual(

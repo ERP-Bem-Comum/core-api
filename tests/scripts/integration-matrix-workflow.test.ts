@@ -37,6 +37,7 @@ const MYSQL_SUITES = [
   'programs',
   'budget-plans',
   'financial',
+  'database-kit',
 ] as const;
 const MINIO_SUITES = ['storage', 'photo', 'logo'] as const;
 const EXCLUDED_SUITES = [
@@ -48,7 +49,7 @@ const EXCLUDED_SUITES = [
   'etl:budget-plans',
 ] as const;
 
-describe('integration.yml — CA1: matrix por suíte (6 MySQL + 3 MinIO)', () => {
+describe('integration.yml — CA1: matrix por suíte (7 MySQL + 3 MinIO)', () => {
   it('declara o job `integration` com strategy.matrix.suite e fail-fast:false', () => {
     present();
     assert.match(wf, /^\s*integration:/m, 'job `integration` ausente');
@@ -62,7 +63,7 @@ describe('integration.yml — CA1: matrix por suíte (6 MySQL + 3 MinIO)', () =>
     );
   });
 
-  it('inclui as 9 suítes esperadas (6 MySQL + 3 MinIO) na matrix', () => {
+  it('inclui as 10 suítes esperadas (7 MySQL + 3 MinIO) na matrix', () => {
     present();
     for (const suite of [...MYSQL_SUITES, ...MINIO_SUITES]) {
       assert.match(wf, matrixItem(suite), `suíte \`${suite}\` ausente da matrix`);

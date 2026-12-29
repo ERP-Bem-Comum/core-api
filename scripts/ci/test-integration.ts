@@ -18,6 +18,7 @@ type Suite = Readonly<{
   env: Readonly<Record<string, string>>;
   concurrency1: boolean;
   paths: readonly string[];
+  runtime?: 'node' | 'bun';
 }>;
 
 const SECRETS_DIR = TEST_COMPOSE_ENV['CORE_API_SECRETS_DIR'] ?? './secrets-test';
@@ -38,6 +39,13 @@ const mysqlSuite = (env: Readonly<Record<string, string>>, paths: readonly strin
 });
 
 const SUITES: Readonly<Record<string, Suite>> = {
+  'database-kit': {
+    ...mysqlSuite({ MYSQL_INTEGRATION: '1' }, [
+      './tests/external/database-kit/transaction.mysql.test.ts',
+      './tests/external/database-kit/outbox.mysql.test.ts',
+    ]),
+    runtime: 'bun',
+  },
   contracts: mysqlSuite({ MYSQL_INTEGRATION: '1' }, [
     'tests/modules/contracts/adapters/persistence/migrations/*.test.ts',
     'tests/modules/contracts/adapters/persistence/mysql-driver.test.ts',
@@ -224,14 +232,14 @@ const dockerDown = (): void => {
   spawnSync('docker', composeDownArgs(), { stdio: 'ignore', env: composeEnv() });
 };
 
-const runNodeTest = (suite: Suite): number => {
-  const flags = [
-    '--enable-source-maps',
-    '--test',
-    ...(suite.concurrency1 ? ['--test-concurrency=1'] : []),
-  ];
+const runTests = (suite: Suite): number => {
+  const runtime = suite.runtime ?? 'node';
+  const flags =
+    runtime === 'bun'
+      ? ['test', '--timeout=60000']
+      : ['--enable-source-maps', '--test', ...(suite.concurrency1 ? ['--test-concurrency=1'] : [])];
   return (
-    spawnSync('node', [...flags, ...suite.paths], {
+    spawnSync(runtime, [...flags, ...suite.paths], {
       stdio: 'inherit',
       env: { ...composeEnv(), ...suite.env },
     }).status ?? 1
@@ -257,7 +265,7 @@ const main = (): number => {
         return up;
       }
     }
-    return runNodeTest(suite);
+    return runTests(suite);
   } finally {
     if (suite.services.length > 0) dockerDown();
     restoreSecrets(backup);

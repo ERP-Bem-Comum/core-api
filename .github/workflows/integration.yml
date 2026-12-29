@@ -47,6 +47,7 @@ jobs:
           - programs
           - budget-plans # ⚠️ #520
           - financial # ⚠️ #519 (bug de prod) — a suíte mais pesada (~28 arquivos)
+          - database-kit # roda em Bun: o Bun.SQL não existe no Node (ADR-0087)
           # MinIO (precisam do secrets:setup — o runner NÃO cria os secrets do MinIO):
           - storage
           - photo
@@ -72,6 +73,11 @@ jobs:
         # Sem `version:`: a action lê `packageManager` do package.json, fonte única (ADR-0076).
         # Substitui o `corepack enable`: o corepack saiu do Node a partir do 25.
         uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      - name: Bun — versão lida do .bun-version
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: .bun-version
 
       - name: Install (frozen-lockfile)
         run: |

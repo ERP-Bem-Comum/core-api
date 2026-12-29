@@ -24,7 +24,8 @@
   "imports": {
     "#src/*": "./src/*",
     "#scripts/*": "./scripts/*",
-    "#tests/*": "./tests/*"
+    "#tests/*": "./tests/*",
+    "#external/*": "./external/*"
   },
   "scripts": {
     "preinstall": "node --enable-source-maps scripts/ci/only-allow-pnpm.ts",
@@ -62,6 +63,7 @@
     "job:auth:sync-permissions": "node --enable-source-maps src/jobs/auth/sync-permissions/run.ts",
     "secrets:setup": "node --enable-source-maps scripts/setup/secrets.ts",
     "test:integration:infra": "node --enable-source-maps scripts/ci/test-integration.ts infra",
+    "test:integration:database-kit": "node --enable-source-maps scripts/ci/test-integration.ts database-kit",
     "test:integration:notifications": "node --enable-source-maps scripts/ci/test-integration.ts notifications",
     "test:integration:storage": "node --enable-source-maps scripts/ci/test-integration.ts storage",
     "test:integration:auth": "node --enable-source-maps scripts/ci/test-integration.ts auth",

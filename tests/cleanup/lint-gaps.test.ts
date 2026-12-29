@@ -29,7 +29,7 @@ const TESTS_GLOB = 'tests/**/*.ts';
 const IGNORED_PREFIXES = ['tests/reports/'];
 
 const trackedTs = (): readonly string[] =>
-  execFileSync('git', ['ls-files', 'src', 'tests', 'scripts', 'db'], {
+  execFileSync('git', ['ls-files', 'src', 'external', 'tests', 'scripts', 'db'], {
     cwd: PROJECT_ROOT,
     encoding: 'utf8',
   })

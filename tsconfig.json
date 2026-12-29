@@ -44,6 +44,6 @@
     // só aparece em runtime, com typecheck e CI verdes (Inquiry-0023 §3.9). Com ela: TS1294 no gate.
     "erasableSyntaxOnly": true
   },
-  "include": ["src/**/*", "tests/**/*", "scripts/**/*", "db/drizzle/**/*"],
+  "include": ["src/**/*", "external/**/*", "tests/**/*", "scripts/**/*", "db/drizzle/**/*"],
   "exclude": ["node_modules", "dist"]
 }

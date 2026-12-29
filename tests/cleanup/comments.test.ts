@@ -16,7 +16,7 @@ import type { CommentRule, LocatedCommentFinding } from '../support/comment-scan
 import { gitFixtureEnv } from '../support/git-fixture.ts';
 import { PROJECT_ROOT } from '../support/source-scan.ts';
 
-const SANITIZED_ROOTS: readonly string[] = ['src/', 'scripts/', 'tests/'];
+const SANITIZED_ROOTS: readonly string[] = ['src/', 'external/', 'scripts/', 'tests/'];
 
 type Fixture = Readonly<{
   file: string;
