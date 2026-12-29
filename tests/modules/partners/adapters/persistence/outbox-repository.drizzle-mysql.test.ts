@@ -3,6 +3,7 @@ import { strict as assert } from 'node:assert';
 import { randomUUID } from 'node:crypto';
 
 import { isOk } from '#src/shared/index.ts';
+import { applyMigrations as applyContractsMigrations } from '#src/modules/contracts/public-api/migrate.ts';
 import {
   openPartnersMysql,
   type PartnersMysqlHandle,
@@ -35,6 +36,8 @@ if (integrationEnabled()) {
   let handle: PartnersMysqlHandle | null = null;
 
   before(async () => {
+    const progress = await applyContractsMigrations(VALID_CONN);
+    if (!progress.ok) throw new Error(`eventos_processados: ${progress.error}`);
     const opened = await openPartnersMysql({ connectionString: VALID_CONN, applyMigrations: true });
     if (!opened.ok) throw new Error(`open failed: ${opened.error}`);
     handle = opened.value;
