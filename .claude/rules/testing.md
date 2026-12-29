@@ -41,7 +41,7 @@ A pergunta é o que ele testa:
 
 ## Integração contra MySQL real: contrato de isolamento
 
-Suítes de integração (`*.drizzle*.test.ts`, `*.integration.test.ts`) rodam no mesmo banco, arquivo a arquivo (o `bun test` não paraleliza arquivos), e o runner não recria o schema entre arquivos. O que torna cada arquivo independente de ordem:
+Suítes de integração (`*.drizzle*.test.ts`, `*.mysql.test.ts`, `*.integration.test.ts`) rodam no mesmo banco, arquivo a arquivo (o `bun test` não paraleliza arquivos), e o runner não recria o schema entre arquivos. O que torna cada arquivo independente de ordem:
 
 - **Limpe na entrada, não na saída**, em `before`/`beforeEach`, das tabelas cujo espaço de chave o arquivo escreve. Quem só limpa em `after` fica à mercê da ordem.
 - **Limpe por tabela, nunca por PK, quando há UNIQUE natural**: `await db.delete(t)`. A limpeza por PK não pega resíduo inserido com outro id que colide na UNIQUE de negócio (CNPJ, CPF, `code`, `legacy_id`).

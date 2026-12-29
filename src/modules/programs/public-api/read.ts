@@ -3,9 +3,9 @@ import {
   openProgramsMysql,
   type ProgramsMysqlDriverError,
 } from '../adapters/persistence/drivers/mysql-driver.ts';
-import { createDrizzleProgramReadStore } from '../adapters/persistence/repos/program-read.drizzle.ts';
-import { createDrizzleProgramListReader } from '../adapters/persistence/repos/program-list-read.drizzle.ts';
-import { createDrizzleProgramCatalogReader } from '../adapters/persistence/repos/program-catalog-read.drizzle.ts';
+import { createMysqlProgramReadStore } from '../adapters/persistence/repos/program-read.mysql.ts';
+import { createMysqlProgramListReader } from '../adapters/persistence/repos/program-list-read.mysql.ts';
+import { createMysqlProgramCatalogReader } from '../adapters/persistence/repos/program-catalog-read.mysql.ts';
 import type {
   ProgramReadPort,
   ProgramView,
@@ -45,9 +45,9 @@ export const buildProgramsReadPort = async (
   if (!handleR.ok) return err(handleR.error);
   const handle = handleR.value;
 
-  const store = createDrizzleProgramReadStore(handle);
-  const listReader = createDrizzleProgramListReader(handle);
-  const catalogReader = createDrizzleProgramCatalogReader(handle);
+  const store = createMysqlProgramReadStore(handle);
+  const listReader = createMysqlProgramListReader(handle);
+  const catalogReader = createMysqlProgramCatalogReader(handle);
 
   return ok({
     ...store,

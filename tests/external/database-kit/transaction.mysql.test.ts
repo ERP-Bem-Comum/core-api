@@ -3,7 +3,7 @@ import { strict as assert } from 'node:assert';
 import process from 'node:process';
 import { setTimeout as sleep } from 'node:timers/promises';
 
-import { Command, Database, Query, RetryPolicy } from '#external/database-kit/index.ts';
+import { Command, Database, Filter, Query, RetryPolicy } from '#external/database-kit/index.ts';
 import {
   ACCOUNT_DDL,
   DONE,
@@ -53,6 +53,19 @@ if (process.env['MYSQL_INTEGRATION'] === '1') {
       );
       return Number(row?.['n']);
     };
+
+    it('all traz todas as linhas do filtro, na ordem pedida', async () => {
+      await rowsOf(probe, 'INSERT INTO kit_account (id, balance) VALUES (3, 5), (4, 5)');
+      const idsOf = async (query: Query.Query<typeof accounts.columns>) => {
+        const found = await query.all(db);
+        assert.ok(found.ok);
+        return found.value.map((row) => row.id);
+      };
+      const all = Query.from(accounts).orderBy('id', 'desc');
+      assert.deepEqual(await idsOf(all), [4, 3, 2, 1]);
+      assert.deepEqual(await idsOf(all.where(Filter.equals('balance', 5))), [4, 3]);
+      assert.deepEqual(await idsOf(all.where(Filter.equals('balance', 9))), []);
+    });
 
     it('chave repetida e não conferida desfaz a transação inteira', async () => {
       const result = await Database.transaction(db, {}, async (tx) => {

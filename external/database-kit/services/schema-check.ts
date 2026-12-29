@@ -57,10 +57,12 @@ const describeActual = (row: RawRow): string =>
     ...(typeof row['default_value'] === 'string' ? [`default ${row['default_value']}`] : []),
   ].join(' ');
 
-/** Valores de `coluna in ('a','b')` no texto de um CHECK do MySQL. */
+/** Valores de `coluna in ('a','b')`, ou de `coluna = 'a'`, no texto de um CHECK do MySQL. */
 const listedValues = (clauses: readonly string[], column: string): string | null => {
   for (const clause of clauses) {
-    const list = clause.replaceAll("\\'", "'").split(`\`${column}\` in (`)[1]?.split(')')[0];
+    const text = clause.replaceAll("\\'", "'");
+    const single = text.startsWith(`(\`${column}\` = _`) ? text : undefined;
+    const list = text.split(`\`${column}\` in (`)[1]?.split(')')[0] ?? single;
     if (list !== undefined)
       return [...list.matchAll(/'([^']*)'/g)]
         .map((m) => m[1] ?? '')

@@ -1,27 +1,36 @@
 import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 
-import {
-  openProgramsMysql,
-  type ProgramsMysqlHandle,
-} from '#src/modules/programs/adapters/persistence/drivers/mysql-driver.ts';
-import * as schema from '#src/modules/programs/adapters/persistence/schemas/mysql.ts';
-import { createDrizzleProgramCatalogReader } from '#src/modules/programs/adapters/persistence/repos/program-catalog-read.drizzle.ts';
-import { createDrizzleProgramListReader } from '#src/modules/programs/adapters/persistence/repos/program-list-read.drizzle.ts';
-import { createDrizzleProgramReadStore } from '#src/modules/programs/adapters/persistence/repos/program-read.drizzle.ts';
-import { createDrizzleProgramRepository } from '#src/modules/programs/adapters/persistence/repos/program-repository.drizzle.ts';
+import { openProgramsMysql } from '#src/modules/programs/adapters/persistence/drivers/mysql-driver.ts';
+import { createMysqlProgramCatalogReader } from '#src/modules/programs/adapters/persistence/repos/program-catalog-read.mysql.ts';
+import { createMysqlProgramListReader } from '#src/modules/programs/adapters/persistence/repos/program-list-read.mysql.ts';
+import { createMysqlProgramReadStore } from '#src/modules/programs/adapters/persistence/repos/program-read.mysql.ts';
+import { createMysqlProgramRepository } from '#src/modules/programs/adapters/persistence/repos/program-repository.mysql.ts';
+import { Program } from '#src/modules/programs/domain/program/program.ts';
+import * as ProgramId from '#src/modules/programs/domain/shared/program-id.ts';
+import { isOk } from '#src/shared/index.ts';
 import { captureEvents } from '#tests/support/event-log-capture.ts';
+import { failingDatabase } from '#tests/support/failing-database.ts';
 import { mysqlTestConnectionString } from '#tests/support/mysql-conn.ts';
 
-const boom = (): never => {
-  throw Object.assign(new Error('db down'), { code: 'ECONNREFUSED' });
-};
+const brokenDb = failingDatabase({ tag: 'unavailable', code: 'ERR_MYSQL_CONNECTION_REFUSED' });
 
-const brokenHandle = {
-  db: { select: boom, transaction: () => Promise.reject(new Error('db down')) },
-  schema,
-  close: () => Promise.resolve(),
-} as unknown as ProgramsMysqlHandle;
+const conflictDb = failingDatabase({ tag: 'duplicate-key', key: 'prg_programs_sigla_uq' });
+
+const buildProgram = () => {
+  const created = Program.create({
+    id: ProgramId.generate(),
+    programNumber: 1,
+    name: 'Programa',
+    sigla: 'PRG',
+    director: null,
+    generalCharacteristics: null,
+    logoKey: null,
+    now: new Date('2026-06-09T12:00:00.000Z'),
+  });
+  assert.ok(isOk(created));
+  return created.value.program;
+};
 
 const failureOf = (events: readonly Readonly<Record<string, unknown>>[]) => {
   assert.equal(events.length, 1);
@@ -45,20 +54,29 @@ describe('programs: falha de persistência vira evento operation-failed', () => 
     assert.equal(event['cause'], 'pool-config-connection-limit-invalid');
   });
 
+  it('o driver registra smoke quando o servidor recusa a conexão, sem expor a senha', async () => {
+    const { result, events, lines } = await captureEvents(() =>
+      openProgramsMysql({ connectionString: 'mysql://core:segredo@127.0.0.1:1/core' }),
+    );
+    assert.deepEqual(result, { ok: false, error: 'programs-mysql-driver-connect-failed' });
+    assert.equal(failureOf(events)['operation'], 'smoke');
+    assert.doesNotMatch(lines.join(''), /segredo/);
+  });
+
   it('o leitor de catálogo registra listCatalog', async () => {
     const { result, events } = await captureEvents(() =>
-      createDrizzleProgramCatalogReader(brokenHandle).listCatalog(),
+      createMysqlProgramCatalogReader(brokenDb).listCatalog(),
     );
     assert.deepEqual(result, { ok: false, error: 'program-catalog-read-unavailable' });
     const event = failureOf(events);
     assert.equal(event['scope'], 'program-catalog-read');
     assert.equal(event['operation'], 'listCatalog');
-    assert.equal(event['code'], 'ECONNREFUSED');
+    assert.equal(event['code'], 'ERR_MYSQL_CONNECTION_REFUSED');
   });
 
   it('o leitor de lista registra listAll', async () => {
     const { result, events } = await captureEvents(() =>
-      createDrizzleProgramListReader(brokenHandle).listAll(),
+      createMysqlProgramListReader(brokenDb).listAll(),
     );
     assert.deepEqual(result, { ok: false, error: 'program-read-unavailable' });
     const event = failureOf(events);
@@ -66,49 +84,42 @@ describe('programs: falha de persistência vira evento operation-failed', () => 
     assert.equal(event['operation'], 'listAll');
   });
 
-  it('o leitor de views registra getProgramViews', async () => {
-    const { result, events } = await captureEvents(() =>
-      createDrizzleProgramReadStore(brokenHandle).getProgramViews(['p1']),
-    );
+  it('o leitor de views registra getProgramViews, e lista vazia nem consulta', async () => {
+    const reader = createMysqlProgramReadStore(brokenDb);
+    const { result, events } = await captureEvents(() => reader.getProgramViews(['p1']));
     assert.deepEqual(result, { ok: false, error: 'program-read-unavailable' });
     const event = failureOf(events);
     assert.equal(event['scope'], 'program-read');
     assert.equal(event['operation'], 'getProgramViews');
+    assert.deepEqual(await reader.getProgramViews([]), { ok: true, value: new Map() });
   });
 
   it('o repositório registra a operação que falhou', async () => {
-    const { result, events } = await captureEvents(() =>
-      createDrizzleProgramRepository(brokenHandle).findById('p1' as never),
-    );
-    assert.deepEqual(result, { ok: false, error: 'program-repo-unavailable' });
-    const event = failureOf(events);
-    assert.equal(event['level'], 50);
-    assert.equal(event['scope'], 'program-repo');
-    assert.equal(event['operation'], 'findById');
+    const repo = createMysqlProgramRepository(brokenDb);
+    const program = buildProgram();
+    const operations = {
+      findById: () => repo.findById(program.id),
+      findBySigla: () => repo.findBySigla('PRG'),
+      listPaged: () => repo.listPaged({ page: 1, limit: 10, order: 'ASC' }),
+      nextProgramNumber: () => repo.nextProgramNumber(),
+      create: () => repo.create(program, []),
+      save: () => repo.save(program, []),
+    };
+    for (const [operation, run] of Object.entries(operations)) {
+      const { result, events } = await captureEvents<unknown>(run);
+      assert.deepEqual(result, { ok: false, error: 'program-repo-unavailable' }, operation);
+      const event = failureOf(events);
+      assert.equal(event['level'], 50);
+      assert.equal(event['scope'], 'program-repo');
+      assert.equal(event['operation'], operation);
+    }
   });
 
   it('o create que bate em chave duplicada devolve conflito sem evento de erro', async () => {
-    const duplicate = Object.assign(new Error('Duplicate entry'), {
-      code: 'ER_DUP_ENTRY',
-      errno: 1062,
-    });
-    const conflictHandle = {
-      db: { transaction: () => Promise.reject(duplicate) },
-      schema,
-      close: () => Promise.resolve(),
-    } as unknown as ProgramsMysqlHandle;
     const { result, events } = await captureEvents(() =>
-      createDrizzleProgramRepository(conflictHandle).create({} as never, []),
+      createMysqlProgramRepository(conflictDb).create(buildProgram(), []),
     );
     assert.deepEqual(result, { ok: false, error: 'program-repo-conflict' });
     assert.deepEqual(events, []);
-  });
-
-  it('o create que falha por indisponibilidade registra o evento de erro', async () => {
-    const { result, events } = await captureEvents(() =>
-      createDrizzleProgramRepository(brokenHandle).create({} as never, []),
-    );
-    assert.deepEqual(result, { ok: false, error: 'program-repo-unavailable' });
-    assert.equal(failureOf(events)['operation'], 'create');
   });
 });

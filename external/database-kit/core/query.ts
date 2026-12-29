@@ -39,6 +39,8 @@ export type Query<C extends Columns> = Readonly<{
   orderBy: (column: Extract<keyof C, string>, direction?: Direction) => Query<C>;
   page: (page: Readonly<{ number: number; size: number }>) => PagedQuery<C>;
   first: (db: Executor) => Promise<Result<RowOf<C> | null, DatabaseError>>;
+  /** Todas as linhas, sem limite: só para conjunto pequeno por natureza. */
+  all: (db: Executor) => Promise<Result<readonly RowOf<C>[], DatabaseError>>;
 }>;
 
 const invalid = (reason: string): Result<never, DatabaseError> =>
@@ -70,8 +72,7 @@ const decodeRows = <C extends Columns>(
 const compile = <C extends Columns>(
   state: State<C>,
   dialect: Dialect,
-  limit: number,
-  offset: number,
+  window: Readonly<{ limit: number; offset: number }> | null,
 ): Result<Readonly<{ count: Statement; rows: Statement }>, DatabaseError> => {
   const { view } = state;
   const condition = Filter.compile(state.filter, view.columns, dialect);
@@ -92,12 +93,13 @@ const compile = <C extends Columns>(
   }
 
   const names = Object.keys(view.columns).map((key) => dialect.quote(columnName(key)));
+  const rows = `SELECT ${names.join(', ')} ${source}\nORDER BY ${order.join(', ')}`;
   return ok({
     count: { text: `SELECT COUNT(*) AS total ${source}`, params },
-    rows: {
-      text: `SELECT ${names.join(', ')} ${source}\nORDER BY ${order.join(', ')}\nLIMIT ? OFFSET ?`,
-      params: [...params, limit, offset],
-    },
+    rows:
+      window === null
+        ? { text: rows, params }
+        : { text: `${rows}\nLIMIT ? OFFSET ?`, params: [...params, window.limit, window.offset] },
   });
 };
 
@@ -113,7 +115,7 @@ const build = <C extends Columns>(state: State<C>): Query<C> => ({
       if (!Number.isSafeInteger(number) || number < 1) return invalid('page-number');
       if (!Number.isSafeInteger(size) || size < 1) return invalid('page-size');
       if (!Number.isSafeInteger(offset)) return invalid('page-number');
-      return compile(state, dialect, size, offset);
+      return compile(state, dialect, { limit: size, offset });
     };
     return {
       compile: compilePage,
@@ -135,7 +137,7 @@ const build = <C extends Columns>(state: State<C>): Query<C> => ({
   },
 
   first: async (db) => {
-    const statements = compile(state, db.dialect, 1, 0);
+    const statements = compile(state, db.dialect, { limit: 1, offset: 0 });
     if (!statements.ok) return db.reject(statements.error);
     const found = await db.execute(statements.value.rows);
     if (!found.ok) return found;
@@ -143,6 +145,15 @@ const build = <C extends Columns>(state: State<C>): Query<C> => ({
     if (raw === undefined) return ok(null);
     const row = decodeRow(state.view.columns, raw);
     return row.ok ? row : db.reject(row.error);
+  },
+
+  all: async (db) => {
+    const statements = compile(state, db.dialect, null);
+    if (!statements.ok) return db.reject(statements.error);
+    const found = await db.execute(statements.value.rows);
+    if (!found.ok) return found;
+    const rows = decodeRows(state.view.columns, found.value.rows);
+    return rows.ok ? rows : db.reject(rows.error);
   },
 });
 

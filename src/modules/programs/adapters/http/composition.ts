@@ -1,11 +1,8 @@
 import { ClockReal } from '#src/shared/adapters/clock-real.ts';
 
 import { InMemoryProgramRepository } from '../persistence/repos/program-repository.in-memory.ts';
-import { createDrizzleProgramRepository } from '../persistence/repos/program-repository.drizzle.ts';
-import {
-  openProgramsMysql,
-  type ProgramsMysqlHandle,
-} from '../persistence/drivers/mysql-driver.ts';
+import { createMysqlProgramRepository } from '../persistence/repos/program-repository.mysql.ts';
+import { openProgramsMysql } from '../persistence/drivers/mysql-driver.ts';
 import { makeInMemoryLogoStorage } from '../storage/logo-storage.in-memory.ts';
 import { createS3LogoStorage, type LogoS3Config } from '../storage/logo-storage.s3.ts';
 
@@ -64,11 +61,11 @@ const buildMysqlPools = async (config: ProgramsCompositionConfig): Promise<Pools
   if (!handleR.ok) {
     throw new Error(`programs-composition: falha ao abrir writer (${handleR.error})`);
   }
-  const handle: ProgramsMysqlHandle = handleR.value;
+  const db = handleR.value;
   return {
-    repo: createDrizzleProgramRepository(handle),
+    repo: createMysqlProgramRepository(db),
     storage: selectStorage(config),
-    shutdown: handle.close,
+    shutdown: db.close,
   };
 };
 

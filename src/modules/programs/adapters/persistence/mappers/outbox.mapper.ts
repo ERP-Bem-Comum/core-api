@@ -1,9 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { ProgramsModuleEvent } from '#src/modules/programs/public-api/events.ts';
 import { PROGRAMS_SCHEMA_VERSION } from '#src/modules/programs/public-api/events.ts';
-import type * as schema from '../schemas/mysql.ts';
-
-type OutboxInsert = typeof schema.prgOutbox.$inferInsert;
+import type { OutboxRow } from '../schemas/tables.ts';
 
 const serializeEvent = (event: ProgramsModuleEvent): string =>
   JSON.stringify({
@@ -12,11 +10,11 @@ const serializeEvent = (event: ProgramsModuleEvent): string =>
     occurredAt: event.occurredAt.toISOString(),
   });
 
-export const eventToOutboxInsert = (
+export const eventToOutboxRow = (
   event: ProgramsModuleEvent,
   now: Date,
   idGenerator: () => string = randomUUID,
-): OutboxInsert => ({
+): OutboxRow => ({
   eventId: idGenerator(),
   aggregateId: String(event.programId),
   aggregateType: 'Program',

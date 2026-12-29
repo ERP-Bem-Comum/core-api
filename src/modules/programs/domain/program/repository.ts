@@ -37,7 +37,7 @@ export type ProgramRepository = Readonly<{
    * @returns `ok` quando inseriu; `'program-repo-conflict'` quando o id ou uma chave única já está
    * gravada, sem alterar o existente; `'program-repo-unavailable'` quando o armazenamento falhou.
    * @see tests/modules/programs/adapters/persistence/inmemory.test.ts
-   * @see tests/modules/programs/adapters/persistence/drizzle-mysql.test.ts
+   * @see tests/modules/programs/adapters/persistence/program-repository.mysql.test.ts
    */
   create: (
     program: Program,
@@ -51,7 +51,7 @@ export type ProgramRepository = Readonly<{
    * @returns `ok` quando atualizou; `'program-not-found'` quando o id não está gravado, sem gravar
    * nada; `'program-repo-unavailable'` quando o armazenamento falhou.
    * @see tests/modules/programs/adapters/persistence/inmemory.test.ts
-   * @see tests/modules/programs/adapters/persistence/drizzle-mysql.test.ts
+   * @see tests/modules/programs/adapters/persistence/program-repository.mysql.test.ts
    */
   save: (
     program: Program,

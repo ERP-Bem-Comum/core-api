@@ -149,6 +149,19 @@ export const runProgramRepositoryContract = (label: string, factory: ProgramRepo
       assert.equal(page.value.total, 7);
     });
 
+    it('listPaged: ordena por programNumber nos dois sentidos, através das páginas', async () => {
+      for (let i = 0; i < 3; i++) await saveNew({ sigla: `S${i}A` });
+      const siglasOf = async (order: 'ASC' | 'DESC', page: number) => {
+        const r = await repo.listPaged({ page, limit: 2, order });
+        assert.ok(isOk(r));
+        return r.value.items.map((p) => String(p.sigla));
+      };
+      assert.deepEqual(await siglasOf('ASC', 1), ['S0A', 'S1A']);
+      assert.deepEqual(await siglasOf('ASC', 2), ['S2A']);
+      assert.deepEqual(await siglasOf('DESC', 1), ['S2A', 'S1A']);
+      assert.deepEqual(await siglasOf('DESC', 2), ['S0A']);
+    });
+
     it('listPaged: search por nome/sigla case-insensitive', async () => {
       await saveNew({ name: 'Educacao para Vida', sigla: 'EPV' });
       await saveNew({ name: 'Parcerias', sigla: 'PARC' });

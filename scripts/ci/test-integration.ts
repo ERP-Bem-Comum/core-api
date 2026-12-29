@@ -87,8 +87,8 @@ const SUITES: Readonly<Record<string, Suite>> = {
     'tests/modules/partners/public-api/partners-read-port.integration.test.ts',
   ]),
   programs: mysqlSuite({ MYSQL_INTEGRATION: '1' }, [
-    'tests/modules/programs/adapters/persistence/drizzle-mysql.test.ts',
-    'tests/modules/programs/adapters/persistence/program-list-read.drizzle-mysql.test.ts',
+    'tests/modules/programs/adapters/persistence/program-repository.mysql.test.ts',
+    'tests/modules/programs/adapters/persistence/program-readers.mysql.test.ts',
   ]),
   'budget-plans': mysqlSuite({ MYSQL_INTEGRATION: '1' }, [
     'tests/modules/budget-plans/adapters/persistence/cost-structure.drizzle-mysql.test.ts',

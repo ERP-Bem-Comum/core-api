@@ -235,6 +235,29 @@ if (process.env['MYSQL_INTEGRATION'] === '1') {
       assert.deepEqual(mismatches, { ok: true, value: [] });
     });
 
+    it('o SchemaCheck lê o CHECK de um valor só, que o banco reescreve como igualdade', async () => {
+      await rowsOf(db, 'DROP TABLE IF EXISTS kit_single');
+      await rowsOf(
+        db,
+        `CREATE TABLE kit_single (
+          id INT NOT NULL PRIMARY KEY,
+          kind VARCHAR(8) NOT NULL CHECK (kind IN ('Only'))
+        )`,
+      );
+      const wheres = async (kind: 'Only' | 'Other') => {
+        const table = Table.define('kit_single', {
+          id: Column.integer().primaryKey(),
+          kind: Column.oneOf([kind], { length: 8 }),
+        });
+        const mismatches = await SchemaCheck.compare(db, [table], []);
+        assert.ok(mismatches.ok);
+        return mismatches.value.map((mismatch) => mismatch.where);
+      };
+      assert.deepEqual(await wheres('Only'), []);
+      assert.deepEqual(await wheres('Other'), ['kit_single.kind values']);
+      await rowsOf(db, 'DROP TABLE kit_single');
+    });
+
     it('o SchemaCheck acusa tipo, coluna e relação declarados diferente do banco', async () => {
       const wrong = Table.define('kit_effect', {
         consumer: Column.text(39).nullable(),
