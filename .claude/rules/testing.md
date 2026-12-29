@@ -15,7 +15,7 @@ verify:
     expect: ['scripts/handbook/link-scan.ts']
 ---
 
-Runner do gate: `bun test`, com os testes escritos em `node:test` (o Bun implementa o módulo). A integração (`test:integration:*`) ainda roda no Node, sem flag de type stripping (`tests/cleanup/node-flags-not-redundant.test.ts` impede a volta de flag redundante). **`--enable-source-maps` fica em todo ponto que invoca o Node**: sem ele, um erro dentro de dependência que publica source map aponta para o `.js` empacotado. O glob de descoberta é um só, `tests/**/*.test.ts`, e `tests/cleanup/test-discovery.test.ts` garante que nada de teste caia fora dele. O lint relaxado de `tests/` está no override de `tests/**/*.ts` do `.oxlintrc.json`; o casing de `tests/` fica fora do gate `tests/cleanup/lint-gaps.test.ts`.
+Runner do gate: `bun test`, com os testes escritos em `node:test` (o Bun implementa o módulo). A integração (`test:integration:*`) também roda em `bun test`. O que ainda invoca o Node são ferramentas do repositório, sempre com `--enable-source-maps` e sem flag redundante (`tests/cleanup/node-flags-not-redundant.test.ts`). O glob de descoberta é um só, `tests/**/*.test.ts`, e `tests/cleanup/test-discovery.test.ts` garante que nada de teste caia fora dele. O lint relaxado de `tests/` está no override de `tests/**/*.ts` do `.oxlintrc.json`; o casing de `tests/` fica fora do gate `tests/cleanup/lint-gaps.test.ts`.
 
 ## Quatro naturezas de arquivo, e só uma roda no gate
 
@@ -41,7 +41,7 @@ A pergunta é o que ele testa:
 
 ## Integração contra MySQL real: contrato de isolamento
 
-Suítes de integração (`*.drizzle*.test.ts`, `*.integration.test.ts`) rodam no mesmo banco, arquivo a arquivo, com `--test-concurrency=1`, e o runner não recria o schema entre arquivos. O que torna cada arquivo independente de ordem:
+Suítes de integração (`*.drizzle*.test.ts`, `*.integration.test.ts`) rodam no mesmo banco, arquivo a arquivo (o `bun test` não paraleliza arquivos), e o runner não recria o schema entre arquivos. O que torna cada arquivo independente de ordem:
 
 - **Limpe na entrada, não na saída**, em `before`/`beforeEach`, das tabelas cujo espaço de chave o arquivo escreve. Quem só limpa em `after` fica à mercê da ordem.
 - **Limpe por tabela, nunca por PK, quando há UNIQUE natural**: `await db.delete(t)`. A limpeza por PK não pega resíduo inserido com outro id que colide na UNIQUE de negócio (CNPJ, CPF, `code`, `legacy_id`).
@@ -57,7 +57,7 @@ Duas provas, e uma não substitui a outra:
    sed -n '/^  partners: mysqlSuite(/,/^  ]),/p' scripts/ci/test-integration.ts \
      | grep -oE "'tests/[^']+'" | tr -d "'" \
      | awk '{a[NR]=$0} END{for(i=NR;i>0;i--) print a[i]}' \
-     | xargs node --enable-source-maps --test --test-concurrency=1
+     | sed 's|^|./|' | xargs bun test --timeout=60000
    ```
 
 2. **Duas vezes seguidas, sem recriar o banco**, acha dependência do arquivo com o próprio resíduo — as duas ordens partem de banco limpo e são cegas a isso.

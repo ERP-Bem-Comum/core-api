@@ -27,7 +27,7 @@
 name: core-api-dev
 
 # ─────────────────────────────────────────────────────────────────────────────
-# YAML Anchors — eliminam duplicação entre services de aplicação Node.
+# YAML Anchors — eliminam duplicação entre services de aplicação.
 #
 # Compose Specification §"Extension fields" permite `x-*` como extensões
 # de nível top-level. Anchors YAML (`&`) + merge keys (`<<: *`) são suportados
@@ -375,8 +375,8 @@ services:
       # (default volta a `enforced`, fail-secure). Rastreado em GitHub.
       AUTH_RBAC_MODE: bypass
     # Injeção de DATABASE_URL via $(cat) — padrão ADR-0011. tini permanece PID 1.
-    # `exec tini -- node src/server.ts` substitui o sh pelo processo node após
-    # exportar as envs, mantendo sinalização correta (SIGTERM → Node → graceful).
+    # `exec tini -- bun src/server.ts` substitui o sh pelo processo bun após
+    # exportar as envs, mantendo sinalização correta (SIGTERM → Bun → graceful).
     entrypoint:
       - /bin/sh
       - -c
@@ -387,7 +387,7 @@ services:
         export PARTNERS_DATABASE_URL="$(cat /run/secrets/partners_database_url)";
         export FINANCIAL_DATABASE_URL="$(cat /run/secrets/financial_database_url)";
         export BUDGET_PLANS_DATABASE_URL="$(cat /run/secrets/budget_plans_database_url)";
-        exec tini -- node src/server.ts
+        exec tini -- bun src/server.ts
     secrets:
       - auth_database_url
       - programs_database_url
@@ -399,12 +399,12 @@ services:
       - '${HTTP_PORT:-3000}:3000'
     # CA5 (issue #51): healthcheck explícito no compose — endpoint /health está em
     # src/shared/http/app.ts:185; porta default 3000 (src/shared/http/config.ts).
-    # Probe via Node 24 fetch global (a imagem base não tem curl nem wget).
+    # Probe via fetch global do Bun (a imagem base não tem curl nem wget).
     # Alinhado ao HEALTHCHECK do Dockerfile (porta 3000, mesmo probe).
     healthcheck:
       test:
         - CMD
-        - node
+        - bun
         - -e
         - "fetch('http://127.0.0.1:3000/health').then(r=>{process.exit(r.ok?0:1)}).catch(()=>process.exit(1))"
       interval: 15s
@@ -445,10 +445,7 @@ services:
   # hardening (no-new-privileges, cap_drop ALL, read_only, tmpfs /tmp), network
   # core-api, depends_on mysql+http healthy (schema migrado). WORKER_GROUP via
   # environment; DATABASE_URLs injetadas por wrapper sh + $(cat /run/secrets/...)
-  # + exec tini. Nenhum serviço daqui declara NODE_OPTIONS: o stripping de tipos é default no
-  # Node 24, então o `node` da imagem executa `.ts` sem flag. O que vale em runtime é o
-  # NODE_OPTIONS="--enable-source-maps" do Dockerfile (ENV, linha 128), herdado por todos — a
-  # variável não está vazia, só não carrega flag de strip-types. read_only: strip-types não grava
+  # + exec tini. O `bun` da imagem executa `.ts` sem flag e sem gravar
   # em disco; mysql2 é JS puro.
   # ──────────────────────────────────────────────────────────────────────────
 
@@ -469,7 +466,7 @@ services:
       - >-
         export CONTRACTS_DATABASE_URL="$(cat /run/secrets/contracts_database_url)";
         export PARTNERS_DATABASE_URL="$(cat /run/secrets/partners_database_url)";
-        exec tini -- node "$0"
+        exec tini -- bun "$0"
       - src/workers/runner/run.ts
     secrets:
       - contracts_database_url
@@ -490,7 +487,7 @@ services:
         export CONTRACTS_DATABASE_URL="$(cat /run/secrets/contracts_database_url)";
         export PARTNERS_DATABASE_URL="$(cat /run/secrets/partners_database_url)";
         export FINANCIAL_DATABASE_URL="$(cat /run/secrets/financial_database_url)";
-        exec tini -- node "$0"
+        exec tini -- bun "$0"
       - src/workers/runner/run.ts
     secrets:
       - contracts_database_url
@@ -525,7 +522,7 @@ services:
         export AUTH_DATABASE_URL="$(cat /run/secrets/auth_database_url)";
         export PARTNERS_DATABASE_URL="$(cat /run/secrets/partners_database_url)";
         export SMTP_PASS="$(cat /run/secrets/smtp_pass)";
-        exec tini -- node "$0"
+        exec tini -- bun "$0"
       - src/workers/runner/run.ts
     secrets:
       - auth_database_url
@@ -567,7 +564,7 @@ services:
       - -c
       - >-
         export FINANCIAL_DATABASE_URL="$(cat /run/secrets/financial_database_url)";
-        exec tini -- node "$0"
+        exec tini -- bun "$0"
       - src/workers/runner/run.ts
     secrets:
       - financial_database_url
@@ -576,11 +573,11 @@ services:
   # Job one-shot contracts-sweeper (opt-in via profile `jobs` — ADR-0041).
   #
   # Reutiliza a imagem `core-api:dev` (construída pelo serviço `http`). O ENTRYPOINT
-  # da imagem é `tini -- node src/server.ts` — server.ts ESTÁ no entrypoint. Por isso
-  # sobrescrevemos `entrypoint: [tini, --, node]` (PID 1 + runtime) e deixamos o
+  # da imagem é `tini -- bun src/server.ts` — server.ts ESTÁ no entrypoint. Por isso
+  # sobrescrevemos `entrypoint: [tini, --, bun]` (PID 1 + runtime) e deixamos o
   # `command` apontar o script do job; sem o override, o `command` seria ANEXADO ao
-  # server.ts (subiria o servidor, não o sweeper). Nenhuma flag é necessária no `node`: o
-  # stripping de tipos é default no Node 24. Efetivo: `tini -- node src/jobs/.../run.ts`.
+  # server.ts (subiria o servidor, não o sweeper). Efetivo:
+  # `tini -- bun src/jobs/.../run.ts`.
   #
   # O sweeper usa CONTRACTS_DATABASE_URL_FILE (suportado pelo sweeper — único service
   # que suporta este mecanismo nativo). Os demais jobs usam o padrão sh+$(cat).
@@ -597,7 +594,7 @@ services:
     # SEM container_name fixo (M2): nome fixo + disparo sem --rm aborta o próximo run com
     # "name already in use" → o cron pararia de expirar SILENCIOSAMENTE. Docker gera nome
     # único por run; o --rm do disparo canônico limpa ao final.
-    entrypoint: ['tini', '--', 'node']
+    entrypoint: ['tini', '--', 'bun']
     command: ['src/jobs/contracts/sweeper/run.ts']
     environment:
       CONTRACTS_DATABASE_URL_FILE: /run/secrets/contracts_database_url
@@ -629,7 +626,7 @@ services:
       - >-
         export PARTNERS_DATABASE_URL="$(cat /run/secrets/partners_database_url)";
         export FINANCIAL_DATABASE_URL="$(cat /run/secrets/financial_database_url)";
-        exec tini -- node "$0"
+        exec tini -- bun "$0"
       - src/jobs/financial/supplier-view-backfill/run.ts
     secrets:
       - partners_database_url
@@ -643,7 +640,7 @@ services:
   # que lê MIGRATE_DATABASE_URL como string direta (não suporta _FILE).
   #
   # Injeção via wrapper sh + $(cat) — padrão ADR-0011, igual aos demais workers.
-  # tini como PID 1 garante sinalização correta (SIGTERM propagado ao Node).
+  # tini como PID 1 garante sinalização correta (SIGTERM propagado ao Bun).
   #
   # SEM container_name fixo — mesmo motivo do contracts-sweeper: nome fixo +
   # disparo sem --rm aborta o próximo run com "name already in use".
@@ -662,7 +659,7 @@ services:
       - -c
       - >-
         export MIGRATE_DATABASE_URL="$(cat /run/secrets/migrate_database_url)";
-        exec tini -- node "$0"
+        exec tini -- bun "$0"
       - src/jobs/migrate/run.ts
     secrets:
       - migrate_database_url
@@ -705,7 +702,7 @@ services:
       - -c
       - >-
         export AUTH_DATABASE_URL="$(cat /run/secrets/auth_database_url)";
-        exec tini -- node "$0"
+        exec tini -- bun "$0"
       - src/jobs/auth/sync-permissions/run.ts
     secrets:
       - auth_database_url

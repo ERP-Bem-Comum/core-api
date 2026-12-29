@@ -49,6 +49,46 @@ describe('BUN-VERSION — a versão do Bun vive no .bun-version', () => {
   });
 });
 
+describe('BUN-RUNTIME — a aplicação roda no Bun do .bun-version (ADR-0084)', () => {
+  const version = readSource('.bun-version').trim();
+
+  it('a base da imagem é o Bun dessa versão, pinado por digest, e o LABEL cita a mesma tag', () => {
+    const dockerfile = readSource('Dockerfile');
+    assert.equal(
+      /^FROM oven\/bun:(\S+)-slim@sha256:[0-9a-f]{64} AS base$/m.exec(dockerfile)?.[1],
+      version,
+    );
+    assert.equal(
+      /image\.base\.name="docker\.io\/oven\/bun:([^"]+)-slim"/.exec(dockerfile)?.[1],
+      version,
+    );
+  });
+
+  it('nenhum processo da aplicação é iniciado com `node`', () => {
+    const startsApp = /\bnode['"]?,?\s[^\n]*src\/|tini['"]?,?\s*['"]?--['"]?,?\s*['"]?node\b/;
+    const { scripts } = JSON.parse(readSource('package.json')) as {
+      scripts: Readonly<Record<string, string>>;
+    };
+    const sources: readonly (readonly [string, string])[] = [
+      ...['Dockerfile', 'compose.yaml', 'Procfile', 'scripts/debug/Procfile.logged'].map(
+        (file) => [file, readSource(file).replace(/^\s*#.*$/gm, '')] as const,
+      ),
+      ...Object.entries(scripts),
+    ];
+    assert.ok(sources.some(([, text]) => /\bbun\b[^\n]*src\//.test(text)));
+    assert.deepEqual(
+      sources.filter(([, text]) => startsApp.test(text)).map(([name]) => name),
+      [],
+    );
+  });
+
+  it('a imagem leva o kit de banco e o bunfig.toml', () => {
+    const dockerfile = readSource('Dockerfile');
+    assert.match(dockerfile, /^COPY external \.\/external$/m);
+    assert.match(dockerfile, /^COPY .*\bbunfig\.toml\b/m);
+  });
+});
+
 describe('BUN-ENV — o Bun não carrega `.env` sozinho', () => {
   it('o bunfig.toml desliga o carregamento automático', () => {
     assert.match(readSource('bunfig.toml'), /^env = false$/m);

@@ -1,4 +1,5 @@
 import { spawnSync } from 'node:child_process';
+import { globSync } from 'node:fs';
 import process from 'node:process';
 import {
   composeDownArgs,
@@ -12,13 +13,12 @@ import {
 import { backupAndWriteTestSecrets, restoreSecrets, type SecretBackup } from './secrets-vault.ts';
 
 const EX_USAGE = 64;
+const TEST_TIMEOUT_MS = 60_000;
 
 type Suite = Readonly<{
   services: readonly ('mysql' | 'minio' | 'mailpit')[];
   env: Readonly<Record<string, string>>;
-  concurrency1: boolean;
   paths: readonly string[];
-  runtime?: 'node' | 'bun';
 }>;
 
 const SECRETS_DIR = TEST_COMPOSE_ENV['CORE_API_SECRETS_DIR'] ?? './secrets-test';
@@ -34,18 +34,14 @@ const TEST_SECRETS: Readonly<Record<string, string>> = {
 const mysqlSuite = (env: Readonly<Record<string, string>>, paths: readonly string[]): Suite => ({
   services: ['mysql'],
   env,
-  concurrency1: true,
   paths,
 });
 
 const SUITES: Readonly<Record<string, Suite>> = {
-  'database-kit': {
-    ...mysqlSuite({ MYSQL_INTEGRATION: '1' }, [
-      './tests/external/database-kit/transaction.mysql.test.ts',
-      './tests/external/database-kit/outbox.mysql.test.ts',
-    ]),
-    runtime: 'bun',
-  },
+  'database-kit': mysqlSuite({ MYSQL_INTEGRATION: '1' }, [
+    'tests/external/database-kit/transaction.mysql.test.ts',
+    'tests/external/database-kit/outbox.mysql.test.ts',
+  ]),
   contracts: mysqlSuite({ MYSQL_INTEGRATION: '1' }, [
     'tests/modules/contracts/adapters/persistence/migrations/*.test.ts',
     'tests/modules/contracts/adapters/persistence/mysql-driver.test.ts',
@@ -163,7 +159,6 @@ const SUITES: Readonly<Record<string, Suite>> = {
   storage: {
     services: ['minio'],
     env: { STORAGE_INTEGRATION: '1' },
-    concurrency1: false,
     paths: [
       'tests/modules/contracts/adapters/storage/s3.integration.test.ts',
       'tests/modules/financial/adapters/van/van-storage.s3.integration.test.ts',
@@ -172,19 +167,16 @@ const SUITES: Readonly<Record<string, Suite>> = {
   photo: {
     services: ['minio'],
     env: { STORAGE_INTEGRATION: '1' },
-    concurrency1: false,
     paths: ['tests/modules/auth/adapters/storage/profile-photo-storage.s3.integration.test.ts'],
   },
   logo: {
     services: ['minio'],
     env: { STORAGE_INTEGRATION: '1' },
-    concurrency1: false,
     paths: ['tests/modules/programs/adapters/storage/logo-storage.s3.integration.test.ts'],
   },
   infra: {
     services: [],
     env: { COMPOSE_INTEGRATION: '1' },
-    concurrency1: true,
     paths: ['tests/infra/mysql-compose.test.ts'],
   },
   notifications: {
@@ -200,7 +192,6 @@ const SUITES: Readonly<Record<string, Suite>> = {
       SMTP_PASS: 'ci',
       EMAIL_FROM: 'CI <ci@local>',
     },
-    concurrency1: false,
     paths: ['tests/modules/notifications/**/*.test.ts'],
   },
 };
@@ -232,26 +223,32 @@ const dockerDown = (): void => {
   spawnSync('docker', composeDownArgs(), { stdio: 'ignore', env: composeEnv() });
 };
 
-const runTests = (suite: Suite): number => {
-  const runtime = suite.runtime ?? 'node';
-  const flags =
-    runtime === 'bun'
-      ? ['test', '--timeout=60000']
-      : ['--enable-source-maps', '--test', ...(suite.concurrency1 ? ['--test-concurrency=1'] : [])];
-  return (
-    spawnSync(runtime, [...flags, ...suite.paths], {
-      stdio: 'inherit',
-      env: { ...composeEnv(), ...suite.env },
-    }).status ?? 1
-  );
-};
+/**
+ * Arquivos da suíte, com os globs expandidos.
+ *
+ * @param suite - a suíte a executar.
+ * @returns caminhos relativos começando por `./`, a forma que o `bun test` trata como arquivo.
+ * @throws quando um caminho declarado não casa arquivo algum.
+ */
+const testFilesOf = (suite: Suite): readonly string[] =>
+  suite.paths.flatMap((pattern) => {
+    const files = globSync(pattern).sort();
+    if (files.length === 0) throw new Error(`nenhum arquivo de teste em ${pattern}`);
+    return files.map((file) => `./${file}`);
+  });
+
+const runTests = (suite: Suite): number =>
+  spawnSync('bun', ['test', `--timeout=${TEST_TIMEOUT_MS}`, ...testFilesOf(suite)], {
+    stdio: 'inherit',
+    env: { ...composeEnv(), ...suite.env },
+  }).status ?? 1;
 
 const main = (): number => {
   const name = process.argv[2];
   const suite = name === undefined ? undefined : SUITES[name];
   if (suite === undefined) {
     process.stderr.write(
-      `uso: node scripts/ci/test-integration.ts <suite>\nsuites: ${Object.keys(SUITES).join(', ')}\n`,
+      `uso: bun scripts/ci/test-integration.ts <suite>\nsuites: ${Object.keys(SUITES).join(', ')}\n`,
     );
     return EX_USAGE;
   }

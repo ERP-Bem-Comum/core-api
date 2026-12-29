@@ -27,10 +27,6 @@ const NVMRC = readSource('.nvmrc').trim();
 
 const PARSED = /^(\d+)\.(\d+)\.(\d+)$/.exec(NVMRC);
 const MAJOR = PARSED?.[1];
-const MINOR = PARSED?.[2];
-
-/** `FROM node:24.21-bookworm-slim@sha256:…` → `24.21`, exigindo o digest pin. */
-const FROM_BASE = /^FROM node:(\d+\.\d+)-bookworm-slim@sha256:[0-9a-f]{64} AS base$/m;
 
 describe('NODE-VERSION-SINGLE-SOURCE — a fonte é legível', () => {
   it('.nvmrc declara uma versão exata major.minor.patch', () => {
@@ -78,40 +74,6 @@ describe('NODE-VERSION-SINGLE-SOURCE — package.json deriva do .nvmrc', () => {
       new RegExp(`^[~^]?${String(MAJOR)}\\.`),
       `@types/node está em ${types} e o runtime é ${NVMRC}. Tipo de uma major e runtime de outra ` +
         'deixa o typecheck aprovar API que não existe em execução — ou reprovar a que existe.',
-    );
-  });
-});
-
-describe('NODE-VERSION-SINGLE-SOURCE — produção constrói do mesmo major.minor', () => {
-  it('o FROM da base usa a major.minor do .nvmrc e continua pinado por digest', () => {
-    const match = FROM_BASE.exec(readSource('Dockerfile'));
-    assert.ok(
-      match !== null,
-      'não achei `FROM node:<major>.<minor>-bookworm-slim@sha256:<64 hex> AS base` no Dockerfile. ' +
-        'O digest pin é exigência do ADR-0011 (supply chain) — perder a forma é perder a ' +
-        'reproducibilidade, não só a legibilidade.',
-    );
-    assert.equal(
-      match?.[1],
-      `${String(MAJOR)}.${String(MINOR)}`,
-      `a imagem base é node:${String(match?.[1])} e o repo desenvolve em ${NVMRC}. A diferença ` +
-        'entre dev e produção é exatamente a classe de defeito que só reproduz no ambiente que ' +
-        'ninguém usa para desenvolver.',
-    );
-  });
-
-  it('o LABEL base.name cita a mesma tag do FROM', () => {
-    const dockerfile = readSource('Dockerfile');
-    const from = FROM_BASE.exec(dockerfile)?.[1];
-    const label = /image\.base\.name="docker\.io\/library\/node:(\d+\.\d+)-bookworm-slim"/.exec(
-      dockerfile,
-    )?.[1];
-    assert.equal(
-      label,
-      from,
-      `o LABEL anuncia node:${String(label)} e o FROM constrói de node:${String(from)}. O label é ` +
-        'o que Trivy, Scout e Snyk leem para decidir quais CVEs se aplicam — divergente, ele ' +
-        'manda o scanner auditar uma imagem que não está no ar.',
     );
   });
 });

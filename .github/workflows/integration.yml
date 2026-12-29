@@ -47,7 +47,7 @@ jobs:
           - programs
           - budget-plans # ⚠️ #520
           - financial # ⚠️ #519 (bug de prod) — a suíte mais pesada (~28 arquivos)
-          - database-kit # roda em Bun: o Bun.SQL não existe no Node (ADR-0087)
+          - database-kit # o kit de banco sobre o Bun.SQL (ADR-0087)
           # MinIO (precisam do secrets:setup — o runner NÃO cria os secrets do MinIO):
           - storage
           - photo
@@ -109,11 +109,11 @@ jobs:
           } >> "$GITHUB_ENV"
 
       - name: Integração (${{ matrix.suite }}) — sobe compose efêmero + roda a suíte
-        # O runner: compose up --wait (config-parity: conf.d + initdb.d) → node --test
+        # O runner: compose up --wait (config-parity: conf.d + initdb.d) → bun test
         # → finally: down -v. O `down -v` é INOFENSIVO aqui (VM efêmera), destrutivo
         # só em dev (#500). Exit code != 0 = vermelho, MESMO com "fail 0/cancelled 1"
         # no sumário do node:test (o caso do #521). Confia-se SÓ no exit code.
-        run: node --enable-source-maps scripts/ci/test-integration.ts "${{ matrix.suite }}"
+        run: bun scripts/ci/test-integration.ts "${{ matrix.suite }}"
 
       - name: Diagnóstico do compose em caso de falha
         # Roda só se o step anterior falhou (`if: failure()`). Sem mascarar exit code:

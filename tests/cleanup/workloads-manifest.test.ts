@@ -105,14 +105,14 @@ describe('WORKLOADS-MANIFEST — forma do manifesto', () => {
     assert.equal(new Set(names).size, names.length, 'há nome de unidade repetido');
   });
 
-  it('todo command roda node e nomeia exatamente um entrypoint .ts', () => {
+  it('todo command roda bun e nomeia exatamente um entrypoint .ts', () => {
     const bad = WORKLOADS.filter(
-      (w) => w.command[0] !== 'node' || w.command.filter((a) => a.endsWith('.ts')).length !== 1,
+      (w) => w.command[0] !== 'bun' || w.command.filter((a) => a.endsWith('.ts')).length !== 1,
     ).map((w) => `${w.name}: ${w.command.join(' ')}`);
     assert.deepEqual(
       bad,
       [],
-      `Todo command é "node [flags] <um .ts>". Sem isso, o entrypoint não é derivável e as ` +
+      `Todo command é "bun [flags] <um .ts>". Sem isso, o entrypoint não é derivável e as ` +
         `duas asserções abaixo passam a medir a flag:\n${bad.join('\n')}`,
     );
   });

@@ -273,7 +273,7 @@ func recriarBanco() throws {
         ("catálogo de permissões", "src/jobs/auth/sync-permissions/run.ts"),
     ] {
         let r = try rodar("/usr/bin/env", [
-            "node", "--env-file=.env", "--enable-source-maps", entrada,
+            "bun", "--env-file=.env", entrada,
         ])
         guard r.codigo == 0 else { throw Falha(motivo: "\(rotulo) falhou:\n\(r.saida)") }
         ok("\(rotulo) aplicado")

@@ -22,9 +22,10 @@ describe('test:integration:auth (orquestrador)', () => {
     assert.match(script, /scripts\/ci\/test-integration\.ts auth\b/);
   });
 
-  it('CA2: o orquestrador aplica o gate de ambiente (MYSQL_INTEGRATION + concorrência 1)', () => {
+  it('CA2: o orquestrador aplica o gate de ambiente (MYSQL_INTEGRATION) e roda em Bun, um arquivo por vez', () => {
     assert.match(orchestrator, /MYSQL_INTEGRATION/);
-    assert.match(orchestrator, /concurrency1|--test-concurrency=1/);
+    assert.match(orchestrator, /spawnSync\('bun', \['test'/);
+    assert.doesNotMatch(orchestrator, /--(parallel|concurrent)\b/);
   });
 
   it('CA3: cobre as 4 suites Drizzle/schema de auth', () => {

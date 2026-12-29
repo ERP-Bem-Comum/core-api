@@ -39,6 +39,10 @@ jobs:
         # Sem `version:`: a action lê `packageManager` do package.json, fonte única (ADR-0076).
         # Substitui o `corepack enable`: o corepack saiu do Node a partir do 25.
         uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - name: Bun — versão lida do .bun-version
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: .bun-version
       - name: Install (frozen-lockfile)
         run: |
           # O registry/corepack às vezes estoura o tempo no runner (7 vezes em 28/10/2026). Repetir

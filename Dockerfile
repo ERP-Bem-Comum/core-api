@@ -14,22 +14,21 @@
 #
 # core-api — módulo Contracts
 # ─────────────────────────────────────────────────────────────────────────────
-# Stack: Node.js 26 LTS (Lithium) + TypeScript — runtime acompanha o LTS recomendado (ADR-0058),
-# versão lida do `.nvmrc` (ADR-0073).
+# Stack: Bun + TypeScript (ADR-0084), versão lida do `.bun-version`.
 # Persistência: MySQL 8 (ADR-0020). `mysql2` é JS puro, sem binário nativo —
 # stage `deps` não precisa de toolchain C++.
 #
 # Camadas:
-#   1. base    — pin do node:26.13-bookworm-slim por digest (ADR-0011 supply chain)
+#   1. base    — pin do oven/bun slim por digest (ADR-0011 supply chain)
 #   2. deps    — instala dependências (sem toolchain C++)
 #   3. runtime — imagem final mínima, non-root, signal-safe
 #
-# Por que bookworm-slim e não alpine?
+# Por que a variante slim (Debian) e não alpine?
 #   - `drizzle-kit` puxa `esbuild` como dependência transitiva. O esbuild distribui
 #     binários nativos pré-compilados para linux/x64 ligados contra glibc (gnu libc).
 #     Alpine usa musl libc — ABI incompatível. O pnpm não encontra variant musl no
 #     lockfile (que só tem entradas linux-x64 glibc) e falha com
-#     ERR_PNPM_NO_RESOLUTION_MATCHED. bookworm-slim é Debian 12, glibc nativa —
+#     ERR_PNPM_NO_RESOLUTION_MATCHED. A slim é Debian 13, glibc nativa —
 #     elimina essa classe de erro definitivamente.
 #   - ADR-0011 exige digest pin e frozen-lockfile; não exige Alpine.
 #   - `tini` está disponível via apt (pacote `tini`) — mesma função de PID 1.
@@ -44,15 +43,16 @@
 
 # ────────────────────────────────────────────────────────────────────────────
 # Stage 1 — base
-# Pin: digest do índice multi-arch (amd64 + arm64), Debian 12 Bookworm Slim.
-# Para atualizar: `docker buildx imagetools inspect node:26.13-bookworm-slim --format '{{.Manifest.Digest}}'`
-# Digest atual (2026-11-23, índice OCI publicado em 2026-11-11; `NODE_VERSION=26.13.1` no config
-# da imagem, conferido no registry): sha256:5df79989ed685e09f0a98019db4cebfb22fb9df1a53c0161664a011f7ff6b0f1
+# Pin: digest do índice multi-arch (amd64 + arm64) da variante slim, Debian 13.
+# Para atualizar: `docker buildx imagetools inspect oven/bun:<versão>-slim --format '{{.Manifest.Digest}}'`
+# Digest lido no registry em 2026-12-29.
 #
-# A major.minor desta tag é cobrada contra o `.nvmrc` por
-# `tests/cleanup/node-version-single-source.test.ts` — subir aqui sem subir lá (ou vice-versa) fica
-# vermelho no gate. O digest em si o teste NÃO cobra: a tag é reconstruída upstream a cada patch
-# de Debian, e digest errado já falha o build com `manifest unknown`.
+# A versão da tag é cobrada contra o `.bun-version` por
+# `tests/cleanup/bun-version-single-source.test.ts`. O digest em si o teste NÃO cobra: digest errado
+# já falha o build com `manifest unknown`.
+#
+# A imagem oficial traz um atalho `node` → `bun` no fim do PATH: definição de tarefa que ainda chame
+# `node src/…` roda em Bun.
 # ────────────────────────────────────────────────────────────────────────────
 # pnpm vem da imagem oficial `ghcr.io/pnpm/pnpm`, pinada por digest como a base (ADR-0011).
 # O corepack saiu do Node a partir do 25 — a imagem node:26 não o traz —, e a doc do pnpm 12
@@ -61,10 +61,11 @@
 # `tests/cleanup/supply-chain-settings.test.ts` cobra contra `packageManager`.
 # A imagem é Debian (glibc): o executável em `/opt/pnpm` carrega com `ld-linux-x86-64.so.2` /
 # `ld-linux-aarch64.so.1` e só pede libc, libm, libdl, libpthread e libgcc_s — todas presentes na
-# bookworm-slim. Conferido nas camadas amd64 e arm64 da 12.22.0 em 2026-11-23.
+# bookworm-slim. Conferido na bookworm-slim, com a 12.22.0, em 2026-11-23;
+# a base atual é Debian 13 (trixie), de glibc mais nova.
 FROM ghcr.io/pnpm/pnpm:12.22.0@sha256:81346f048d668195928d441b80efc0df300474ed8bf81789e4554ec0079079d0 AS pnpm
 
-FROM node:26.13-bookworm-slim@sha256:5df79989ed685e09f0a98019db4cebfb22fb9df1a53c0161664a011f7ff6b0f1 AS base
+FROM oven/bun:1.5.0-slim@sha256:87bb0c95059d336a4f0eeb75385e4035a6027e7323ac0d91587c2fa83e44123d AS base
 
 # tini é o init mínimo (PID 1) para reaping de zumbis e forward de SIGTERM/SIGINT.
 # Disponível via apt em Debian — equivalente ao `apk add tini` do Alpine anterior.
@@ -109,8 +110,8 @@ RUN --mount=type=cache,id=pnpm,target=/root/.local/share/pnpm/store \
 
 # ────────────────────────────────────────────────────────────────────────────
 # Stage 3 — runtime
-# Imagem final: Node + tini + node_modules + src. Non-root, signal-safe.
-# glibc nativa (bookworm-slim) — sem shim de compatibilidade necessário.
+# Imagem final: Bun + tini + node_modules + src + external. Non-root, signal-safe.
+# glibc nativa — sem shim de compatibilidade necessário.
 # ────────────────────────────────────────────────────────────────────────────
 FROM base AS runtime
 
@@ -121,29 +122,10 @@ LABEL org.opencontainers.image.title="core-api" \
       org.opencontainers.image.vendor="Envolve / Bem Comum" \
       org.opencontainers.image.source="https://github.com/envolve/bem-comum-core-api" \
       org.opencontainers.image.licenses="proprietary" \
-      org.opencontainers.image.base.name="docker.io/library/node:26.13-bookworm-slim"
+      org.opencontainers.image.base.name="docker.io/oven/bun:1.5.0-slim"
 
-# Variáveis de runtime.
-# - NODE_ENV=production: stripping de warnings, otimizações.
-#
-# Saíram daqui `--experimental-strip-types` e `NODE_NO_WARNINGS=1`/`--no-warnings`, medidos no
-# runtime do `devEngines` (ver `tests/cleanup/node-flags-not-redundant.test.ts`):
-#   - `--experimental-strip-types` é redundante: o stripping é DEFAULT desde o Node 23.6 — a prova
-#     é `--no-strip-types` existir como negação no `--help`. O ENTRYPOINT abaixo executa `.ts`
-#     direto porque o runtime já faz isso.
-#   - `NODE_NO_WARNINGS=1` + `--no-warnings` existiam para calar o `ExperimentalWarning` do
-#     stripping, que não é mais emitido. Mantê-los passou a significar **engolir
-#     `DeprecationWarning` em produção** — justamente o canal pelo qual o Node anuncia o que
-#     quebra na próxima major, e a informação que torna acionável a disciplina de subida de
-#     runtime do ADR-0073. Em contêiner, esse aviso vai para o stderr → log do ECS.
-#
-# `--enable-source-maps` FICA, e a razão é medida: `drizzle-orm` publica 444 arquivos `.js.map`
-# (mais 4 em `fast-xml-parser`). Sem a flag, um erro dentro da lib reporta o `.js` empacotado
-# (`drizzle-orm/utils.js:109`); com ela, o `.ts` de origem (`src/utils.ts:208`). O código DESTE
-# repositório não precisa dela — o type stripping preserva a posição —, mas ela nunca serviu a
-# ele: serve às dependências que publicam mapa, e é em produção que o stack trace importa.
-ENV NODE_ENV=production \
-    NODE_OPTIONS="--enable-source-maps"
+# `NODE_ENV` é lido pela aplicação e pelas bibliotecas. O Bun lê source map sem flag.
+ENV NODE_ENV=production
 
 # Copia node_modules do estágio deps.
 COPY --from=deps /app/node_modules ./node_modules
@@ -157,7 +139,9 @@ COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 # Código de produção. `tsconfig.json` fica pra suportar tooling; os configs do
 # drizzle-kit (dev-only, devDependency) vivem em db/drizzle/ e não vão pro runtime.
 COPY src ./src
-COPY tsconfig.json ./
+COPY external ./external
+# O `bunfig.toml` desliga o carregamento automático de `.env` (ADR-0084 §4).
+COPY tsconfig.json bunfig.toml ./
 
 # Usuário não-root com UID explícito (estabilidade entre rebuilds — Docker
 # Building best practices §USER). Sintaxe Debian: groupadd/useradd.
@@ -169,21 +153,21 @@ RUN groupadd -r app --gid ${APP_GID} \
  && chown -R app:app /app
 USER app:app
 
-# Sinal de parada limpa. O Node responde a SIGTERM via `process.on('SIGTERM')`.
+# Sinal de parada limpa. O servidor responde a SIGTERM via `process.on('SIGTERM')`.
 STOPSIGNAL SIGTERM
 
 # HTTP-first (ADR-0037): a borda primária é o servidor HTTP (`src/server.ts`).
 # Endpoint /health: src/shared/http/app.ts:185 → retorna {"status":"ok"}.
 # Porta: DEFAULT_PORT=3000 (src/shared/http/config.ts); override via env PORT.
-# Probe via node (fetch global) — a imagem base (bookworm-slim) NÃO tem
-# curl nem wget, então `CMD wget ...` seria exit 127. O probe node é puro runtime.
+# Probe via bun (fetch global) — a imagem base NÃO tem
+# curl nem wget, então `CMD wget ...` seria exit 127. O probe é puro runtime.
 HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \
-  CMD node -e "fetch('http://127.0.0.1:3000/health').then(r=>{process.exit(r.ok?0:1)}).catch(()=>process.exit(1))"
+  CMD bun -e "fetch('http://127.0.0.1:3000/health').then(r=>{process.exit(r.ok?0:1)}).catch(()=>process.exit(1))"
 
-# `tini` como PID 1, depois `node` executando o `.ts` direto (stripping é default desde o Node 23.6).
-# ENTRYPOINT é o binário Node direto (sem shell) — encaminha sinais corretamente sem shell-trap.
+# `tini` como PID 1, depois `bun` executando o `.ts` direto.
+# ENTRYPOINT é o binário do Bun direto (sem shell) — encaminha sinais corretamente sem shell-trap.
 #
 # CLI-RETIRE-EMBEDDED (ADR-0037): a CLI embutida foi removida; o entrypoint é o servidor HTTP.
-# O worker de outbox roda em processo dedicado: `node src/modules/contracts/worker/run.ts`
+# O worker de outbox roda em processo dedicado: `bun src/modules/contracts/worker/run.ts`
 # (override do command no orquestrador / `pnpm run worker:outbox`).
-ENTRYPOINT ["tini", "--", "node", "src/server.ts"]
+ENTRYPOINT ["tini", "--", "bun", "src/server.ts"]

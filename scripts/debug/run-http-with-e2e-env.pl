@@ -74,4 +74,4 @@ while (my $line = <$fh>) {
 }
 close $fh;
 
-exec 'node', '--enable-source-maps', 'src/server.ts' or die "exec node: $!\n";
+exec 'bun', 'src/server.ts' or die "exec bun: $!\n";

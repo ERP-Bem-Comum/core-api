@@ -120,7 +120,7 @@ sub e2e_kill_orphan_servers {
   if (defined $pid && $pid == 0) {
     open STDOUT, '>', '/dev/null';
     open STDERR, '>', '/dev/null';
-    exec 'pkill', '-f', 'node .*src/server.ts' or POSIX::_exit(127);
+    exec 'pkill', '-f', 'bun .*src/server.ts' or POSIX::_exit(127);
   }
   waitpid $pid, 0 if defined $pid;
 }
@@ -178,7 +178,7 @@ sub e2e_run {
 # Provisiona o schema (CORE-MIGRATE-BOOT-INVERT: o servidor NÃO migra mais no boot).
 sub e2e_migrate {
   my ($url) = @_;
-  return e2e_run({ MIGRATE_DATABASE_URL => $url }, 'node', '--enable-source-maps', 'src/jobs/migrate/run.ts');
+  return e2e_run({ MIGRATE_DATABASE_URL => $url }, 'bun', 'src/jobs/migrate/run.ts');
 }
 
 # Sobe o servidor real em background, com o env corrente mais o extra.
@@ -188,7 +188,7 @@ sub e2e_start_server {
   if ($pid == 0) {
     $SIG{INT} = $SIG{TERM} = 'DEFAULT';
     %ENV = (%ENV, %$env);
-    exec 'node', '--enable-source-maps', 'src/server.ts' or POSIX::_exit(127);
+    exec 'bun', 'src/server.ts' or POSIX::_exit(127);
   }
   $E2E_SERVER_PID = $pid;
   return $pid;
@@ -201,7 +201,8 @@ sub e2e_start_server {
 sub e2e_run_smoke {
   my ($test_file) = @_;
   $test_file = $ENV{E2E_SMOKE} if length($ENV{E2E_SMOKE} // '');
-  my @runner = $test_file =~ /\.pl$/ ? ('perl') : ('node', '--enable-source-maps', '--test');
+  my @runner = $test_file =~ /\.pl$/ ? ('perl') : ('bun', 'test', '--timeout=60000');
+  $test_file = "./$test_file" if $runner[0] eq 'bun' && $test_file !~ m{^\.{0,2}/};
   return e2e_run({ E2E_BASE_URL => 'http://127.0.0.1:3100' }, @runner, $test_file);
 }
 
