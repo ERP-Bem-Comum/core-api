@@ -13,7 +13,7 @@ import {
 import process from 'node:process';
 
 import { eventosProcessados } from '#src/shared/persistence/schemas/eventos-processados.ts';
-import { CLAIM_ISOLATION, claimedAttempts } from '#src/shared/outbox/claim.ts';
+import { CLAIM_ISOLATION, claimedAttempts, pendingClaims } from '#src/shared/outbox/claim.ts';
 
 import { type Result, ok, err } from '#src/shared/primitives/result.ts';
 import type {
@@ -186,10 +186,7 @@ export const createDrizzleOutboxRepository = (
                   ),
                 );
         const progressByEvent = new Map(progresses.map((p) => [p.eventId, p]));
-        const rows: readonly OutboxRow[] = claimed.map((r) => ({
-          ...r,
-          attempts: claimedAttempts(progressByEvent.get(r.eventId)),
-        }));
+        const rows = pendingClaims(claimed, progressByEvent);
 
         const ops: OutboxBatchOps = {
           markProcessed: async (eventId, now) =>

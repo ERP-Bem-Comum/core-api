@@ -107,4 +107,21 @@ describe('OUTBOX-CLAIM — pendência é por consumidor, e a origem nunca é apa
         `COMMITTED) — sob REPEATABLE READ o gap lock bloqueia o INSERT do produtor: ${offenders.join(', ')}`,
     );
   });
+
+  it('todo claim com SKIP LOCKED confere de novo a pendência depois da trava', () => {
+    const claimers = outboxConsumers().filter((rel) =>
+      codeLines(rel).join('\n').includes('skipLocked'),
+    );
+    assert.ok(claimers.length >= 5, `esperado 5+ claims com SKIP LOCKED, achei ${claimers.length}`);
+    const offenders = claimers.filter(
+      (rel) => !codeLines(rel).join('\n').includes('= pendingClaims(claimed, progressByEvent)'),
+    );
+    assert.deepEqual(
+      offenders,
+      [],
+      'Claim que entrega a linha travada sem passar por `pendingClaims`. O anti-join lê a foto do ' +
+        'início do comando: se outra instância do mesmo consumidor confirma o lote antes da ' +
+        `trava, o evento volta como pendente e é entregue duas vezes: ${offenders.join(', ')}`,
+    );
+  });
 });
