@@ -56,7 +56,76 @@ env:
   IMAGE: ghcr.io/erp-bem-comum/core-api
 
 jobs:
+  # Fora da `dev`, o disparo manual só constrói a imagem e a sobe pelo compose: publicar daqui
+  # trocaria a tag `qa` de todo mundo pela de uma branch.
+  verify:
+    if: github.ref != 'refs/heads/dev'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+
+      - name: Set up Buildx
+        uses: docker/setup-buildx-action@d7f5e7f509e45cec5c76c4d5afdd7de93d0b3df5 # v4.1.0
+
+      - name: Build, sem publicar
+        uses: docker/build-push-action@f9f3042f7e2789586610d6e8b85c8f03e5195baf # v7.2.0
+        with:
+          context: .
+          file: ./Dockerfile
+          target: runtime
+          platforms: linux/amd64
+          push: false
+          load: true
+          tags: core-api:dev
+          provenance: false
+
+      - name: Bun — versão lida do .bun-version
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: .bun-version
+
+      - name: Gera secrets de teste
+        # As URLs nascem 0600 para o dono; no Linux o usuário 10001 da imagem não as leria.
+        run: |
+          bun scripts/setup/secrets.ts
+          chmod 644 secrets/*.txt
+
+      - name: Migra, sincroniza permissões e sobe o servidor
+        run: |
+          docker compose --profile app up -d --no-build http
+          for i in $(seq 30); do
+            curl -fsS http://127.0.0.1:3000/health && break
+            sleep 1
+          done
+          curl -fsS http://127.0.0.1:3000/health
+          status=$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:3000/api/v1/programs)
+          test "$status" = 401
+
+      - name: Servidor e worker de outbox param com código 0
+        run: |
+          docker compose --profile app --profile workers up -d --no-build worker-outbox
+          sleep 5
+          for service in worker-outbox http; do
+            id=$(docker compose --profile app --profile workers ps -q "$service")
+            test "$(docker inspect -f '{{.State.Running}} {{.RestartCount}}' "$id")" = 'true 0'
+            docker stop "$id"
+            code=$(docker inspect -f '{{.State.ExitCode}}' "$id")
+            echo "$service parou com $code"
+            test "$code" = 0
+          done
+
+      - name: Diagnóstico do compose em caso de falha
+        if: failure()
+        run: |
+          docker compose --profile app --profile workers ps -a
+          docker compose --profile app --profile workers logs --tail=100
+
   build-push:
+    if: github.ref == 'refs/heads/dev'
     runs-on: ubuntu-26.04
     steps:
       - name: Checkout
