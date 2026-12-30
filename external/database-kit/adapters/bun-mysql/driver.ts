@@ -1,9 +1,10 @@
-import { SQL, type ReservedSql, type SqlPool } from 'bun';
+import { SQL } from 'bun';
 
 import * as Database from '../../core/database.ts';
 import type { DatabaseError } from '../../core/database-error.ts';
 import { type Result, err, ok } from '../../core/result.ts';
 import { dialect } from './dialect.ts';
+import { type Connections, growingPool, type Reserved } from './growing-pool.ts';
 import { translateError } from './translate-error.ts';
 
 type BunResult = readonly Database.RawRow[] &
@@ -16,7 +17,7 @@ const ISOLATION = {
 } as const satisfies Record<Database.Isolation, string>;
 
 const executeOn =
-  (sql: Pick<SqlPool, 'unsafe'>): Database.Driver['execute'] =>
+  (sql: Pick<Connections, 'unsafe'>): Database.Driver['execute'] =>
   async ({ text, params }) => {
     try {
       const result = (await sql.unsafe(text, [...params])) as BunResult;
@@ -30,7 +31,7 @@ const executeOn =
     }
   };
 
-const reserve = async (sql: SqlPool): Promise<Result<ReservedSql, DatabaseError>> => {
+const reserve = async (sql: Connections): Promise<Result<Reserved, DatabaseError>> => {
   try {
     return ok(await sql.reserve());
   } catch (cause) {
@@ -39,7 +40,7 @@ const reserve = async (sql: SqlPool): Promise<Result<ReservedSql, DatabaseError>
 };
 
 const openSession =
-  (sql: SqlPool): Database.Driver['openSession'] =>
+  (sql: Connections): Database.Driver['openSession'] =>
   async (isolation) => {
     const connection = await reserve(sql);
     if (!connection.ok) return connection;
@@ -97,7 +98,7 @@ const openSession =
   };
 
 /** Usa um pool que já existe e foi aberto com `foundRows: true`; quem o abriu é quem o fecha. */
-export const onPool = (sql: SqlPool, options?: Database.ObserveOptions): Database.Handle =>
+export const onPool = (sql: Connections, options?: Database.ObserveOptions): Database.Handle =>
   Database.connect(
     {
       dialect,
@@ -119,7 +120,7 @@ export type OpenOptions = Database.ObserveOptions &
 
 const DEFAULT_IDLE_TIMEOUT_SECONDS = 270;
 
-/** Abre um pool próprio, em que `affectedRows` conta linhas encontradas. */
+/** Abre um pool próprio, que cresce sob demanda e em que `affectedRows` conta linhas encontradas. */
 export const open = ({
   url,
   maxConnections,
@@ -128,11 +129,9 @@ export const open = ({
   ...observation
 }: OpenOptions): Database.Handle => {
   const security = tls === 'verify-full' ? { tls } : { allowPublicKeyRetrieval: true };
-  const sql = new SQL(url, {
-    max: maxConnections,
-    idleTimeout: idleTimeoutSeconds,
-    foundRows: true,
-    ...security,
-  });
-  return { ...onPool(sql, observation), close: async () => sql.close() };
+  const pool = growingPool(
+    maxConnections,
+    () => new SQL(url, { max: 1, idleTimeout: idleTimeoutSeconds, foundRows: true, ...security }),
+  );
+  return { ...onPool(pool, observation), close: pool.close };
 };

@@ -207,6 +207,32 @@ if (process.env['MYSQL_INTEGRATION'] === '1') {
       assert.deepEqual(await ids(), [1, 2, 10, 13, 14]);
     });
 
+    it('o banco só vê as conexões que a carga pediu, até o limite', async () => {
+      const kit = openKit({ maxConnections: 5 });
+      const idsOf = async (count: number) => {
+        const rows = await Promise.all(
+          Array.from({ length: count }, async () =>
+            rowsOf(kit, 'SELECT CONNECTION_ID() AS id, SLEEP(0.05) AS s'),
+          ),
+        );
+        return new Set(rows.map(([row]) => Number(row?.['id'])));
+      };
+      const total = async () => {
+        const [row] = await rowsOf(
+          probe,
+          'SELECT COUNT(*) AS n FROM information_schema.PROCESSLIST',
+        );
+        return Number(row?.['n']);
+      };
+      const baseline = await total();
+      await idsOf(1);
+      await idsOf(1);
+      assert.equal((await total()) - baseline, 1);
+      assert.equal((await idsOf(20)).size, 5);
+      assert.equal((await total()) - baseline, 5);
+      await kit.close();
+    });
+
     it('conexão parada fecha; transação parada e consulta longa sobrevivem ao limite', async () => {
       const short = openKit({ maxConnections: 3, idleTimeoutSeconds: 1 });
       const first = await connectionId(short);
