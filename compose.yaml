@@ -294,6 +294,14 @@ services:
       # reports é read-only e não tem writer próprio: as URLs dele caem no *_DATABASE_URL do
       # módulo-fonte (server.ts:247-249) — basta o driver, sem secret novo.
       REPORTS_DRIVER: mysql
+      # ── Storage de documentos do contracts — REGION e BUCKET exigidos no boot em todo ambiente.
+      # ENDPOINT só para MinIO (`http://minio:9000`); as duas credenciais vão JUNTAS ou NENHUMA.
+      S3_REGION: '${S3_REGION:-us-east-1}'
+      S3_BUCKET: '${S3_BUCKET:-contracts-documents}'
+      S3_ENDPOINT: '${S3_ENDPOINT:-}'
+      S3_FORCE_PATH_STYLE: '${S3_FORCE_PATH_STYLE:-}'
+      S3_ACCESS_KEY_ID: '${S3_ACCESS_KEY_ID:-}'
+      S3_SECRET_ACCESS_KEY: '${S3_SECRET_ACCESS_KEY:-}'
       # ── Storage de logo de programa (#516) — exigido no boot em produção (#842) ──────────
       # Sob NODE_ENV=production, ENDPOINT ou BUCKET ausente FALHA o boot com exit 78
       # (`programs/adapters/http/logo-storage-config.ts`, mensagem "storage de logo nao

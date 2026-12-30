@@ -64,6 +64,13 @@ jobs:
     timeout-minutes: 20
     permissions:
       contents: read
+    env:
+      # O servidor recusa subir sem storage configurado; nada aqui grava arquivo.
+      S3_ENDPOINT: http://minio:9000
+      PROGRAMS_LOGO_S3_ENDPOINT: http://minio:9000
+      PROGRAMS_LOGO_S3_BUCKET: contracts-documents
+      VAN_S3_ENDPOINT: http://minio:9000
+      VAN_S3_BUCKET: contracts-documents
     steps:
       - name: Checkout
         uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
